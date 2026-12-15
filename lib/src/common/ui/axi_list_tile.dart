@@ -13,18 +13,23 @@ class AxiListSummary extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.metadata,
+    this.stackedSpacing,
     this.actions,
     this.titleWidth,
   });
 
   final Widget title;
   final Widget? subtitle;
+  final Widget? metadata;
+  final double? stackedSpacing;
   final Widget? actions;
   final double? titleWidth;
 
   @override
   Widget build(BuildContext context) {
-    if (subtitle == null && actions == null) return title;
+    final details = <Widget>[?subtitle, ?metadata];
+    if (details.isEmpty && actions == null) return title;
     final sizing = context.sizing;
     final scaler = MediaQuery.textScalerOf(context);
     final spacing = context.spacing;
@@ -49,13 +54,29 @@ class AxiListSummary extends StatelessWidget {
                 spacing: spacing.m,
                 children: [
                   SizedBox(width: columnWidth, child: title),
-                  if (subtitle case final details?) Expanded(child: details),
+                  if (details.isNotEmpty)
+                    Expanded(
+                      child: details.length == 1
+                          ? details.single
+                          : Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: details,
+                            ),
+                    ),
                 ],
               )
             : Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [title, ?subtitle, if (!separateActions) ?actions],
+                children: [
+                  title,
+                  for (final detail in details) ...[
+                    if (stackedSpacing case final gap?) SizedBox(height: gap),
+                    detail,
+                  ],
+                  if (!separateActions) ?actions,
+                ],
               );
         if (!separateActions) return content;
         return Row(

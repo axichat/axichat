@@ -5,6 +5,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/chats/view/chats_list.dart' show ChatReviewTile;
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/email/view/email_message_reader.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/home/view/home_screen.dart' show HomeDetailScope;
@@ -134,7 +135,9 @@ class _SpamListBody extends StatelessWidget {
             ],
           ),
         ),
-
+        padding: EnvScope.maybeOf(context)?.isDesktopPlatform == true
+            ? EdgeInsets.zero
+            : EdgeInsets.symmetric(vertical: context.spacing.s),
         itemBuilder: (_, index, focusNode) => _SpamEntryRow(
           entry: items[index],
           focusNode: focusNode,

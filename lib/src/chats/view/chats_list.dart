@@ -646,7 +646,7 @@ class ChatReviewTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final desktop = EnvScope.of(context).isDesktopPlatform;
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     return ListItemPadding(
       padding: desktop
           ? EdgeInsets.symmetric(horizontal: spacing.xs)
@@ -665,6 +665,7 @@ class ChatReviewTile extends StatelessWidget {
         ),
         minVerticalPadding: spacing.xs,
         titleWidget: AxiListSummary(
+          stackedSpacing: desktop ? null : spacing.xs,
           titleWidth:
               context.sizing.desktopPrimaryPaneMinWidth +
               context.sizing.menuItemIconSize +
@@ -677,7 +678,7 @@ class ChatReviewTile extends StatelessWidget {
                 size: context.sizing.menuItemIconSize,
                 color: context.colorScheme.mutedForeground,
               ),
-              SizedBox(width: spacing.s),
+              SizedBox(width: desktop ? spacing.s : spacing.xs),
               Expanded(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -710,39 +711,34 @@ class ChatReviewTile extends StatelessWidget {
               ],
             ],
           ),
-          subtitle: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (previewPending || preview != null)
-                _ReviewSubtitleSlot(
+          subtitle: previewPending || preview != null
+              ? _ReviewSubtitleSlot(
                   child: preview == null
                       ? null
                       : _ChatSubtitlePreview(preview: preview!, maxLines: 2),
-                ),
-              AxiAdaptiveRow(
-                leading: switch ((sourceLabel, account)) {
-                  (final source?, final address?) => Text(
-                    '$source · $address',
-                    semanticsLabel:
-                        '$source. ${context.l10n.chatReceivedThroughLabel(address)}',
-                    style: context.textTheme.metadata,
-                  ),
-                  (final source?, null) => Text(
-                    source,
-                    style: context.textTheme.metadata,
-                  ),
-                  (null, final address?) => Text(
-                    context.l10n.chatReceivedThroughLabel(address),
-                    style: context.textTheme.metadata,
-                  ),
-                  (null, null) => const SizedBox.shrink(),
-                },
-                trailing: timestamp == null
-                    ? const SizedBox.shrink()
-                    : Text(timestamp!, style: context.textTheme.metadata),
+                )
+              : null,
+          metadata: AxiAdaptiveRow(
+            leading: switch ((sourceLabel, account)) {
+              (final source?, final address?) => Text(
+                '$source · $address',
+                semanticsLabel:
+                    '$source. ${context.l10n.chatReceivedThroughLabel(address)}',
+                style: context.textTheme.metadata,
               ),
-            ],
+              (final source?, null) => Text(
+                source,
+                style: context.textTheme.metadata,
+              ),
+              (null, final address?) => Text(
+                context.l10n.chatReceivedThroughLabel(address),
+                style: context.textTheme.metadata,
+              ),
+              (null, null) => const SizedBox.shrink(),
+            },
+            trailing: timestamp == null
+                ? const SizedBox.shrink()
+                : Text(timestamp!, style: context.textTheme.metadata),
           ),
           actions: actions,
         ),
