@@ -6,6 +6,26 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:material_ui/material_ui.dart';
 
+class AxiSettingsLayout extends InheritedWidget {
+  const AxiSettingsLayout({
+    super.key,
+    required this.singlePage,
+    required super.child,
+  });
+
+  final bool singlePage;
+
+  static bool isSinglePage(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<AxiSettingsLayout>()
+          ?.singlePage ==
+      true;
+
+  @override
+  bool updateShouldNotify(AxiSettingsLayout oldWidget) =>
+      singlePage != oldWidget.singlePage;
+}
+
 class AxiSettingsRow extends StatelessWidget {
   const AxiSettingsRow({
     super.key,
@@ -32,13 +52,16 @@ class AxiSettingsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     final description = this.description?.trim();
+    final singlePage = AxiSettingsLayout.isSinglePage(context);
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: context.sizing.listButtonHeight),
       child: MergeSemantics(
         child: AxiAdaptiveRow(
           wrapWhenNeeded: false,
           leading: Padding(
-            padding: EdgeInsets.symmetric(vertical: spacing.s),
+            padding: singlePage
+                ? EdgeInsets.zero
+                : EdgeInsets.symmetric(vertical: spacing.s),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -72,7 +95,10 @@ class AxiSettingsRow extends StatelessWidget {
                           ),
                   ),
                 ],
-                if (status != null) ...[SizedBox(height: spacing.xs), status!],
+                if (status != null) ...[
+                  SizedBox(height: singlePage ? spacing.s : spacing.xs),
+                  status!,
+                ],
               ],
             ),
           ),

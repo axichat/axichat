@@ -563,6 +563,7 @@ class _ProfileMainView extends StatelessWidget {
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: spacing.s,
                           children: [const UpdateStatusBanner(), card],
                         ),
                       ),
@@ -578,7 +579,6 @@ class _ProfileMainView extends StatelessWidget {
                     maxWidth: sizing.desktopListMaxWidth,
                   ),
                   child: _SettingsPanel(
-                    showTopDivider: !isWideLayout,
                     isWideLayout: isWideLayout,
                     applicationVersion: applicationVersion,
                     githubStarCount: githubStarCount,
@@ -767,7 +767,7 @@ class _ProfileCardSection extends StatelessWidget {
         );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: spacing.m,
+          spacing: isWideLayout ? spacing.m : spacing.s * 3,
           children: [
             header,
             Align(
@@ -912,7 +912,6 @@ class _EditableAvatarButtonState extends State<_EditableAvatarButton> {
 
 class _SettingsPanel extends StatelessWidget {
   const _SettingsPanel({
-    required this.showTopDivider,
     required this.isWideLayout,
     required this.applicationVersion,
     required this.githubStarCount,
@@ -922,7 +921,6 @@ class _SettingsPanel extends StatelessWidget {
     required this.onNavigate,
   });
 
-  final bool showTopDivider;
   final bool isWideLayout;
   final String? applicationVersion;
   final int? githubStarCount;
@@ -933,30 +931,28 @@ class _SettingsPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SettingsControls(
-          showDivider: showTopDivider,
-          fullWidthDividers: true,
-          anchors: anchors,
-          locate: locate,
-          onAccountRecovery: () => onNavigate(ProfilePage.accountRecovery),
-          onExternalEmailAccounts: () =>
-              onNavigate(ProfilePage.externalEmailAccounts),
-          onLinkedXmppAccounts: linkedXmppAccountsAvailable
-              ? () => onNavigate(ProfilePage.linkedXmppAccounts)
-              : null,
-          onAttachments: () => onNavigate(ProfilePage.attachments),
-          onAvatar: () => onNavigate(ProfilePage.avatar),
-          onBlocklist: () => onNavigate(ProfilePage.blocklist),
-          onArchives: () => onNavigate(ProfilePage.archives),
-          onChangePassword: () => onNavigate(ProfilePage.changePassword),
-          onDeleteAccount: () => onNavigate(ProfilePage.delete),
-          applicationVersion: applicationVersion,
-          githubStarCount: githubStarCount,
-        ),
-      ],
+    return AxiSettingsLayout(
+      singlePage: !isWideLayout,
+      child: SettingsControls(
+        showDivider: !isWideLayout,
+        fullWidthDividers: true,
+        anchors: anchors,
+        locate: locate,
+        onAccountRecovery: () => onNavigate(ProfilePage.accountRecovery),
+        onExternalEmailAccounts: () =>
+            onNavigate(ProfilePage.externalEmailAccounts),
+        onLinkedXmppAccounts: linkedXmppAccountsAvailable
+            ? () => onNavigate(ProfilePage.linkedXmppAccounts)
+            : null,
+        onAttachments: () => onNavigate(ProfilePage.attachments),
+        onAvatar: () => onNavigate(ProfilePage.avatar),
+        onBlocklist: () => onNavigate(ProfilePage.blocklist),
+        onArchives: () => onNavigate(ProfilePage.archives),
+        onChangePassword: () => onNavigate(ProfilePage.changePassword),
+        onDeleteAccount: () => onNavigate(ProfilePage.delete),
+        applicationVersion: applicationVersion,
+        githubStarCount: githubStarCount,
+      ),
     );
   }
 }

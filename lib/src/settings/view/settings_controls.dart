@@ -1848,7 +1848,9 @@ class _SettingsTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final desktop = EnvScope.of(context).formFactor == FormFactor.desktop;
+    final desktop =
+        !AxiSettingsLayout.isSinglePage(context) &&
+        EnvScope.of(context).formFactor == FormFactor.desktop;
     return AxiListTile(
       paintSurface: false,
       titleWidget: child,
