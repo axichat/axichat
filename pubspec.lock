@@ -1847,13 +1847,12 @@ packages:
     source: hosted
     version: "0.28.0"
   saslprep:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: saslprep
-      sha256: "3d421d10be9513bf4459c17c5e70e7b8bc718c9fc5ad4ba5eb4f5fd27396f740"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.3"
+      path: "packages/saslprep"
+      relative: true
+    source: path
+    version: "1.0.3+axichat.1"
   serial_csv:
     dependency: transitive
     description:

@@ -1,0 +1,16 @@
+name: saslprep
+description: Axichat's fork of saslprep 1.0.3 with compact Unicode lookups.
+version: 1.0.3+axichat.1
+publish_to: none
+repository: https://github.com/konsultaner/saslprep-dart
+
+environment:
+  sdk: '>=3.8.0 <4.0.0'
+
+dependencies:
+  unorm_dart: ^0.3.0
+
+dev_dependencies:
+  crypto: ^3.0.8
+  flutter_lints: ^6.0.0
+  test: ^1.20.1
