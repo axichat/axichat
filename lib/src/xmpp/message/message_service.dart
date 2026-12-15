@@ -12102,7 +12102,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final isMucJid = _connection.getManager<LegacyOmemoManager>()?.isMucJid;
     for (final entry in result.entries) {
       final message = entry.message;
-      if (message == null) {
+      if (message == null || entry.rejected) {
         progress.complete(entry.id, LinkedXmppIngestionOutcome.skipped);
       } else if (outcomes.containsKey(entry.id) ||
           !MessageStanzaManager.consumesArchiveMessage(
@@ -19411,12 +19411,26 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (resolvedQueryId == null) {
       return;
     }
-    final keys = _calendarSyncMamWorkKeysForResult(
-      queryId: resolvedQueryId,
-      result: result,
-    ).toSet();
-    if (keys.isEmpty) {
-      return;
+    final keys = <({String mamId, String queryId})>[];
+    for (final entry in result.entries) {
+      final message = entry.message;
+      if (message == null) continue;
+      final body = message.firstTag('body')?.innerText();
+      if (body == null ||
+          body.isEmpty ||
+          !CalendarSyncMessage.isCalendarSyncEnvelope(body)) {
+        continue;
+      }
+      final key = (queryId: resolvedQueryId, mamId: entry.id);
+      if (entry.rejected) {
+        await _rejectCalendarSyncMamEnvelope(
+          key,
+          from: parseJid(message.from),
+          to: parseJid(message.to),
+          type: message.type,
+        );
+      }
+      keys.add(key);
     }
     final waits = <Future<void>>[];
     for (final key in keys) {
@@ -19462,26 +19476,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return fallbackQueryId.isEmpty ? null : fallbackQueryId;
   }
 
-  Iterable<({String mamId, String queryId})> _calendarSyncMamWorkKeysForResult({
-    required String queryId,
-    required AccountMamPage result,
-  }) sync* {
-    for (final message in result.entries) {
-      final mamId = message.id;
-      if (mamId.isEmpty) {
-        continue;
-      }
-      final body = message.message?.firstTag('body')?.innerText();
-      if (body == null || body.isEmpty) {
-        continue;
-      }
-      if (!CalendarSyncMessage.isCalendarSyncEnvelope(body)) {
-        continue;
-      }
-      yield (queryId: queryId, mamId: mamId);
-    }
-  }
-
   ({String mamId, String queryId})? _calendarSyncMamWorkKeyForEvent(
     mox.MessageEvent event,
   ) {
@@ -19495,13 +19489,29 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _rejectCalendarSyncMamEvent(mox.MessageEvent event) async {
+    if (!event.isFromMAM) return;
     final key = _calendarSyncMamWorkKeyForEvent(event);
     final body = event.extensions.get<mox.MessageBodyData>()?.body;
     final text = body != null && body.isNotEmpty ? body : event.text;
     if (key == null || !CalendarSyncMessage.isCalendarSyncEnvelope(text)) {
       return;
     }
-    if (await _legacyPersonalCalendarChat(event) == null) {
+    await _rejectCalendarSyncMamEnvelope(
+      key,
+      from: event.from,
+      to: event.to,
+      type: event.type,
+    );
+  }
+
+  Future<void> _rejectCalendarSyncMamEnvelope(
+    ({String mamId, String queryId}) key, {
+    required mox.JID? from,
+    required mox.JID? to,
+    required String? type,
+  }) async {
+    if (await _legacyPersonalCalendarChat(from: from, to: to, type: type) ==
+        null) {
       _completeCalendarSyncMamWorkKey(key);
       return;
     }
@@ -19674,7 +19684,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return true;
     }
 
-    final chatId = await _legacyPersonalCalendarChat(event);
+    final chatId = event.isFromMAM
+        ? await _legacyPersonalCalendarChat(
+            from: event.from,
+            to: event.to,
+            type: event.type,
+          )
+        : null;
     if (chatId == null) {
       final mamWorkKey = _calendarSyncMamWorkKeyForEvent(event);
       if (mamWorkKey != null) {
@@ -20350,20 +20366,25 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return _calendarMamSessions.putIfAbsent(scope, _CalendarMamSession.new);
   }
 
-  Future<String?> _legacyPersonalCalendarChat(mox.MessageEvent event) async {
+  Future<String?> _legacyPersonalCalendarChat({
+    required mox.JID? from,
+    required mox.JID? to,
+    required String? type,
+  }) async {
     final account = myJid;
-    if (!event.isFromMAM ||
-        account == null ||
-        event.type == _messageTypeGroupchat) {
+    if (account == null ||
+        from == null ||
+        to == null ||
+        type == _messageTypeGroupchat) {
       return null;
     }
-    final to = event.to.toBare().toString();
-    if (!sameBareAddress(event.from.toBare().toString(), account) ||
-        !sameBareAddress(to, account) ||
+    final chatId = to.toBare().toString();
+    if (!sameBareAddress(from.toBare().toString(), account) ||
+        !sameBareAddress(chatId, account) ||
         await _isPersonalCalendarPubSubMigrationComplete()) {
       return null;
     }
-    return to;
+    return chatId;
   }
 
   Future<CalendarMamOutcome> rehydrateCalendarFromMam() async {

@@ -9,12 +9,15 @@ import 'package:moxxmpp/moxxmpp.dart' as mox;
 enum MamPageFailure implements Exception { invalid, expiredCursor }
 
 final class AccountMamPage {
-  AccountMamPage._(this.complete, this.rsm, this.queryId, this.entries);
+  AccountMamPage._(this.complete, this.rsm, this.queryId);
   final bool complete;
   final mox.ResultSetManagement? rsm;
   final String? queryId;
 
-  final List<({String id, DateTime? timestamp, mox.Stanza? message})> entries;
+  final entries =
+      <
+        ({String id, DateTime? timestamp, mox.Stanza? message, bool rejected})
+      >[];
 }
 
 Future<T> waitForMamIngestion<T>(
@@ -49,7 +52,7 @@ final class _AccountMamRequest {
   final mox.JID? room;
   final observed = <String, DateTime?>{};
   final incomplete = <String>{};
-  final skipped = <String>{};
+  final rejectedIds = <String>{};
   final failure = Completer<mox.MAMQueryResult?>();
   String? stanzaId;
   bool? numericCompletion;
@@ -68,7 +71,7 @@ extension ArchiveMessageRejection on mox.XmppManagerBase {
       final gate = getAttributes().getManagerById<AccountMamQueryGate>(
         AccountMamQueryGate.managerId,
       );
-      gate?._queries[queryId]?.skipped.add(id);
+      gate?._queries[queryId]?.rejectedIds.add(id);
     }
     return state..done = true;
   }
@@ -118,29 +121,33 @@ final class AccountMamQueryGate extends mox.XmppManagerBase {
           (last != null && (ids.isEmpty || last != ids.last))) {
         throw MamPageFailure.invalid;
       }
-      final entries =
-          <({String id, DateTime? timestamp, mox.Stanza? message})>[];
+      final page = AccountMamPage._(
+        request.numericCompletion ?? result.complete,
+        result.rsm,
+        result.queryId,
+      );
       for (final id in ids) {
         final payload = payloads[id];
         final redactedAt = observed[id];
         if (redactedAt != null && payload == null) {
-          entries.add((id: id, timestamp: redactedAt, message: null));
+          page.entries.add((
+            id: id,
+            timestamp: redactedAt,
+            message: null,
+            rejected: false,
+          ));
         } else if (redactedAt == null && payload != null) {
-          entries.add((
+          page.entries.add((
             id: id,
             timestamp: payload.delay?.timestamp.toUtc(),
-            message: request.skipped.contains(id) ? null : payload.message,
+            message: payload.message,
+            rejected: request.rejectedIds.contains(id),
           ));
         } else {
           throw MamPageFailure.invalid;
         }
       }
-      return AccountMamPage._(
-        request.numericCompletion ?? result.complete,
-        result.rsm,
-        result.queryId,
-        entries,
-      );
+      return page;
     } finally {
       _queries.remove(id);
       _queryIdsByStanzaId.remove(request.stanzaId);

@@ -1251,7 +1251,7 @@ final class _LinkedXmppSession {
         );
         if (page.handled.contains(entry.id)) continue;
         final message = entry.message;
-        if (message == null) {
+        if (message == null || entry.rejected) {
           page.record(entry.id, LinkedXmppIngestionOutcome.skipped);
         } else if (MessageStanzaManager.consumesArchiveMessage(
           message,
