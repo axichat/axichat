@@ -118,11 +118,7 @@ class _AccessibilityFindActionRailItem extends StatelessWidget {
     final button = AxiListButton(
       semanticLabel: l10n.accessibilityActionsLabel,
       padding: EdgeInsets.all(context.spacing.s),
-      leading: Icon(
-        LucideIcons200.lifeBuoy,
-        size: context.sizing.menuItemIconSize,
-        color: collapsed ? null : context.colorScheme.mutedForeground,
-      ),
+      leading: AxiRailIcon(LucideIcons.lifeBuoy, collapsed: collapsed),
       onPressed: () => locate<AccessibilityActionBloc>().add(
         const AccessibilityMenuOpened(),
       ),
@@ -201,11 +197,7 @@ class _ProfileRailItem extends StatelessWidget {
             spacing.s,
           ),
           leading: SelfAxiAvatar(size: sizing.buttonHeightSm),
-          trailing: Icon(
-            LucideIcons200.settings,
-            size: sizing.menuItemIconSize,
-            color: collapsed ? null : context.colorScheme.mutedForeground,
-          ),
+          trailing: AxiRailIcon(LucideIcons.settings, collapsed: collapsed),
           onPressed: onBottomNavSelected == null
               ? null
               : () => onBottomNavSelected!(HomeDestination.settings.index),
@@ -278,6 +270,7 @@ class _HomeNavigationRail extends StatelessWidget {
     if (tabs.isEmpty) {
       return const SizedBox.shrink();
     }
+    final desktop = EnvScope.of(context).isDesktopPlatform;
     return AxiNowTicker(
       interval: calendarClockTickInterval,
       builder: (context, nowListenable) {
@@ -292,7 +285,7 @@ class _HomeNavigationRail extends StatelessWidget {
             for (final tab in tabs) {
               destinations.add(
                 AxiRailDestination(
-                  icon: _tabIcon(tab.id),
+                  icon: _tabIcon(tab.id, desktop: desktop),
                   label: tab.label,
                   badgeCount: badgeCounts[tab.id] ?? 0,
                 ),
@@ -301,14 +294,16 @@ class _HomeNavigationRail extends StatelessWidget {
                   destinations.length == calendarDestinationIndex) {
                 destinations.add(
                   AxiRailDestination(
-                    icon: LucideIcons200.calendarClock,
+                    icon: LucideIcons.calendarClock,
                     label: l10n.homeRailCalendar,
                     badgeCount: alertBadgeCounts.total,
                   ),
                 );
                 destinations.add(
                   AxiRailDestination(
-                    icon: LucideIcons200.video,
+                    icon: desktop
+                        ? LucideIcons200.video
+                        : LucideIcons.usersRound,
                     label: l10n.meetingsTitle,
                   ),
                 );
@@ -407,23 +402,25 @@ class _HomeNavigationRail extends StatelessWidget {
   }
 }
 
-IconData _tabIcon(HomeTab tab) {
+IconData _tabIcon(HomeTab tab, {required bool desktop}) {
   switch (tab) {
     case HomeTab.chats:
-      return LucideIcons200.messageCircle;
+      return desktop
+          ? LucideIcons200.messageCircle
+          : LucideIcons.messagesSquare;
     case HomeTab.unknownSenders:
-      return LucideIcons200.inbox;
+      return LucideIcons.inbox;
     case HomeTab.contacts:
-      return LucideIcons200.contact;
+      return desktop ? LucideIcons200.contact : LucideIcons.users;
     case HomeTab.invites:
-      return LucideIcons200.userPlus;
+      return LucideIcons.userPlus;
     case HomeTab.blocked:
-      return LucideIcons200.userX;
+      return LucideIcons.userX;
     case HomeTab.drafts:
-      return LucideIcons200.fileText;
+      return LucideIcons.fileText;
     case HomeTab.spam:
-      return LucideIcons200.shieldAlert;
+      return LucideIcons.shieldAlert;
     case HomeTab.folders:
-      return LucideIcons200.folder;
+      return LucideIcons.folder;
   }
 }

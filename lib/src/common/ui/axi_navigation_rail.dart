@@ -4,10 +4,12 @@
 import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons_200.dart';
+import 'package:shadcn_ui/shadcn_ui.dart' show LucideIcons;
 
 class AxiRailDestination {
   const AxiRailDestination({
@@ -19,6 +21,27 @@ class AxiRailDestination {
   final IconData icon;
   final String label;
   final int badgeCount;
+}
+
+class AxiRailIcon extends StatelessWidget {
+  const AxiRailIcon(this.icon, {super.key, required this.collapsed});
+
+  final IconData icon;
+  final bool collapsed;
+
+  static double sizeOf(BuildContext context) =>
+      EnvScope.maybeOf(context)?.isDesktopPlatform == true
+      ? context.sizing.menuItemIconSize
+      : context.sizing.iconButtonIconSize;
+
+  @override
+  Widget build(BuildContext context) => Icon(
+    context.actionIcon(icon),
+    size: sizeOf(context),
+    color: !collapsed && EnvScope.maybeOf(context)?.isDesktopPlatform == true
+        ? context.colorScheme.mutedForeground
+        : null,
+  );
 }
 
 class AxiNavigationRail extends StatelessWidget {
@@ -62,7 +85,7 @@ class AxiNavigationRail extends StatelessWidget {
     ).size.width.ceilToDouble();
     final compactWidth = math.max(
       sizing.navigationRailCollapsedWidth,
-      sizing.menuItemIconSize +
+      AxiRailIcon.sizeOf(context) +
           math.max(countWidth, sizing.buttonHeightSm + spacing.xs) +
           spacing.s * 5 +
           context.borderSide.width,
@@ -103,12 +126,13 @@ class AxiNavigationRail extends StatelessWidget {
     final toggle = AxiListButton(
       semanticLabel: toggleLabel,
       padding: EdgeInsets.symmetric(horizontal: spacing.s),
-      leading: Icon(
-        collapsed
+      leading: AxiRailIcon(
+        EnvScope.maybeOf(context)?.isDesktopPlatform != true
+            ? LucideIcons.menu
+            : collapsed
             ? LucideIcons200.panelLeftOpen
             : LucideIcons200.panelLeftClose,
-        size: sizing.menuItemIconSize,
-        color: compact ? null : colors.mutedForeground,
+        collapsed: compact,
       ),
       onPressed: onToggleCollapse,
       child: title,
@@ -206,11 +230,7 @@ class _AxiNavigationRailItem extends StatelessWidget {
       textStyle: context.textTheme.small,
       child: Row(
         children: [
-          Icon(
-            destination.icon,
-            size: context.sizing.menuItemIconSize,
-            color: collapsed ? null : context.colorScheme.mutedForeground,
-          ),
+          AxiRailIcon(destination.icon, collapsed: collapsed),
           SizedBox(width: spacing.s),
           Expanded(
             child: collapsed
