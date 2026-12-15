@@ -2025,7 +2025,6 @@ class _HomeScreenState extends State<HomeScreen> {
         } else {
           final attachments = await prepareSharedAttachments(
             attachments: payload.attachments,
-            optimize: false,
           );
           if (!mounted ||
               !_canHandleShareIntent ||
@@ -2059,7 +2058,6 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       final preparedAttachments = await prepareSharedAttachments(
         attachments: payload.attachments,
-        optimize: true,
       );
       if (!mounted ||
           !_canHandleShareIntent ||

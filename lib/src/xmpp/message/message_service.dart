@@ -3134,12 +3134,56 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (attachments.isEmpty) {
       return const <String>[];
     }
-    final List<String> metadataIds = <String>[];
-    for (final attachment in attachments) {
-      final metadataId = await _persistDraftAttachmentMetadata(attachment);
-      metadataIds.add(metadataId);
-    }
-    return List.unmodifiable(metadataIds);
+    final epoch = lifecycleEpoch;
+    final sessionId = uuid.v4();
+    return _dbOpReturning<XmppDatabase, List<String>>((db) async {
+      final commits = <ComposerAttachmentCommit>[];
+      final metadata = <FileMetadataData>[];
+      try {
+        for (final attachment in attachments) {
+          _requireDraftSession(epoch);
+          ComposerAttachmentStage? stage;
+          try {
+            if (attachment.metadataId == null &&
+                !await isComposerStagedAttachmentPath(attachment.path)) {
+              stage = await stageComposerAttachment(
+                source: LocalFileAttachmentImportSource(
+                  path: attachment.path,
+                  fileName: attachment.fileName,
+                  mimeType: attachment.mimeType,
+                  sizeBytes: attachment.sizeBytes,
+                ),
+                sessionId: sessionId,
+                fallbackId: uuid.v4(),
+              );
+            }
+            _requireDraftSession(epoch);
+            metadata.add(
+              await _attachmentMetadataForPersistenceInDb(
+                db,
+                stage == null ? attachment : stage.attachment,
+                committedAttachments: commits,
+              ),
+            );
+          } finally {
+            if (stage != null) {
+              await deleteComposerStagedAttachment(stage.staged);
+            }
+          }
+        }
+        await db.transaction(() async {
+          for (final entry in metadata) {
+            _requireDraftSession(epoch);
+            await db.saveFileMetadata(entry);
+          }
+          _requireDraftSession(epoch);
+        });
+        commits.clear();
+        return List.unmodifiable(metadata.map((entry) => entry.id));
+      } finally {
+        await _deleteCommittedComposerAttachments(commits);
+      }
+    });
   }
 
   Future<List<String>> cloneDraftAttachmentMetadata(
@@ -6405,38 +6449,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     _requireDraftSession(operationEpoch);
     _draftSourceId = generated;
     return generated;
-  }
-
-  Future<String> _persistDraftAttachmentMetadata(Attachment attachment) async {
-    return _dbOpReturning<XmppDatabase, String>(
-      (db) => _persistDraftAttachmentMetadataInDb(db, attachment),
-    );
-  }
-
-  Future<String> _persistDraftAttachmentMetadataInDb(
-    XmppDatabase db,
-    Attachment attachment,
-  ) async {
-    final committedAttachments = <ComposerAttachmentCommit>[];
-    final metadata = await _attachmentMetadataForPersistenceInDb(
-      db,
-      attachment,
-      committedAttachments: committedAttachments,
-    );
-    var metadataPersisted = false;
-    try {
-      await db.saveFileMetadata(metadata);
-      metadataPersisted = true;
-    } on XmppException {
-      if (!metadataPersisted) {
-        await _deleteCommittedComposerAttachments(committedAttachments);
-      }
-      rethrow;
-    } on ComposerAttachmentStagingException {
-      await _deleteCommittedComposerAttachments(committedAttachments);
-      rethrow;
-    }
-    return metadata.id;
   }
 
   Future<FileMetadataData> _attachmentMetadataForPersistenceInDb(
@@ -22241,7 +22253,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           database: downloadDatabase,
           directory: directory,
           operationEpoch: operationEpoch,
-          exemptPaths: {finalFile.path},
+          newestPath: finalFile.path,
           addedBytes: fileSizeBytes,
         ),
         operationName: 'MessageService.enforceAttachmentCacheLimit',
@@ -22357,15 +22369,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required XmppDatabase? database,
     required Directory directory,
     required int operationEpoch,
-    Set<String> exemptPaths = const <String>{},
-    int? addedBytes,
+    required String newestPath,
+    required int addedBytes,
   }) async {
     if (operationEpoch != lifecycleEpoch ||
         _attachmentCacheMaxBytes <= _attachmentCacheEmptyByteCount) {
       return;
     }
     final cachedBytes = _attachmentCacheBytes;
-    if (cachedBytes != null && addedBytes != null) {
+    if (cachedBytes != null) {
       final updatedBytes = cachedBytes + addedBytes;
       _attachmentCacheBytes = updatedBytes;
       if (updatedBytes <= _attachmentCacheMaxBytes) {
@@ -22375,12 +22387,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (!await directory.exists()) {
       return;
     }
-    final normalizedExempt = <String>{}
-      ..addAll(
-        exemptPaths
-            .map((path) => p.normalize(path.trim()))
-            .where((path) => path.isNotEmpty),
-      );
+    final newest = p.normalize(newestPath);
     final entries = <_AttachmentCacheEntry>[];
     var totalBytes = _attachmentCacheEmptyByteCount;
     await for (final entity in directory.list(
@@ -22389,9 +22396,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (operationEpoch != lifecycleEpoch) return;
       if (entity is! File) continue;
       final path = p.normalize(entity.path);
-      if (normalizedExempt.contains(path)) {
-        continue;
-      }
       final baseName = p.basename(path);
       if (baseName.startsWith(_attachmentCacheTempPrefix)) {
         continue;
@@ -22407,6 +22411,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         continue;
       }
       totalBytes += size;
+      if (path == newest) continue;
       entries.add(
         _AttachmentCacheEntry(
           file: entity,

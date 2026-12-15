@@ -5,13 +5,11 @@ import 'dart:io';
 
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/file_type_detector.dart';
-import 'package:axichat/src/email/service/attachment_optimizer.dart';
 import 'package:axichat/src/share/bloc/share_intent_cubit.dart';
 import 'package:path/path.dart' as p;
 
 Future<List<Attachment>> prepareSharedAttachments({
   required List<ShareAttachmentPayload> attachments,
-  required bool optimize,
 }) async {
   ShareAttachmentPayload.validateCount(attachments.length);
   if (attachments.isEmpty) {
@@ -51,13 +49,6 @@ Future<List<Attachment>> prepareSharedAttachments({
           mimeType: mimeType,
         ),
       );
-    }
-    if (optimize) {
-      for (var index = 0; index < prepared.length; index += 1) {
-        prepared[index] = await EmailAttachmentOptimizer.optimize(
-          prepared[index],
-        );
-      }
     }
   } on FileSystemException {
     throw ShareIntentFailure.attachmentUnavailable;

@@ -7,9 +7,10 @@ import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/attachment_import_source.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/file_type_detector.dart';
-import 'package:axichat/src/email/service/attachment_optimizer.dart';
+import 'package:flutter/foundation.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
 final class ComposerAttachmentStagingException implements Exception {
@@ -135,13 +136,7 @@ Future<ComposerAttachmentStage> stageComposerAttachment({
       sizeBytes: copiedSizeBytes > 0 ? copiedSizeBytes : sourceSizeBytes,
       mimeType: mimeType,
     );
-    final optimized = await EmailAttachmentOptimizer.optimize(stagedAttachment);
-    final finalized = await _finalizeStagedAttachment(
-      directory: directory,
-      sourceCopy: copiedFile,
-      attachment: optimized,
-      fallbackId: fallbackId,
-    );
+    final finalized = await _optimizeStagedImage(stagedAttachment);
     if (limit > 0 && finalized.sizeBytes > limit) {
       await _deleteFileIfChild(
         file: File(finalized.path),
@@ -356,30 +351,70 @@ Future<int> _sourceSizeBytes(AttachmentImportSource source) async {
   }
 }
 
-Future<Attachment> _finalizeStagedAttachment({
-  required Directory directory,
-  required File sourceCopy,
-  required Attachment attachment,
-  required String fallbackId,
-}) async {
-  final fileName = _composerAttachmentFileName(
-    fileName: attachment.fileName,
-    path: attachment.path,
-    fallback: fallbackId,
-  );
-  if (p.equals(sourceCopy.path, attachment.path)) {
-    return attachment.copyWith(fileName: fileName);
+Future<Attachment> _optimizeStagedImage(Attachment attachment) async {
+  const maxInputBytes = (kIsWeb ? 5 : 20) * 1024 * 1024;
+  if (!_mayOptimizeBelowLimit(attachment) ||
+      attachment.sizeBytes > maxInputBytes) {
+    return attachment;
   }
-  final optimizedFile = File(attachment.path);
-  final optimizedBytes = await optimizedFile.readAsBytes();
-  await sourceCopy.writeAsBytes(optimizedBytes, flush: true);
-  await _deleteFileIfChild(file: optimizedFile, directory: directory);
-  final sizeBytes = await sourceCopy.length();
+  final optimized = await compute(_encodeSmallerImage, attachment.path);
+  if (optimized == null) return attachment;
+
+  await File(attachment.path).writeAsBytes(optimized.bytes, flush: true);
   return attachment.copyWith(
-    path: sourceCopy.path,
-    fileName: fileName,
-    sizeBytes: sizeBytes > 0 ? sizeBytes : attachment.sizeBytes,
+    fileName: p.setExtension(
+      attachment.fileName,
+      optimized.jpeg ? '.jpg' : '.png',
+    ),
+    mimeType: optimized.jpeg ? 'image/jpeg' : 'image/png',
+    sizeBytes: optimized.bytes.length,
+    width: optimized.width,
+    height: optimized.height,
   );
+}
+
+({Uint8List bytes, int width, int height, bool jpeg})? _encodeSmallerImage(
+  String path,
+) {
+  const maxDecodedPixels = 40 * 1024 * 1024;
+  const maxDimension = 2048;
+  final bytes = File(path).readAsBytesSync();
+  try {
+    final decoder = img.findDecoderForData(bytes);
+    final info = decoder?.startDecode(bytes);
+    if (info == null ||
+        info.numFrames > 1 ||
+        info.width * info.height > maxDecodedPixels) {
+      return null;
+    }
+    final decoded = decoder!.decodeFrame(0);
+    if (decoded == null) return null;
+    final oriented = img.bakeOrientation(decoded);
+    final image =
+        oriented.width <= maxDimension && oriented.height <= maxDimension
+        ? oriented
+        : img.copyResize(
+            oriented,
+            width: oriented.width >= oriented.height ? maxDimension : null,
+            height: oriented.height > oriented.width ? maxDimension : null,
+            interpolation: img.Interpolation.cubic,
+          );
+    final jpeg = !image.hasAlpha;
+    final encoded = jpeg
+        ? img.encodeJpg(image, quality: 82)
+        : img.encodePng(image, level: 6);
+    if (encoded.length >= bytes.length) return null;
+    return (
+      bytes: encoded,
+      width: image.width,
+      height: image.height,
+      jpeg: jpeg,
+    );
+  } on img.ImageException {
+    return null;
+  } on FormatException {
+    return null;
+  }
 }
 
 Future<File> _copyFile({
