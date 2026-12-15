@@ -230,8 +230,6 @@
   "homeNoModules": "Aucun module disponible",
   "homeRailShowMenu": "Afficher le menu",
   "homeRailHideMenu": "Masquer le menu",
-  "homeSplitCollapseLeftPane": "Réduire le volet gauche",
-  "homeSplitExpandLeftPane": "Développer le volet gauche",
   "homeSplitResizeLeftPane": "Redimensionner le volet gauche",
   "homeSplitLeftPaneWidth": "Largeur du volet gauche : {percent} %",
   "homeRailCalendar": "Calendrier",

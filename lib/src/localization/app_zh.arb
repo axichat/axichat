@@ -230,8 +230,6 @@
   "homeNoModules": "没有可用模块",
   "homeRailShowMenu": "显示菜单",
   "homeRailHideMenu": "隐藏菜单",
-  "homeSplitCollapseLeftPane": "折叠左侧窗格",
-  "homeSplitExpandLeftPane": "展开左侧窗格",
   "homeSplitResizeLeftPane": "调整左侧窗格大小",
   "homeSplitLeftPaneWidth": "左侧窗格宽度：{percent}%",
   "homeRailCalendar": "日历",

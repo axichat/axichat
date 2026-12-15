@@ -230,8 +230,6 @@
   "homeNoModules": "Keine Module verfügbar",
   "homeRailShowMenu": "Menü anzeigen",
   "homeRailHideMenu": "Menü ausblenden",
-  "homeSplitCollapseLeftPane": "Linken Bereich einklappen",
-  "homeSplitExpandLeftPane": "Linken Bereich ausklappen",
   "homeSplitResizeLeftPane": "Größe des linken Bereichs ändern",
   "homeSplitLeftPaneWidth": "Breite des linken Bereichs: {percent} %",
   "homeRailCalendar": "Kalender",

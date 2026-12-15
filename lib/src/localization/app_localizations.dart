@@ -1264,18 +1264,6 @@ abstract class AppLocalizations {
   /// **'Hide menu'**
   String get homeRailHideMenu;
 
-  /// Tooltip and semantic label for the wide home split divider control that hides the left pane.
-  ///
-  /// In en, this message translates to:
-  /// **'Collapse left pane'**
-  String get homeSplitCollapseLeftPane;
-
-  /// Tooltip and semantic label for the wide home split divider control that restores the left pane.
-  ///
-  /// In en, this message translates to:
-  /// **'Expand left pane'**
-  String get homeSplitExpandLeftPane;
-
   /// Semantic label for the draggable wide home split divider.
   ///
   /// In en, this message translates to:

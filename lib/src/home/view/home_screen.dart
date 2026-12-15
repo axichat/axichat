@@ -2630,15 +2630,6 @@ class _HomeContentState extends State<_HomeContent> {
                             showSecondary:
                                 !split || pane.hasChatPane || hasDetail,
                             showPrimary: !showChatCalendar,
-                            primaryCollapseAvailable:
-                                navPlacement != NavPlacement.bottom &&
-                                !showChatCalendar &&
-                                (pane.hasChatPane || hasDetail),
-                            centerSecondary: false,
-                            centerPrimary: false,
-                            animatePaneChanges: true,
-                            primaryAlignment: Alignment.topLeft,
-                            secondaryAlignment: Alignment.topLeft,
                             onCompactSecondaryDismiss:
                                 _detail != null && !pane.hasChatPane
                                 ? _dismissDetail
@@ -2921,20 +2912,12 @@ class _HomeContentState extends State<_HomeContent> {
 }
 
 class _HomeSplitAdaptiveLayout extends StatefulWidget {
-  final bool showSecondary;
-
   const _HomeSplitAdaptiveLayout({
     required this.showSecondary,
     required this.primaryChild,
     required this.secondaryChild,
     required this.invertPriority,
     required this.showPrimary,
-    required this.primaryCollapseAvailable,
-    required this.centerSecondary,
-    required this.centerPrimary,
-    required this.animatePaneChanges,
-    required this.primaryAlignment,
-    required this.secondaryAlignment,
     required this.onCompactSecondaryDismiss,
     required this.secondaryPaneIdentity,
   });
@@ -2943,12 +2926,7 @@ class _HomeSplitAdaptiveLayout extends StatefulWidget {
   final Widget secondaryChild;
   final bool invertPriority;
   final bool showPrimary;
-  final bool primaryCollapseAvailable;
-  final bool centerSecondary;
-  final bool centerPrimary;
-  final bool animatePaneChanges;
-  final Alignment primaryAlignment;
-  final Alignment secondaryAlignment;
+  final bool showSecondary;
   final FutureOr<bool> Function()? onCompactSecondaryDismiss;
   final Object? secondaryPaneIdentity;
 
@@ -2958,46 +2936,15 @@ class _HomeSplitAdaptiveLayout extends StatefulWidget {
 }
 
 class _HomeSplitAdaptiveLayoutState extends State<_HomeSplitAdaptiveLayout> {
-  var _primaryCollapsed = false;
-  var _resizingPrimaryPane = false;
   double? _primaryPaneFraction;
 
-  bool get _collapseAvailable =>
-      widget.primaryCollapseAvailable && widget.showPrimary;
-
-  @override
-  void didUpdateWidget(covariant _HomeSplitAdaptiveLayout oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (_collapseAvailable || !_primaryCollapsed) {
-      return;
-    }
-    _primaryCollapsed = false;
-  }
-
-  void _setPrimaryCollapsed(bool value) {
-    if (!_collapseAvailable || _primaryCollapsed == value) {
-      return;
-    }
-    setState(() {
-      _primaryCollapsed = value;
-    });
-  }
-
   void _resizePrimaryPane(double fraction) {
-    setState(() {
-      _resizingPrimaryPane = true;
-      _primaryPaneFraction = fraction;
-    });
+    setState(() => _primaryPaneFraction = fraction);
   }
 
   Future<void> _persistPrimaryPaneFraction() async {
     final fraction = _primaryPaneFraction;
-    if (fraction == null) {
-      return;
-    }
-    setState(() {
-      _resizingPrimaryPane = false;
-    });
+    if (fraction == null) return;
     await context.read<SettingsCubit>().updateDesktopPrimaryPaneFraction(
       fraction,
     );
@@ -3005,35 +2952,18 @@ class _HomeSplitAdaptiveLayoutState extends State<_HomeSplitAdaptiveLayout> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final resizable =
-        _collapseAvailable && EnvScope.of(context).isDesktopPlatform;
-    final persistedPrimaryPaneFraction = context
-        .watch<SettingsCubit>()
-        .state
-        .desktopPrimaryPaneFraction;
+    final savedFraction = context.select<SettingsCubit, double>(
+      (cubit) => cubit.state.desktopPrimaryPaneFraction,
+    );
     return AxiAdaptiveLayout(
       invertPriority: widget.invertPriority,
       showPrimary: widget.showPrimary,
       showSecondary: widget.showSecondary,
-      centerSecondary: widget.centerSecondary,
-      centerPrimary: widget.centerPrimary,
-      animatePaneChanges: widget.animatePaneChanges && !_resizingPrimaryPane,
-      primaryAlignment: widget.primaryAlignment,
-      secondaryAlignment: widget.secondaryAlignment,
-      primaryFraction: resizable
-          ? _primaryPaneFraction ?? persistedPrimaryPaneFraction
-          : null,
-      onPrimaryFractionChanged: resizable ? _resizePrimaryPane : null,
-      onPrimaryFractionChangeEnd: resizable
-          ? _persistPrimaryPaneFraction
-          : null,
-      primaryCollapsed: _collapseAvailable && _primaryCollapsed,
-      onPrimaryCollapsedChanged: _collapseAvailable
-          ? _setPrimaryCollapsed
-          : null,
-      primaryCollapseTooltip: l10n.homeSplitCollapseLeftPane,
-      primaryExpandTooltip: l10n.homeSplitExpandLeftPane,
+      centerSecondary: false,
+      centerPrimary: false,
+      primaryFraction: _primaryPaneFraction ?? savedFraction,
+      onPrimaryFractionChanged: _resizePrimaryPane,
+      onPrimaryFractionChangeEnd: _persistPrimaryPaneFraction,
       onCompactSecondaryDismiss: widget.onCompactSecondaryDismiss,
       secondaryPaneIdentity: widget.secondaryPaneIdentity,
       primaryChild: widget.primaryChild,

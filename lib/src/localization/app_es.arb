@@ -230,8 +230,6 @@
   "homeNoModules": "No hay módulos disponibles",
   "homeRailShowMenu": "Mostrar menú",
   "homeRailHideMenu": "Ocultar menú",
-  "homeSplitCollapseLeftPane": "Contraer panel izquierdo",
-  "homeSplitExpandLeftPane": "Expandir panel izquierdo",
   "homeSplitResizeLeftPane": "Cambiar tamaño del panel izquierdo",
   "homeSplitLeftPaneWidth": "Ancho del panel izquierdo: {percent} %",
   "homeRailCalendar": "Calendario",

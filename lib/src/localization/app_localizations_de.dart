@@ -732,12 +732,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get homeRailHideMenu => 'Menü ausblenden';
 
   @override
-  String get homeSplitCollapseLeftPane => 'Linken Bereich einklappen';
-
-  @override
-  String get homeSplitExpandLeftPane => 'Linken Bereich ausklappen';
-
-  @override
   String get homeSplitResizeLeftPane => 'Größe des linken Bereichs ändern';
 
   @override
