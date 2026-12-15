@@ -734,7 +734,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   int _referencedMessagesGeneration = 0;
   StreamSubscription<List<RelatedChatHistoryPreview>>?
   _relatedChatHistorySubscription;
-  DraftCausalToken? _draftRevisionWithoutSubmission;
   String? _relatedChatHistoryPrincipalChatId;
   StreamSubscription<LinkedXmppAccountStatus?>?
   _linkedXmppAccountStatusSubscription;
@@ -7881,19 +7880,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
       final resendMayDuplicate =
           !shouldClearComposer &&
-          ((draftCausalToken?.mayHaveBeenSent == true &&
-                  draftCausalToken != _draftRevisionWithoutSubmission) ||
+          (draftCausalToken?.mayHaveBeenSent == true ||
               sendProgress.resendMayDuplicate);
-      _draftRevisionWithoutSubmission =
-          emailBundleFailed && !resendMayDuplicate && !shouldClearComposer
-          ? preparedDraft?.causalToken
-          : null;
       final remainingCheckpoint =
           preparedCheckpoint != null &&
               !shouldClearComposer &&
-              !resendMayDuplicate &&
-              attachmentsViaXmpp &&
-              !requiresEmail
+              !resendMayDuplicate
           ? await _messageService.markDraftNotSubmitted(
               preparedCheckpoint,
               previous: draftCausalToken,

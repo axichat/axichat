@@ -982,10 +982,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
             final preparedDraft = preparedCheckpoint?.draft;
             if (!outcome.succeeded) {
               final checkpoint = preparedCheckpoint;
-              if (checkpoint != null &&
-                  outcome.blocked &&
-                  attachments.isNotEmpty &&
-                  recipients.includedRecipients.hasXmppRecipients) {
+              if (checkpoint != null && outcome.blocked) {
                 preparedCheckpoint = await _messageService
                     .markDraftNotSubmitted(
                       checkpoint,
