@@ -2435,12 +2435,6 @@ class HomeDetailScope extends InheritedWidget {
 
   final bool detailOnly;
 
-  static bool isDetailOnly(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<HomeDetailScope>()
-          ?.detailOnly ==
-      true;
-
   static HomeDetailScope? forTab(BuildContext context, HomeTab tab) {
     final scope = context.getInheritedWidgetOfExactType<HomeDetailScope>();
     return scope?.destination == tab ? scope : null;
@@ -2465,6 +2459,46 @@ class HomeDetailScope extends InheritedWidget {
       destination != oldWidget.destination ||
       selectedKey != oldWidget.selectedKey ||
       _owner != oldWidget._owner;
+}
+
+class HomeDetailHeader extends StatelessWidget {
+  const HomeDetailHeader({super.key, required this.label, this.busy = false});
+
+  final String label;
+
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final onlyDetail = context
+        .dependOnInheritedWidgetOfExactType<HomeDetailScope>()!
+        .detailOnly;
+    final tooltip = onlyDetail
+        ? context.l10n.commonBack
+        : MaterialLocalizations.of(context).closeButtonTooltip;
+    final dismiss = AxiIconButton.ghost(
+      iconData: onlyDetail ? LucideIcons.arrowLeft : LucideIcons.x,
+      tooltip: tooltip,
+      semanticLabel: tooltip,
+      onPressed: busy ? null : () => Navigator.of(context).maybePop(),
+    );
+    final title = AxiSelectionArea(
+      child: Text(label, style: context.pageTitleTextStyle),
+    );
+    return AxiAppBar(
+      showTitle: false,
+      leading: onlyDetail
+          ? Row(
+              spacing: context.spacing.s,
+              children: [
+                dismiss,
+                Flexible(child: title),
+              ],
+            )
+          : title,
+      trailing: onlyDetail ? null : dismiss,
+    );
+  }
 }
 
 class _HomeContent extends StatefulWidget {

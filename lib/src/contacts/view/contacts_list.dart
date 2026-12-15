@@ -24,7 +24,7 @@ import 'package:axichat/src/folders/bloc/folders_cubit.dart';
 import 'package:axichat/src/folders/view/folder_picker_sheet.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/home/view/home_screen.dart'
-    show HomeScreen, HomeDetailScope;
+    show HomeScreen, HomeDetailHeader, HomeDetailScope;
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
@@ -275,7 +275,10 @@ class _LinkedRosterContactDetails extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _ContactPaneHeader(busy: busy),
+          HomeDetailHeader(
+            label: context.l10n.contactsDetailsSectionTitle,
+            busy: busy,
+          ),
           Expanded(child: SingleChildScrollView(child: details)),
         ],
       );
@@ -1277,45 +1280,6 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
   }
 }
 
-class _ContactPaneHeader extends StatelessWidget {
-  const _ContactPaneHeader({required this.busy});
-
-  final bool busy;
-
-  @override
-  Widget build(BuildContext context) {
-    final onlyDetail = HomeDetailScope.isDetailOnly(context);
-    final tooltip = onlyDetail
-        ? context.l10n.commonBack
-        : MaterialLocalizations.of(context).closeButtonTooltip;
-    final dismiss = AxiIconButton.ghost(
-      iconData: onlyDetail ? LucideIcons.arrowLeft : LucideIcons.x,
-      tooltip: tooltip,
-      semanticLabel: tooltip,
-      onPressed: busy ? null : () => Navigator.of(context).maybePop(),
-    );
-    final title = AxiSelectionArea(
-      child: Text(
-        context.l10n.contactsDetailsSectionTitle,
-        style: context.pageTitleTextStyle,
-      ),
-    );
-    return AxiAppBar(
-      showTitle: false,
-      leading: onlyDetail
-          ? Row(
-              spacing: context.spacing.s,
-              children: [
-                dismiss,
-                Flexible(child: title),
-              ],
-            )
-          : title,
-      trailing: onlyDetail ? null : dismiss,
-    );
-  }
-}
-
 class _ContactDetailsSheet extends StatefulWidget {
   const _ContactDetailsSheet({
     required this.inPane,
@@ -1406,7 +1370,10 @@ class _ContactDetailsSheetState extends State<_ContactDetailsSheet> {
           builder: (context, state) {
             final spacing = context.spacing;
             final header = widget.inPane
-                ? _ContactPaneHeader(busy: busy)
+                ? HomeDetailHeader(
+                    label: context.l10n.contactsDetailsSectionTitle,
+                    busy: busy,
+                  )
                 : AxiSheetHeader(
                     title: Text(context.l10n.contactsDetailsSectionTitle),
                     onClose: busy

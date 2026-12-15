@@ -10,7 +10,7 @@ import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/home/view/home_screen.dart'
-    show HomeScreen, HomeDetailScope;
+    show HomeScreen, HomeDetailHeader, HomeDetailScope;
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/attachments/view/attachment_gallery_view.dart';
@@ -141,6 +141,7 @@ Future<void> showEmailMessageReader(
       ),
     ],
     child: EmailMessageReader(
+      inPane: pane != null,
       chatId: chatId,
       stanzaId: stanzaId,
       original: original,
@@ -177,7 +178,9 @@ class EmailMessageReader extends StatefulWidget {
     required this.chatId,
     required this.stanzaId,
     this.original,
+    this.inPane = false,
   });
+  final bool inPane;
   final String chatId;
   final String stanzaId;
   final ({bool allowRemoteActivity, bool imagesApproved, bool renderHtml})?
@@ -782,6 +785,179 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
         final original = widget.original;
         final fromMailbox =
             view != null && view.message.requiresMailboxDeletion(view.chat);
+        final title = original == null
+            ? context.l10n.providerSpamPreview
+            : original.renderHtml
+            ? context.l10n.meetingOriginalEmailTitle
+            : context.l10n.meetingEmailMessageLabel;
+        final body = state.phase == EmailReaderPhase.loading
+            ? original == null
+                  ? const Center(child: AxiProgressIndicator())
+                  : const _OriginalEmailLoading()
+            : view == null || state.phase != EmailReaderPhase.ready
+            ? Center(
+                heightFactor: original == null ? null : 1,
+                child: Text(
+                  state.phase == EmailReaderPhase.deleted
+                      ? context.l10n.chatDeletionSuccess
+                      : context.l10n.chatHistoryTargetUnavailable,
+                  style: context.textTheme.muted,
+                ),
+              )
+            : original != null
+            ? ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: context.sizing.attachmentPreviewExtent,
+                ),
+                child: SingleChildScrollView(
+                  child: _OriginalEmailReaderBody(
+                    view: view,
+                    state: state,
+                    renderHtml: original.renderHtml,
+                    allowRemoteActivity: original.allowRemoteActivity,
+                    imagesApproved: original.imagesApproved,
+                    readOriginal: (view) => context
+                        .read<EmailMessageReaderCubit>()
+                        .readOriginalBody(view),
+                  ),
+                ),
+              )
+            : SingleChildScrollView(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AxiSelectionArea(
+                      child: Text(
+                        view.message.subject?.isNotEmpty == true
+                            ? view.message.subject!
+                            : context.l10n.draftNoSubject,
+                        style: context.textTheme.pageTitle,
+                      ),
+                    ),
+                    SizedBox(height: context.spacing.s),
+                    Text(
+                      view.message.senderJid,
+                      style: context.textTheme.small.strong,
+                    ),
+                    if (view.chat.accountJid case final String account)
+                      AccountAddressLabel(address: account),
+                    if (view.message.timestamp case final DateTime timestamp)
+                      Text(
+                        MaterialLocalizations.of(context).formatFullDate(
+                          context.displayTimeZone.display(timestamp),
+                        ),
+                        style: context.textTheme.metadata,
+                      ),
+                    if (view.message.providerSpam)
+                      Text(
+                        context.l10n.spamSourceProvider,
+                        style: context.textTheme.muted,
+                      ),
+                    SizedBox(height: context.spacing.m),
+                    _StoredEmailReaderBody(view: view, state: state),
+                    for (final metadata in view.attachments.values)
+                      Padding(
+                        key: ValueKey(metadata.id),
+                        padding: EdgeInsets.only(top: context.spacing.s),
+                        child: AttachmentGalleryTile(
+                          metadata: metadata,
+                          metadataPending: false,
+                          allowed: true,
+                          downloadDelegate: AttachmentDownloadDelegate(
+                            () => context
+                                .read<EmailMessageReaderCubit>()
+                                .downloadAttachment(metadata.id),
+                          ),
+                          metadataReloadDelegate:
+                              AttachmentMetadataReloadDelegate(
+                                () => context
+                                    .read<EmailMessageReaderCubit>()
+                                    .reloadMetadata(metadata.id),
+                              ),
+                          onAllowPressed: null,
+                          metaText: null,
+                        ),
+                      ),
+                    SizedBox(height: context.spacing.m),
+                    _EmailReaderActions(
+                      view: view,
+                      actions: messageActions(
+                        context,
+                        reader: true,
+                        message: view.message,
+                        detailId: (widget.chatId, widget.stanzaId),
+                        self: !view.message.received,
+                        watchMailboxDeletion: fromMailbox
+                            ? () => context
+                                  .read<EmailMessageReaderCubit>()
+                                  .watchMailboxDeletion(view.message)
+                            : null,
+                        providerSpamUpdating: state.pending.contains(
+                          EmailReaderOperation.move,
+                        ),
+                        providerSpamFailed:
+                            state.failure == EmailReaderFailure.move,
+                        deletionPending: state.pending.contains(
+                          EmailReaderOperation.delete,
+                        ),
+                        onSpamRequested: ({required bool spam}) => context
+                            .read<EmailMessageReaderCubit>()
+                            .move(spam: spam),
+                        onDelete: () => _delete(fromMailbox: fromMailbox),
+                        replyLoading:
+                            _pendingDraftAction == _ReaderDraftAction.reply ||
+                            _pendingDraftAction == _ReaderDraftAction.replyAll,
+                        onReply: _pendingDraftAction == null
+                            ? () => _compose(view, _ReaderDraftAction.reply)
+                            : null,
+                        onReplyAll: _pendingDraftAction == null
+                            ? () => _compose(view, _ReaderDraftAction.replyAll)
+                            : null,
+                        onForward: _pendingDraftAction == null
+                            ? () => _compose(view, _ReaderDraftAction.forward)
+                            : null,
+                        copyEnabled: _copyOperation == null,
+                        onCopySubject: () =>
+                            _copyText(view.message.displaySubject ?? ''),
+                        onCopy: view.readableText.isEmpty
+                            ? null
+                            : () => _copyText(view.readableText),
+                        onShare: _sharing == null && view.plainText.isNotEmpty
+                            ? () => _share(view)
+                            : null,
+                        shareLoading: _sharing != null,
+                        onDetails: () => _details(view),
+                      ),
+                    ),
+                    if (!view.message.providerSpam &&
+                        view.message.providerSpamMoveTarget == null)
+                      Padding(
+                        padding: EdgeInsets.only(top: context.spacing.s),
+                        child: AxiButton.secondary(
+                          onPressed: () => Navigator.of(
+                            context,
+                          ).pop(_ReaderDestination(view.message)),
+                          child: Text(context.l10n.chatMessageOpenChat),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+        if (widget.inPane) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              HomeDetailHeader(label: title),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.all(context.spacing.m),
+                  child: body,
+                ),
+              ),
+            ],
+          );
+        }
         return Padding(
           padding: EdgeInsets.all(context.spacing.m),
           child: ConstrainedBox(
@@ -797,14 +973,7 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        original == null
-                            ? context.l10n.providerSpamPreview
-                            : original.renderHtml
-                            ? context.l10n.meetingOriginalEmailTitle
-                            : context.l10n.meetingEmailMessageLabel,
-                        style: context.textTheme.sectionTitle,
-                      ),
+                      child: Text(title, style: context.textTheme.sectionTitle),
                     ),
                     ModalCloseButton(
                       onPressed: () => Navigator.of(context).pop(),
@@ -812,189 +981,7 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                   ],
                 ),
                 SizedBox(height: context.spacing.m),
-                Flexible(
-                  child: state.phase == EmailReaderPhase.loading
-                      ? original == null
-                            ? const Center(child: AxiProgressIndicator())
-                            : const _OriginalEmailLoading()
-                      : view == null || state.phase != EmailReaderPhase.ready
-                      ? Center(
-                          heightFactor: original == null ? null : 1,
-                          child: Text(
-                            state.phase == EmailReaderPhase.deleted
-                                ? context.l10n.chatDeletionSuccess
-                                : context.l10n.chatHistoryTargetUnavailable,
-                            style: context.textTheme.muted,
-                          ),
-                        )
-                      : original != null
-                      ? ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minHeight: context.sizing.attachmentPreviewExtent,
-                          ),
-                          child: SingleChildScrollView(
-                            child: _OriginalEmailReaderBody(
-                              view: view,
-                              state: state,
-                              renderHtml: original.renderHtml,
-                              allowRemoteActivity: original.allowRemoteActivity,
-                              imagesApproved: original.imagesApproved,
-                              readOriginal: (view) => context
-                                  .read<EmailMessageReaderCubit>()
-                                  .readOriginalBody(view),
-                            ),
-                          ),
-                        )
-                      : SingleChildScrollView(
-                          padding: EdgeInsets.zero,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              AxiSelectionArea(
-                                child: Text(
-                                  view.message.subject?.isNotEmpty == true
-                                      ? view.message.subject!
-                                      : context.l10n.draftNoSubject,
-                                  style: context.textTheme.pageTitle,
-                                ),
-                              ),
-                              SizedBox(height: context.spacing.s),
-                              Text(
-                                view.message.senderJid,
-                                style: context.textTheme.small.strong,
-                              ),
-                              if (view.chat.accountJid
-                                  case final String account)
-                                AccountAddressLabel(address: account),
-                              if (view.message.timestamp
-                                  case final DateTime timestamp)
-                                Text(
-                                  MaterialLocalizations.of(
-                                    context,
-                                  ).formatFullDate(
-                                    context.displayTimeZone.display(timestamp),
-                                  ),
-                                  style: context.textTheme.metadata,
-                                ),
-                              if (view.message.providerSpam)
-                                Text(
-                                  context.l10n.spamSourceProvider,
-                                  style: context.textTheme.muted,
-                                ),
-                              SizedBox(height: context.spacing.m),
-                              _StoredEmailReaderBody(view: view, state: state),
-                              for (final metadata in view.attachments.values)
-                                Padding(
-                                  key: ValueKey(metadata.id),
-                                  padding: EdgeInsets.only(
-                                    top: context.spacing.s,
-                                  ),
-                                  child: AttachmentGalleryTile(
-                                    metadata: metadata,
-                                    metadataPending: false,
-                                    allowed: true,
-                                    downloadDelegate:
-                                        AttachmentDownloadDelegate(
-                                          () => context
-                                              .read<EmailMessageReaderCubit>()
-                                              .downloadAttachment(metadata.id),
-                                        ),
-                                    metadataReloadDelegate:
-                                        AttachmentMetadataReloadDelegate(
-                                          () => context
-                                              .read<EmailMessageReaderCubit>()
-                                              .reloadMetadata(metadata.id),
-                                        ),
-                                    onAllowPressed: null,
-                                    metaText: null,
-                                  ),
-                                ),
-                              SizedBox(height: context.spacing.m),
-                              _EmailReaderActions(
-                                view: view,
-                                actions: messageActions(
-                                  context,
-                                  reader: true,
-                                  message: view.message,
-                                  detailId: (widget.chatId, widget.stanzaId),
-                                  self: !view.message.received,
-                                  watchMailboxDeletion: fromMailbox
-                                      ? () => context
-                                            .read<EmailMessageReaderCubit>()
-                                            .watchMailboxDeletion(view.message)
-                                      : null,
-                                  providerSpamUpdating: state.pending.contains(
-                                    EmailReaderOperation.move,
-                                  ),
-                                  providerSpamFailed:
-                                      state.failure == EmailReaderFailure.move,
-                                  deletionPending: state.pending.contains(
-                                    EmailReaderOperation.delete,
-                                  ),
-                                  onSpamRequested: ({required bool spam}) =>
-                                      context
-                                          .read<EmailMessageReaderCubit>()
-                                          .move(spam: spam),
-                                  onDelete: () =>
-                                      _delete(fromMailbox: fromMailbox),
-                                  replyLoading:
-                                      _pendingDraftAction ==
-                                          _ReaderDraftAction.reply ||
-                                      _pendingDraftAction ==
-                                          _ReaderDraftAction.replyAll,
-                                  onReply: _pendingDraftAction == null
-                                      ? () => _compose(
-                                          view,
-                                          _ReaderDraftAction.reply,
-                                        )
-                                      : null,
-                                  onReplyAll: _pendingDraftAction == null
-                                      ? () => _compose(
-                                          view,
-                                          _ReaderDraftAction.replyAll,
-                                        )
-                                      : null,
-                                  onForward: _pendingDraftAction == null
-                                      ? () => _compose(
-                                          view,
-                                          _ReaderDraftAction.forward,
-                                        )
-                                      : null,
-                                  copyEnabled: _copyOperation == null,
-                                  onCopySubject: () => _copyText(
-                                    view.message.displaySubject ?? '',
-                                  ),
-                                  onCopy: view.readableText.isEmpty
-                                      ? null
-                                      : () => _copyText(view.readableText),
-                                  onShare:
-                                      _sharing == null &&
-                                          view.plainText.isNotEmpty
-                                      ? () => _share(view)
-                                      : null,
-                                  shareLoading: _sharing != null,
-                                  onDetails: () => _details(view),
-                                ),
-                              ),
-                              if (!view.message.providerSpam &&
-                                  view.message.providerSpamMoveTarget == null)
-                                Padding(
-                                  padding: EdgeInsets.only(
-                                    top: context.spacing.s,
-                                  ),
-                                  child: AxiButton.secondary(
-                                    onPressed: () => Navigator.of(
-                                      context,
-                                    ).pop(_ReaderDestination(view.message)),
-                                    child: Text(
-                                      context.l10n.chatMessageOpenChat,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                ),
+                Flexible(child: body),
               ],
             ),
           ),
