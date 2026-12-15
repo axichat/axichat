@@ -13,6 +13,7 @@ import 'package:json_annotation/json_annotation.dart'
 import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:uuid/uuid.dart';
 import 'package:axichat/src/common/async_queue.dart';
+import 'package:axichat/src/xmpp/xmpp_service.dart' show XmppAbortedException;
 
 import 'package:axichat/src/calendar/constants.dart';
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
@@ -57,6 +58,24 @@ final class _CalendarTaskEditRequested implements CalendarEvent {
 
   final CalendarEvent edit;
   final Completer<CalendarFailure?> result;
+}
+
+final class _SelectionSaveRequested implements CalendarEvent {
+  const _SelectionSaveRequested(
+    this.owners,
+    this.edit,
+    this.reminders,
+    this.result,
+  );
+
+  final Map<String, CalendarTask> owners;
+  final CalendarSelectionEdited? edit;
+  final CalendarSelectionRemindersChanged? reminders;
+  final Completer<CalendarSelectionSaveResult> result;
+}
+
+final class _CalendarQueueBarrier implements CalendarEvent {
+  final reached = Completer<void>();
 }
 
 enum _CalendarHistoryAction { undo, redo, targetedUndo, rollback }
@@ -113,6 +132,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     );
     on<CalendarStarted>(_onStarted);
     on<CalendarDataChanged>(_onDataChanged);
+    on<_CalendarQueueBarrier>((event, emit) => event.reached.complete());
     on<CalendarReminderPermissionsRequested>(_onReminderPermissionsRequested);
     on<CalendarItemRemindersChanged>(_onItemRemindersChanged);
     on<_CalendarReminderRulesSubscriptionRequested>(
@@ -218,6 +238,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         endDelta: event.endDelta ?? Duration.zero,
       ),
     );
+    on<_SelectionSaveRequested>(_onSelectionSaveRequested);
     on<CalendarSelectionRemindersChanged>(_onSelectionRemindersChanged);
     on<CalendarSelectionIdsAdded>(_onSelectionIdsAdded);
     on<CalendarSelectionIdsRemoved>(_onSelectionIdsRemoved);
@@ -262,7 +283,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     CalendarEvent Function(Completer<T>) event,
     T cancelled,
   ) async {
-    if (isClosed) return cancelled;
+    if (_closing != null || isClosed) return cancelled;
     final result = Completer<T>();
     final observation = stream.listen(
       (_) {},
@@ -305,9 +326,10 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   );
 
   Future<CalendarFailure?> saveTaskEdit(CalendarEvent edit) async {
-    if (edit is! CalendarTaskEdit &&
-        edit is! CalendarTaskOccurrenceUpdated &&
-        edit is! CalendarSelectionEdited) {
+    if (edit is CalendarSelectionEdited) {
+      return (await saveSelection(edit: edit)).taskFailure;
+    }
+    if (edit is! CalendarTaskEdit && edit is! CalendarTaskOccurrenceUpdated) {
       throw ArgumentError.value(edit, 'edit', 'Expected a task edit.');
     }
     return _request<CalendarFailure?>(
@@ -316,17 +338,98 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     );
   }
 
+  Future<CalendarSelectionSaveResult> saveSelection({
+    CalendarSelectionEdited? edit,
+    CalendarSelectionRemindersChanged? reminders,
+  }) async {
+    const invalid = CalendarSelectionSaveResult(
+      taskFailure: CalendarFailure.taskNotFound,
+    );
+    final ids = state.selectedTaskIds;
+    if (ids.isEmpty ||
+        (edit == null && reminders == null) ||
+        (edit != null && !setEquals(edit.taskIds, ids))) {
+      return invalid;
+    }
+    final owners = <String, CalendarTask>{};
+    for (final id in ids) {
+      final target = state.model.resolveTaskTarget(id);
+      if (target == null) return invalid;
+      owners[id] = target.stored;
+    }
+    if (reminders != null &&
+        (reminders.taskIds.isEmpty ||
+            !owners.values
+                .map((task) => task.id)
+                .toSet()
+                .containsAll(reminders.taskIds))) {
+      return invalid;
+    }
+    return _request<CalendarSelectionSaveResult>(
+      (result) => _SelectionSaveRequested(owners, edit, reminders, result),
+      const CalendarSelectionSaveResult(
+        taskFailure: CalendarFailure.updateFailed,
+      ),
+    );
+  }
+
+  Future<void> _onSelectionSaveRequested(
+    _SelectionSaveRequested request,
+    Emitter<CalendarState> emit,
+  ) async {
+    final edit = request.edit;
+    final reminders = request.reminders;
+    try {
+      if (edit != null) {
+        final failure = await _calendarWrites.run(
+          () => _onSelectionEdited(
+            edit,
+            emit,
+            editorSave: true,
+            owners: request.owners,
+          ),
+        );
+        if (failure != null) {
+          request.result.complete(
+            CalendarSelectionSaveResult(taskFailure: failure),
+          );
+          return;
+        }
+      }
+      final failed = reminders == null
+          ? const <String>{}
+          : await _saveSelectionReminders(reminders, emit);
+      request.result.complete(
+        CalendarSelectionSaveResult(
+          failedReminderIds: {
+            for (final id in failed)
+              if (state.model.tasks.containsKey(id)) id,
+          },
+          removedTasks: {
+            for (final task in request.owners.values)
+              if ((edit != null || reminders!.taskIds.contains(task.id)) &&
+                  !state.model.tasks.containsKey(task.id))
+                task.id: task.title,
+          },
+        ),
+      );
+    } finally {
+      if (!request.result.isCompleted) {
+        request.result.complete(
+          const CalendarSelectionSaveResult(
+            taskFailure: CalendarFailure.updateFailed,
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _onTaskEditRequested(
     _CalendarTaskEditRequested event,
     Emitter<CalendarState> emit,
   ) async {
     try {
       final failure = switch (event.edit) {
-        CalendarSelectionEdited edit => await _onSelectionEdited(
-          edit,
-          emit,
-          editorSave: true,
-        ),
         CalendarTaskEdit edit => await _saveEditorChanges(edit, emit),
         CalendarTaskOccurrenceUpdated edit => await _onTaskOccurrenceUpdated(
           edit,
@@ -934,12 +1037,12 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     Emitter<CalendarState> emit,
   ) => _saveReminderEdits({event.actionKey}, () => [event], emit);
 
-  Future<void> _saveReminderEdits(
+  Future<Set<String>> _saveReminderEdits(
     Set<String> actionKeys,
     List<CalendarItemRemindersChanged> Function() prepareEdits,
     Emitter<CalendarState> emit,
   ) async {
-    if (actionKeys.isEmpty) return;
+    if (actionKeys.isEmpty) return const {};
     emit(
       state.copyWith(
         pendingReminderSaves: {
@@ -950,32 +1053,21 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       ),
     );
     try {
-      await _reminderWrites.run(() async {
+      return await _reminderWrites.run(() async {
         emit(
           state.copyWith(
             failedReminderEdits: {...state.failedReminderEdits}
               ..removeWhere((key, _) => actionKeys.contains(key)),
           ),
         );
-        final edits = prepareEdits();
-        try {
-          for (final edit in edits) {
-            _validateReminderEdit(edit);
-          }
-        } on CalendarTaskNotFoundException {
-          for (final edit in edits) {
-            _emitReminderFailure(edit, emit);
-          }
-          return;
-        } on FormatException {
-          for (final edit in edits) {
-            _emitReminderFailure(edit, emit);
-          }
-          return;
-        }
-        for (final edit in edits) {
+        final failed = <String>{};
+        for (final edit in prepareEdits()) {
           await _saveItemReminder(edit, emit);
+          if (state.failedReminderEdits.containsKey(edit.actionKey)) {
+            failed.add(edit.itemId);
+          }
         }
+        return failed;
       });
     } finally {
       emit(
@@ -1038,6 +1130,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     Emitter<CalendarState> emit,
   ) async {
     try {
+      _requireStorage();
       _validateReminderEdit(event);
       final service = _reminderService;
       final value = event.preferences.normalizedWithAlarms(
@@ -1105,6 +1198,8 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
           }
         });
       }
+    } on XmppAbortedException {
+      _emitReminderFailure(event, emit);
     } on CalendarStorageException {
       _emitReminderFailure(event, emit);
     } on CalendarTaskNotFoundException {
@@ -1967,7 +2062,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       );
       await onDayEventAdded(dayEvent);
       if (_reminderService != null && event.reminders != null) {
-        add(
+        super.add(
           CalendarItemRemindersChanged(
             kind: ReminderKind.dayEvent,
             itemId: dayEvent.id,
@@ -2313,10 +2408,11 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     CalendarSelectionEdited edit,
     Emitter<CalendarState> emit, {
     bool editorSave = false,
+    Map<String, CalendarTask>? owners,
   }) async {
     try {
       if (edit.taskIds.isEmpty ||
-          !setEquals(edit.taskIds, state.selectedTaskIds)) {
+          (owners == null && !setEquals(edit.taskIds, state.selectedTaskIds))) {
         throw const CalendarValidationException(
           'selection',
           'Selection changed',
@@ -2325,8 +2421,13 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       final model = state.model;
       final groups = <String, List<CalendarTask>>{};
       for (final id in edit.taskIds) {
+        final owner = owners?[id];
+        if (owner != null && !model.tasks.containsKey(owner.id)) continue;
         final target = model.resolveTaskTarget(id);
-        if (target == null) throw CalendarTaskNotFoundException(id);
+        if (target == null ||
+            (owners != null && owner?.id != target.stored.id)) {
+          throw CalendarTaskNotFoundException(id);
+        }
         groups.putIfAbsent(target.stored.id, () => []).add(target.instance);
       }
 
@@ -2398,7 +2499,9 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         updates,
         emit,
         editorSave: editorSave,
-        selectedTaskIds: selection,
+        selectedTaskIds: setEquals(edit.taskIds, state.selectedTaskIds)
+            ? selection
+            : null,
       );
       return null;
     } on CalendarException catch (error) {
@@ -2508,24 +2611,38 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   Future<void> _onSelectionRemindersChanged(
     CalendarSelectionRemindersChanged event,
     Emitter<CalendarState> emit,
-  ) {
-    final taskIds = event.taskIds;
-    return _saveReminderEdits(
-      {for (final id in taskIds) 'task:$id'},
-      () => [
-        for (final id in taskIds)
-          CalendarItemRemindersChanged(
-            kind: ReminderKind.task,
-            itemId: id,
-            preferences:
-                (state.taskForId(id)?.effectiveReminders ??
-                        ReminderPreferences.defaults())
-                    .withOffsets(event.offsets),
-          ),
-      ],
-      emit,
-    );
+  ) async {
+    if (event.taskIds.any((id) => state.model.tasks[id]?.id != id)) {
+      for (final edit in _selectionReminderEdits(event)) {
+        _emitReminderFailure(edit, emit);
+      }
+      return;
+    }
+    await _saveSelectionReminders(event, emit);
   }
+
+  Future<Set<String>> _saveSelectionReminders(
+    CalendarSelectionRemindersChanged event,
+    Emitter<CalendarState> emit,
+  ) => _saveReminderEdits(
+    {for (final id in event.taskIds) 'task:$id'},
+    () => _selectionReminderEdits(event),
+    emit,
+  );
+
+  List<CalendarItemRemindersChanged> _selectionReminderEdits(
+    CalendarSelectionRemindersChanged event,
+  ) => [
+    for (final id in event.taskIds)
+      CalendarItemRemindersChanged(
+        kind: ReminderKind.task,
+        itemId: id,
+        preferences:
+            (state.taskForId(id)?.effectiveReminders ??
+                    ReminderPreferences.defaults())
+                .withOffsets(event.offsets),
+      ),
+  ];
 
   Set<String> _selectionGroupFor(String id) => <String>{id};
 
@@ -3589,7 +3706,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       );
     }
     if (_reminderService != null && reminders != null) {
-      add(
+      super.add(
         CalendarItemRemindersChanged(
           kind: ReminderKind.task,
           itemId: task.id,
@@ -3749,16 +3866,36 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     return next;
   }
 
+  Future<void>? _closing;
+
   @override
-  Future<void> close() async {
+  void add(CalendarEvent event) {
+    if (_closing != null) return;
+    super.add(event);
+  }
+
+  @protected
+  Future<void> stopCalendarObservation() async {}
+
+  Future<void> _flushDispatch() {
+    final barrier = _CalendarQueueBarrier();
+    super.add(barrier);
+    return barrier.reached.future;
+  }
+
+  @override
+  Future<void> close() => _closing ??= () async {
     _reminderRefreshTimer?.cancel();
-    await super.close();
+    await stopCalendarObservation();
+    await _flushDispatch();
     await _calendarWrites.pending;
+    await _flushDispatch();
     await _reminderWrites.pending;
+    await super.close();
     _reminderRefreshTimer?.cancel();
     final source = _reminderSource;
     if (source != null) await _reminderController?.releaseSource(source);
-  }
+  }();
 
   @protected
   Future<void> onCriticalPathsChanged(CalendarModel model) async {}

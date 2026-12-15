@@ -25,6 +25,19 @@ import 'package:axichat/src/localization/app_localizations.dart';
 part 'calendar_state.freezed.dart';
 
 @immutable
+class CalendarSelectionSaveResult {
+  const CalendarSelectionSaveResult({
+    this.taskFailure,
+    this.failedReminderIds = const {},
+    this.removedTasks = const {},
+  });
+
+  final CalendarFailure? taskFailure;
+  final Set<String> failedReminderIds;
+  final Map<String, String> removedTasks;
+}
+
+@immutable
 class CalendarSyncWarning {
   const CalendarSyncWarning({required this.type});
 
@@ -294,6 +307,27 @@ extension CalendarStateExtensions on CalendarState {
 
   bool get selectionIncludesPathTask =>
       model.storedTaskIds(selectedTaskIds).any(model.isInActiveCriticalPath);
+
+  bool retainsReminderSelection(CalendarState previous, Set<String> failedIds) {
+    if (failedIds.isNotEmpty && !failedIds.any(model.tasks.containsKey)) {
+      return false;
+    }
+    final expected = <String>{};
+    for (final id in previous.selectedTaskIds) {
+      final original = previous.model.resolveTaskTarget(id);
+      if (original == null) return false;
+      final owner = original.stored.id;
+      final current = model.resolveTaskTarget(id);
+      if (current != null) {
+        if (current.stored.id != owner) return false;
+        expected.add(id);
+      } else if (model.tasks.containsKey(owner)) {
+        if (id == owner || model.tasks[owner]?.id != owner) return false;
+        expected.add(owner);
+      }
+    }
+    return expected.isNotEmpty && setEquals(expected, selectedTaskIds);
+  }
 
   List<CalendarTask> get selectedTasks {
     final tasks = selectedTaskIds

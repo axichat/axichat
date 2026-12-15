@@ -132,12 +132,11 @@ class CalendarBloc extends BaseCalendarBloc {
   @override
   bool get ownsCalendarStorage =>
       super.ownsCalendarStorage &&
-      !_observationEnded.isCompleted &&
       _calendarAccountJid != null &&
       _xmppService.myJid == _calendarAccountJid;
 
   void _requirePublicationOwner() {
-    if (!ownsCalendarStorage) {
+    if (_observationEnded.isCompleted || !ownsCalendarStorage) {
       throw XmppAbortedException();
     }
   }
@@ -149,7 +148,9 @@ class CalendarBloc extends BaseCalendarBloc {
 
   @override
   void onCalendarCommitted(CalendarModel model) {
-    if (_syncManager != null && ownsCalendarStorage) {
+    if (_syncManager != null &&
+        !_observationEnded.isCompleted &&
+        ownsCalendarStorage) {
       add(_CalendarModelPublicationRequested(model));
     }
   }
@@ -414,7 +415,7 @@ class CalendarBloc extends BaseCalendarBloc {
   }
 
   @override
-  Future<void> close() async {
+  Future<void> stopCalendarObservation() async {
     if (!_observationEnded.isCompleted) _observationEnded.complete();
     _syncManager?.detach();
     await _calendarSyncSubscription?.cancel();
@@ -425,7 +426,6 @@ class CalendarBloc extends BaseCalendarBloc {
       _pendingPersonalCalendarSnapshotDispatch,
       _observationEnded.future,
     ]);
-    return super.close();
   }
 
   Future<void> _onCalendarSyncRequested(

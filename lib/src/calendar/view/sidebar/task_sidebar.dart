@@ -265,8 +265,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   late final ValueNotifier<RecurrenceFormValue> _selectionRecurrenceNotifier;
   late final ValueNotifier<bool> _selectionRecurrenceMixedNotifier;
   final Map<ReminderAnchor, List<Duration>> _selectionReminderOffsets = {};
-  CalendarSelectionRemindersChanged? _submittedReminderEdit;
-  bool _closeSelectionAfterReminders = false;
+  Set<String> _failedReminderIds = const {};
   String? _selectionMessage;
   Timer? _selectionMessageTimer;
 
@@ -575,59 +574,25 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                   child: ColoredBox(
                     color: sidebarBackgroundColor,
                     child: BlocListener<B, CalendarState>(
-                      listenWhen: (previous, current) =>
-                          _submittedReminderEdit != null &&
-                          previous
-                              .reminderEditsForTaskIds(
-                                _submittedReminderEdit!.taskIds,
-                              )
-                              .saving &&
-                          !current
-                              .reminderEditsForTaskIds(
-                                _submittedReminderEdit!.taskIds,
-                              )
-                              .saving,
-                      listener: (context, state) {
-                        if (_submittedReminderEdit case final submitted?) {
-                          final result = state.reminderEditsForTaskIds(
-                            submitted.taskIds,
-                          );
-                          if (!result.saving && result.failures.isEmpty) {
-                            setState(() {
-                              _selectionReminderOffsets.clear();
-                              _submittedReminderEdit = null;
-                            });
-                            _setSelectionMessage(
-                              context.l10n.calendarSelectionChangesApplied,
-                            );
-                            if (_closeSelectionAfterReminders) {
-                              _closeSelectionAfterReminders = false;
-                              context.read<B>().add(
-                                const CalendarEvent.selectionCleared(),
-                              );
-                            }
-                          }
-                        }
-                      },
+                      listener: _handleCalendarStateChanged,
                       child: BlocListener<B, CalendarState>(
-                        listenWhen: (previous, current) {
-                          final before = previous.selectedTaskIds;
-                          final after = current.selectedTaskIds;
-                          if (setEquals(before, after)) return false;
-                          return (!_applyingSelection &&
-                                  _submittedReminderEdit == null) ||
-                              identical(previous.model, current.model);
-                        },
+                        listenWhen: (previous, current) =>
+                            !setEquals(
+                              previous.selectedTaskIds,
+                              current.selectedTaskIds,
+                            ) &&
+                            !current.retainsReminderSelection(
+                              previous,
+                              _failedReminderIds,
+                            ),
                         listener: (context, state) => setState(() {
                           _selectionRevision++;
                           _selectionMessageTimer?.cancel();
                           _selectionMessage = null;
-                          _submittedReminderEdit = null;
+                          _failedReminderIds = const {};
                           _selectionReminderOffsets.clear();
-                          _closeSelectionAfterReminders = false;
                         }),
-                        child: BlocConsumer<B, CalendarState>(
-                          listener: _handleCalendarStateChanged,
+                        child: BlocBuilder<B, CalendarState>(
                           builder: (context, state) {
                             final locationHelper =
                                 LocationAutocompleteHelper.fromState(state);
@@ -732,10 +697,11 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                             final reminderTaskIds = {
                               for (final task in selectionTasks) task.baseId,
                             };
-                            final reminderFeedbackTaskIds =
-                                _submittedReminderEdit == null
+                            final reminderTargets = _failedReminderIds.isEmpty
                                 ? reminderTaskIds
-                                : _submittedReminderEdit!.taskIds;
+                                : reminderTaskIds.intersection(
+                                    _failedReminderIds,
+                                  );
                             Widget contentSliver;
                             if (state.isSelectionMode) {
                               final selection = _SelectionPanel<B>(
@@ -750,10 +716,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                 locationHelper: locationHelper,
                                 selectionMessage: _selectionMessage,
                                 onExitSelection: () => unawaited(
-                                  _requestClearSelection(reminderTaskIds),
+                                  _requestClearSelection(reminderTargets),
                                 ),
                                 onClearSelection: () => unawaited(
-                                  _requestClearSelection(reminderTaskIds),
+                                  _requestClearSelection(reminderTargets),
                                 ),
                                 onExportSelected: _selectionExport != null
                                     ? null
@@ -782,13 +748,12 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                     _applyingSelection ||
                                         state
                                             .reminderEditsForTaskIds(
-                                              reminderFeedbackTaskIds,
+                                              reminderTargets,
                                             )
                                             .saving
                                     ? null
                                     : () => _applySelectionBatchChanges(
-                                        reminderTaskIds:
-                                            reminderFeedbackTaskIds,
+                                        reminderTaskIds: reminderTargets,
                                       ),
                                 timeAdjustCallbacks:
                                     _SelectionTimeAdjustCallbacks(
@@ -823,11 +788,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                     .difference(
                                       _selectionReminderOffsets.keys.toSet(),
                                     ),
-                                reminderTaskIds: reminderFeedbackTaskIds,
+                                reminderTaskIds: reminderTargets,
                                 remindersSaving: state
-                                    .reminderEditsForTaskIds(
-                                      reminderFeedbackTaskIds,
-                                    )
+                                    .reminderEditsForTaskIds(reminderTargets)
                                     .saving,
                                 onRemindersChanged:
                                     _handleSelectionRemindersChanged,
@@ -1398,7 +1361,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   ) {
     setState(() {
       _selectionReminderOffsets[anchor] = offsets;
-      _submittedReminderEdit = null;
+      _failedReminderIds = const {};
     });
   }
 
@@ -1449,18 +1412,18 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       context.read<B>().add(const CalendarEvent.selectionCleared());
       return;
     }
+    final revision = _selectionRevision;
     final _SelectionCloseAction? action = await _confirmSelectionCloseAction();
-    if (!mounted) {
+    if (!mounted || revision != _selectionRevision) {
       return;
     }
     switch (action) {
       case _SelectionCloseAction.apply:
-        _closeSelectionAfterReminders = _selectionRemindersDirty;
         if (await _applySelectionBatchChanges(
               reminderTaskIds: reminderTaskIds,
             ) &&
             mounted &&
-            !_closeSelectionAfterReminders) {
+            revision == _selectionRevision) {
           context.read<B>().add(const CalendarEvent.selectionCleared());
         }
         return;
@@ -1597,6 +1560,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
             wallTime: zone.display(start),
           );
           if (!mounted ||
+              revision != _selectionRevision ||
               id == null ||
               !setEquals(
                 state.selectedTaskIds,
@@ -1610,11 +1574,12 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         }
       }
 
+      CalendarSelectionEdited? edit;
       if (_hasTaskEdits) {
         if (_selectionChecklistDirty) {
           _selectionChecklistController.commitPendingEntry();
         }
-        final edit = CalendarSelectionEdited(
+        edit = CalendarSelectionEdited(
           taskIds: ids,
           title: _selectionTitleDirty ? _selectionTitleController.text : null,
           description: _selectionDescriptionDirty
@@ -1634,25 +1599,42 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
               ? _selectionRuleEdit(zone)
               : null,
         );
-        final failure = await context.read<B>().saveTaskEdit(edit);
-        if (!mounted) return false;
-        if (failure != null) {
-          if (revision == _selectionRevision) {
-            setState(() => _selectionMessage = failure.resolve(context.l10n));
-          }
-          return false;
-        }
-        _resetSelectionDraft();
-        if (_selectionRevision != revision) {
-          if (reminders != null) context.read<B>().add(reminders);
-          return false;
-        }
       }
-      if (reminders != null) {
-        setState(() => _submittedReminderEdit = reminders);
-        context.read<B>().add(reminders);
-        return true;
+      final result = await context.read<B>().saveSelection(
+        edit: edit,
+        reminders: reminders,
+      );
+      if (!mounted) return false;
+      if (result.removedTasks.isNotEmpty) {
+        final removed = result.removedTasks.values;
+        FeedbackSystem.showInfo(
+          context,
+          removed.length == 1
+              ? context.l10n.calendarTaskRemovedMessage(removed.single)
+              : context.l10n.calendarTasksRemovedMessage(removed.length),
+        );
       }
+      if (result.taskFailure case final failure?) {
+        if (revision == _selectionRevision) {
+          _selectionMessage = failure.resolve(context.l10n);
+        } else {
+          FeedbackSystem.showError(context, failure.resolve(context.l10n));
+        }
+        return false;
+      }
+      _resetSelectionDraft();
+      if (revision != _selectionRevision) {
+        if (result.failedReminderIds.isNotEmpty) {
+          FeedbackSystem.showError(
+            context,
+            context.l10n.meetingReminderSaveFailed,
+          );
+        }
+        return false;
+      }
+      _failedReminderIds = result.failedReminderIds;
+      if (_failedReminderIds.isNotEmpty) return false;
+      _selectionReminderOffsets.clear();
       _setSelectionMessage(context.l10n.calendarSelectionChangesApplied);
       return true;
     } finally {
