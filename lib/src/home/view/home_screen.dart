@@ -2684,9 +2684,7 @@ class _HomeContentState extends State<_HomeContent> {
                             : null,
                         child: _HomeSplitAdaptiveLayout(
                           primaryMinWidth: primaryMinWidth,
-                          invertPriority: pane.hasChatPane || hasDetail,
-                          showSecondary:
-                              !split || pane.hasChatPane || hasDetail,
+                          showSecondary: pane.hasChatPane || hasDetail,
                           showPrimary: !showChatCalendar,
                           onCompactSecondaryDismiss:
                               _detail != null && !pane.hasChatPane
@@ -2972,7 +2970,6 @@ class _HomeSplitAdaptiveLayout extends StatefulWidget {
     required this.showSecondary,
     required this.primaryChild,
     required this.secondaryChild,
-    required this.invertPriority,
     required this.showPrimary,
     required this.onCompactSecondaryDismiss,
     required this.secondaryPaneIdentity,
@@ -2980,7 +2977,6 @@ class _HomeSplitAdaptiveLayout extends StatefulWidget {
 
   final Widget primaryChild;
   final Widget secondaryChild;
-  final bool invertPriority;
   final bool showPrimary;
   final bool showSecondary;
   final double? primaryMinWidth;
@@ -3013,7 +3009,7 @@ class _HomeSplitAdaptiveLayoutState extends State<_HomeSplitAdaptiveLayout> {
       (cubit) => cubit.state.desktopPrimaryPaneFraction,
     );
     return AxiAdaptiveLayout(
-      invertPriority: widget.invertPriority,
+      invertPriority: true,
       showPrimary: widget.showPrimary,
       showSecondary: widget.showSecondary,
       centerSecondary: false,
