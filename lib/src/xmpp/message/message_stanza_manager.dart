@@ -831,12 +831,12 @@ final class MessageRetractionManager extends mox.XmppManagerBase {
         stanza.firstTag('replace', xmlns: mox.lmcXmlns) != null ||
         stanza.firstTag('reactions', xmlns: mox.messageReactionsXmlns) !=
             null) {
-      return state..done = true;
+      return rejectIncomingMessage(state);
     }
     if (tombstones.isNotEmpty) {
       final tombstone = tombstones.single;
       if (tombstone.attributes['xmlns'] == xmlns) {
-        if (_reference(tombstone) == null) return state..done = true;
+        if (_reference(tombstone) == null) return rejectIncomingMessage(state);
         state.extensions.set(const MessageRetractionTombstoneData());
       } else {
         final origin = tombstone.firstTag(
@@ -844,7 +844,7 @@ final class MessageRetractionManager extends mox.XmppManagerBase {
           xmlns: mox.stableIdXmlns,
         );
         final originId = origin == null ? null : _reference(origin);
-        if (originId == null) return state..done = true;
+        if (originId == null) return rejectIncomingMessage(state);
         state.extensions.set(
           MessageRetractionTombstoneData(legacyOriginId: originId),
         );
@@ -860,11 +860,11 @@ final class MessageRetractionManager extends mox.XmppManagerBase {
               .findTags('retract', xmlns: mox.messageRetractionXmlns)
               .length !=
           1) {
-        return state..done = true;
+        return rejectIncomingMessage(state);
       }
     }
     final referenceId = _reference(referenceNode);
-    if (referenceId == null) return state..done = true;
+    if (referenceId == null) return rejectIncomingMessage(state);
     if (legacy.isNotEmpty) state.extensions.set(const LegacyOriginRetraction());
     state.extensions.set(mox.MessageRetractionData(referenceId, null));
     return state;
@@ -1084,8 +1084,7 @@ class MessageStanzaManager extends mox.XmppManagerBase {
     final hasFrom = stanza.from != null && stanza.from!.isNotEmpty;
     if (!hasFrom) {
       _log.warning('Dropping malformed message stanza missing required fields');
-      state.done = true;
-      return state;
+      return rejectIncomingMessage(state);
     }
 
     final StanzaErrorConditionData? errorCondition = _parseStanzaErrorCondition(

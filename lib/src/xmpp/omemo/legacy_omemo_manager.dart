@@ -1127,9 +1127,8 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       ..encryptionError = null;
     if (stanza.type == 'groupchat') return state;
     final from = stanza.from;
-    if (from == null) return state;
-    if (!mox.JID.isValidJID(from)) {
-      return state;
+    if (from == null || !mox.JID.isValidJID(from)) {
+      return rejectIncomingMessage(state);
     }
     final fromJid = mox.JID.fromString(from);
     if (isMucJid(fromJid.toBare().toString())) return state;
@@ -1193,11 +1192,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
         );
       } else {
         if (stanza.firstTag('replace', xmlns: mox.lmcXmlns) != null) {
-          return state
-            ..done = true
-            ..skip = true
-            ..encrypted = true
-            ..encryptionError = null;
+          return rejectIncomingMessage(state);
         }
         children.add(mox.XMLNode(tag: 'body', text: plaintext));
       }

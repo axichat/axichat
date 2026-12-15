@@ -13,6 +13,7 @@ final class AccountMamPage {
   final bool complete;
   final mox.ResultSetManagement? rsm;
   final String? queryId;
+
   final List<({String id, DateTime? timestamp, mox.Stanza? message})> entries;
 }
 
@@ -48,11 +49,28 @@ final class _AccountMamRequest {
   final mox.JID? room;
   final observed = <String, DateTime?>{};
   final incomplete = <String>{};
+  final skipped = <String>{};
   final failure = Completer<mox.MAMQueryResult?>();
   String? stanzaId;
   bool? numericCompletion;
   void reject(MamPageFailure reason) {
     if (!failure.isCompleted) failure.completeError(reason);
+  }
+}
+
+extension ArchiveMessageRejection on mox.XmppManagerBase {
+  mox.StanzaHandlerData rejectIncomingMessage(mox.StanzaHandlerData state) {
+    if (state.extensions.get<mox.MAMContextData>() case mox.MAMContextData(
+      isFromMAM: true,
+      queryId: final queryId?,
+      mamId: final id?,
+    )) {
+      final gate = getAttributes().getManagerById<AccountMamQueryGate>(
+        AccountMamQueryGate.managerId,
+      );
+      gate?._queries[queryId]?.skipped.add(id);
+    }
+    return state..done = true;
   }
 }
 
@@ -111,7 +129,7 @@ final class AccountMamQueryGate extends mox.XmppManagerBase {
           entries.add((
             id: id,
             timestamp: payload.delay?.timestamp.toUtc(),
-            message: payload.message,
+            message: request.skipped.contains(id) ? null : payload.message,
           ));
         } else {
           throw MamPageFailure.invalid;
