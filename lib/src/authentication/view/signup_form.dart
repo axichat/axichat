@@ -411,15 +411,18 @@ class _SignupFormState extends State<SignupForm>
 
   bool get _isUsernameValid => signupUsernameIsValid(_jidTextController.text);
 
-  bool get _passwordWithinBounds =>
-      _passwordTextController.text.isNotEmpty &&
-      _passwordTextController.text.length <= passwordMaxLength;
+  bool _missingMailboxPassword(String? password) =>
+      _resolvedSignupEndpointConfig?.smtpEnabled == true &&
+      (password == null || mailboxPasswordIsBlank(password));
 
   bool get _passwordsMatch =>
       _password2TextController.text.isNotEmpty &&
       _password2TextController.text == _passwordTextController.text;
 
-  bool get _arePasswordsValid => _passwordWithinBounds && _passwordsMatch;
+  bool get _arePasswordsValid =>
+      newPasswordIsValid(_passwordTextController.text) &&
+      !_missingMailboxPassword(_passwordTextController.text) &&
+      _passwordsMatch;
 
   bool get _captchaComplete => _captchaTextController.text.trim().isNotEmpty;
 
@@ -971,6 +974,10 @@ class _SignupFormState extends State<SignupForm>
                                         readOnly:
                                             isBusy || _pwnedCheckInProgress,
                                         controller: _passwordTextController,
+                                        validator: (text) =>
+                                            _missingMailboxPassword(text)
+                                            ? context.l10n.authPasswordRequired
+                                            : null,
                                         focusNode: _passwordFocusNode,
                                         autofillHints: const [
                                           AutofillHints.newPassword,

@@ -689,9 +689,8 @@ class _AxichatState extends State<Axichat> {
                               .read<ForegroundRuntimeController>();
                           final EmailService? activeEmailService =
                               config.smtpEnabled ? emailService : null;
-                          authenticationCubit.updateEndpointConfig(config);
-                          await authenticationCubit.updateEmailService(
-                            activeEmailService,
+                          await authenticationCubit.updateEndpointConfig(
+                            config,
                           );
                           if (!context.mounted) return;
                           blocklistCubit.updateEmailService(

@@ -299,6 +299,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
        _credentialStorageAvailable = credentialStorageAvailable,
        _xmppService = xmppService,
        _linkedXmppAccountService = linkedXmppAccountService,
+       _availableEmailService = emailService,
        _emailService = emailService,
        _foregroundRuntimeController = foregroundRuntimeController,
        _authRequestTimeout = authRequestTimeout,
@@ -424,7 +425,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   FutureOr<bool> _signupMigration = true;
   final XmppService _xmppService;
   final LinkedXmppAccountService? _linkedXmppAccountService;
+  final EmailService? _availableEmailService;
   EmailService? _emailService;
+  final _emailActivation = AsyncQueue();
   late final http.Client _httpClient;
   late final http.Client? _ownedHttpClient;
   late final provisioning.EmailProvisioningClient?
@@ -601,9 +604,15 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
   Future<void> updateEndpointConfig(EndpointConfig config) async {
     _handleEndpointConfigUpdated(config);
+    await _activateEmailFor(config);
   }
 
-  Future<void> updateEmailService(EmailService? emailService) async {
+  Future<void> _activateEmailFor(EndpointConfig config) => _emailActivation.run(
+    () =>
+        _updateEmailService(config.smtpEnabled ? _availableEmailService : null),
+  );
+
+  Future<void> _updateEmailService(EmailService? emailService) async {
     if (identical(_emailService, emailService)) return;
     await _emailAuthFailureSubscription?.cancel();
     _emailAuthFailureSubscription = null;
@@ -2562,6 +2571,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
     _lifecycleListener.dispose();
     final activeLoginCompletion = _activeLoginCompletion;
+    await _emailActivation.pending;
     await _connectivitySubscription?.cancel();
     await _xmppAuthenticationFailureSubscription?.cancel();
     await _emailAuthFailureSubscription?.cancel();
@@ -4605,10 +4615,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
       return;
     }
-    if (!newPasswordIsValid(password)) {
+    final missingMailboxPassword =
+        config.smtpEnabled && mailboxPasswordIsBlank(password);
+    if (missingMailboxPassword || !newPasswordIsValid(password)) {
       _emitSubmissionFailure(
         AuthKeyMessage(
-          password.isEmpty
+          missingMailboxPassword || password.isEmpty
               ? AuthMessageKey.passwordRequired
               : AuthMessageKey.passwordTooLong,
         ),
@@ -4643,7 +4655,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
       return;
     }
-    if (config.smtpEnabled && _emailService == null) {
+    if (config.smtpEnabled && _availableEmailService == null) {
       _emitSubmissionFailure(
         const AuthKeyMessage(AuthMessageKey.emailSetupFailed),
         config: config,
@@ -4661,15 +4673,15 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         return;
       }
     }
-    if (endpointConfigOverride != null) {
-      _configureEndpointDependencies(config);
-    }
     _log.info(
       'Signup requested '
       '(xmppEnabled: ${config.xmppEnabled}, '
       'smtpEnabled: ${config.smtpEnabled})',
     );
     _emit(const AuthenticationSignUpInProgress(), config: config);
+    await _activateEmailFor(config);
+    attempt.throwIfCancelled();
+    _configureEndpointDependencies(config);
     final host = config.domain;
     final jid = '$username@$host';
     attempt.bindPrincipal(jid);
@@ -6174,6 +6186,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       return _deleteAndConfirm(queue);
     }
     if (records is! List) return _deleteAndConfirm(queue);
+    final saved = await _credentialStore.readResult(key: jidStorageKey);
+    if (saved is CredentialReadFailure) return false;
     for (final record in records) {
       if (record case {
         'username': final String username,
@@ -6185,11 +6199,20 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         if (jid == null || isAxiImAccountAddress(jid)) continue;
         final key = _signupVerificationKey(jid);
         final marker = await _credentialStore.readResult(key: key);
-        if (marker is CredentialReadFailure ||
-            marker is CredentialReadAbsent &&
-                !await _storeAndConfirm(key, _legacySignup)) {
+        if (marker is CredentialReadFailure) return false;
+        if (marker is CredentialReadValue) continue;
+        try {
+          final secrets = await _readDatabaseSecrets(
+            jid,
+            failOnReadError: true,
+            savedJid: saved is CredentialReadValue ? saved.value : null,
+          );
+          if (secrets.hasSecrets) continue;
+        } on PlatformException {
           return false;
+        } on FormatException {
         }
+        if (!await _storeAndConfirm(key, _legacySignup)) return false;
       }
     }
     return _deleteAndConfirm(queue);

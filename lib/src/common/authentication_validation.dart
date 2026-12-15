@@ -19,6 +19,8 @@ bool signupUsernameIsValid(String username) {
 bool newPasswordIsValid(String password) =>
     password.isNotEmpty && password.length <= passwordMaxLength;
 
+bool mailboxPasswordIsBlank(String password) => password.trim().isEmpty;
+
 bool recoveryCodeIsValid(String code, {int length = recoveryCodeLength}) {
   final value = code.trim();
   return value.length == length && RegExp(r'^[0-9]+$').hasMatch(value);

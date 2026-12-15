@@ -347,7 +347,7 @@ class EmailProvisioningClient {
         debugMessage: 'Signup rejected: empty localpart.',
       );
     }
-    if (password.trim().isEmpty) {
+    if (mailboxPasswordIsBlank(password)) {
       throw const EmailProvisioningApiInvalidResponseException(
         debugMessage: 'Signup rejected: empty password.',
       );
