@@ -31,7 +31,9 @@ class _ArchivesScreenState extends State<ArchivesScreen> {
   Future<void> _refresh() async {
     if (_refreshTask != null) return;
     final task = widget.locate<ChatsCubit>().refreshList();
-    setState(() => _refreshTask = task);
+    setState(() {
+      _refreshTask = task;
+    });
     try {
       if (!await task && mounted) {
         ShadToaster.maybeOf(

@@ -797,7 +797,9 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
   Future<void> _refreshItems() async {
     if (_refreshTask != null) return;
     final task = context.read<FoldersCubit>().refreshItems();
-    setState(() => _refreshTask = task);
+    setState(() {
+      _refreshTask = task;
+    });
     try {
       await task;
     } on XmppException {
