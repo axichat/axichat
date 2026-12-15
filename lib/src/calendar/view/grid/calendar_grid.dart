@@ -356,7 +356,9 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       clock.removeListener(_refreshClock);
       _stopEdgeAutoScroll();
       _cancelPendingDragWidth();
-      _taskInteractionController.endDrag();
+      if (_taskInteractionController.activeDragPointerId == null) {
+        _taskInteractionController.endDrag();
+      }
       _cancelEdgeAutoPageTimer();
     }
   }
@@ -963,7 +965,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (pointerId == null || event.pointer != pointerId) {
       return;
     }
-    if (event is PointerMoveEvent) {
+    if (isAxiVisible && event is PointerMoveEvent) {
       _handleTaskDragGlobalPosition(event.position);
       return;
     }
@@ -1394,6 +1396,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _handleTaskDragEnded(CalendarTask task) {
+    if (!mounted) return;
     if (_taskInteractionController.draggingTaskId == null &&
         _taskInteractionController.draggingTaskBaseId == null &&
         _taskInteractionController.preview.value == null) {
@@ -4586,7 +4589,6 @@ class _CalendarGridContent extends StatelessWidget {
 
         final Widget dragAwareSurface = CalendarSurfaceDragTarget(
           controller: gridState._surfaceController,
-          interactionController: gridState._taskInteractionController,
           child: interactiveSurface,
         );
 

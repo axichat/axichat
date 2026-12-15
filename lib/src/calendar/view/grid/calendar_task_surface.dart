@@ -295,121 +295,106 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
                 ? geometry.narrowedWidth
                 : width;
 
-            Widget buildBaseTask({required bool enableInteractions}) {
-              final void Function(CalendarTask, Rect)? taskTap =
-                  _callbacks.onTap;
-              final bool enableMutations =
-                  enableInteractions && !widget.readOnly;
-              final resizable = ResizableTaskWidget(
-                key: ValueKey(task.id),
-                interactionController: _interactionController,
-                task: task,
-                focusNode: enableInteractions ? widget.focusNode : null,
-                semanticLabel: widget.semanticLabel,
-                onResizePreview: enableMutations
-                    ? _callbacks.onResizePreview
-                    : null,
-                onResizeEnd: enableMutations ? _callbacks.onResizeEnd : null,
-                onResizePointerMove: enableMutations
-                    ? _callbacks.onResizePointerMove
-                    : null,
-                hourHeight: bindings.hourHeight,
-                stepHeight: bindings.stepHeight,
-                minutesPerStep: bindings.minutesPerStep,
-                viewportScrollOffsetProvider:
-                    bindings.viewportScrollOffsetProvider,
-                width: primaryWidth,
-                height: height,
-                isDayView: widget.isDayView,
-                isPopoverOpen: bindings.isPopoverOpen,
-                enableInteractions: enableInteractions,
-                enableMutations: enableMutations,
-                isSelectionMode:
-                    enableMutations &&
-                    widget.supportsTaskActions &&
-                    bindings.isSelectionMode,
-                isSelected:
-                    enableMutations &&
-                    widget.supportsTaskActions &&
-                    bindings.isSelected,
-                contextMenuController: _menuController,
-                contextMenuGroupId: bindings.contextMenuGroupId,
-                contextMenuBuilder: contextMenuBuilder,
-                contextMenuLongPressEnabled:
-                    enableMutations && bindings.enableContextMenuLongPress,
-                resizeHandleExtent: bindings.resizeHandleExtent,
-                touchHoldDelay: bindings.longPressToDragDelay,
-                onToggleSelection: enableMutations && widget.supportsTaskActions
-                    ? () {
-                        if (bindings.isSelectionMode &&
-                            bindings.isSelected &&
-                            _interactionController.isDraggingTask(task)) {
-                          _callbacks.onDragEnded(task);
-                        }
-                        if (bindings.isSelectionMode) {
-                          _callbacks.onToggleSelection();
-                        } else {
-                          _callbacks.onEnterSelectionMode();
-                        }
+            final void Function(CalendarTask, Rect)? taskTap = _callbacks.onTap;
+            final enableMutations = !widget.readOnly;
+            final resizable = ResizableTaskWidget(
+              key: ValueKey(task.id),
+              interactionController: _interactionController,
+              task: task,
+              focusNode: widget.focusNode,
+              semanticLabel: widget.semanticLabel,
+              onResizePreview: enableMutations
+                  ? _callbacks.onResizePreview
+                  : null,
+              onResizeEnd: enableMutations ? _callbacks.onResizeEnd : null,
+              onResizePointerMove: enableMutations
+                  ? _callbacks.onResizePointerMove
+                  : null,
+              hourHeight: bindings.hourHeight,
+              stepHeight: bindings.stepHeight,
+              minutesPerStep: bindings.minutesPerStep,
+              viewportScrollOffsetProvider:
+                  bindings.viewportScrollOffsetProvider,
+              width: primaryWidth,
+              height: height,
+              isDayView: widget.isDayView,
+              isPopoverOpen: bindings.isPopoverOpen,
+              enableMutations: enableMutations,
+              isSelectionMode:
+                  enableMutations &&
+                  widget.supportsTaskActions &&
+                  bindings.isSelectionMode,
+              isSelected:
+                  enableMutations &&
+                  widget.supportsTaskActions &&
+                  bindings.isSelected,
+              contextMenuController: _menuController,
+              contextMenuGroupId: bindings.contextMenuGroupId,
+              contextMenuBuilder: contextMenuBuilder,
+              contextMenuLongPressEnabled:
+                  enableMutations && bindings.enableContextMenuLongPress,
+              resizeHandleExtent: bindings.resizeHandleExtent,
+              touchHoldDelay: bindings.longPressToDragDelay,
+              onToggleSelection: enableMutations && widget.supportsTaskActions
+                  ? () {
+                      if (bindings.isSelectionMode &&
+                          bindings.isSelected &&
+                          _interactionController.isDraggingTask(task)) {
+                        _callbacks.onDragEnded(task);
                       }
-                    : null,
-                onTap: enableInteractions && taskTap != null
-                    ? (task, bounds) {
-                        if (!widget.readOnly && widget.supportsTaskActions) {
-                          notifyCalendarTaskDragTipTaskPickedUp(context);
-                        }
-                        taskTap(task, bounds);
+                      if (bindings.isSelectionMode) {
+                        _callbacks.onToggleSelection();
+                      } else {
+                        _callbacks.onEnterSelectionMode();
                       }
-                    : null,
-                accentColorOverride: widget.accentColorOverride,
-                overlay: widget.overlay,
-              );
-              final Widget dragTipTarget =
-                  widget.readOnly || !widget.supportsTaskActions
-                  ? resizable
-                  : CalendarTaskDragTipCandidate(
-                      source: CalendarTaskDragTipSource.grid,
-                      location: CalendarTaskDragTipLocation.grid,
-                      taskId: task.id,
-                      order: bindings.dragTipOrder,
-                      child: resizable,
-                    );
-              return CalendarTaskDraggable(
-                task: task,
-                geometry: geometry,
-                resizeHandleExtent: bindings.resizeHandleExtent,
-                globalRectProvider: bindings.globalRectProvider,
-                interactionController: _interactionController,
-                onDragStarted: _callbacks.onDragStarted,
-                resolveDragOriginSlot: _callbacks.resolveDragOriginSlot,
-                onDragUpdate: _callbacks.onDragUpdate,
-                onDragEnded: _callbacks.onDragEnded,
-                snapshotBuilder: () => task.copyWith(),
-                feedbackBuilder: (context, dragTask, dragGeometry) =>
-                    _CalendarTaskDragFeedback(
-                      interactionController: _interactionController,
-                      task: dragTask,
-                      geometry: dragGeometry,
-                      bindings: bindings,
-                      baseHeight: height,
-                      isDayView: widget.isDayView,
-                      shadTheme: shadTheme,
-                      accentColorOverride: widget.accentColorOverride,
-                      overlay: widget.overlay,
-                    ),
-                enabled: enableMutations,
-                childWhenDragging: const SizedBox.expand(),
-                requiresLongPress: bindings.requiresLongPressToDrag,
-                longPressDelay: bindings.longPressToDragDelay,
-                child: dragTipTarget,
-              );
-            }
-
-            Widget baseTask = buildBaseTask(enableInteractions: true);
-
-            if (isDraggingTask) {
-              return const SizedBox.expand();
-            }
+                    }
+                  : null,
+              onTap: taskTap != null
+                  ? (task, bounds) {
+                      if (!widget.readOnly && widget.supportsTaskActions) {
+                        notifyCalendarTaskDragTipTaskPickedUp(context);
+                      }
+                      taskTap(task, bounds);
+                    }
+                  : null,
+              accentColorOverride: widget.accentColorOverride,
+              overlay: widget.overlay,
+            );
+            final Widget dragTipTarget =
+                widget.readOnly || !widget.supportsTaskActions
+                ? resizable
+                : CalendarTaskDragTipCandidate(
+                    source: CalendarTaskDragTipSource.grid,
+                    location: CalendarTaskDragTipLocation.grid,
+                    taskId: task.id,
+                    order: bindings.dragTipOrder,
+                    child: resizable,
+                  );
+            Widget baseTask = CalendarTaskDraggable(
+              task: task,
+              geometry: geometry,
+              globalRectProvider: bindings.globalRectProvider,
+              interactionController: _interactionController,
+              onDragStarted: _callbacks.onDragStarted,
+              resolveDragOriginSlot: _callbacks.resolveDragOriginSlot,
+              onDragUpdate: _callbacks.onDragUpdate,
+              onDragEnded: _callbacks.onDragEnded,
+              snapshotBuilder: () => task.copyWith(),
+              feedbackBuilder: (context, dragTask, dragGeometry) =>
+                  _CalendarTaskDragFeedback(
+                    task: dragTask,
+                    geometry: dragGeometry,
+                    cancelHover: bindings.cancelBucketHoverNotifier,
+                    composeHover: bindings.composeWindowDragRegionHoverNotifier,
+                    shadTheme: shadTheme,
+                    accentColorOverride: widget.accentColorOverride,
+                    overlay: widget.overlay,
+                  ),
+              enabled: enableMutations,
+              requiresLongPress: bindings.requiresLongPressToDrag,
+              longPressDelay: bindings.longPressToDragDelay,
+              child: isDraggingTask ? const SizedBox.expand() : dragTipTarget,
+            );
 
             if (widget.supportsTaskActions &&
                 previewTaskCandidate != null &&
@@ -429,16 +414,17 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
                   widthAllowsSplit &&
                   geometry.splitWidthFactor < _splitOverlayFallbackThreshold;
 
-              final Widget previewGhost = _CalendarTaskPreviewGhost(
-                interactionController: _interactionController,
-                task: previewTaskCandidate,
-                bindings: bindings,
+              final previewGhost = SizedBox(
+                key: ValueKey('${previewTaskCandidate.id}-preview'),
                 height: height,
                 width: useSideBySide ? ghostWidth : width,
-                isDayView: widget.isDayView,
-                keySuffix: '-preview',
-                accentColorOverride: widget.accentColorOverride,
-                overlay: widget.overlay,
+                child: CalendarTaskTileBody(
+                  task: previewTaskCandidate,
+                  accentColor:
+                      widget.accentColorOverride ??
+                      previewTaskCandidate.priorityColor,
+                  overlay: widget.overlay,
+                ),
               );
 
               if (useSideBySide) {
@@ -548,110 +534,46 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
   }
 }
 
-class _CalendarTaskPreviewGhost extends StatelessWidget {
-  const _CalendarTaskPreviewGhost({
-    required this.interactionController,
-    required this.task,
-    required this.bindings,
-    required this.width,
-    required this.height,
-    required this.isDayView,
-    required this.keySuffix,
-    this.accentColorOverride,
-    this.overlay,
-  });
-
-  final TaskInteractionController interactionController;
-  final CalendarTask task;
-  final CalendarTaskEntryBindings bindings;
-  final double width;
-  final double height;
-  final bool isDayView;
-  final String keySuffix;
-  final Color? accentColorOverride;
-  final Widget? overlay;
-
-  @override
-  Widget build(BuildContext context) {
-    return ResizableTaskWidget(
-      key: ValueKey('${task.id}$keySuffix'),
-      interactionController: interactionController,
-      task: task,
-      onResizePreview: null,
-      onResizeEnd: null,
-      hourHeight: bindings.hourHeight,
-      stepHeight: bindings.stepHeight,
-      minutesPerStep: bindings.minutesPerStep,
-      viewportScrollOffsetProvider: bindings.viewportScrollOffsetProvider,
-      width: width,
-      height: height,
-      isDayView: isDayView,
-      touchHoldDelay: bindings.longPressToDragDelay,
-      enableInteractions: false,
-      isSelectionMode: false,
-      isSelected: false,
-      accentColorOverride: accentColorOverride,
-      overlay: overlay,
-    );
-  }
-}
-
 class _CalendarTaskDragFeedback extends StatelessWidget {
   const _CalendarTaskDragFeedback({
-    required this.interactionController,
     required this.task,
     required this.geometry,
-    required this.bindings,
-    required this.baseHeight,
-    required this.isDayView,
+    required this.cancelHover,
+    required this.composeHover,
     required this.shadTheme,
     this.accentColorOverride,
     this.overlay,
   });
 
-  final TaskInteractionController interactionController;
   final CalendarTask task;
   final CalendarTaskGeometry geometry;
-  final CalendarTaskEntryBindings bindings;
-  final double baseHeight;
-  final bool isDayView;
+  final ValueListenable<bool> cancelHover;
+  final ValueListenable<bool> composeHover;
   final ShadThemeData shadTheme;
   final Color? accentColorOverride;
   final Widget? overlay;
 
   @override
   Widget build(BuildContext context) {
-    final double width = geometry.rect.width;
-    final double height = geometry.rect.height;
-    final Widget feedback = ShadTheme(
+    final feedback = ShadTheme(
       data: shadTheme,
       child: Material(
         color: Colors.transparent,
-        child: ResizableTaskWidget(
-          key: ValueKey('${task.id}-drag-feedback'),
-          interactionController: interactionController,
-          task: task,
-          hourHeight: bindings.hourHeight,
-          stepHeight: bindings.stepHeight,
-          minutesPerStep: bindings.minutesPerStep,
-          viewportScrollOffsetProvider: bindings.viewportScrollOffsetProvider,
-          width: width,
-          height: height > 0 ? height : baseHeight,
-          isDayView: isDayView,
-          touchHoldDelay: bindings.longPressToDragDelay,
-          enableInteractions: false,
-          isSelectionMode: false,
-          isSelected: false,
-          accentColorOverride: accentColorOverride,
-          overlay: overlay,
+        child: SizedBox.fromSize(
+          size: geometry.rect.size,
+          child: CalendarTaskTileBody(
+            task: task,
+            accentColor: accentColorOverride ?? task.priorityColor,
+            overlay: overlay,
+          ),
         ),
       ),
     );
     return ValueListenableBuilder<bool>(
-      valueListenable: bindings.cancelBucketHoverNotifier,
+      valueListenable: cancelHover,
       builder: (context, cancelHovering, child) {
         return ValueListenableBuilder<bool>(
-          valueListenable: bindings.composeWindowDragRegionHoverNotifier,
+          valueListenable: composeHover,
           builder: (context, composeHovering, child) {
             return AnimatedOpacity(
               duration: calendarTaskSplitPreviewAnimationDuration,

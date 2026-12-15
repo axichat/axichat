@@ -42,10 +42,6 @@ class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable>
     with AutomaticKeepAliveClientMixin<CalendarSidebarDraggable> {
   bool _dragSessionActive = false;
   bool _suppressDrag = false;
-  Rect? _sourceBounds;
-  Size _childSize = Size.zero;
-  double? _pointerNormalized;
-  double? _pointerOffsetY;
   int? _activePointerId;
   int? _routedPointerId;
   Offset? _trackedPointer;
@@ -88,45 +84,6 @@ class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable>
       return;
     }
 
-    final RenderBox? box = context.findRenderObject() as RenderBox?;
-    final Size size = box?.size ?? Size.zero;
-    final double width = size.width.isFinite ? size.width : 0.0;
-    final double height = size.height.isFinite ? size.height : 0.0;
-    double localX = event.localPosition.dx;
-    double localY = event.localPosition.dy;
-    if (width > 0) {
-      localX = localX.clamp(0.0, width);
-    }
-    if (height > 0) {
-      localY = localY.clamp(0.0, height);
-    }
-    final Offset anchorLocal = Offset(localX, localY);
-    final double centerDx = width > 0 ? width / 2 : anchorLocal.dx;
-    final double centerDy = height > 0 ? height / 2 : anchorLocal.dy;
-    final Offset anchorForFeedback = Offset(
-      centerDx.isFinite ? centerDx : 0.0,
-      centerDy.isFinite ? centerDy : 0.0,
-    );
-    final Offset globalTopLeft = event.position - anchorForFeedback;
-    double normalized = 0.5;
-    if (width > 0 && anchorForFeedback.dx.isFinite && width.isFinite) {
-      normalized = (anchorForFeedback.dx / width).clamp(0.0, 1.0);
-    }
-    final double feedbackAnchorNormalized = normalized;
-    final double feedbackAnchorDy = anchorForFeedback.dy.isFinite
-        ? anchorForFeedback.dy
-        : (height.isFinite && height > 0 ? height / 2 : 0.0);
-    setState(() {
-      _childSize = size;
-      _sourceBounds = Rect.fromLTWH(
-        globalTopLeft.dx,
-        globalTopLeft.dy,
-        size.width,
-        size.height,
-      );
-      _pointerNormalized = feedbackAnchorNormalized;
-      _pointerOffsetY = feedbackAnchorDy;
-    });
     _activePointerId = event.pointer;
     _trackedPointer = event.position;
   }
@@ -146,38 +103,6 @@ class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable>
         _suppressDrag = false;
       }
     }
-  }
-
-  CalendarDragPayload _dragPayload() {
-    final Rect? bounds = _sourceBounds;
-    final double pointerNormalized = (_pointerNormalized ?? 0.5).clamp(
-      0.0,
-      1.0,
-    );
-    final double pointerOffsetY =
-        _pointerOffsetY ??
-        (_childSize.height.isFinite && _childSize.height > 0
-            ? _childSize.height / 2
-            : 0.0);
-
-    return CalendarDragPayload(
-      task: widget.task,
-      snapshot: widget.task.copyWith(),
-      source: CalendarDragPayloadSource.sidebar,
-      sourceBounds: bounds,
-      pointerNormalizedX: pointerNormalized,
-      pointerOffsetY: pointerOffsetY,
-      originSlot: null,
-      pickupScheduledTime: widget.task.scheduledTime,
-    );
-  }
-
-  void _resetCachedPointer() {
-    _pointerNormalized = null;
-    _pointerOffsetY = null;
-    _sourceBounds = null;
-    _childSize = Size.zero;
-    _trackedPointer = null;
   }
 
   void _handleDragStarted() {
@@ -212,7 +137,7 @@ class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable>
     _onSessionEnded = null;
     _onPositionChanged = null;
     _stopPointerTracking();
-    _resetCachedPointer();
+    _trackedPointer = null;
     onSessionEnded?.call();
   }
 
@@ -270,14 +195,22 @@ class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable>
       child: widget.child,
     );
 
-    final bool canDrag = !_suppressDrag;
+    final payload = CalendarDragPayload(
+      task: widget.task,
+      snapshot: widget.task,
+      source: CalendarDragPayloadSource.sidebar,
+    );
+    final feedback = FractionalTranslation(
+      translation: const Offset(-0.5, -0.5),
+      child: widget.feedback,
+    );
 
     if (widget.requiresLongPress) {
       return LongPressDraggable<CalendarDragPayload>(
-        data: _dragPayload(),
-        dragAnchorStrategy: _centerDragAnchorStrategy,
-        maxSimultaneousDrags: canDrag ? 1 : 0,
-        feedback: widget.feedback,
+        data: payload,
+        dragAnchorStrategy: pointerDragAnchorStrategy,
+        maxSimultaneousDrags: _suppressDrag ? 0 : 1,
+        feedback: feedback,
         childWhenDragging: widget.childWhenDragging,
         rootOverlay: true,
         onDragStarted: _handleDragStarted,
@@ -289,10 +222,10 @@ class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable>
     }
 
     return Draggable<CalendarDragPayload>(
-      data: _dragPayload(),
-      dragAnchorStrategy: _centerDragAnchorStrategy,
-      maxSimultaneousDrags: canDrag ? 1 : 0,
-      feedback: widget.feedback,
+      data: payload,
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      maxSimultaneousDrags: _suppressDrag ? 0 : 1,
+      feedback: feedback,
       childWhenDragging: widget.childWhenDragging,
       rootOverlay: true,
       onDragStarted: _handleDragStarted,
@@ -302,17 +235,4 @@ class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable>
       child: listener,
     );
   }
-}
-
-Offset _centerDragAnchorStrategy(
-  Draggable<Object?> draggable,
-  BuildContext context,
-  Offset position,
-) {
-  final RenderBox? renderObject = context.findRenderObject() as RenderBox?;
-  if (renderObject == null || !renderObject.hasSize) {
-    return Offset.zero;
-  }
-  final Size size = renderObject.size;
-  return Offset(size.width / 2, size.height / 2);
 }

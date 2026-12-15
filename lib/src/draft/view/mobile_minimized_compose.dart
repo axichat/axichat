@@ -304,10 +304,12 @@ class _MobileMinimizedDraftRowState extends State<_MobileMinimizedDraftRow> {
         : recipients.isNotEmpty
         ? recipients
         : l10n.draftNewMessage;
+    final active = AxiRouteVisibility.isInteractiveOf(context);
     return DragTarget<Object>(
       hitTestBehavior: HitTestBehavior.translucent,
       onWillAcceptWithDetails: (details) {
-        if (!_available ||
+        if (!active ||
+            !_available ||
             (details.data is! CalendarDragPayload &&
                 details.data is! ComposerAttachmentDragPayload)) {
           return false;
@@ -316,12 +318,18 @@ class _MobileMinimizedDraftRowState extends State<_MobileMinimizedDraftRow> {
         return true;
       },
       onMove: (details) {
-        if (_available) {
+        if (active && _available) {
           _setHoveredPayload(details.data);
         }
       },
       onLeave: (_) => _setHoveredPayload(null),
-      onAcceptWithDetails: (details) => _acceptDrop(details.data),
+      onAcceptWithDetails: (details) {
+        if (active) {
+          _acceptDrop(details.data);
+        } else {
+          _setHoveredPayload(null);
+        }
+      },
       builder: (context, _, _) => AnimatedContainer(
         key: ValueKey<String>(
           'mobile-compose-minimized-row-${widget.draft.id}',

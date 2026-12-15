@@ -15,8 +15,6 @@ class CalendarDragPayload {
     this.sourceBounds,
     this.pointerNormalizedX,
     this.pointerOffsetY,
-    this.originSlot,
-    this.pickupScheduledTime,
   });
 
   final CalendarTask task;
@@ -25,6 +23,4 @@ class CalendarDragPayload {
   final Rect? sourceBounds;
   final double? pointerNormalizedX;
   final double? pointerOffsetY;
-  final DateTime? originSlot;
-  final DateTime? pickupScheduledTime;
 }

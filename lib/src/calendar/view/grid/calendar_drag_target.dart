@@ -4,6 +4,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 
 typedef CalendarDragTargetBuilder =
     Widget Function(
@@ -120,10 +121,14 @@ class _CalendarDragTargetRegionState extends State<CalendarDragTargetRegion> {
 
   @override
   Widget build(BuildContext context) {
+    final active = AxiRouteVisibility.isInteractiveOf(context);
     return DragTarget<CalendarDragPayload>(
-      onWillAcceptWithDetails: _handleWillAccept,
-      onMove: _handleMove,
-      onAcceptWithDetails: _handleDrop,
+      onWillAcceptWithDetails: (details) =>
+          active && _handleWillAccept(details),
+      onMove: active ? _handleMove : null,
+      onAcceptWithDetails: active
+          ? _handleDrop
+          : (details) => _handleLeave(details.data),
       onLeave: _handleLeave,
       builder: (context, _, _) =>
           widget.builder(context, _isHovering, _lastDetails),

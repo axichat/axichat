@@ -14,6 +14,9 @@ class AxiRouteVisibility extends InheritedWidget {
 
   final bool current;
 
+  static bool isInteractiveOf(BuildContext context) =>
+      TickerMode.valuesOf(context).enabled && isCurrentOf(context);
+
   static bool isCurrentOf(BuildContext context) =>
       context
               .dependOnInheritedWidgetOfExactType<AxiRouteVisibility>()

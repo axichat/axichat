@@ -1113,7 +1113,9 @@ class _ComposerTaskDropRegion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final onTaskDropped = this.onTaskDropped;
+    final onTaskDropped = AxiRouteVisibility.isInteractiveOf(context)
+        ? this.onTaskDropped
+        : null;
     final colors = context.colorScheme;
     final borderSide = context.borderSide;
     return DragTarget<CalendarDragPayload>(

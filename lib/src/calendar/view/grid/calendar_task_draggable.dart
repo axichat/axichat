@@ -12,9 +12,8 @@ import 'package:flutter/widgets.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
+import 'package:axichat/src/calendar/view/grid/calendar_task_geometry.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_drag_onboarding.dart';
-
-import 'calendar_task_geometry.dart';
 
 typedef CalendarTaskSnapshotBuilder = CalendarTask Function();
 typedef CalendarTaskGlobalRectProvider = Rect? Function(String taskId);
@@ -80,7 +79,6 @@ class _TaskTargetAwareDraggable<T extends Object> extends Draggable<T> {
     super.onDragStarted,
     super.onDragUpdate,
     super.onDraggableCanceled,
-    super.onDragEnd,
     super.onDragCompleted,
     super.ignoringFeedbackSemantics,
     super.ignoringFeedbackPointer,
@@ -121,7 +119,6 @@ class _TaskTargetAwareLongPressDraggable<T extends Object>
     super.onDragStarted,
     super.onDragUpdate,
     super.onDraggableCanceled,
-    super.onDragEnd,
     super.onDragCompleted,
     super.hapticFeedbackOnStart,
     super.ignoringFeedbackSemantics,
@@ -160,7 +157,6 @@ class CalendarTaskDraggable extends StatefulWidget {
     super.key,
     required this.task,
     required this.geometry,
-    required this.resizeHandleExtent,
     required this.globalRectProvider,
     required this.interactionController,
     required this.onDragStarted,
@@ -171,14 +167,12 @@ class CalendarTaskDraggable extends StatefulWidget {
     required this.feedbackBuilder,
     this.enabled = true,
     this.snapshotBuilder,
-    this.childWhenDragging,
     this.requiresLongPress = false,
     this.longPressDelay,
   });
 
   final CalendarTask task;
   final CalendarTaskGeometry geometry;
-  final double resizeHandleExtent;
   final CalendarTaskGlobalRectProvider globalRectProvider;
   final TaskInteractionController interactionController;
   final VoidCallback onDragStarted;
@@ -193,7 +187,6 @@ class CalendarTaskDraggable extends StatefulWidget {
   )
   feedbackBuilder;
   final Widget child;
-  final Widget? childWhenDragging;
   final bool enabled;
   final bool requiresLongPress;
   final Duration? longPressDelay;
@@ -287,11 +280,11 @@ class _CalendarTaskDraggableState extends State<CalendarTaskDraggable> {
         maxSimultaneousDrags: canDrag ? 1 : 0,
         feedback: widget.feedbackBuilder(context, widget.task, _geometry),
         rootOverlay: true,
-        childWhenDragging: widget.childWhenDragging ?? const SizedBox.expand(),
+        childWhenDragging: const SizedBox.expand(),
         onDragStarted: _handleDragStarted,
         onDragUpdate: _handleDragUpdate,
-        onDragEnd: (details) => _handleDragFinished(cancelled: false),
-        onDraggableCanceled: (_, _) => _handleDragFinished(cancelled: true),
+        onDragCompleted: _handleDragFinished,
+        onDraggableCanceled: (_, _) => _handleDragFinished(),
         delay: widget.longPressDelay ?? kLongPressTimeout,
         child: interactiveChild,
       );
@@ -305,11 +298,11 @@ class _CalendarTaskDraggableState extends State<CalendarTaskDraggable> {
       maxSimultaneousDrags: canDrag ? 1 : 0,
       feedback: widget.feedbackBuilder(context, widget.task, _geometry),
       rootOverlay: true,
-      childWhenDragging: widget.childWhenDragging ?? const SizedBox.expand(),
+      childWhenDragging: const SizedBox.expand(),
       onDragStarted: _handleDragStarted,
       onDragUpdate: _handleDragUpdate,
-      onDragEnd: (details) => _handleDragFinished(cancelled: false),
-      onDraggableCanceled: (_, _) => _handleDragFinished(cancelled: true),
+      onDragCompleted: _handleDragFinished,
+      onDraggableCanceled: (_, _) => _handleDragFinished(),
       child: interactiveChild,
     );
   }
@@ -475,10 +468,10 @@ class _CalendarTaskDraggableState extends State<CalendarTaskDraggable> {
     widget.onDragUpdate?.call(details);
   }
 
-  void _handleDragFinished({required bool cancelled}) {
+  void _handleDragFinished() {
     _dragSessionActive = false;
-    widget.onDragEnded(widget.task);
     _stopPointerTracking();
+    widget.onDragEnded(widget.task);
   }
 
   Rect? _resolveGlobalBounds({Offset? fallbackTopLeft}) {
@@ -518,8 +511,6 @@ class _CalendarTaskDraggableState extends State<CalendarTaskDraggable> {
       sourceBounds: bounds,
       pointerNormalizedX: pointerNormalized,
       pointerOffsetY: pointerOffsetY,
-      originSlot: widget.task.scheduledTime,
-      pickupScheduledTime: widget.task.scheduledTime,
     );
   }
 

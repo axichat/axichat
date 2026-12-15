@@ -15,6 +15,7 @@ import 'package:axichat/src/chat/models/pending_attachment.dart';
 import 'package:axichat/src/chat/view/composer/pending_attachment_list.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -811,17 +812,20 @@ class _DraftTaskDropRegionState extends State<_DraftTaskDropRegion> {
     final animationDuration = context.reduceOrnamentalMotion
         ? Duration.zero
         : baseAnimationDuration;
+    final active = AxiRouteVisibility.isInteractiveOf(context);
     return DragTarget<CalendarDragPayload>(
       hitTestBehavior: HitTestBehavior.translucent,
       onWillAcceptWithDetails: (details) {
-        if (widget.onTaskDropped == null) {
+        if (!active || widget.onTaskDropped == null) {
           return false;
         }
         _updateHover(details);
         return true;
       },
-      onMove: _updateHover,
-      onAcceptWithDetails: _handleDrop,
+      onMove: active ? _updateHover : null,
+      onAcceptWithDetails: active
+          ? _handleDrop
+          : (details) => _handleLeave(details.data),
       onLeave: _handleLeave,
       builder: (context, candidates, _) {
         final hovering =

@@ -169,7 +169,7 @@ class _ResizableTaskWidgetState extends State<ResizableTaskWidget> {
 
         final animatedBody = AxiTapBounce(
           enabled: widget.enableInteractions,
-          child: _ResizableTaskBody(
+          child: CalendarTaskTileBody(
             task: task,
             focused: _focused,
             active:
@@ -341,12 +341,13 @@ class _TaskContextMenuWrapper extends StatelessWidget {
   }
 }
 
-class _ResizableTaskBody extends StatelessWidget {
-  const _ResizableTaskBody({
+class CalendarTaskTileBody extends StatelessWidget {
+  const CalendarTaskTileBody({
+    super.key,
     required this.task,
-    required this.active,
-    required this.focused,
-    required this.selected,
+    this.active = false,
+    this.focused = false,
+    this.selected = false,
     required this.accentColor,
     required this.overlay,
   });

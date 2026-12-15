@@ -1065,25 +1065,9 @@ class RenderCalendarSurface extends RenderBox
     required Offset dragTargetOffset,
     required TaskInteractionController controller,
   }) {
-    if (payload.originSlot != null) {
-      return _pointerGlobalForScheduledDrag(
-        payload: payload,
-        dragTargetOffset: dragTargetOffset,
-        controller: controller,
-      );
+    if (payload.source == CalendarDragPayloadSource.sidebar) {
+      return dragTargetOffset;
     }
-    return _pointerGlobalForUnscheduledDrag(
-      payload: payload,
-      dragTargetOffset: dragTargetOffset,
-      controller: controller,
-    );
-  }
-
-  Offset _pointerGlobalForScheduledDrag({
-    required CalendarDragPayload payload,
-    required Offset dragTargetOffset,
-    required TaskInteractionController controller,
-  }) {
     final double width =
         controller.draggingTaskWidth ??
         controller.activeDragWidth ??
@@ -1132,102 +1116,6 @@ class RenderCalendarSurface extends RenderBox
     }
 
     return dragTargetOffset + Offset(anchorDx, anchorDy);
-  }
-
-  Offset _pointerGlobalForUnscheduledDrag({
-    required CalendarDragPayload payload,
-    required Offset dragTargetOffset,
-    required TaskInteractionController controller,
-  }) {
-    final double overlayWidth =
-        payload.sourceBounds?.width ??
-        controller.draggingTaskWidth ??
-        controller.activeDragWidth ??
-        controller.dragInitialWidth ??
-        0.0;
-    final double overlayHeight =
-        payload.sourceBounds?.height ?? controller.draggingTaskHeight ?? 0.0;
-
-    double anchorDx;
-    if (payload.pointerNormalizedX != null && overlayWidth > 0) {
-      anchorDx =
-          ((overlayWidth * payload.pointerNormalizedX!).clamp(0.0, overlayWidth)
-                  as num)
-              .toDouble();
-    } else if (controller.dragAnchorDx != null) {
-      final double fallbackWidth = overlayWidth > 0
-          ? overlayWidth
-          : (controller.draggingTaskWidth ??
-                controller.activeDragWidth ??
-                controller.dragInitialWidth ??
-                0.0);
-      final double candidate = controller.dragAnchorDx!;
-      anchorDx = fallbackWidth > 0
-          ? (candidate.clamp(0.0, fallbackWidth) as num).toDouble()
-          : candidate;
-    } else if (overlayWidth > 0) {
-      final double normalized =
-          (controller.dragPointerNormalized.clamp(0.0, 1.0) as num).toDouble();
-      anchorDx = overlayWidth * normalized;
-    } else {
-      anchorDx = 0.0;
-    }
-
-    double anchorDy;
-    if (payload.pointerOffsetY != null) {
-      anchorDy = payload.pointerOffsetY!;
-    } else if (controller.dragPointerOffsetFromTop != null) {
-      anchorDy = controller.dragPointerOffsetFromTop!;
-    } else if (overlayHeight > 0) {
-      anchorDy = overlayHeight / 2;
-    } else {
-      anchorDy = 0.0;
-    }
-    if (!anchorDy.isFinite) {
-      anchorDy = 0.0;
-    }
-    final double heightClamp = overlayHeight > 0
-        ? overlayHeight
-        : (controller.draggingTaskHeight ?? double.infinity);
-    if (heightClamp.isFinite && heightClamp > 0) {
-      anchorDy = (anchorDy.clamp(0.0, heightClamp) as num).toDouble();
-    } else if (anchorDy < 0) {
-      anchorDy = 0.0;
-    }
-
-    return dragTargetOffset + Offset(anchorDx, anchorDy);
-  }
-
-  Offset _pointerGlobalForPayloadOnly(
-    CalendarDragPayload payload,
-    Offset dragTargetOffset,
-  ) {
-    final double width = payload.sourceBounds?.width ?? 0.0;
-    final double height = payload.sourceBounds?.height ?? 0.0;
-    double anchorDx;
-    if (payload.pointerNormalizedX != null && width > 0) {
-      anchorDx = math.min(
-        math.max(width * payload.pointerNormalizedX!, 0.0),
-        width,
-      );
-    } else if (width > 0) {
-      anchorDx = width / 2;
-    } else {
-      anchorDx = 0.0;
-    }
-    double anchorDy = payload.pointerOffsetY ?? (height > 0 ? height / 2 : 0.0);
-    if (!anchorDy.isFinite) {
-      anchorDy = 0.0;
-    }
-    if (height > 0) {
-      anchorDy = math.min(math.max(anchorDy, 0.0), height);
-    } else if (anchorDy < 0) {
-      anchorDy = 0.0;
-    }
-    return Offset(
-      dragTargetOffset.dx + anchorDx,
-      dragTargetOffset.dy + anchorDy,
-    );
   }
 
   void _handlePointerDragUpdate(Offset localPosition, Offset globalPosition) {
@@ -2583,96 +2471,58 @@ class RenderCalendarSurface extends RenderBox
 
   void handleDragPayloadUpdate(
     CalendarDragPayload payload,
-    Offset dragTargetOffset,
+    Offset globalPosition,
   ) {
-    if (payload.source == CalendarDragPayloadSource.taskSurface) {
-      return;
+    if (payload.source == CalendarDragPayloadSource.taskSurface) return;
+
+    final controller = _interactionController;
+    if (controller == null) return;
+    if (controller.draggingTaskId == null) {
+      final metrics = _metrics;
+      final duration = payload.snapshot.duration ?? const Duration(hours: 1);
+      controller.beginExternalDrag(
+        task: payload.task,
+        snapshot: payload.snapshot,
+        pointerOffset: Offset.zero,
+        feedbackSize: metrics == null
+            ? null
+            : Size(
+                0,
+                math.max(
+                  metrics.slotHeight,
+                  metrics.heightForDuration(duration),
+                ),
+              ),
+        globalPosition: globalPosition,
+      );
     }
-    final Offset pointerGlobal = _pointerGlobalForPayloadOnly(
-      payload,
-      dragTargetOffset,
-    );
-    _ensureExternalDragInitialized(payload, dragTargetOffset, pointerGlobal);
-    _handleExternalDragUpdate(payload, dragTargetOffset);
+    if (controller.draggingTaskId == payload.task.id) {
+      dispatchActiveDragUpdate(globalPosition);
+    }
   }
 
   void handleDragPayloadDrop(
     CalendarDragPayload payload,
     Offset dragTargetOffset,
   ) {
-    final Offset pointerGlobal = _pointerGlobalForPayloadOnly(
-      payload,
-      dragTargetOffset,
-    );
-    _ensureExternalDragInitialized(payload, dragTargetOffset, pointerGlobal);
-    _handleExternalDragDrop(payload, dragTargetOffset);
-  }
-
-  void handleDragPayloadExit(CalendarDragPayload payload) {
-    if (payload.source == CalendarDragPayloadSource.taskSurface) {
+    final controller = _interactionController;
+    final draggingTask = controller?.draggingTaskSnapshot;
+    if (controller == null ||
+        draggingTask == null ||
+        controller.draggingTaskId != payload.task.id) {
       return;
     }
-    _handleExternalDragExit(payload.task.id);
-  }
-
-  void _handleExternalDragUpdate(
-    CalendarDragPayload payload,
-    Offset dragTargetOffset,
-  ) {
-    final TaskInteractionController? controller = _interactionController;
-    final Offset pointerGlobal = controller == null
-        ? _pointerGlobalForPayloadOnly(payload, dragTargetOffset)
-        : _pointerGlobalForDragTarget(
-            payload: payload,
-            dragTargetOffset: dragTargetOffset,
-            controller: controller,
-          );
-    final bool handled = dispatchActiveDragUpdate(pointerGlobal);
-    if (handled && controller != null && !controller.dragHasMoved) {
-      controller.markDragMoved();
-    }
-  }
-
-  void _handleExternalDragExit([String? taskId]) {
-    final CalendarInteractionSession? session =
-        _interactionController?.activeInteractionSession;
-    final bool isMatchingExternalDrag =
-        session != null &&
-        session.isDrag &&
-        session.source == CalendarInteractionSource.external &&
-        (taskId == null || session.taskId == taskId);
-    if (isMatchingExternalDrag) {
-      _interactionController?.clearPreview();
-    }
-    onDragExit?.call();
-    onDragAutoScrollStop?.call();
-    _updateHoverTask(null);
-  }
-
-  void _handleExternalDragDrop(
-    CalendarDragPayload payload,
-    Offset dragTargetOffset,
-  ) {
-    final TaskInteractionController? controller = _interactionController;
-    final CalendarTask? draggingTask = controller?.draggingTaskSnapshot;
-    final Offset pointerGlobal = controller == null
-        ? _pointerGlobalForPayloadOnly(payload, dragTargetOffset)
-        : _pointerGlobalForDragTarget(
-            payload: payload,
-            dragTargetOffset: dragTargetOffset,
-            controller: controller,
-          );
-    DateTime? dropStart;
-    if (controller != null) {
-      controller.updateDragPointerGlobalPosition(pointerGlobal);
-    }
-    if (controller != null && draggingTask != null) {
-      dropStart = _dropStartForGlobalPosition(
-        globalPosition: pointerGlobal,
-        controller: controller,
-        draggingTask: draggingTask,
-      );
-    }
+    final pointerGlobal = _pointerGlobalForDragTarget(
+      payload: payload,
+      dragTargetOffset: dragTargetOffset,
+      controller: controller,
+    );
+    controller.updateDragPointerGlobalPosition(pointerGlobal);
+    final dropStart = _dropStartForGlobalPosition(
+      globalPosition: pointerGlobal,
+      controller: controller,
+      draggingTask: draggingTask,
+    );
     if (dropStart != null) {
       onDragEnd?.call(
         CalendarSurfaceDragEndDetails(
@@ -2687,98 +2537,19 @@ class RenderCalendarSurface extends RenderBox
     _updateHoverTask(null);
   }
 
-  void _ensureExternalDragInitialized(
-    CalendarDragPayload payload,
-    Offset dragTargetOffset,
-    Offset pointerGlobal,
-  ) {
-    final TaskInteractionController? controller = _interactionController;
-    if (controller == null) {
+  void handleDragPayloadExit(CalendarDragPayload payload) {
+    if (payload.source == CalendarDragPayloadSource.taskSurface) return;
+    final session = _interactionController?.activeInteractionSession;
+    if (session == null ||
+        !session.isDrag ||
+        session.source != CalendarInteractionSource.external ||
+        session.taskId != payload.task.id) {
       return;
     }
-    if (controller.draggingTaskId != null &&
-        controller.draggingTaskId == payload.task.id) {
-      return;
-    }
-    final CalendarLayoutMetrics? metrics = _metrics;
-    Size feedbackSize =
-        payload.sourceBounds?.size ??
-        Size(
-          controller.draggingTaskWidth ?? 0,
-          controller.draggingTaskHeight ?? metrics?.slotHeight ?? 0,
-        );
-    if (payload.originSlot == null) {
-      final double slotHeight = metrics?.slotHeight ?? 0;
-      final Duration duration =
-          payload.snapshot.duration ??
-          payload.task.duration ??
-          const Duration(hours: 1);
-      double resolvedHeight =
-          feedbackSize.height.isFinite && feedbackSize.height > 0
-          ? feedbackSize.height
-          : 0.0;
-      if (metrics != null) {
-        final double durationHeight = metrics.heightForDuration(duration);
-        if (durationHeight.isFinite && durationHeight > 0) {
-          resolvedHeight = math.max(resolvedHeight, durationHeight);
-        }
-      }
-      if (slotHeight > 0) {
-        resolvedHeight = math.max(resolvedHeight, slotHeight);
-      }
-      if (resolvedHeight > 0) {
-        feedbackSize = Size(feedbackSize.width, resolvedHeight);
-      }
-    }
-    final Offset pointerOffset = _resolvePointerOffset(
-      controller: controller,
-      payload: payload,
-      feedbackSize: feedbackSize,
-      globalPosition: pointerGlobal,
-    );
-    controller.beginExternalDrag(
-      task: payload.task,
-      snapshot: payload.snapshot,
-      pointerOffset: pointerOffset,
-      feedbackSize: feedbackSize,
-      globalPosition: dragTargetOffset,
-    );
-  }
-
-  Offset _resolvePointerOffset({
-    required TaskInteractionController controller,
-    required CalendarDragPayload payload,
-    required Size feedbackSize,
-    required Offset globalPosition,
-  }) {
-    final double width = feedbackSize.width;
-    double dx;
-    if (payload.pointerNormalizedX != null && width.isFinite && width > 0) {
-      dx = (width * payload.pointerNormalizedX!).clamp(0.0, width);
-    } else if (payload.sourceBounds != null) {
-      dx = globalPosition.dx - payload.sourceBounds!.left;
-      if (width.isFinite && width > 0) {
-        dx = dx.clamp(0.0, width);
-      }
-    } else {
-      dx = controller.dragAnchorDx ?? 0.0;
-    }
-
-    final double height = feedbackSize.height;
-    double? dy = payload.pointerOffsetY;
-    if (dy == null || !dy.isFinite) {
-      dy = controller.dragPointerOffsetFromTop;
-    }
-    final bool dyInvalid = dy == null || !dy.isFinite;
-    if (dyInvalid) {
-      dy = (height.isFinite && height > 0) ? height / 2 : 0.0;
-    }
-    if (height.isFinite && height > 0) {
-      dy = dy.clamp(0.0, height);
-    } else if (dy < 0) {
-      dy = 0.0;
-    }
-    return Offset(dx, dy);
+    _interactionController?.endDrag();
+    onDragExit?.call();
+    onDragAutoScrollStop?.call();
+    _updateHoverTask(null);
   }
 
   Color _slotBackgroundColor({

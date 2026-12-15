@@ -3,156 +3,38 @@
 
 import 'package:flutter/widgets.dart';
 
-import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
+import 'package:axichat/src/calendar/view/grid/calendar_render_surface.dart';
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 
-import 'calendar_render_surface.dart';
-
-class CalendarSurfaceDragTarget extends StatefulWidget {
+class CalendarSurfaceDragTarget extends StatelessWidget {
   const CalendarSurfaceDragTarget({
     super.key,
     required this.controller,
-    required this.interactionController,
     required this.child,
   });
 
   final CalendarSurfaceController controller;
-  final TaskInteractionController interactionController;
   final Widget child;
 
-  @override
-  State<CalendarSurfaceDragTarget> createState() =>
-      _CalendarSurfaceDragTargetState();
-}
-
-class _CalendarSurfaceDragTargetState extends State<CalendarSurfaceDragTarget> {
-  CalendarDragPayload? _pendingPayload;
-  Offset? _pendingOffset;
-  CalendarDragPayload? _pendingDropPayload;
-  Offset? _pendingDropOffset;
-
-  bool _flushPendingOperations() {
-    final bool updateHandled = _maybeDispatchPendingUpdate();
-    final bool dropHandled = _maybeDispatchPendingDrop();
-    return updateHandled || dropHandled;
-  }
-
-  bool _maybeDispatchPendingUpdate() {
-    final CalendarDragPayload? pendingPayload = _pendingPayload;
-    final Offset? pendingOffset = _pendingOffset;
-    if (pendingPayload == null || pendingOffset == null) {
-      return false;
-    }
-    final bool handled = widget.controller.dispatchDragPayloadUpdate(
-      pendingPayload,
-      pendingOffset,
-    );
-    if (handled) {
-      _pendingPayload = null;
-      _pendingOffset = null;
-    }
-    return handled;
-  }
-
-  bool _maybeDispatchPendingDrop() {
-    final CalendarDragPayload? dropPayload = _pendingDropPayload;
-    final Offset? dropOffset = _pendingDropOffset;
-    if (dropPayload == null || dropOffset == null) {
-      return false;
-    }
-    final bool handled = widget.controller.dispatchDragPayloadDrop(
-      dropPayload,
-      dropOffset,
-    );
-    if (handled) {
-      _pendingDropPayload = null;
-      _pendingDropOffset = null;
-    }
-    return handled;
-  }
-
-  void _scheduleDeferredUpdate(CalendarDragPayload payload, Offset offset) {
-    _pendingPayload = payload;
-    _pendingOffset = offset;
-    _flushPendingOperations();
-  }
-
-  void _scheduleDeferredDrop(CalendarDragPayload payload, Offset offset) {
-    _pendingDropPayload = payload;
-    _pendingDropOffset = offset;
-    if (!_flushPendingOperations() && mounted) {
-      setState(() {});
-    }
-  }
-
-  void _cancelDeferredUpdate() {
-    _pendingPayload = null;
-    _pendingOffset = null;
-    _pendingDropPayload = null;
-    _pendingDropOffset = null;
-  }
-
-  bool _shouldDeferToActiveGridDrag(CalendarDragPayload payload) {
-    return payload.source == CalendarDragPayloadSource.taskSurface;
-  }
-
-  bool _handleWillAccept(DragTargetDetails<CalendarDragPayload> details) {
-    if (_shouldDeferToActiveGridDrag(details.data)) {
-      return true;
-    }
-    if (!widget.controller.dispatchDragPayloadUpdate(
-      details.data,
-      details.offset,
-    )) {
-      _scheduleDeferredUpdate(details.data, details.offset);
-    }
-    return true;
-  }
-
-  void _handleMove(DragTargetDetails<CalendarDragPayload> details) {
-    if (_shouldDeferToActiveGridDrag(details.data)) {
-      return;
-    }
-    final bool handled = widget.controller.dispatchDragPayloadUpdate(
-      details.data,
-      details.offset,
-    );
-    if (!handled) {
-      _scheduleDeferredUpdate(details.data, details.offset);
-    }
-  }
-
-  void _handleAccept(DragTargetDetails<CalendarDragPayload> details) {
-    _cancelDeferredUpdate();
-    final bool handled = widget.controller.dispatchDragPayloadDrop(
-      details.data,
-      details.offset,
-    );
-    if (!handled) {
-      _scheduleDeferredDrop(details.data, details.offset);
-    }
-  }
-
-  void _handleLeave(CalendarDragPayload? payload) {
-    _cancelDeferredUpdate();
-    if (payload == null) {
-      return;
-    }
-    if (_shouldDeferToActiveGridDrag(payload)) {
-      return;
-    }
-    widget.controller.dispatchDragPayloadExit(payload);
-  }
+  bool _update(DragTargetDetails<CalendarDragPayload> details) =>
+      controller.dispatchDragPayloadUpdate(details.data, details.offset);
 
   @override
   Widget build(BuildContext context) {
-    _flushPendingOperations();
+    final active = AxiRouteVisibility.isInteractiveOf(context);
     return DragTarget<CalendarDragPayload>(
-      onWillAcceptWithDetails: _handleWillAccept,
-      onMove: _handleMove,
-      onAcceptWithDetails: _handleAccept,
-      onLeave: _handleLeave,
-      builder: (context, _, _) => widget.child,
+      onWillAcceptWithDetails: (details) => active && _update(details),
+      onMove: active ? _update : null,
+      onAcceptWithDetails: (details) {
+        if (active) {
+          controller.dispatchDragPayloadDrop(details.data, details.offset);
+        }
+      },
+      onLeave: (payload) {
+        if (payload != null) controller.dispatchDragPayloadExit(payload);
+      },
+      builder: (context, _, _) => child,
     );
   }
 }
