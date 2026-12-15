@@ -1130,6 +1130,7 @@ class ChatsCubit extends Cubit<ChatsState> {
   Future<List<ConversationAccountChoice>> conversationAccountChoices({
     required Set<MessageTransport> transports,
     bool forSending = true,
+    bool includeIncompatible = false,
     Iterable<String> xmppRecipientAddresses = const [],
   }) async {
     String? roomOwner;
@@ -1141,14 +1142,15 @@ class ChatsCubit extends Cubit<ChatsState> {
       }
     }
     final xmppAccounts = {
-      if (transports.contains(MessageTransport.xmpp))
+      if (includeIncompatible || transports.contains(MessageTransport.xmpp))
         for (final account
             in await _chatsService.xmppConversationAccountChoices())
           account.address: account,
     };
     final emailService = _emailService;
     final emailAccounts = <String, ConversationAccountChoice>{
-      if (emailService != null && transports.contains(MessageTransport.email))
+      if (emailService != null &&
+          (includeIncompatible || transports.contains(MessageTransport.email)))
         for (final account
             in await emailService.emailConversationAccountChoices())
           account.address: account,

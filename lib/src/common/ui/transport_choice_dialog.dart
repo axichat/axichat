@@ -282,7 +282,7 @@ Future<Contact?> selectRecipientAddress(
 Future<Contact?> selectChatAccount(
   BuildContext context, {
   required Chat chat,
-  MessageTransport? composerTransport,
+  required MessageTransport composerTransport,
   ConversationAccountPicker? accountPicker,
 }) => selectConversationRecipient(
   context,
@@ -346,6 +346,7 @@ Future<Contact?> selectConversationRecipient(
             .conversationAccountChoices(
               transports: {transport},
               forSending: false,
+              includeIncompatible: chat != null && accountPicker != null,
             );
         if (!context.mounted) return null;
         account = accountPicker == null

@@ -6410,11 +6410,16 @@ class _ChatState extends State<_ChatSession> {
     ConversationAccountPicker? picker,
   ) async {
     final chat = context.read<ChatBloc>().state.chat;
-    if (chat == null || !chat.canChooseConversationAccount) return;
+    final transport = _pinnedRecipient.target.configuredTransport;
+    if (chat == null ||
+        !chat.canChooseConversationAccount ||
+        transport == null) {
+      return;
+    }
     final selected = await selectChatAccount(
       context,
       chat: chat,
-      composerTransport: widget.composerTransport,
+      composerTransport: transport,
       accountPicker: picker,
     );
     if (!mounted || selected == null) return;
