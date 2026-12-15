@@ -127,11 +127,12 @@ class _AxiTapBounceState extends State<AxiTapBounce> {
     final curve = isPressed || isHovered
         ? widget.pressCurve
         : widget.releaseCurve;
-    final animationChild = AnimatedScale(
-      scale: targetScale,
+    final animationChild = TweenAnimationBuilder<double>(
+      tween: Tween(end: targetScale),
       duration: duration,
       curve: curve,
-      alignment: Alignment.center,
+      builder: (context, scale, child) =>
+          Transform.scale(scale: scale, transformHitTests: false, child: child),
       child: widget.child,
     );
     final controller = widget.controller;

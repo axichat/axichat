@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/common/ui/buttons/button_icon_slot.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -499,8 +500,8 @@ class _AxiButtonState extends State<AxiButton> {
                 _bounceController.setPressed(false);
                 handleLongPress();
               };
-        final bool hovered = states.contains(WidgetState.hovered);
-        final bool pressed = states.contains(WidgetState.pressed);
+        final bool hovered = enabled && states.contains(WidgetState.hovered);
+        final bool pressed = enabled && states.contains(WidgetState.pressed);
         final bool focused = states.contains(WidgetState.focused);
         final bool hoverOrFocus = hovered || focused || widget.selected == true;
         final ShadButtonTheme buttonTheme = widget.variant.themeFor(
@@ -582,12 +583,22 @@ class _AxiButtonState extends State<AxiButton> {
           ),
         ];
 
+        final compact =
+            EnvScope.maybeOf(context)?.isDesktopPlatform == true &&
+            widget.widthBehavior == AxiButtonWidth.fit &&
+            widget.size != AxiButtonSize.inline &&
+            widget.size != AxiButtonSize.sm;
+        final padding =
+            widget.padding ??
+            (compact ? AxiButtonSize.sm : widget.size).padding(context.spacing);
         Widget content = ConstrainedBox(
           constraints: BoxConstraints(
-            minHeight: widget.size.minHeight(context.sizing),
+            minHeight: compact
+                ? context.sizing.compactControlSize
+                : widget.size.minHeight(context.sizing),
           ),
           child: Padding(
-            padding: widget.padding ?? widget.size.padding(context.spacing),
+            padding: padding,
             child: Row(
               mainAxisSize:
                   widget.widthBehavior == AxiButtonWidth.expand ||
@@ -609,21 +620,22 @@ class _AxiButtonState extends State<AxiButton> {
             child: content,
           ),
         );
-        if (widget.width != null) {
-          content = SizedBox(width: widget.width, child: content);
-        }
-
         content = Material(
           color: background,
           shape: shape,
           clipBehavior: Clip.antiAlias,
           child: content,
         );
-        if (widget.size == AxiButtonSize.toolbar) {
+        if (compact || widget.size == AxiButtonSize.toolbar) {
           content = Padding(
-            padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
+            padding: compact
+                ? EdgeInsets.all(context.spacing.xs)
+                : EdgeInsets.symmetric(vertical: context.spacing.xs),
             child: content,
           );
+        }
+        if (widget.width != null) {
+          content = SizedBox(width: widget.width, child: content);
         }
         if (widget.minTapTargetHeight case final height?) {
           content = ConstrainedBox(

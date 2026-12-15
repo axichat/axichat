@@ -4,6 +4,7 @@
 import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -341,7 +342,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
             states.contains(WidgetState.focused) &&
             FocusManager.instance.highlightMode ==
                 FocusHighlightMode.traditional;
-        final bool pressed = states.contains(WidgetState.pressed);
+        final bool pressed = enabled && states.contains(WidgetState.pressed);
         final bool emphasized = hovered || focused;
         final double resolvedIconSize =
             widget.resolvedIconSize ?? context.sizing.iconButtonIconSize;
@@ -366,7 +367,10 @@ class _AxiIconButtonState extends State<AxiIconButton> {
           restingBorder = BorderSide.none;
         }
         final double iconSize = resolvedIconSize;
-        final double buttonSize = resolvedButtonSize;
+        final double buttonSize =
+            EnvScope.maybeOf(context)?.isDesktopPlatform == true
+            ? math.min(resolvedButtonSize, context.sizing.compactControlSize)
+            : resolvedButtonSize;
         final double tapTargetSize = resolvedTapTargetSize;
         final Color resolvedForeground = pressed
             ? (widget.pressedColor ?? widget.hoverColor ?? baseForeground)

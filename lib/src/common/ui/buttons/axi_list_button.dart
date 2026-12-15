@@ -267,8 +267,8 @@ class _AxiListButtonState extends State<AxiListButton> {
                 _bounceController.setPressed(false);
                 handleLongPress();
               };
-        final bool hovered = states.contains(WidgetState.hovered);
-        final bool pressed = states.contains(WidgetState.pressed);
+        final bool hovered = enabled && states.contains(WidgetState.hovered);
+        final bool pressed = enabled && states.contains(WidgetState.pressed);
         final bool focused = states.contains(WidgetState.focused);
         final bool hoverOrFocus =
             hovered ||
@@ -353,17 +353,23 @@ class _AxiListButtonState extends State<AxiListButton> {
           _ => leading,
         };
         final double gap = context.spacing.s;
+        final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
+        final padding =
+            widget.padding ?? AxiButtonSize.regular.padding(context.spacing);
+        final inset = desktop
+            ? EdgeInsets.all(context.spacing.xs)
+            : EdgeInsets.zero;
         Widget content = ConstrainedBox(
           constraints: BoxConstraints(
-            minHeight: context.sizing.listButtonHeight,
+            minHeight: context.sizing.listButtonHeight - inset.vertical,
           ),
           child: Padding(
-            padding:
-                widget.padding ??
-                EdgeInsets.symmetric(
-                  horizontal: context.spacing.m,
-                  vertical: context.spacing.s,
-                ),
+            padding: desktop
+                ? (padding.resolve(Directionality.of(context)) - inset).clamp(
+                    EdgeInsets.zero,
+                    EdgeInsetsGeometry.infinity,
+                  )
+                : padding,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.start,
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -403,62 +409,63 @@ class _AxiListButtonState extends State<AxiListButton> {
           ),
         );
 
-        Widget button = Material(
+        content = Material(
           color: background,
           shape: shape,
           clipBehavior: Clip.antiAlias,
-          child: ShadGestureDetector(
-            excludeFromSemantics: true,
-            cursor: enabled
-                ? (buttonTheme.cursor ?? SystemMouseCursors.click)
-                : SystemMouseCursors.forbidden,
-            behavior: HitTestBehavior.opaque,
-            hoverStrategies:
-                buttonTheme.hoverStrategies ??
-                ShadTheme.of(context).hoverStrategies,
-            longPressDuration: buttonTheme.longPressDuration,
-            onHoverChange: enabled
-                ? (value) => _updateState(WidgetState.hovered, value)
-                : null,
-            onTap: enabled
-                ? onTap
-                : () => context.showDisabledActionFeedback(
-                    reason: widget.disabledReason,
-                    busy: widget.busy || widget.loading,
-                  ),
-            onLongPress: onLongPress,
-            onTapDown: enabled
-                ? (details) {
-                    _updateState(WidgetState.pressed, true);
-                    _bounceController.handleTapDown(details);
-                  }
-                : null,
-            onTapUp: enabled
-                ? (details) {
-                    _updateState(WidgetState.pressed, false);
-                    _bounceController.handleTapUp(details);
-                  }
-                : null,
-            onTapCancel: enabled
-                ? () {
-                    _updateState(WidgetState.pressed, false);
-                    _bounceController.handleTapCancel();
-                  }
-                : null,
-            onLongPressStart: enabled
-                ? (_) {
-                    _updateState(WidgetState.pressed, true);
-                    _bounceController.setPressed(true);
-                  }
-                : null,
-            onLongPressEnd: enabled
-                ? (_) {
-                    _updateState(WidgetState.pressed, false);
-                    _bounceController.setPressed(false);
-                  }
-                : null,
-            child: content,
-          ),
+          child: content,
+        );
+        Widget button = ShadGestureDetector(
+          excludeFromSemantics: true,
+          cursor: enabled
+              ? (buttonTheme.cursor ?? SystemMouseCursors.click)
+              : SystemMouseCursors.forbidden,
+          behavior: HitTestBehavior.opaque,
+          hoverStrategies:
+              buttonTheme.hoverStrategies ??
+              ShadTheme.of(context).hoverStrategies,
+          longPressDuration: buttonTheme.longPressDuration,
+          onHoverChange: enabled
+              ? (value) => _updateState(WidgetState.hovered, value)
+              : null,
+          onTap: enabled
+              ? onTap
+              : () => context.showDisabledActionFeedback(
+                  reason: widget.disabledReason,
+                  busy: widget.busy || widget.loading,
+                ),
+          onLongPress: onLongPress,
+          onTapDown: enabled
+              ? (details) {
+                  _updateState(WidgetState.pressed, true);
+                  _bounceController.handleTapDown(details);
+                }
+              : null,
+          onTapUp: enabled
+              ? (details) {
+                  _updateState(WidgetState.pressed, false);
+                  _bounceController.handleTapUp(details);
+                }
+              : null,
+          onTapCancel: enabled
+              ? () {
+                  _updateState(WidgetState.pressed, false);
+                  _bounceController.handleTapCancel();
+                }
+              : null,
+          onLongPressStart: enabled
+              ? (_) {
+                  _updateState(WidgetState.pressed, true);
+                  _bounceController.setPressed(true);
+                }
+              : null,
+          onLongPressEnd: enabled
+              ? (_) {
+                  _updateState(WidgetState.pressed, false);
+                  _bounceController.setPressed(false);
+                }
+              : null,
+          child: desktop ? Padding(padding: inset, child: content) : content,
         );
 
         if (enabled) {
