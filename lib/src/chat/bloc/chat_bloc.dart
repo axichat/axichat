@@ -569,16 +569,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       if (sessionMode.allowsRemoteActivity && threadKey.isNotEmpty) {
         _notificationService.dismissMessageNotification(threadKey: threadKey);
       }
-      _chatSubscription = _chatsService.chatStream(selectedChatId).listen((
-        chat,
-      ) {
-        if (chat == null &&
-            state.chat == null &&
-            sessionMode.allowsRemoteActivity) {
-          return;
-        }
-        add(_ChatUpdated(chat));
-      });
+      _chatSubscription = _chatsService
+          .chatStream(selectedChatId)
+          .skipWhile((chat) => chat == null && sessionMode.allowsRemoteActivity)
+          .listen((chat) => add(_ChatUpdated(chat)));
       add(const _ChatStarted());
     }
     _emailSyncSubscription = _emailService?.syncStateStream.listen(
@@ -1612,6 +1606,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (_forceAllWithContactViewFilter) return;
     try {
       final filter = await _chatsService.loadChatViewFilter(selectedChatId);
+      if (_isClosing || emit.isDone) return;
       const forcedFilter = MessageTimelineFilter.allWithContact;
       final effectiveFilter = _forceAllWithContactViewFilter
           ? forcedFilter
@@ -1950,6 +1945,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }) async {
     final targetChatId = _selectedChatId;
     if (_isClosing ||
+        state.chatUnavailable ||
         targetChatId == null ||
         generationOverride != null &&
             generationOverride != _messageSubscriptionGeneration) {
@@ -2207,7 +2203,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     _ChatUpdated event,
     Emitter<ChatState> emit,
   ) async {
-    if (_isClosing || isClosed) {
+    if (_isClosing || emit.isDone) {
       return;
     }
     final chat = event.chat;
@@ -2263,14 +2259,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     if (state.contactBannerVisible == null &&
         sessionMode.allowsRemoteActivity) {
+      bool visible;
       try {
-        final visible = await _chatsService.chatContactBannerVisible(
+        visible = await _chatsService.chatContactBannerVisible(
           chatId: chat.chatId,
         );
-        emit(state.copyWith(contactBannerVisible: visible));
       } on XmppException {
-        emit(state.copyWith(contactBannerVisible: !chat.savedContact));
+        visible = !chat.savedContact;
       }
+      if (_isClosing || emit.isDone) return;
+      emit(state.copyWith(contactBannerVisible: visible));
     }
     final chatWasUninitialized = state.chat == null;
     if (chatWasUninitialized || state.chat?.chatId != chat.chatId) {
