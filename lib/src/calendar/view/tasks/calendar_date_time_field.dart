@@ -605,7 +605,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   void _handleCancel() {
     final DateTime? target = _initialValue;
     setState(() => _currentValue = target);
-    if (!widget.commitOnDone && !_samePickerValue(widget.value, target)) {
+    if (!widget.commitOnDone && widget.value != target) {
       widget.onChanged(target);
     }
     _markOverlayNeedsBuild();
