@@ -51,7 +51,14 @@ class UnknownSendersPage extends StatelessWidget {
                 ),
               ),
               const AxiModalEdgeDivider(),
-            ],
+            ] else
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: context.spacing.m,
+                  vertical: context.spacing.s,
+                ),
+                child: const MessageRequestsSummary(),
+              ),
             Expanded(
               child: AxiCollectionListView(
                 physics: const AlwaysScrollableScrollPhysics(),

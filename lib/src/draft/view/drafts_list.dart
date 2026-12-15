@@ -440,14 +440,12 @@ class _DraftsListBody extends StatelessWidget {
                   unavailable: historyUnavailable,
                 ),
               ),
-        padding: desktop
-            ? EdgeInsets.zero
-            : EdgeInsets.only(
-                top: spacing.m,
-                bottom: !showFooter
-                    ? context.sizing.buttonHeightRegular + spacing.xl
-                    : 0,
-              ),
+        padding: EdgeInsets.only(
+          top: desktop ? 0 : spacing.m,
+          bottom: !showFooter
+              ? context.sizing.buttonHeightRegular + spacing.xl
+              : 0,
+        ),
         itemKeys: [
           for (final issue in listIssues) issue.revision,
           for (final item in items) item.id,

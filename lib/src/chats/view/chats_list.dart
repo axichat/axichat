@@ -1138,20 +1138,17 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
           ],
         ),
       ),
-      if (!desktop)
-        SliverToBoxAdapter(
-          child: SizedBox(
-            height: context.sizing.buttonHeightRegular + spacing.m * 2,
-          ),
+      SliverToBoxAdapter(
+        child: SizedBox(
+          height: context.sizing.buttonHeightRegular + spacing.m * 2,
         ),
+      ),
     ];
     return AxiPaginationBoundary(
       controller: _scrollController,
       itemCount: widget.sourceCount ?? widget.items.length,
       onLoadMore: widget.onNearEnd,
-      trailingInset: desktop
-          ? 0
-          : context.sizing.buttonHeightRegular + spacing.m * 2,
+      trailingInset: context.sizing.buttonHeightRegular + spacing.m * 2,
       child: Listener(
         onPointerDown: (_) => _collectionController.cancelPendingReveal(),
         onPointerSignal: (_) => _collectionController.cancelPendingReveal(),

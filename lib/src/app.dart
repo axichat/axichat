@@ -7,6 +7,7 @@ import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 
 import 'dart:convert';
 import 'dart:io' show Platform;
+import 'dart:math' as math;
 import 'dart:ui' show AppExitResponse;
 
 import 'package:axichat/main.dart';
@@ -830,7 +831,26 @@ class MaterialAxichat extends StatefulWidget {
     final baseSpacing = env.isDesktopPlatform ? axiCompactSpacing : axiSpacing;
     final spacing = baseSpacing.copyWith(xxs: 4);
     final baseSizing = env.isDesktopPlatform ? axiCompactSizing : axiSizing;
+    double lineHeight(TextStyle style) {
+      final painter = TextPainter(
+        text: TextSpan(style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+      );
+      final height = painter.preferredLineHeight;
+      painter.dispose();
+      return height;
+    }
+
     final sizing = baseSizing.copyWith(
+      appBarHeight: env.isDesktopPlatform
+          ? math.max(
+              baseSizing.appBarHeight,
+              lineHeight(shadTheme.textTheme.pageTitle) +
+                  lineHeight(shadTheme.textTheme.metadata) +
+                  spacing.s * 2,
+            )
+          : baseSizing.appBarHeight,
       iconButtonTapTarget: env.isDesktopPlatform ? 40 : 48,
       chatTileMinHeight: env.isDesktopPlatform
           ? baseSizing.chatTileMinHeight

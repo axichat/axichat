@@ -517,7 +517,7 @@ class _AxiListButtonState extends State<AxiListButton> {
       transitionBuilder: (child, animation) => SizeTransition(
         sizeFactor: animation,
         axis: Axis.horizontal,
-        alignment: AlignmentDirectional.topEnd,
+        alignment: AlignmentDirectional.centerEnd,
         child: child,
       ),
       child: canCollapse

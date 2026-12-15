@@ -23,6 +23,7 @@ class ConnectionStatusIndicators extends StatelessWidget {
     this.compact = false,
     this.networkUnavailable = false,
     this.showTransportLabels = false,
+    this.iconsOnly = false,
   });
 
   final ConnectionState xmppState;
@@ -31,6 +32,7 @@ class ConnectionStatusIndicators extends StatelessWidget {
   final bool compact;
   final bool networkUnavailable;
   final bool showTransportLabels;
+  final bool iconsOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +46,7 @@ class ConnectionStatusIndicators extends StatelessWidget {
             emailStatus.showsText(showTransportLabels)
         ? spacing.m
         : spacing.s + spacing.xs;
-    if (compact) {
+    if (compact || iconsOnly) {
       return ConstrainedBox(
         constraints: BoxConstraints(minHeight: sizing.statusIndicatorMinHeight),
         child: Row(
@@ -54,6 +56,7 @@ class ConnectionStatusIndicators extends StatelessWidget {
             _CapabilityStatus(
               data: chatStatus,
               showTransportLabel: showTransportLabels,
+              iconsOnly: iconsOnly,
             ),
             AnimatedContainer(
               key: const ValueKey<String>(
@@ -66,6 +69,7 @@ class ConnectionStatusIndicators extends StatelessWidget {
             _CapabilityStatus(
               data: emailStatus,
               showTransportLabel: showTransportLabels,
+              iconsOnly: iconsOnly,
             ),
           ],
         ),
@@ -188,10 +192,12 @@ class _CapabilityStatus extends StatelessWidget {
   const _CapabilityStatus({
     required this.data,
     required this.showTransportLabel,
+    this.iconsOnly = false,
   });
 
   final _CapabilityStatusData data;
   final bool showTransportLabel;
+  final bool iconsOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -220,41 +226,44 @@ class _CapabilityStatus extends StatelessWidget {
                 maxScale: context.motion.statusPulseMaxScale,
               ),
             ),
-            Flexible(
-              child: AnimatedSwitcher(
-                key: ValueKey(showTransportLabel),
-                duration: baseAnimationDuration,
-                reverseDuration: baseAnimationDuration,
-                switchInCurve: Curves.easeInOutCubic,
-                switchOutCurve: Curves.easeInOutCubic,
-                layoutBuilder: (currentChild, previousChildren) => Stack(
-                  alignment: AlignmentDirectional.centerStart,
-                  children: [...previousChildren, ?currentChild],
-                ),
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: SizeTransition(
-                    axis: Axis.horizontal,
+            if (!iconsOnly)
+              Flexible(
+                child: AnimatedSwitcher(
+                  key: ValueKey(showTransportLabel),
+                  duration: baseAnimationDuration,
+                  reverseDuration: baseAnimationDuration,
+                  switchInCurve: Curves.easeInOutCubic,
+                  switchOutCurve: Curves.easeInOutCubic,
+                  layoutBuilder: (currentChild, previousChildren) => Stack(
                     alignment: AlignmentDirectional.centerStart,
-                    sizeFactor: animation,
-                    child: child,
+                    children: [...previousChildren, ?currentChild],
                   ),
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: SizeTransition(
+                      axis: Axis.horizontal,
+                      alignment: AlignmentDirectional.centerStart,
+                      sizeFactor: animation,
+                      child: child,
+                    ),
+                  ),
+                  child: data.showsText(showTransportLabel)
+                      ? _CapabilityStatusText(
+                          key: ValueKey<(bool, String, String)>((
+                            showTransportLabel,
+                            showTransportLabel ? data.label : '',
+                            data.showsStatus ? data.status : '',
+                          )),
+                          data: data,
+                          showTransportLabel: showTransportLabel,
+                        )
+                      : const SizedBox.shrink(
+                          key: ValueKey<String>(
+                            'connection-status-text-hidden',
+                          ),
+                        ),
                 ),
-                child: data.showsText(showTransportLabel)
-                    ? _CapabilityStatusText(
-                        key: ValueKey<(bool, String, String)>((
-                          showTransportLabel,
-                          showTransportLabel ? data.label : '',
-                          data.showsStatus ? data.status : '',
-                        )),
-                        data: data,
-                        showTransportLabel: showTransportLabel,
-                      )
-                    : const SizedBox.shrink(
-                        key: ValueKey<String>('connection-status-text-hidden'),
-                      ),
               ),
-            ),
           ],
         ),
       ),

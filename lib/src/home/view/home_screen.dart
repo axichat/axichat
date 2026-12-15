@@ -715,20 +715,14 @@ class _FoldersActions extends StatelessWidget {
           final l10n = context.l10n;
           final spacing = context.spacing;
           return Padding(
-            padding: EnvScope.of(context).navPlacement == NavPlacement.rail
-                ? EdgeInsets.zero
-                : EdgeInsets.fromLTRB(
-                    spacing.m,
-                    spacing.s,
-                    spacing.m,
-                    spacing.m + spacing.xs,
-                  ),
+            padding: EdgeInsets.fromLTRB(
+              spacing.m,
+              spacing.s,
+              spacing.m,
+              spacing.m + spacing.xs,
+            ),
             child: Align(
               alignment: AlignmentDirectional.centerEnd,
-              widthFactor:
-                  EnvScope.of(context).navPlacement == NavPlacement.rail
-                  ? 1
-                  : null,
               heightFactor: 1,
               child: Wrap(
                 alignment: WrapAlignment.end,
@@ -832,6 +826,31 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
           : HomeSearchSlot.foldersCollection,
       collapseLongEmails: _collapseLongEmails,
     );
+    final header = Row(
+      children: [
+        Expanded(
+          child: _FolderListRow(
+            folder: folder,
+            badgeCount: widget.badgeCount,
+            isBack: true,
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+        ),
+        SizedBox(width: spacing.s),
+        if (EnvScope.of(context).isDesktopPlatform)
+          AxiIconButton.ghost(
+            iconData: LucideIcons.refreshCw,
+            semanticLabel: context.l10n.commonRefresh,
+            tooltip: context.l10n.commonRefresh,
+            loading: _refreshTask != null,
+            onPressed: _refreshTask == null ? _refreshItems : null,
+          ),
+        _FolderLongEmailCollapseButton(
+          collapsed: _collapseLongEmails,
+          onPressed: _toggleCollapseLongEmails,
+        ),
+      ],
+    );
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () =>
@@ -842,38 +861,23 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: spacing.s,
-                vertical: spacing.xs,
+            if (EnvScope.of(context).isDesktopPlatform)
+              AxiAppBar(
+                showTitle: false,
+                expandHeight: true,
+                startInset: spacing.s,
+                leading: header,
+              )
+            else ...[
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: spacing.s,
+                  vertical: spacing.xs,
+                ),
+                child: header,
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _FolderListRow(
-                      folder: folder,
-                      badgeCount: widget.badgeCount,
-                      isBack: true,
-                      onPressed: () => Navigator.of(context).maybePop(),
-                    ),
-                  ),
-                  SizedBox(width: spacing.s),
-                  if (EnvScope.of(context).isDesktopPlatform)
-                    AxiIconButton.ghost(
-                      iconData: LucideIcons.refreshCw,
-                      semanticLabel: context.l10n.commonRefresh,
-                      tooltip: context.l10n.commonRefresh,
-                      loading: _refreshTask != null,
-                      onPressed: _refreshTask == null ? _refreshItems : null,
-                    ),
-                  _FolderLongEmailCollapseButton(
-                    collapsed: _collapseLongEmails,
-                    onPressed: _toggleCollapseLongEmails,
-                  ),
-                ],
-              ),
-            ),
-            const AxiModalEdgeDivider(),
+              const AxiModalEdgeDivider(),
+            ],
             Expanded(child: content),
           ],
         ),

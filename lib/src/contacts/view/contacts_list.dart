@@ -56,6 +56,8 @@ Future<void> showContactDetailsSheet({
   final emailService = !contact.isXmppOnly && emailEnabled
       ? _maybeLocateEmailService(locate)
       : null;
+  final pane = HomeDetailScope.forTab(context, HomeTab.contacts);
+  final inPane = pane != null && EnvScope.of(context).isDesktopPlatform;
   final details = MultiBlocProvider(
     providers: [
       BlocProvider.value(value: locate<SettingsCubit>()),
@@ -72,13 +74,13 @@ Future<void> showContactDetailsSheet({
         ),
     ],
     child: contact.linkedAccountJid != null
-        ? _LinkedRosterContactDetails(contact: contact)
+        ? _LinkedRosterContactDetails(contact: contact, inPane: inPane)
         : _ContactDetailsSheet(
+            inPane: inPane,
             contact: contact,
             emailContactKeysAvailable: emailService != null,
           ),
   );
-  final pane = HomeDetailScope.forTab(context, HomeTab.contacts);
   final release = contact.linkedAccountJid == null
       ? locate<ContactsCubit>().includeContactDetails(contact)
       : null;
@@ -167,7 +169,12 @@ Future<void> _openDirectoryContact(
 }
 
 class _LinkedRosterContactDetails extends StatelessWidget {
-  const _LinkedRosterContactDetails({required this.contact});
+  const _LinkedRosterContactDetails({
+    required this.contact,
+    required this.inPane,
+  });
+
+  final bool inPane;
 
   final ContactDirectoryEntry contact;
 
@@ -191,7 +198,7 @@ class _LinkedRosterContactDetails extends StatelessWidget {
         entry.address,
         accountJid: accountJid,
       );
-      return Padding(
+      final details = Padding(
         padding: EdgeInsets.all(context.spacing.m),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -261,6 +268,14 @@ class _LinkedRosterContactDetails extends StatelessWidget {
             ),
           ],
         ),
+      );
+      if (!inPane) return details;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _ContactPaneHeader(busy: busy),
+          Expanded(child: SingleChildScrollView(child: details)),
+        ],
       );
     },
   );
@@ -623,12 +638,10 @@ class _ContactsListBody extends StatelessWidget {
                     ],
                   ),
                 ),
-          padding: desktop
-              ? EdgeInsets.zero
-              : EdgeInsets.only(
-                  top: spacing.m,
-                  bottom: context.sizing.buttonHeightRegular + spacing.m * 2,
-                ),
+          padding: EdgeInsets.only(
+            top: desktop ? 0 : spacing.m,
+            bottom: context.sizing.buttonHeightRegular + spacing.m * 2,
+          ),
           itemKeys: [
             for (final contact in items)
               (contact.linkedAccountJid, contact.address),
@@ -1258,13 +1271,38 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
   }
 }
 
+class _ContactPaneHeader extends StatelessWidget {
+  const _ContactPaneHeader({required this.busy});
+
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) => AxiAppBar(
+    showTitle: false,
+    leading: AxiSelectionArea(
+      child: Text(
+        context.l10n.contactsDetailsSectionTitle,
+        style: context.pageTitleTextStyle,
+      ),
+    ),
+    trailing: AxiIconButton.ghost(
+      iconData: LucideIcons.x,
+      tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+      semanticLabel: MaterialLocalizations.of(context).closeButtonTooltip,
+      onPressed: busy ? null : () => Navigator.of(context).maybePop(),
+    ),
+  );
+}
+
 class _ContactDetailsSheet extends StatefulWidget {
   const _ContactDetailsSheet({
+    required this.inPane,
     required this.contact,
     required this.emailContactKeysAvailable,
   });
 
   final ContactDirectoryEntry contact;
+  final bool inPane;
   final bool emailContactKeysAvailable;
 
   @override
@@ -1345,10 +1383,14 @@ class _ContactDetailsSheetState extends State<_ContactDetailsSheet> {
               previous.loadingActions != current.loadingActions,
           builder: (context, state) {
             final spacing = context.spacing;
-            final header = AxiSheetHeader(
-              title: Text(context.l10n.contactsDetailsSectionTitle),
-              onClose: busy ? null : () => Navigator.of(context).maybePop(),
-            );
+            final header = widget.inPane
+                ? _ContactPaneHeader(busy: busy)
+                : AxiSheetHeader(
+                    title: Text(context.l10n.contactsDetailsSectionTitle),
+                    onClose: busy
+                        ? null
+                        : () => Navigator.of(context).maybePop(),
+                  );
             final currentContact = state.contactForDetails(contact);
             if (currentContact == null ||
                 currentContact.hasUnloadedDetails ||
