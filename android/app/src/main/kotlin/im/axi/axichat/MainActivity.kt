@@ -36,6 +36,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMethodCodec
 import java.io.File
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
   companion object {
@@ -199,6 +200,10 @@ class MainActivity : FlutterActivity() {
 internal class AppContextChannels(context: Context, engine: FlutterEngine) :
     ContextWrapper(context.applicationContext) {
   companion object {
+    private val shareTargetExecutor = Executors.newSingleThreadExecutor()
+    private var nextEngine = 0L
+    private var lastShortcutWriter = 0L
+    private var lastShortcutPublisher = 0L
     private const val shareTargetsChannel = "im.axi.axichat/share_targets"
     private const val appIconChannel = "im.axi.axichat/app_icon"
     private const val whiteOnBlackStyle = "white_on_black"
@@ -222,6 +227,8 @@ internal class AppContextChannels(context: Context, engine: FlutterEngine) :
     )
   }
 
+  private val engineOrder = ++nextEngine
+
   init {
     val messenger = engine.dartExecutor.binaryMessenger
     MethodChannel(
@@ -229,7 +236,15 @@ internal class AppContextChannels(context: Context, engine: FlutterEngine) :
         shareTargetsChannel,
         StandardMethodCodec.INSTANCE,
         messenger.makeBackgroundTaskQueue()
-    ).setMethodCallHandler(::handleShareTargetMethodCall)
+    ).setMethodCallHandler { call, result ->
+      shareTargetExecutor.execute {
+        try {
+          handleShareTargetMethodCall(call, result)
+        } catch (exception: RuntimeException) {
+          result.error("share_targets_unavailable", exception.message, null)
+        }
+      }
+    }
     MethodChannel(engine.dartExecutor.binaryMessenger, appIconChannel)
         .setMethodCallHandler(::handleAppIconMethodCall)
   }
@@ -277,6 +292,11 @@ internal class AppContextChannels(context: Context, engine: FlutterEngine) :
   }
 
   private fun setShareTargets(arguments: Any?, result: MethodChannel.Result) {
+    if (engineOrder < lastShortcutWriter) {
+      result.error("share_targets_unavailable", "Engine replaced", null)
+      return
+    }
+    lastShortcutWriter = engineOrder
     try {
       val targets = shareTargetsFromArguments(arguments)
       val shortcuts = targets.map(::shortcutForShareTarget)
@@ -302,6 +322,7 @@ internal class AppContextChannels(context: Context, engine: FlutterEngine) :
           return
         }
       }
+      lastShortcutPublisher = engineOrder
       storeShareTargetState(nextIds)
       result.success(null)
     } catch (exception: IllegalArgumentException) {
@@ -314,9 +335,15 @@ internal class AppContextChannels(context: Context, engine: FlutterEngine) :
   }
 
   private fun clearShareTargets(result: MethodChannel.Result) {
+    lastShortcutWriter = maxOf(lastShortcutWriter, engineOrder)
     try {
-      removeShareTargets(storedShareTargetIds())
-      storeShareTargetState(emptySet())
+      if (engineOrder >= lastShortcutPublisher) {
+        val ids = storedShareTargetIds()
+        if (ids.isNotEmpty()) {
+          removeShareTargets(ids)
+          storeShareTargetState(emptySet())
+        }
+      }
       result.success(null)
     } catch (exception: IllegalArgumentException) {
       result.error("share_targets_invalid", exception.message, null)

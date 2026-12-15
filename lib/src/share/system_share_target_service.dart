@@ -95,6 +95,11 @@ class SystemShareTargetService {
     Future<Uint8List?> Function(String path)? loadAvatarBytes,
     bool force = false,
   }) async {
+    if (_isAndroid &&
+        !chats.any((chat) => isEligibleChat(chat, smtpEnabled: smtpEnabled))) {
+      await _queueClear(force: force);
+      return;
+    }
     final shouldForce =
         force ||
         _pendingRequests.whereType<_PublishSystemShareTargets>().any(
@@ -115,10 +120,13 @@ class SystemShareTargetService {
     await _ensureSyncOperation();
   }
 
-  Future<void> clearShareTargets() async {
+  Future<void> clearShareTargets() => _queueClear(force: false);
+
+  Future<void> _queueClear({required bool force}) async {
+    final result = _submitClear(force: force);
     _pendingRequests
       ..clear()
-      ..add(const _ClearSystemShareTargets());
+      ..add(_ClearSystemShareTargets(result));
     await _ensureSyncOperation();
   }
 
@@ -143,8 +151,11 @@ class SystemShareTargetService {
       switch (request) {
         case _PublishSystemShareTargets():
           await _applyPublishRequest(request);
-        case _ClearSystemShareTargets():
-          if (!await _applyClearRequest()) {
+        case _ClearSystemShareTargets(:final result):
+          if (await result) {
+            _lastPublishedFingerprint = _emptyTargetFingerprint;
+          } else {
+            _lastPublishedFingerprint = null;
             _dropRequestsUntilNextClear();
             if (_pendingRequests.isEmpty) {
               return;
@@ -228,20 +239,13 @@ class SystemShareTargetService {
       ..add(pendingPublish.forced());
   }
 
-  Future<bool> _applyClearRequest() async {
-    if (!_isAndroid) {
-      _lastPublishedFingerprint = null;
-      return true;
-    }
-    if (_lastPublishedFingerprint == _emptyTargetFingerprint) {
+  Future<bool> _submitClear({required bool force}) async {
+    if (!_isAndroid ||
+        (!force && _lastPublishedFingerprint == _emptyTargetFingerprint)) {
       return true;
     }
     _lastPublishedFingerprint = null;
-    if (await _invokeClearShareTargets()) {
-      _lastPublishedFingerprint = _emptyTargetFingerprint;
-      return true;
-    }
-    return false;
+    return _invokeClearShareTargets();
   }
 
   Future<bool> _invokeSetShareTargets(
@@ -456,5 +460,7 @@ final class _PublishSystemShareTargets extends _SystemShareTargetSyncRequest {
 }
 
 final class _ClearSystemShareTargets extends _SystemShareTargetSyncRequest {
-  const _ClearSystemShareTargets();
+  const _ClearSystemShareTargets(this.result);
+
+  final Future<bool> result;
 }
