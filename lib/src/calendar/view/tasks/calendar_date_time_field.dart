@@ -425,7 +425,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
                   _ensureVisibleMonthInRange();
                 });
                 committed = true;
-                if (!_sameMoment(widget.value, target)) {
+                if (!_samePickerValue(widget.value, target)) {
                   widget.onChanged(target);
                 }
                 closeSheet();
@@ -519,7 +519,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   void _hideOverlay({bool commit = false}) {
     if (!_isOpen) return;
     if (widget.commitOnDone) {
-      if (commit && !_sameMoment(widget.value, _currentValue)) {
+      if (commit && !_samePickerValue(widget.value, _currentValue)) {
         widget.onChanged(_currentValue);
       } else {
         _currentValue = widget.value;
@@ -605,18 +605,19 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   void _handleCancel() {
     final DateTime? target = _initialValue;
     setState(() => _currentValue = target);
-    if (!widget.commitOnDone && !_sameMoment(widget.value, target)) {
+    if (!widget.commitOnDone && !_samePickerValue(widget.value, target)) {
       widget.onChanged(target);
     }
     _markOverlayNeedsBuild();
     _hideOverlay();
   }
 
-  bool _sameMoment(DateTime? a, DateTime? b) {
+  bool _samePickerValue(DateTime? a, DateTime? b) {
     if (a == null || b == null) {
       return a == b;
     }
-    return a.isAtSameMomentAs(b);
+    if (_inputClock.followsDevice) return a.isAtSameMomentAs(b);
+    return a.copyWith(isUtc: true) == b.copyWith(isUtc: true);
   }
 
   Color _borderColor(DateTime? value) {
