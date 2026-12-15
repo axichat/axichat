@@ -15120,21 +15120,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final marker = anchor.isEmailBacked
           ? await _dbOpReturning<XmppDatabase, Message?>(
               (db) => db.getUnreadXmppThrough(
+                accountJid: accountJid,
                 chatId: normalizedChatId,
                 peerJid: peerJid,
                 stanzaId: anchorId,
               ),
             )
           : anchor;
-      if (marker != null &&
-          marker.countsTowardUnread(
-            accountJid: accountJid,
-            peerJid: peerJid,
-            isGroupChat: false,
-            myOccupantJid: null,
-          )) {
-        markerId = marker.markerId(isGroupChat: false);
-      }
+      markerId = marker?.markerId(isGroupChat: false);
     }
     final updatedRows = await _dbOpReturning<XmppDatabase, int>((db) {
       return db.markMessagesStatusThrough(
@@ -18854,10 +18847,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         return true;
       }
     }
-    final outboundMutation = fromSelf
-        ? _takeOutboundPinMutation(event.id)
-        : null;
     final chatType = isGroupChat ? ChatType.groupChat : ChatType.chat;
+    if (chat.type != chatType) return true;
     final reference = await _normalizePinMessageReferenceForChat(
       chatId: normalizedChat,
       chatType: chatType,
@@ -18876,38 +18867,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       timestamp: mutation.timestamp,
       event: event,
     );
-    if (mutation.scope == PinMessageMutationScope.all) {
-      await _applyInboundPinMutation(
-        chatId: normalizedChat,
-        mutation: pendingMutation,
-      );
-      if (fromSelf) {
-        _dropOutboundPinMutationByAction(
-          chatId: normalizedChat,
-          messageStanzaId: reference,
-          pinned: mutation.pinned,
-          scope: outboundMutation?.scope ?? mutation.scope,
-        );
-        await _clearPendingPinMutation(
-          chatId: normalizedChat,
-          messageStanzaId: reference,
-          pinned: mutation.pinned,
-          scope: outboundMutation?.scope ?? mutation.scope,
-        );
-      }
-      try {
-        await _acknowledgeMessage(event, chatId: normalizedChat);
-      } catch (error, stackTrace) {
-        _log.fine(_pinMutationAckFailedLog, error, stackTrace);
-      }
-      return true;
-    }
     Future<Message?> loadPinTarget() => _dbOpReturning<XmppDatabase, Message?>(
       (db) =>
           db.getMessageByProtocolReferenceId(reference, chatId: normalizedChat),
     );
-    final message = await loadPinTarget();
-    if (message == null) {
+    final message = mutation.scope == PinMessageMutationScope.all
+        ? null
+        : await loadPinTarget();
+    if (message == null &&
+        mutation.scope == PinMessageMutationScope.own &&
+        !pendingMutation.identityVerified) {
       _queuePendingInboundPinMutation(
         chatId: normalizedChat,
         messageReferenceId: reference,
@@ -18919,19 +18888,22 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       return true;
     }
-    if (!_pinReferenceMatchesMessage(
-      message: message,
-      chatType: chatType,
-      messageReferenceId: reference,
-    )) {
+    if (message != null &&
+        !_pinReferenceMatchesMessage(
+          message: message,
+          chatType: chatType,
+          messageReferenceId: reference,
+        )) {
       return true;
     }
-    final resolvedMutation = _canonicalizeInboundPinMutationForTarget(
-      chatId: normalizedChat,
-      chatType: chatType,
-      message: message,
-      mutation: pendingMutation,
-    );
+    final resolvedMutation = message == null
+        ? pendingMutation
+        : _canonicalizeInboundPinMutationForTarget(
+            chatId: normalizedChat,
+            chatType: chatType,
+            message: message,
+            mutation: pendingMutation,
+          );
     if (!await _isInboundPinSenderAuthorized(
       chatId: normalizedChat,
       chatType: chatType,
@@ -18942,8 +18914,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await _applyInboundPinMutation(
       chatId: normalizedChat,
       mutation: resolvedMutation,
+      referencedMessage: message,
     );
     if (fromSelf) {
+      final outboundMutation = _takeOutboundPinMutation(event.id);
       _dropOutboundPinMutationByAction(
         chatId: normalizedChat,
         messageStanzaId: reference,
@@ -19027,11 +19001,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       await _applyInboundPinMutation(
         chatId: message.chatId,
         mutation: resolvedMutation,
+        referencedMessage: message,
       );
     }
   }
 
   Future<void> _applyInboundPinMutation({
+    required Message? referencedMessage,
     required String chatId,
     required _PendingInboundPinMutation mutation,
   }) async {
@@ -19059,12 +19035,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         return;
       }
     }
-    await _dbOp<XmppDatabase>((db) async {
-      final referencedMessage = await db.getMessageByProtocolReferenceId(
-        mutation.messageReferenceId,
-        chatId: chatId,
-      );
-      await db.applyMessagePinMutation(
+    await _dbOp<XmppDatabase>(
+      (db) => db.applyMessagePinMutation(
         chatId: chatId,
         messageReferenceId: mutation.messageReferenceId,
         messageStanzaId: referencedMessage?.trimmedStanzaId,
@@ -19074,8 +19046,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         pinnedAt: mutation.timestamp,
         active: mutation.pinned,
         identityVerified: mutation.identityVerified,
-      );
-    });
+      ),
+    );
   }
 
   Future<_InboundMutationDisposition> _handleReactions(

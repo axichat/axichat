@@ -1041,6 +1041,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           (chat.markerResponsive ?? _settingsSnapshot.chatReadReceipts);
       if (_xmppAllowedForChat(chat) &&
           thresholdVisibleUnreadCandidates.isNotEmpty) {
+        final markerPolicy = _xmppDisplayedMarkerPolicy(
+          chat: chat,
+          allowSend: allowSend,
+          sendReadReceipts: shouldSendChatReadReceipts,
+        );
         xmppVisibleCount = thresholdVisibleUnreadCandidates
             .where((m) => !m.isEmailBacked)
             .length;
@@ -1049,13 +1054,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               messages: thresholdVisibleUnreadCandidates,
               chatId: chat.chatId,
               chatType: chat.type,
-              markerPolicy: _xmppDisplayedMarkerPolicy(
-                chat: chat,
-                allowSend: allowSend,
-                sendReadReceipts: shouldSendChatReadReceipts,
-              ),
+              markerPolicy: markerPolicy,
               myOccupantJid: state.roomState?.myOccupantJid,
             );
+        if (markerPolicy == XmppDisplayedMarkerPolicy.defer &&
+            xmppResult.anchorId != null) {
+          result = 'deferred';
+          return;
+        }
         xmppUpdatedRows = xmppResult.updatedRows;
         xmppMarkerStatus = xmppResult.markerStatus.name;
       }
@@ -4886,20 +4892,19 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         orderedIds.add(messageId);
       }
       if (orderedIds.isNotEmpty) {
-        final chatId = state.chat?.chatId;
-        if (chatId == null) {
-          return;
-        }
+        final chat = state.chat;
+        if (chat == null) return;
         final messages = await _messageService
-            .loadMessagesByProtocolReferenceIds(orderedIds, chatId: chatId);
+            .loadMessagesByProtocolReferenceIds(
+              orderedIds,
+              chatId: chat.chatId,
+            );
         if (!_isCurrentPinnedMessagesSource(sourceKey)) return;
-        final messageByReference = <String, Message>{};
-        for (final message in state.items) {
-          _indexMessageByReference(messageByReference, message);
-        }
-        for (final message in messages) {
-          _indexMessageByReference(messageByReference, message);
-        }
+        final messageByReference = <String, Message>{
+          for (final message in state.items.followedBy(messages))
+            ?message.pinId(isGroupChat: chat.type == ChatType.groupChat):
+                message,
+        };
         final attachmentMaps = await _loadAttachmentMaps(messages);
         if (!_isCurrentPinnedMessagesSource(sourceKey)) return;
         pinnedItems = <PinnedMessageItem>[];
@@ -5638,7 +5643,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return;
     }
     _beginHistoryJump(event);
-    final currentMessage = _messageForProtocolReference(state.items, messageId);
+    final isGroupChat = chat.type == ChatType.groupChat;
+    final currentMessage = state.items
+        .where(
+          (message) => message.pinId(isGroupChat: isGroupChat) == messageId,
+        )
+        .firstOrNull;
     if (currentMessage != null) {
       _pendingScrollTargetMessageId = null;
       _emitScrollTargetRequest(emit, currentMessage.stanzaID);
@@ -5684,6 +5694,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     if (!_isCurrentHistoryJump(event, chat)) return;
     if (target == null ||
+        target.pinId(isGroupChat: isGroupChat) != messageId ||
         target.timestamp == null ||
         target.chatId != chat.chatId ||
         target.retracted) {

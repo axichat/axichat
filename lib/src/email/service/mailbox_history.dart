@@ -54,12 +54,21 @@ extension _MailboxImport on EmailService {
       }
     }
 
-    Future<Map<String, dynamic>> read(Map<String, Object?> request) async {
+    void checkPoll() {
       check();
-      if (pollAccountId != null &&
-          (pollAccountId != id || !_canCheckMailbox(id))) {
-        throw const HistoryImportUnavailable();
+      if (pollAccountId == null) return;
+      if (pollAccountId != id) throw const HistoryImportUnavailable();
+      if (id == principalDeltaAccountId && !_mailAppVisible) {
+        if (!live) {
+          _initialInboxImports[id] = _InitialInboxImport.waitingForForeground;
+        }
+        throw const HistoryImportPaused();
       }
+      if (!_canCheckMailbox(id)) throw const HistoryImportUnavailable();
+    }
+
+    Future<Map<String, dynamic>> read(Map<String, Object?> request) async {
+      checkPoll();
       leasedAccount = id;
       final result = jsonDecode(
         await _transport.fetchMailboxHistory(
@@ -172,7 +181,7 @@ extension _MailboxImport on EmailService {
 
           try {
             if (starting && !live) await bind();
-            check();
+            checkPoll();
             if (starting) {
               var saved = await db.readMailboxHistory(id, address);
               if (chooseSentFolder || (sentFolder != null && saved == null)) {
@@ -377,7 +386,7 @@ extension _MailboxImport on EmailService {
                   added: 0,
                   unplaced: 0,
                 );
-                check();
+                checkPoll();
                 await db.writeMailboxHistory(loaded!);
                 if (!live) {
                   await _deleteExistingHistoryImportJournal(

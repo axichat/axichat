@@ -587,6 +587,7 @@ abstract interface class XmppDatabase implements Database {
   });
 
   Future<Message?> getUnreadXmppThrough({
+    required String accountJid,
     required String chatId,
     required String peerJid,
     required String stanzaId,
@@ -3590,6 +3591,10 @@ ORDER BY
     return row.read(countExpression) ?? 0;
   }
 
+  String _providerSpamVisibleSql(String alias) =>
+      '($alias.provider_spam = 0 OR EXISTS (SELECT 1 FROM chats '
+      'WHERE chats.jid = $alias.chat_jid AND chats.spam = 1))';
+
   String _visibleMessageSqlPredicate(String alias) =>
       '''
     NOT (
@@ -3789,7 +3794,7 @@ ORDER BY
         ON mp.share_id = mc.share_id AND mp.contact_jid = ?
       WHERE (${conversation.sql})
         AND ${_visibleMessageSqlPredicate('m')}
-        AND (m.provider_spam = 0 OR EXISTS (SELECT 1 FROM chats WHERE chats.jid=m.chat_jid AND chats.spam=1))
+        AND ${_providerSpamVisibleSql('m')}
         AND (
           CASE WHEN ? = 0 THEN
             (mc.share_id IS NULL OR COALESCE(ms.participant_count, 0) <= 2)
@@ -4771,7 +4776,7 @@ ORDER BY
         AND m.retracted = 0
         $collectionClause
         ${!hasAddressFilter ? '' : 'AND (${recipientContext.sql})'}
-        AND (m.provider_spam = 0 OR EXISTS (SELECT 1 FROM chats WHERE chats.jid=m.chat_jid AND chats.spam=1))
+        AND ${_providerSpamVisibleSql('m')}
         AND (
           CASE WHEN ? = 0 THEN
             (mc.share_id IS NULL OR COALESCE(ms.participant_count, 0) <= 2)
@@ -5252,7 +5257,9 @@ ${_timelineOrderSql(messages, newestFirst: false)}
         (row) =>
             row.chatId.equals(chatId) &
             _messageSenderPredicate(row, peerJid) &
-            row.stanzaID.isIn(stanzaIds),
+            row.stanzaID.isIn(stanzaIds) &
+            row.retracted.equals(false) &
+            _timelineDisplayableMessageExpression(row),
       );
     if (!includeEmailBacked) {
       query.where((row) => row.deltaChatId.isNull() & row.deltaMsgId.isNull());
@@ -5265,10 +5272,11 @@ ${_timelineOrderSql(messages, newestFirst: false)}
 
   @override
   Future<Message?> getUnreadXmppThrough({
+    required String accountJid,
     required String chatId,
     required String peerJid,
     required String stanzaId,
-  }) {
+  }) async {
     final target = alias(messages, 'target');
     final through = selectOnly(target)
       ..addColumns([target.rowId])
@@ -5285,12 +5293,28 @@ ${_timelineOrderSql(messages, newestFirst: false)}
             row.deltaChatId.isNull() &
             row.deltaMsgId.isNull() &
             row.pseudoMessageType.isNull() &
+            row.retracted.equals(false) &
+            _timelineDisplayableMessageExpression(row) &
             row.displayed.equals(false) &
             existsQuery(through),
       )
-      ..orderBy(_timelineMessageOrdering(newestFirst: true))
-      ..limit(1);
-    return query.getSingleOrNull();
+      ..orderBy(_timelineMessageOrdering(newestFirst: true));
+    const pageSize = 16;
+    for (var offset = 0; ; offset += pageSize) {
+      final rows = await (query..limit(pageSize, offset: offset)).get();
+      for (final message in rows) {
+        if (message.trimmedStanzaId != null &&
+            message.countsTowardUnread(
+              accountJid: accountJid,
+              peerJid: peerJid,
+              isGroupChat: false,
+              myOccupantJid: null,
+            )) {
+          return message;
+        }
+      }
+      if (rows.length < pageSize) return null;
+    }
   }
 
   @override
@@ -7912,6 +7936,7 @@ SET acked = CASE WHEN ? = 1 AND delta_chat_id IS NULL AND delta_msg_id IS NULL T
     displayed = CASE WHEN ? = 1 THEN 1 ELSE displayed END
 WHERE chat_jid = ?
   AND LOWER(sender_jid) = LOWER(?)
+  AND ${_providerSpamVisibleSql('messages')}
   AND (
     error NOT IN (${MessageError.omemoCompromisedDevice.index}, ${MessageError.omemoSessionRepairRequired.index})
     OR omemo_envelope_digest IS NOT NULL
@@ -7930,6 +7955,7 @@ WHERE chat_jid = ?
     FROM messages target
     WHERE target.chat_jid = ?
       AND target.stanza_i_d = ?
+      AND ${_providerSpamVisibleSql('target')}
       AND (
         ? = 1
         OR (target.delta_chat_id IS NULL AND target.delta_msg_id IS NULL)
@@ -7980,6 +8006,7 @@ UPDATE messages
 SET error = ?
 WHERE chat_jid = ?
   AND LOWER(sender_jid) = LOWER(?)
+  AND ${_providerSpamVisibleSql('messages')}
   AND error = ?
   AND (
     ? = 1
@@ -7990,6 +8017,7 @@ WHERE chat_jid = ?
     FROM messages target
     WHERE target.chat_jid = ?
       AND target.stanza_i_d = ?
+      AND ${_providerSpamVisibleSql('target')}
       AND (
         ? = 1
         OR (target.delta_chat_id IS NULL AND target.delta_msg_id IS NULL)
@@ -8430,7 +8458,7 @@ WHERE delta_account_id = ?
         AND m.encryption_protocol = ?
         AND (m.delta_chat_id IS NOT NULL OR m.delta_msg_id IS NOT NULL)
         AND ${_visibleMessageSqlPredicate('m')}
-        AND (m.provider_spam = 0 OR EXISTS (SELECT 1 FROM chats WHERE chats.jid=m.chat_jid AND chats.spam=1))
+        AND ${_providerSpamVisibleSql('m')}
       ${_timelineOrderSql(alias(messages, 'm'), newestFirst: false)}
       LIMIT 1
       ''',
@@ -11344,21 +11372,32 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     return customSelect(
       '''
 SELECT
-  chat_id,
-  message_reference_id,
-  max(message_stanza_id) AS message_stanza_id,
-  max(message_origin_id) AS message_origin_id,
-  max(message_muc_stanza_id) AS message_muc_stanza_id,
-  max(pinned_at) AS pinned_at,
+  p.chat_id,
+  p.message_reference_id,
+  max(CASE
+    WHEN p.message_stanza_id IS NOT NULL THEN p.message_stanza_id
+    WHEN c.type = ${ChatType.chat.index} THEN direct.stanza_i_d
+    WHEN c.type = ${ChatType.groupChat.index} THEN room.stanza_i_d
+  END) AS message_stanza_id,
+  max(p.message_origin_id) AS message_origin_id,
+  max(p.message_muc_stanza_id) AS message_muc_stanza_id,
+  max(p.pinned_at) AS pinned_at,
   count(*) AS pin_count,
-  max(CASE WHEN pinner_jid = ? THEN 1 ELSE 0 END) AS pinned_by_self
-FROM message_pins
-WHERE chat_id = ? AND active = 1
-GROUP BY chat_id, message_reference_id
-ORDER BY pinned_at DESC, message_reference_id DESC
+  max(CASE WHEN p.pinner_jid = ? THEN 1 ELSE 0 END) AS pinned_by_self
+FROM message_pins p
+LEFT JOIN chats c ON p.message_stanza_id IS NULL AND c.jid = p.chat_id
+LEFT JOIN messages direct ON c.type = ${ChatType.chat.index}
+  AND direct.chat_jid = p.chat_id AND direct.stanza_i_d = p.message_reference_id
+  AND direct.delta_chat_id IS NULL AND direct.delta_msg_id IS NULL
+LEFT JOIN messages room ON c.type = ${ChatType.groupChat.index}
+  AND room.chat_jid = p.chat_id AND room.muc_stanza_id = p.message_reference_id
+  AND room.delta_chat_id IS NULL AND room.delta_msg_id IS NULL
+WHERE p.chat_id = ? AND p.active = 1
+GROUP BY p.chat_id, p.message_reference_id
+ORDER BY pinned_at DESC, p.message_reference_id DESC
 ''',
       variables: [Variable<String>(selfPinnerJid), Variable<String>(chatId)],
-      readsFrom: {messagePins},
+      readsFrom: {messagePins, messages, chats},
     );
   }
 
@@ -11381,14 +11420,17 @@ ORDER BY pinned_at DESC, message_reference_id DESC
     required String selfPinnerJid,
   }) {
     return _pinnedMessageAggregateRows(
-      chatId: chatId,
-      selfPinnerJid: selfPinnerJid,
-    ).watch().map(
-      (rows) => rows
-          .map(_pinnedMessageAggregateFromRow)
-          .nonNulls
-          .toList(growable: false),
-    );
+          chatId: chatId,
+          selfPinnerJid: selfPinnerJid,
+        )
+        .watch()
+        .map(
+          (rows) => rows
+              .map(_pinnedMessageAggregateFromRow)
+              .nonNulls
+              .toList(growable: false),
+        )
+        .distinct(listEquals);
   }
 
   @override

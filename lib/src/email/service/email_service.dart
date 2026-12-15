@@ -353,6 +353,8 @@ extension _EmailSyncSourceLabels on _EmailSyncSource {
   String get logLabel => name;
 }
 
+enum _InitialInboxImport { attempted, waitingForForeground }
+
 enum _EmailRuntimePhase { stopped, running, stopping, stopFailed, disposing }
 
 enum _EmailReconnectRestartPolicy { offlineOnly, foregroundResume }
@@ -1470,7 +1472,7 @@ class EmailService {
   final AsyncQueue _backgroundFetchQueue = AsyncQueue();
 
   final historyImports = HistoryImports();
-  final _initialInboxAttempts = <int>{};
+  final _initialInboxImports = <int, _InitialInboxImport>{};
   Future<void>? _pendingExistingHistoryImportTask;
   int _existingHistoryImportSessionOperationId = 0;
   final Map<int, int> _existingHistoryImportAccountOperationIds = <int, int>{};
@@ -3995,7 +3997,7 @@ class EmailService {
           if (!isCurrent()) return;
           if (configured) {
             verifiedAddresses.add(address);
-            if (!_initialInboxAttempts.contains(accountId) &&
+            if (!_initialInboxImports.containsKey(accountId) &&
                 !_pendingExistingHistoryImportAccountIds.contains(accountId) &&
                 await _readExistingHistoryImportJournal(
                       scope: scope,
@@ -8954,7 +8956,7 @@ class EmailService {
         sentFolder == null &&
         confirmAlias == null &&
         !chooseSentFolder) {
-      _initialInboxAttempts.add(principal);
+      _initialInboxImports[principal] = _InitialInboxImport.attempted;
     }
     return _runMailboxImport(
       address,
@@ -9000,6 +9002,25 @@ class EmailService {
       !_nativeCleanupPending &&
       (_mailAppVisible || _canPollMailbox(id));
 
+  Future<bool> _shouldStartInitialInbox(int id, String address) async {
+    final previous = _initialInboxImports[id];
+    if (previous != null) {
+      return previous == _InitialInboxImport.waitingForForeground;
+    }
+    final db = await _databaseBuilder();
+    final saved = await db.readMailboxHistory(id, address);
+    if (saved != null &&
+        (saved.phase != MailboxHistoryPhase.idle ||
+            saved.inboxCursor != null)) {
+      return false;
+    }
+    final legacy = await _transport.getCoreConfig(
+      'ui.axichat.inbox_history_cursor',
+      accountId: id,
+    );
+    return legacy == null || legacy.isEmpty;
+  }
+
   void _scheduleSentPoll(Duration delay) {
     _cancelSentPoll();
     if (!_acceptsRuntimeWork ||
@@ -9029,33 +9050,19 @@ class EmailService {
                   final address = await _validatedDeltaAccountAddress(id);
                   if (!current() || !_canCheckMailbox(id)) return;
                   try {
-                    if (id == principalDeltaAccountId &&
-                        !_initialInboxAttempts.contains(id)) {
-                      final db = await _databaseBuilder();
-                      final legacy = await _transport.getCoreConfig(
-                        'ui.axichat.inbox_history_cursor',
-                        accountId: id,
-                      );
-                      final saved = await db.readMailboxHistory(id, address);
-                      if (!current() || !_canCheckMailbox(id)) return;
-                      if ((saved == null ||
-                              saved.phase == MailboxHistoryPhase.idle) &&
-                          saved?.inboxCursor == null &&
-                          (legacy == null || legacy.isEmpty) &&
-                          !_initialInboxAttempts.contains(id)) {
-                        _initialInboxAttempts.add(id);
-                        await _runMailboxImport(
-                          address,
-                          HistoryImports.defaultLimit,
-                          pollAccountId: id,
-                        );
-                        return;
-                      }
+                    final initialInbox =
+                        id == principalDeltaAccountId &&
+                        await _shouldStartInitialInbox(id, address) &&
+                        _initialInboxImports[id] !=
+                            _InitialInboxImport.attempted;
+                    if (!current() || !_canCheckMailbox(id)) return;
+                    if (initialInbox) {
+                      _initialInboxImports[id] = _InitialInboxImport.attempted;
                     }
                     await _runMailboxImport(
                       address,
                       HistoryImports.defaultLimit,
-                      live: true,
+                      live: !initialInbox,
                       pollAccountId: id,
                     );
                   } on HistoryImportUnavailable {
@@ -9122,7 +9129,7 @@ class EmailService {
         _pendingExistingHistoryImportAccountIds.isNotEmpty) {
       final accountId = _pendingExistingHistoryImportAccountIds.first;
       _pendingExistingHistoryImportAccountIds.remove(accountId);
-      if (_initialInboxAttempts.contains(accountId)) continue;
+      if (_initialInboxImports.containsKey(accountId)) continue;
       try {
         final address = await _validatedDeltaAccountAddress(accountId);
         final scope = _requireActiveScope();
@@ -9134,9 +9141,10 @@ class EmailService {
         }
         if (!_acceptsRuntimeWork ||
             (accountId == principalDeltaAccountId && !_mailAppVisible) ||
-            !_initialInboxAttempts.add(accountId)) {
+            _initialInboxImports.containsKey(accountId)) {
           continue;
         }
+        _initialInboxImports[accountId] = _InitialInboxImport.attempted;
         await _runMailboxImport(
           address,
           HistoryImports.defaultLimit,
@@ -9187,7 +9195,7 @@ class EmailService {
   }) {
     final operationId = _existingHistoryImportAccountOperationId(accountId);
     historyImports.forget(HistorySource(MessageTransport.email, address));
-    _initialInboxAttempts.remove(accountId);
+    _initialInboxImports.remove(accountId);
     _existingHistoryImportAccountOperationIds[accountId] = operationId + 1;
     _pendingExistingHistoryImportAccountIds.remove(accountId);
   }
@@ -9197,7 +9205,7 @@ class EmailService {
     _mailboxAccountsSubscription = null;
     _cancelSentPoll();
     historyImports.clear();
-    _initialInboxAttempts.clear();
+    _initialInboxImports.clear();
     _existingHistoryImportSessionOperationId += 1;
     _pendingExistingHistoryImportAccountIds.clear();
 

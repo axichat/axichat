@@ -109,6 +109,10 @@ final class HistoryProgress {
   };
 }
 
+final class HistoryImportPaused implements Exception {
+  const HistoryImportPaused();
+}
+
 final class HistoryImportUnavailable implements Exception {
   const HistoryImportUnavailable();
 }
@@ -296,6 +300,12 @@ final class HistoryImports {
             publish(next.atStage(HistoryStage.paused));
             return;
           }
+        }
+      } on HistoryImportPaused {
+        if (!identical(_owners[source], owner)) return;
+        final last = _progress[source];
+        if (last != null && last.busy) {
+          publish(last.atStage(HistoryStage.paused));
         }
       } finally {
         if (identical(_owners[source], owner)) {

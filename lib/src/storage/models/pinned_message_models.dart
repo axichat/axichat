@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:drift/drift.dart';
+import 'package:equatable/equatable.dart';
 
 @DataClassName('PinnedMessageEntry')
 @TableIndex(
@@ -58,7 +59,7 @@ class MessagePins extends Table {
   };
 }
 
-final class PinnedMessageAggregate {
+final class PinnedMessageAggregate extends Equatable {
   const PinnedMessageAggregate({
     required this.chatId,
     required this.messageReferenceId,
@@ -78,4 +79,16 @@ final class PinnedMessageAggregate {
   final DateTime pinnedAt;
   final int pinCount;
   final bool pinnedBySelf;
+
+  @override
+  List<Object?> get props => [
+    chatId,
+    messageReferenceId,
+    messageStanzaId,
+    messageOriginId,
+    messageMucStanzaId,
+    pinnedAt,
+    pinCount,
+    pinnedBySelf,
+  ];
 }
