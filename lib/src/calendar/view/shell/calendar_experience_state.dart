@@ -6,7 +6,6 @@ import 'package:axichat/src/calendar/view/meeting/meeting_editor_page.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:flutter/foundation.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show RendererBinding;
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -317,10 +316,15 @@ abstract class CalendarExperienceState<
                   builder: (context, now, counts) => buildDragAwareTabBar(
                     context: context,
                     bottomInset: tabSwitcherBottomInset,
-                    scheduledCount: counts.scheduled,
-                    unscheduledCount: counts.unscheduled,
-                    scheduleTabLabel: const Icon(LucideIcons300.calendarClock),
+                    scheduleTabLabel: AxiBottomNavBadgeIcon(
+                      iconData: LucideIcons.calendarClock,
+                      iconSize:
+                          context.sizing.iconButtonIconSize +
+                          context.spacing.xxs,
+                      badgeCount: counts.scheduled,
+                    ),
                     tasksTabLabel: _TasksTabIcon(
+                      count: counts.unscheduled,
                       highlight: highlightTasksTab,
                       animation: _tasksTabPulse,
                     ),
@@ -1157,14 +1161,23 @@ class CalendarQuickAddDialog extends StatelessWidget {
 }
 
 class _TasksTabIcon extends StatelessWidget {
-  const _TasksTabIcon({required this.highlight, required this.animation});
+  const _TasksTabIcon({
+    required this.count,
+    required this.highlight,
+    required this.animation,
+  });
 
+  final int count;
   final bool highlight;
   final Animation<double> animation;
 
   @override
   Widget build(BuildContext context) {
-    const icon = Icon(LucideIcons300.squareCheck);
+    final icon = AxiBottomNavBadgeIcon(
+      iconData: LucideIcons.squareCheck,
+      iconSize: context.sizing.iconButtonIconSize + context.spacing.xxs,
+      badgeCount: count,
+    );
     if (!highlight) return icon;
     final colors = context.colorScheme;
     return AnimatedBuilder(

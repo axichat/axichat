@@ -11,6 +11,8 @@ import 'package:axichat/src/calendar/view/shell/calendar_drag_cancel_bucket.dart
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:google_nav_bar/google_nav_bar.dart';
+import 'package:shadcn_ui/shadcn_ui.dart' show LucideIcons;
 
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
@@ -206,8 +208,6 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
   Widget buildDragAwareTabBar({
     required BuildContext context,
     required double bottomInset,
-    required int scheduledCount,
-    required int unscheduledCount,
     required Widget scheduleTabLabel,
     required Widget tasksTabLabel,
   }) {
@@ -222,7 +222,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
       top: spacing.s,
       bottom: spacing.s + safeInset,
     );
-    final double iconSize = sizing.iconButtonIconSize;
+    final double iconSize = sizing.iconButtonIconSize + spacing.xxs;
 
     final Widget navBar = AnimatedBuilder(
       animation: mobileTabController,
@@ -251,21 +251,37 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
             ? colors.foreground
             : colors.mutedForeground;
 
-        void selectTab(int index) {
-          if (mobileTabController.index == index) return;
-          unawaited(HapticFeedback.selectionClick());
-          onMobileCalendarTabSelected(index);
-          mobileTabController.animateTo(index);
-        }
-
-        return Row(
+        return GNav(
+          selectedIndex: displayedIndex,
+          duration: baseAnimationDuration,
+          haptic: true,
           mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            AxiButton.ghost(
+          tabMargin: EdgeInsets.symmetric(horizontal: spacing.xxs),
+          tabBorderRadius: context.radii.squircle,
+          curve: Curves.easeInOutCubic,
+          gap: spacing.s,
+          iconSize: iconSize,
+          color: colors.mutedForeground,
+          activeColor: colors.foreground,
+          textStyle: context.textTheme.small.strong,
+          tabBackgroundColor: colors.secondary.withValues(
+            alpha: context.motion.tapHoverAlpha,
+          ),
+          padding: EdgeInsets.symmetric(
+            horizontal: spacing.s,
+            vertical: spacing.s,
+          ),
+          onTabChange: (value) {
+            if (mobileTabController.index != value) {
+              onMobileCalendarTabSelected(value);
+              mobileTabController.animateTo(value);
+            }
+          },
+          tabs: [
+            GButton(
               key: _scheduleTabKey,
-              selected: scheduleSelected,
-              onPressed: () => selectTab(0),
-              foregroundColor: scheduleColor,
+              icon: LucideIcons.calendarClock,
+              text: l10n.homeRailCalendar,
               leading: AxiAttentionShake(
                 enabled: scheduleSwitchHintActive,
                 child: IconTheme.merge(
@@ -273,16 +289,13 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
                   child: scheduleTabLabel,
                 ),
               ),
-              trailing: scheduledCount > 0
-                  ? AxiCountBadge(count: scheduledCount)
-                  : null,
-              child: Text(l10n.homeRailCalendar),
+              iconColor: colors.mutedForeground,
+              iconActiveColor: colors.foreground,
             ),
-            AxiButton.ghost(
+            GButton(
               key: _tasksTabKey,
-              selected: tasksSelected,
-              onPressed: () => selectTab(1),
-              foregroundColor: tasksColor,
+              icon: LucideIcons.squareCheck,
+              text: l10n.calendarFragmentTaskLabel,
               leading: AxiAttentionShake(
                 enabled: tasksSwitchHintActive,
                 child: IconTheme.merge(
@@ -290,10 +303,8 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
                   child: tasksTabLabel,
                 ),
               ),
-              trailing: unscheduledCount > 0
-                  ? AxiCountBadge(count: unscheduledCount)
-                  : null,
-              child: Text(l10n.calendarFragmentTaskLabel),
+              iconColor: colors.mutedForeground,
+              iconActiveColor: colors.foreground,
             ),
           ],
         );

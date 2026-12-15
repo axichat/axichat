@@ -226,3 +226,41 @@ class AxiBadge extends StatelessWidget {
     );
   }
 }
+
+class AxiBottomNavBadgeIcon extends StatelessWidget {
+  const AxiBottomNavBadgeIcon({
+    required this.iconData,
+    required this.badgeCount,
+    super.key,
+    this.color,
+    required this.iconSize,
+    this.badgeKey,
+  });
+
+  final IconData iconData;
+  final int badgeCount;
+  final Color? color;
+  final double iconSize;
+  final Key? badgeKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Icon(iconData, color: color, size: iconSize),
+        if (badgeCount > 0)
+          PositionedDirectional(
+            top: -spacing.s,
+            end: -spacing.s,
+            child: AxiCountBadge(
+              key: badgeKey,
+              count: badgeCount,
+              diameter: context.sizing.iconButtonIconSize,
+            ),
+          ),
+      ],
+    );
+  }
+}
