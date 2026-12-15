@@ -755,6 +755,9 @@ class AxiInputState extends State<AxiInput>
                               child: Padding(
                                 padding: effectiveInputPadding,
                                 child: Stack(
+                                  fit: effectiveExpands
+                                      ? StackFit.passthrough
+                                      : StackFit.loose,
                                   children: [
                                     if (textEditingValue.text.isEmpty &&
                                         widget.placeholder != null)
