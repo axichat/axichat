@@ -235,6 +235,8 @@ class _LinkedRosterContactDetails extends StatelessWidget {
                   : () => showContactRenameDialog(
                       context: context,
                       initialValue: entry.displayName,
+                      offlineReason: (context) =>
+                          context.rosterContactOfflineReason(accountJid),
                       onSave: (title) => context
                           .read<ContactsCubit>()
                           .renameContact(contact: entry, displayName: title),
@@ -698,9 +700,9 @@ class _ContactListTileState extends State<_ContactListTile> {
       address: addressKey,
       accountJid: contact.linkedAccountJid,
     );
-    final offlineReason = context.rosterContactOfflineReason(
-      contact.linkedAccountJid,
-    );
+    final offlineReason = contact.linkedAccountJid == null
+        ? context.contactOfflineReason
+        : context.rosterContactOfflineReason(contact.linkedAccountJid);
     final cachedBlocklistItems = context
         .select<BlocklistCubit, List<BlocklistEntry>?>(
           (cubit) =>
@@ -2235,6 +2237,7 @@ class _ContactDetailsActions extends StatelessWidget {
     await showContactRenameDialog(
       context: context,
       initialValue: contact.displayName,
+      offlineReason: (context) => context.contactOfflineReason,
       onSave: (value) async {
         if (!context.mounted) return false;
         return context.read<ContactsCubit>().renameContact(

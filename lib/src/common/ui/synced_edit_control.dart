@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/foundation.dart';
@@ -49,8 +50,17 @@ extension SyncedEditFeedback on BuildContext {
   String? get contactOfflineReason =>
       canEditSynced ? null : l10n.syncedContactOffline;
 
+  String? chatContactOfflineReason(Chat chat) =>
+      switch (chat.defaultTransport) {
+        MessageTransport.email => contactOfflineReason,
+        MessageTransport.xmpp => rosterContactOfflineReason(chat.accountJid),
+      };
+
+  String? chatRenameOfflineReason(Chat chat) =>
+      chat.rosterContact == null ? null : chatContactOfflineReason(chat);
+
   String? rosterContactOfflineReason(String? accountJid) {
-    if (accountJid == null) return contactOfflineReason;
+    if (accountJid == null) return l10n.syncedContactOffline;
     final scope = dependOnInheritedWidgetOfExactType<SyncedEditScope>();
     return scope?.rosterReady?.call(accountJid) == true
         ? null

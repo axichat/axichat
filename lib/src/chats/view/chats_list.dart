@@ -1776,7 +1776,7 @@ class _ChatListTileState extends State<ChatListTile>
   Future<void> _renameContact(Chat chat) async {
     final l10n = context.l10n;
     final result = await showContactRenameDialog(
-      synced: chat.rosterContact != null,
+      offlineReason: (context) => context.chatRenameOfflineReason(chat),
       context: context,
       initialValue: chat.localizedDisplayName(l10n),
       onSave: (value) async {
@@ -1932,6 +1932,7 @@ class _ChatListTileState extends State<ChatListTile>
     final bool actionsEnabled = _pendingOperation == null;
     final offersOpenWith = !chat.archived && chat.canChooseConversationAccount;
     final openEnabled = actionsEnabled && (!offersOpenWith || !widget.isOpen);
+    final renameOfflineReason = context.chatRenameOfflineReason(chat);
     final settingOfflineReason =
         chat.isDetachedArchive ||
             chat.isAxichatWelcomeThread ||
@@ -1977,12 +1978,8 @@ class _ChatListTileState extends State<ChatListTile>
           key: (chat.chatId, 'rename'),
           icon: LucideIcons.pencilLine,
           label: l10n.chatContactRenameAction,
-          enabled:
-              actionsEnabled &&
-              (chat.rosterContact == null || context.canEditSynced),
-          disabledReason: chat.rosterContact != null
-              ? context.contactOfflineReason
-              : null,
+          enabled: actionsEnabled && renameOfflineReason == null,
+          disabledReason: renameOfflineReason,
           onPressed: actionsEnabled
               ? () async {
                   await _runOperation(

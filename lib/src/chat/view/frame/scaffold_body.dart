@@ -177,9 +177,7 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
         final requestOfflineReason = chat.isMessageRequest
             ? context.chatSettingOfflineReason(chat)
             : null;
-        final contactOfflineReason = context.rosterContactOfflineReason(
-          chat.defaultTransport.isXmpp ? chat.accountJid : null,
-        );
+        final contactOfflineReason = context.chatContactOfflineReason(chat);
         final primaryAction = switch ((
           chat.isMessageRequest,
           state.requestAcceptanceStatus.isSuccess,

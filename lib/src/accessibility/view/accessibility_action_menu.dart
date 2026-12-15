@@ -14,8 +14,6 @@ import 'package:axichat/src/chat/view/composer/attachment_preview.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/transport.dart';
-import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart'
-    show AxiDisabledActionFeedback;
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
@@ -3460,10 +3458,10 @@ Future<void> _handleMenuAction(
   BuildContext context,
   AccessibilityMenuAction action,
 ) async {
-  if (action case AccessibilityInviteDecisionAction(
-    accept: true,
-  ) when !context.canEditSynced) {
-    context.showDisabledActionFeedback(reason: context.contactOfflineReason);
+  if (action is AccessibilityInviteDecisionAction &&
+      context.explainDisabledEdit(
+        context.rosterContactOfflineReason(action.invite.accountJid),
+      )) {
     return;
   }
   if (action case AccessibilityCommandAction(
@@ -4266,8 +4264,8 @@ class _AccessibilityActionTile extends StatelessWidget {
       );
     }
     final disabledReason = switch (item.action) {
-      AccessibilityInviteDecisionAction(accept: true) =>
-        context.contactOfflineReason,
+      AccessibilityInviteDecisionAction(:final invite) =>
+        context.rosterContactOfflineReason(invite.accountJid),
       _ => null,
     };
     return Row(

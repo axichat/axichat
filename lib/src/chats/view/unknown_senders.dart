@@ -250,6 +250,7 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
   Widget build(BuildContext context) {
     final blocking = context.watch<BlocklistCubit>().state;
     final title = widget.chat.localizedDisplayName(context.l10n);
+    final contactOfflineReason = context.chatContactOfflineReason(widget.chat);
     final preview = context.select<RequestPreviewsCubit, ChatMessagePreview?>(
       (cubit) => cubit.state[widget.chat.chatId],
     );
@@ -320,16 +321,14 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
                     label: context.l10n.rosterAddTitle,
                     icon: LucideIcons.userPlus,
                     enabled:
-                        context.canEditSynced &&
+                        contactOfflineReason == null &&
                         _pending == null &&
                         state.contactActionChatIds.contains(widget.chat.chatId),
-                    disabledReason: !context.canEditSynced
-                        ? context.contactOfflineReason
-                        : state.contactActionChatIds.contains(
-                            widget.chat.chatId,
-                          )
-                        ? null
-                        : context.l10n.senderActionUnavailable,
+                    disabledReason:
+                        contactOfflineReason ??
+                        (state.contactActionChatIds.contains(widget.chat.chatId)
+                            ? null
+                            : context.l10n.senderActionUnavailable),
                     description:
                         state.contactActionChatIds.contains(widget.chat.chatId)
                         ? null

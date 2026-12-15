@@ -28,6 +28,7 @@ class _ChatSettingsButtons extends StatelessWidget {
         chat.defaultTransport.isXmpp && chat.type != ChatType.note;
     final bool canRenameContact =
         chat.type == ChatType.chat && !chat.isAxichatWelcomeThread;
+    final renameOfflineReason = context.chatRenameOfflineReason(chat);
     final bool showXmppCapabilities =
         chat.defaultTransport.isXmpp && !chat.isAxichatWelcomeThread;
     final blockTransport = chat.defaultTransport;
@@ -93,12 +94,8 @@ class _ChatSettingsButtons extends StatelessWidget {
                 LucideIcons.pencilLine,
                 size: context.sizing.iconButtonIconSize,
               ),
-              disabledReason: chat.rosterContact != null
-                  ? context.contactOfflineReason
-                  : null,
-              onPressed: chat.rosterContact != null && !context.canEditSynced
-                  ? null
-                  : onRenameContact,
+              disabledReason: renameOfflineReason,
+              onPressed: renameOfflineReason == null ? onRenameContact : null,
               child: Text(l10n.chatContactRenameTooltip),
             ),
           Padding(
@@ -1072,9 +1069,7 @@ class _ChatSenderActions extends StatelessWidget {
               context.watch<BlocklistCubit>().principalJid,
               context.l10n,
             );
-            final contactOfflineReason = context.rosterContactOfflineReason(
-              chat.defaultTransport.isXmpp ? chat.accountJid : null,
-            );
+            final contactOfflineReason = context.chatContactOfflineReason(chat);
             final actions = <AxiMenuAction>[
               AxiMenuAction(
                 key: (chat.chatId, 'placement'),

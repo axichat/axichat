@@ -5629,12 +5629,14 @@ class _ChatState extends State<_ChatSession> {
 
   Future<void> _promptContactRename() async {
     final chat = context.read<ChatBloc>().state.chat;
-    if (chat == null || chat.type != ChatType.chat) {
+    if (chat == null ||
+        chat.type != ChatType.chat ||
+        context.explainDisabledEdit(context.chatRenameOfflineReason(chat))) {
       return;
     }
     final l10n = context.l10n;
     await showContactRenameDialog(
-      synced: chat.rosterContact != null,
+      offlineReason: (context) => context.chatRenameOfflineReason(chat),
       context: context,
       initialValue: chat.localizedDisplayName(l10n),
       onSave: (value) async {
