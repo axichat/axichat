@@ -1182,18 +1182,33 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         return false;
       }
       final results = await Future.wait(
-        ids.map((accountId) async {
-          final session = await _ensureSession(accountId: accountId);
+        ids.map((id) async {
+          final session = await _ensureSession(accountId: id);
           if (session == null ||
               !_isCurrentCoreOperationEpoch(epoch) ||
-              !identical(_accountSessions[accountId], session) ||
-              !session.context.isConfigured) {
+              !identical(_accountSessions[id], session)) {
             return false;
+          }
+          if (!session.context.isConfigured) {
+            final primary = _primaryAccountId;
+            if (accountId != null ||
+                primary == null ||
+                id == primary ||
+                !available.contains(primary) ||
+                _accountAddresses.containsKey(id)) {
+              return false;
+            }
+            final address = await session.context.getConfig(
+              _deltaConfigKeyAddress,
+            );
+            return (address == null || address.isEmpty) &&
+                _isCurrentCoreOperationEpoch(epoch) &&
+                identical(_accountSessions[id], session);
           }
           final fetched = await session.context.backgroundFetch(timeout);
           if (!fetched ||
               !_isCurrentCoreOperationEpoch(epoch) ||
-              !identical(_accountSessions[accountId], session)) {
+              !identical(_accountSessions[id], session)) {
             return false;
           }
           return !_ioRunning ||
