@@ -22199,38 +22199,42 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final updatedMetadata = original!
           .withLocalPath(finalFile.path)
           .copyWith(mimeType: downloadMimeType, sizeBytes: fileSizeBytes);
-      requireSession();
-      await _dbOpReturning<XmppDatabase, void>((db) async {
+      final published = _attachmentCacheOperations.run(() {
         requireSession();
-        if (!identical(db, downloadDatabase)) {
-          throw XmppAbortedException();
-        }
-        try {
-          if (encrypted) {
-            await _replaceFile(source: decryptedTmp!, destination: finalFile);
-            decryptedTmp = null;
-          } else {
-            await _replaceFile(source: tmpFile!, destination: finalFile);
-            tmpFile = null;
+        return _dbOpReturning<XmppDatabase, void>((db) async {
+          requireSession();
+          if (!identical(db, downloadDatabase)) {
+            throw XmppAbortedException();
           }
-        } on FileSystemException catch (error) {
-          throw XmppMessageException(error);
-        }
-        if (!isolateDraft) await db.saveFileMetadata(updatedMetadata);
+          try {
+            if (encrypted) {
+              await _replaceFile(source: decryptedTmp!, destination: finalFile);
+              decryptedTmp = null;
+            } else {
+              await _replaceFile(source: tmpFile!, destination: finalFile);
+              tmpFile = null;
+            }
+          } on FileSystemException catch (error) {
+            throw XmppMessageException(error);
+          }
+          if (!isolateDraft) await db.saveFileMetadata(updatedMetadata);
+        });
       });
-      requireSession();
       fireAndForget(
-        () => _attachmentCacheOperations.run(
-          () => _enforceAttachmentCacheLimit(
+        () => _attachmentCacheOperations.run(() async {
+          await published;
+          await _enforceAttachmentCacheLimit(
             database: downloadDatabase,
             directory: directory,
             operationEpoch: operationEpoch,
             newestPath: finalFile.path,
             addedBytes: fileSizeBytes,
-          ),
-        ),
+          );
+        }),
         operationName: 'MessageService.enforceAttachmentCacheLimit',
       );
+      await published;
+      requireSession();
       return (path: finalFile.path, fromDraftCopy: isolateDraft);
     } on XmppAbortedException {
       return null;

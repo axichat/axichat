@@ -1062,6 +1062,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       alignRight: alignRight,
       l10n: context.l10n,
     );
+    final pinReference = messageModel.pinId(isGroupChat: isGroupChat);
     final (
       actionBar: actionBar,
       reactionManager: reactionManager,
@@ -1089,6 +1090,12 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       alignRight: alignRight,
       multiSelectActive: multiSelectActive,
       canTogglePins: canTogglePins,
+      pinPending:
+          pinReference != null &&
+          state.pendingPins.contains((
+            chatId: messageModel.chatId,
+            reference: pinReference,
+          )),
       canReact: canReact,
       requiresMucReference: requiresMucReference,
       loadingMucReference: loadingMucReference,
@@ -1886,6 +1893,7 @@ _resolveTimelineMessageActionCallbacks({
   required bool self,
   required bool multiSelectActive,
   required bool canTogglePins,
+  required bool pinPending,
   required bool canReact,
   required bool requiresMucReference,
   required bool loadingMucReference,
@@ -1944,7 +1952,8 @@ _resolveTimelineMessageActionCallbacks({
       canShowReactionManager && requiresMucReference;
   final canToggleThisPin = canTogglePins && canTogglePin;
   final pinDisabled = !readOnly && requiresMucReference && canToggleThisPin;
-  final pinLoading = !readOnly && loadingMucReference && canToggleThisPin;
+  final pinLoading =
+      !readOnly && canToggleThisPin && (pinPending || loadingMucReference);
   final rowText = timelineMessageItem.rowText;
 
   VoidCallback? onReply;
@@ -1995,6 +2004,7 @@ _resolveTimelineMessageActionCallbacks({
   VoidCallback? onPinToggle;
   if (!readOnly &&
       canToggleThisPin &&
+      !pinLoading &&
       !requiresMucReference &&
       !messageModel.isEmailBacked) {
     onPinToggle = () => onPinToggleRequested(
