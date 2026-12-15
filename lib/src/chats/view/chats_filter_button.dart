@@ -32,6 +32,14 @@ class ChatsFilterButton extends StatefulWidget {
   final T Function<T>() locate;
   final bool compact;
 
+  static HomeSearchFilter selectedFilter(
+    List<HomeSearchFilter> filters,
+    SearchFilterId? filterId,
+  ) => filters.firstWhere(
+    (filter) => filter.id == filterId,
+    orElse: () => filters.first,
+  );
+
   @override
   State<ChatsFilterButton> createState() => _ChatsFilterButtonState();
 }
@@ -62,11 +70,9 @@ class _ChatsFilterButtonState extends State<ChatsFilterButton> {
           final l10n = context.l10n;
           final sizing = context.sizing;
           final filters = chatsSearchFilters(l10n);
-          final selectedFilterId =
-              searchState.stateFor(HomeTab.chats).filterId ?? filters.first.id;
-          final selectedFilter = filters.firstWhere(
-            (filter) => filter.id == selectedFilterId,
-            orElse: () => filters.first,
+          final selectedFilter = ChatsFilterButton.selectedFilter(
+            filters,
+            searchState.stateFor(HomeTab.chats).filterId,
           );
           final tooltip = l10n.filterTooltip(selectedFilter.label);
           final iconSize = sizing.menuItemIconSize;

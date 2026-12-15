@@ -395,6 +395,13 @@ class ContactsActionGroup extends StatelessWidget {
 class ContactsSortControl extends StatefulWidget {
   const ContactsSortControl({super.key});
 
+  static String label(AppLocalizations l10n, ContactsSortOrder sort) =>
+      switch (sort) {
+        ContactsSortOrder.alphabetical => l10n.contactsSortAlphabetical,
+        ContactsSortOrder.recentlyAdded => l10n.contactsSortRecentlyAdded,
+        ContactsSortOrder.recentlyMessaged => l10n.contactsSortRecentlyMessaged,
+      };
+
   @override
   State<ContactsSortControl> createState() => _ContactsSortControlState();
 }
@@ -409,52 +416,49 @@ class _ContactsSortControlState extends State<ContactsSortControl> {
   }
 
   @override
-  Widget build(
-    BuildContext context,
-  ) => BlocSelector<ContactsCubit, ContactsState, ContactsSortOrder>(
-    selector: (state) => state.criteria.sort,
-    builder: (context, sort) {
-      final l10n = context.l10n;
-      String label(ContactsSortOrder value) => switch (value) {
-        ContactsSortOrder.alphabetical => l10n.contactsSortAlphabetical,
-        ContactsSortOrder.recentlyAdded => l10n.contactsSortRecentlyAdded,
-        ContactsSortOrder.recentlyMessaged => l10n.contactsSortRecentlyMessaged,
-      };
-      final tooltip = l10n.commonLabeledValue(l10n.commonSort, label(sort));
-      return AxiPopover(
-        controller: _controller,
-        closeOnTapOutside: true,
-        padding: EdgeInsets.zero,
-        decoration: ShadDecoration.none,
-        shadows: const [],
-        popover: (_) => AxiMenu(
-          actions: [
-            for (final value in ContactsSortOrder.values)
-              AxiMenuAction(
-                key: value,
-                label: label(value),
-                selected: value == sort,
-                trailing: value == sort ? const Icon(LucideIcons.check) : null,
-                onPressed: () {
-                  context.read<ContactsCubit>().setSort(value);
-                  _controller.hide();
-                },
+  Widget build(BuildContext context) =>
+      BlocSelector<ContactsCubit, ContactsState, ContactsSortOrder>(
+        selector: (state) => state.criteria.sort,
+        builder: (context, sort) {
+          final l10n = context.l10n;
+          final label = ContactsSortControl.label(l10n, sort);
+          final tooltip = l10n.commonLabeledValue(l10n.commonSort, label);
+          return AxiPopover(
+            controller: _controller,
+            closeOnTapOutside: true,
+            padding: EdgeInsets.zero,
+            decoration: ShadDecoration.none,
+            shadows: const [],
+            popover: (_) => AxiMenu(
+              actions: [
+                for (final value in ContactsSortOrder.values)
+                  AxiMenuAction(
+                    key: value,
+                    label: ContactsSortControl.label(l10n, value),
+                    selected: value == sort,
+                    trailing: value == sort
+                        ? const Icon(LucideIcons.check)
+                        : null,
+                    onPressed: () {
+                      context.read<ContactsCubit>().setSort(value);
+                      _controller.hide();
+                    },
+                  ),
+              ],
+            ),
+            child: AxiButton.secondary(
+              tooltip: tooltip,
+              semanticLabel: tooltip,
+              onPressed: _controller.toggle,
+              leading: Icon(
+                LucideIcons.arrowDownWideNarrow,
+                size: context.sizing.menuItemIconSize,
               ),
-          ],
-        ),
-        child: AxiButton.secondary(
-          tooltip: tooltip,
-          semanticLabel: tooltip,
-          onPressed: _controller.toggle,
-          leading: Icon(
-            LucideIcons.arrowDownWideNarrow,
-            size: context.sizing.menuItemIconSize,
-          ),
-          child: Text(label(sort)),
-        ),
+              child: Text(label),
+            ),
+          );
+        },
       );
-    },
-  );
 }
 
 class ContactsRequestsButton extends StatelessWidget {
@@ -1279,21 +1283,37 @@ class _ContactPaneHeader extends StatelessWidget {
   final bool busy;
 
   @override
-  Widget build(BuildContext context) => AxiAppBar(
-    showTitle: false,
-    leading: AxiSelectionArea(
+  Widget build(BuildContext context) {
+    final onlyDetail = HomeDetailScope.isDetailOnly(context);
+    final tooltip = onlyDetail
+        ? context.l10n.commonBack
+        : MaterialLocalizations.of(context).closeButtonTooltip;
+    final dismiss = AxiIconButton.ghost(
+      iconData: onlyDetail ? LucideIcons.arrowLeft : LucideIcons.x,
+      tooltip: tooltip,
+      semanticLabel: tooltip,
+      onPressed: busy ? null : () => Navigator.of(context).maybePop(),
+    );
+    final title = AxiSelectionArea(
       child: Text(
         context.l10n.contactsDetailsSectionTitle,
         style: context.pageTitleTextStyle,
       ),
-    ),
-    trailing: AxiIconButton.ghost(
-      iconData: LucideIcons.x,
-      tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-      semanticLabel: MaterialLocalizations.of(context).closeButtonTooltip,
-      onPressed: busy ? null : () => Navigator.of(context).maybePop(),
-    ),
-  );
+    );
+    return AxiAppBar(
+      showTitle: false,
+      leading: onlyDetail
+          ? Row(
+              spacing: context.spacing.s,
+              children: [
+                dismiss,
+                Flexible(child: title),
+              ],
+            )
+          : title,
+      trailing: onlyDetail ? null : dismiss,
+    );
+  }
 }
 
 class _ContactDetailsSheet extends StatefulWidget {

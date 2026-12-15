@@ -32,6 +32,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
     this.primaryFlex = 4,
     this.secondaryFlex = 6,
     this.primaryFraction,
+    this.primaryMinWidth,
     this.onPrimaryFractionChanged,
     this.onPrimaryFractionChangeEnd,
     this.onCompactSecondaryDismiss,
@@ -58,6 +59,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
   final int primaryFlex;
   final int secondaryFlex;
   final double? primaryFraction;
+  final double? primaryMinWidth;
   final ValueChanged<double>? onPrimaryFractionChanged;
   final VoidCallback? onPrimaryFractionChangeEnd;
   final FutureOr<bool> Function()? onCompactSecondaryDismiss;
@@ -72,9 +74,12 @@ class AxiAdaptiveLayout extends StatelessWidget {
     }
     return LayoutBuilder(
       builder: (context, constraints) {
+        final minPrimaryWidth = math.max(
+          context.sizing.desktopPrimaryPaneMinWidth,
+          primaryMinWidth ?? 0,
+        );
         final minimumSplitWidth =
-            context.sizing.desktopPrimaryPaneMinWidth +
-            context.sizing.desktopSecondaryPaneMinWidth;
+            minPrimaryWidth + context.sizing.desktopSecondaryPaneMinWidth;
         if (!allowSplitView ||
             MediaQuery.sizeOf(context).width < smallScreen ||
             constraints.maxWidth < minimumSplitWidth) {
@@ -94,20 +99,20 @@ class AxiAdaptiveLayout extends StatelessWidget {
         }
         final availableWidth = constraints.maxWidth;
         final maxPrimaryWidth = math.min(
-          context.sizing.desktopPrimaryPaneMaxWidth,
+          math.max(context.sizing.desktopPrimaryPaneMaxWidth, minPrimaryWidth),
           availableWidth - context.sizing.desktopSecondaryPaneMinWidth,
         );
         final totalFlex = primaryFlex + secondaryFlex;
         final fraction =
             primaryFraction ?? (totalFlex > 0 ? primaryFlex / totalFlex : 0.0);
         final primaryWidth = (availableWidth * fraction)
-            .clamp(context.sizing.desktopPrimaryPaneMinWidth, maxPrimaryWidth)
+            .clamp(minPrimaryWidth, maxPrimaryWidth)
             .toDouble();
         final split = showPrimary && showSecondary;
         final resizable =
             split &&
             onPrimaryFractionChanged != null &&
-            maxPrimaryWidth > context.sizing.desktopPrimaryPaneMinWidth;
+            maxPrimaryWidth > minPrimaryWidth;
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -173,7 +178,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
                   dividerAlignment: AlignmentDirectional.centerStart,
                   currentWidth: primaryWidth,
                   availableWidth: availableWidth,
-                  minimumWidth: context.sizing.desktopPrimaryPaneMinWidth,
+                  minimumWidth: minPrimaryWidth,
                   maximumWidth: maxPrimaryWidth,
                   onWidthChanged: (width) =>
                       onPrimaryFractionChanged!(width / availableWidth),

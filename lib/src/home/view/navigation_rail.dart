@@ -86,6 +86,61 @@ class _HomeShellNavigationRail extends StatelessWidget {
   }
 }
 
+double _minimumListWidth(BuildContext context, HomeTab? tab) {
+  final sizing = context.sizing;
+  if (tab != HomeTab.chats && tab != HomeTab.contacts) {
+    return sizing.desktopPrimaryPaneMinWidth;
+  }
+  final l10n = context.l10n;
+  final spacing = context.spacing;
+  final iconSize = IconTheme.of(context).size ?? sizing.menuItemIconSize;
+  final List<String> labels;
+  final double iconsWidth;
+  if (tab == HomeTab.contacts) {
+    final order = context.select<ContactsCubit, ContactsSortOrder>(
+      (cubit) => cubit.state.criteria.sort,
+    );
+    labels = [
+      ContactsSortControl.label(l10n, order),
+      l10n.emailContactsImportAction,
+      l10n.rosterAddTitle,
+    ];
+    iconsWidth = sizing.menuItemIconSize + iconSize * 2;
+  } else {
+    final filterId = context.select<HomeBloc, SearchFilterId?>(
+      (bloc) => bloc.state.stateFor(HomeTab.chats).filterId,
+    );
+    final filter = ChatsFilterButton.selectedFilter(
+      chatsSearchFilters(l10n),
+      filterId,
+    );
+    labels = [filter.label, l10n.draftCompose];
+    iconsWidth =
+        sizing.menuItemIconSize + iconSize + sizing.buttonHeightRegular;
+  }
+  const size = AxiButtonSize.regular;
+  final labelsWidth = labels.fold<double>(
+    0,
+    (width, text) =>
+        width +
+        TextPainter.computeWidth(
+          text: TextSpan(text: text, style: context.textTheme.buttonLabel),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+        ).ceilToDouble(),
+  );
+  final rowWidth =
+      labelsWidth +
+      iconsWidth +
+      labels.length * (size.padding(spacing).horizontal + size.gap(spacing)) +
+      spacing.s * 2;
+  return math.max(
+    sizing.desktopPrimaryPaneMinWidth,
+    rowWidth + kFloatingActionButtonMargin * 2,
+  );
+}
+
 class HomeChatActions extends StatelessWidget {
   const HomeChatActions({super.key});
 
@@ -271,6 +326,12 @@ class _HomeNavigationRail extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final desktop = EnvScope.of(context).isDesktopPlatform;
+    final listWidth = _minimumListWidth(
+      context,
+      calendarActive || meetingsActive || profileActive
+          ? null
+          : tabs[selectedIndex].id,
+    );
     return AxiNowTicker(
       interval: calendarClockTickInterval,
       builder: (context, nowListenable) {
@@ -344,7 +405,7 @@ class _HomeNavigationRail extends StatelessWidget {
                 backgroundColor: context.colorScheme.card,
                 maxExpandedWidth:
                     MediaQuery.sizeOf(context).width -
-                    sizing.desktopPrimaryPaneMinWidth -
+                    listWidth -
                     sizing.desktopSecondaryPaneMinWidth,
                 footerBuilder: (_, compact) => _HomeNavigationRailFooter(
                   collapsed: compact,

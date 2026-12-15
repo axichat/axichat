@@ -2425,12 +2425,21 @@ class HomeDetailScope extends InheritedWidget {
     required _HomeContentState owner,
     required this.destination,
     required this.selectedKey,
+    required this.detailOnly,
     required super.child,
   }) : _owner = owner;
 
   final _HomeContentState _owner;
   final Object? selectedKey;
   final HomeTab? destination;
+
+  final bool detailOnly;
+
+  static bool isDetailOnly(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<HomeDetailScope>()
+          ?.detailOnly ==
+      true;
 
   static HomeDetailScope? forTab(BuildContext context, HomeTab tab) {
     final scope = context.getInheritedWidgetOfExactType<HomeDetailScope>();
@@ -2452,6 +2461,7 @@ class HomeDetailScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(HomeDetailScope oldWidget) =>
+      detailOnly != oldWidget.detailOnly ||
       destination != oldWidget.destination ||
       selectedKey != oldWidget.selectedKey ||
       _owner != oldWidget._owner;
@@ -2577,6 +2587,9 @@ class _HomeContentState extends State<_HomeContent> {
       (bloc) => bloc.state.activeTab,
     );
     final split = navPlacement == NavPlacement.rail;
+    final primaryMinWidth = split
+        ? _minimumListWidth(context, destination)
+        : null;
     final shell = _HomeShellScope.maybeOf(context);
     final detailChat = shell?.detailChat;
     if (tabs.isEmpty) {
@@ -2615,101 +2628,102 @@ class _HomeContentState extends State<_HomeContent> {
                   required bool showChatCalendar,
                   required bool homeActive,
                 }) {
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: HomeDetailScope._(
-                          owner: this,
-                          selectedKey: pane.hasChatPane
-                              ? pane.chatId
-                              : _detail?.settings.arguments,
-                          destination: (split || hasDetail) && homeActive
-                              ? destination
-                              : null,
-                          child: _HomeSplitAdaptiveLayout(
-                            invertPriority: pane.hasChatPane || hasDetail,
-                            showSecondary:
-                                !split || pane.hasChatPane || hasDetail,
-                            showPrimary: !showChatCalendar,
-                            onCompactSecondaryDismiss:
-                                _detail != null && !pane.hasChatPane
-                                ? _dismissDetail
-                                : chatRoute.isDismissibleSubroute
-                                ? null
-                                : _requestChatBack,
-                            secondaryPaneIdentity: pane.hasChatPane
-                                ? pane.scopeKey
-                                : folder ?? _detail,
-                            primaryChild: Nexus(
-                              key: _nexusKey,
-                              badgeCounts: badgeCounts.tabs,
-                              tabs: tabs
-                                  .where((tab) => tab.isMessagingTab)
-                                  .toList(),
-                              active: homeActive,
-                              navPlacement: navPlacement,
-                              showNavigationRail: false,
-                            ),
-                            secondaryChild: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                Offstage(
-                                  offstage:
-                                      (split || hasDetail) && !pane.hasChatPane,
-                                  child: TickerMode(
-                                    enabled: homeActive && pane.hasChatPane,
-                                    child: ExcludeFocus(
-                                      excluding:
-                                          !homeActive || !pane.hasChatPane,
-                                      child: _HomeSecondaryChatPane(
-                                        key: _chatPaneKey,
-                                        openChatId: openJid,
-                                        pane: pane,
-                                        homeActive: homeActive,
-                                        showChatCalendar: showChatCalendar,
-                                        backController: _chatBackController,
-                                      ),
+                  return LayoutBuilder(
+                    builder: (context, constraints) {
+                      return HomeDetailScope._(
+                        owner: this,
+                        detailOnly:
+                            primaryMinWidth == null ||
+                            constraints.maxWidth <
+                                primaryMinWidth +
+                                    context.sizing.desktopSecondaryPaneMinWidth,
+                        selectedKey: pane.hasChatPane
+                            ? pane.chatId
+                            : _detail?.settings.arguments,
+                        destination: (split || hasDetail) && homeActive
+                            ? destination
+                            : null,
+                        child: _HomeSplitAdaptiveLayout(
+                          primaryMinWidth: primaryMinWidth,
+                          invertPriority: pane.hasChatPane || hasDetail,
+                          showSecondary:
+                              !split || pane.hasChatPane || hasDetail,
+                          showPrimary: !showChatCalendar,
+                          onCompactSecondaryDismiss:
+                              _detail != null && !pane.hasChatPane
+                              ? _dismissDetail
+                              : chatRoute.isDismissibleSubroute
+                              ? null
+                              : _requestChatBack,
+                          secondaryPaneIdentity: pane.hasChatPane
+                              ? pane.scopeKey
+                              : folder ?? _detail,
+                          primaryChild: Nexus(
+                            key: _nexusKey,
+                            badgeCounts: badgeCounts.tabs,
+                            tabs: tabs
+                                .where((tab) => tab.isMessagingTab)
+                                .toList(),
+                            active: homeActive,
+                            navPlacement: navPlacement,
+                            showNavigationRail: false,
+                          ),
+                          secondaryChild: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Offstage(
+                                offstage:
+                                    (split || hasDetail) && !pane.hasChatPane,
+                                child: TickerMode(
+                                  enabled: homeActive && pane.hasChatPane,
+                                  child: ExcludeFocus(
+                                    excluding: !homeActive || !pane.hasChatPane,
+                                    child: _HomeSecondaryChatPane(
+                                      key: _chatPaneKey,
+                                      openChatId: openJid,
+                                      pane: pane,
+                                      homeActive: homeActive,
+                                      showChatCalendar: showChatCalendar,
+                                      backController: _chatBackController,
                                     ),
                                   ),
                                 ),
-                                if (split && folder != null)
-                                  AxiPaneSlot(
-                                    visible: !pane.hasChatPane,
-                                    active: homeActive && !pane.hasChatPane,
-                                    child: const _FolderNavigation(),
-                                  )
-                                else if (split || _detail != null)
-                                  AxiPaneSlot(
-                                    visible:
-                                        _detail != null && !pane.hasChatPane,
-                                    active:
-                                        homeActive &&
-                                        _detail != null &&
-                                        !pane.hasChatPane,
-                                    child: CallbackShortcuts(
-                                      bindings: {
-                                        const SingleActivator(
-                                          LogicalKeyboardKey.escape,
-                                        ): _dismissDetail,
-                                      },
-                                      child: Navigator(
-                                        key: _detailNavigator,
-                                        onGenerateRoute: (_) =>
-                                            MaterialPageRoute<void>(
-                                              requestFocus: false,
-                                              builder: (_) =>
-                                                  const SizedBox.shrink(),
-                                            ),
-                                      ),
+                              ),
+                              if (split && folder != null)
+                                AxiPaneSlot(
+                                  visible: !pane.hasChatPane,
+                                  active: homeActive && !pane.hasChatPane,
+                                  child: const _FolderNavigation(),
+                                )
+                              else if (split || _detail != null)
+                                AxiPaneSlot(
+                                  visible: _detail != null && !pane.hasChatPane,
+                                  active:
+                                      homeActive &&
+                                      _detail != null &&
+                                      !pane.hasChatPane,
+                                  child: CallbackShortcuts(
+                                    bindings: {
+                                      const SingleActivator(
+                                        LogicalKeyboardKey.escape,
+                                      ): _dismissDetail,
+                                    },
+                                    child: Navigator(
+                                      key: _detailNavigator,
+                                      onGenerateRoute: (_) =>
+                                          MaterialPageRoute<void>(
+                                            requestFocus: false,
+                                            builder: (_) =>
+                                                const SizedBox.shrink(),
+                                          ),
                                     ),
                                   ),
-                              ],
-                            ),
+                                ),
+                            ],
                           ),
                         ),
-                      ),
-                    ],
+                      );
+                    },
                   );
                 }
 
@@ -2915,6 +2929,7 @@ class _HomeContentState extends State<_HomeContent> {
 
 class _HomeSplitAdaptiveLayout extends StatefulWidget {
   const _HomeSplitAdaptiveLayout({
+    required this.primaryMinWidth,
     required this.showSecondary,
     required this.primaryChild,
     required this.secondaryChild,
@@ -2929,6 +2944,7 @@ class _HomeSplitAdaptiveLayout extends StatefulWidget {
   final bool invertPriority;
   final bool showPrimary;
   final bool showSecondary;
+  final double? primaryMinWidth;
   final FutureOr<bool> Function()? onCompactSecondaryDismiss;
   final Object? secondaryPaneIdentity;
 
@@ -2963,6 +2979,7 @@ class _HomeSplitAdaptiveLayoutState extends State<_HomeSplitAdaptiveLayout> {
       showSecondary: widget.showSecondary,
       centerSecondary: false,
       centerPrimary: false,
+      primaryMinWidth: widget.primaryMinWidth,
       primaryFraction: _primaryPaneFraction ?? savedFraction,
       onPrimaryFractionChanged: _resizePrimaryPane,
       onPrimaryFractionChangeEnd: _persistPrimaryPaneFraction,
