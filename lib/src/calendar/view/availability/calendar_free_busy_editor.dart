@@ -1009,7 +1009,7 @@ class _FreeBusyGridSurface extends StatelessWidget {
                           endHour: _freeBusyEndHour,
                           zoomIndex: _freeBusyZoomIndex,
                           zoomLevels: calendarZoomLevelsFromContext(context),
-                          allowDayViewZoom: false,
+                          allowDayViewZoom: true,
                           weekStartDate: weekStart,
                           weekEndDate: weekEnd,
                           layoutTheme: layoutTheme,
