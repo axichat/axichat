@@ -659,7 +659,7 @@ abstract class BaseCalendarBloc
   @override
   CalendarState? fromJson(Map<String, dynamic> json) {
     try {
-      final restored = CalendarStateStorageCodec.decode(json);
+      final restored = CalendarStateStorageCodec.decode(json, hydrated: true);
       if (restored == null) {
         return null;
       }

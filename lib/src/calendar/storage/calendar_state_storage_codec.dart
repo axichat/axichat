@@ -17,7 +17,10 @@ const String _calendarStateAcknowledgedAlertKeysKey =
 class CalendarStateStorageCodec {
   const CalendarStateStorageCodec._();
 
-  static CalendarState? decode(Map<String, dynamic>? json) {
+  static CalendarState? decode(
+    Map<String, dynamic>? json, {
+    bool hydrated = false,
+  }) {
     if (json == null) {
       return null;
     }
@@ -34,7 +37,9 @@ class CalendarStateStorageCodec {
     }
 
     final model = CalendarModel.fromJson(
-      jsonDecode(jsonEncode(modelJson)) as Map<String, dynamic>,
+      hydrated && modelJson is Map<String, dynamic>
+          ? modelJson
+          : jsonDecode(jsonEncode(modelJson)) as Map<String, dynamic>,
     );
     final parsedDate = DateTime.parse(selectedDate);
     final viewMode = CalendarView.values.firstWhere(

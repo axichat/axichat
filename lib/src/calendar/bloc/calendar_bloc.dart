@@ -105,9 +105,9 @@ class CalendarBloc extends BaseCalendarBloc {
       transformer: restartable(),
     );
     if (syncManager != null) {
-      _modelPublicationSubscription = _storageRegistry!
-          .completedWritesFor(storage: storage, key: storageToken)
-          .listen(_handlePersistedCalendar);
+      _modelPublicationSubscription = _persistedWrites.listen(
+        _handlePersistedCalendar,
+      );
       add(
         CalendarEvent.snapshotPublishStatusChanged(
           status: syncManager.snapshotPublishStatus,
@@ -133,7 +133,14 @@ class CalendarBloc extends BaseCalendarBloc {
   StreamSubscription<PersonalCalendarSnapshotSyncSignal>?
   _personalCalendarSnapshotSubscription;
   StreamSubscription<CalendarSyncWarning>? _calendarSyncWarningSubscription;
-  StreamSubscription<({Object? value, Object? origin})>?
+  late final _persistedWrites = _storageRegistry!
+      .completedWritesFor(storage: _calendarStorage, key: storageToken)
+      .map(
+        (write) =>
+            (model: _decodePersistedModel(write.value), origin: write.origin),
+      )
+      .takeUntil(_observationEnded.future);
+  StreamSubscription<({CalendarModel model, Object? origin})>?
   _modelPublicationSubscription;
   Future<void> _pendingCalendarDispatch = Future<void>.value();
   Future<void> _pendingPersonalCalendarSnapshotDispatch = Future<void>.value();
@@ -145,7 +152,7 @@ class CalendarBloc extends BaseCalendarBloc {
     if (value is! Map<String, dynamic>) {
       throw StateError('Calendar storage returned an invalid state.');
     }
-    final saved = CalendarStateStorageCodec.decode(value);
+    final saved = CalendarStateStorageCodec.decode(value, hydrated: true);
     if (saved == null) {
       throw StateError('Calendar storage returned an invalid state.');
     }
@@ -174,9 +181,9 @@ class CalendarBloc extends BaseCalendarBloc {
     return model;
   }
 
-  void _handlePersistedCalendar(({Object? value, Object? origin}) write) {
+  void _handlePersistedCalendar(({CalendarModel model, Object? origin}) write) {
     if (!_ownsPublication) return;
-    final model = _decodePersistedModel(write.value);
+    final model = write.model;
     final previousChecksum = _persistedModel?.checksum;
     _persistedModel = model;
     if (write.origin is _CalendarRemoteWrite ||
@@ -192,10 +199,8 @@ class CalendarBloc extends BaseCalendarBloc {
     _requirePublicationOwner();
     final model = _persistedModel;
     if (model != null) return model;
-    final saved = await _storageRegistry!
-        .completedWritesFor(storage: _calendarStorage, key: storageToken)
-        .map<CalendarModel?>((write) => _decodePersistedModel(write.value))
-        .takeUntil(_observationEnded.future)
+    final saved = await _persistedWrites
+        .map<CalendarModel?>((write) => write.model)
         .timeout(const Duration(seconds: 5))
         .firstWhere((_) => true, orElse: () => null);
     _requirePublicationOwner();
@@ -324,16 +329,13 @@ class CalendarBloc extends BaseCalendarBloc {
       }
       final origin = _CalendarRemoteWrite();
       final changesModel = currentModel.checksum != merged.checksum;
-      final saved = _storageRegistry!
-          .completedWritesFor(storage: _calendarStorage, key: storageToken)
+      final saved = _persistedWrites
           .where(
             (write) => changesModel
                 ? identical(write.origin, origin)
-                : _decodePersistedModel(write.value).checksum ==
-                      merged.checksum,
+                : write.model.checksum == merged.checksum,
           )
-          .map<CalendarModel?>((write) => _decodePersistedModel(write.value))
-          .takeUntil(_observationEnded.future)
+          .map<CalendarModel?>((write) => write.model)
           .timeout(const Duration(seconds: 5))
           .firstWhere((_) => true, orElse: () => null);
       if (changesModel) _emitRemoteModel(merged, emit, origin: origin);
