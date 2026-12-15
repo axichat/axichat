@@ -3030,6 +3030,8 @@ class EmailService {
       try {
         operation.check();
         await action(operation);
+      } on EmailServiceStoppingException {
+        throw ExternalEmailAccountFailure.unavailable;
       } on SqliteException {
         throw ExternalEmailAccountFailure.storage;
       } on EmailDeltaWorkerRuntimeException {
@@ -3800,8 +3802,6 @@ class EmailService {
     } on DeltaSafeException catch (error) {
       throw _externalAccountFailure(error);
     } on EmailProvisioningException {
-      throw ExternalEmailAccountFailure.unavailable;
-    } on EmailServiceStoppingException {
       throw ExternalEmailAccountFailure.unavailable;
     }
   }
@@ -10878,6 +10878,7 @@ class EmailService {
 
   Future<void> _resetDeltaOperationQueue() async {
     _deltaOperationQueueEpoch += 1;
+    _backgroundFetchInFlight = null;
     _deltaOperationQueue = Future<void>.value();
     final subscription = _providerSpamMoveSubscription;
     _providerSpamMoveSubscription = null;
