@@ -5,6 +5,7 @@ import 'dart:collection';
 import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -21,6 +22,7 @@ class CalendarLayoutTheme {
     this.ruleWidth = calendarBorderStroke,
     this.indicatorRadius = axiSpaceXs,
     this.minimumSlotHeight = 0,
+    this.mobileTimeLabels = false,
     this.minimumDayColumnWidth = 0,
     this.popoverGap = 12.0,
     this.edgeScrollFastBandHeight = 60.0,
@@ -54,6 +56,7 @@ class CalendarLayoutTheme {
   final double ruleWidth;
   final double indicatorRadius;
   final double minimumSlotHeight;
+  final bool mobileTimeLabels;
   final double minimumDayColumnWidth;
   final double popoverGap;
   final double edgeScrollFastBandHeight;
@@ -96,6 +99,7 @@ class CalendarLayoutTheme {
         minimumTimeColumnWidth,
         labels?.extent.timeAxis.width ?? material.timeColumnWidth,
       ),
+      mobileTimeLabels: ResponsiveHelper.usesMobileControls(context),
       minimumSlotHeight:
           labels?.extent.timeAxis.height ?? material.minimumSlotHeight,
       minimumDayColumnWidth:
@@ -114,6 +118,11 @@ class CalendarTimeLabelLayout extends StatelessWidget {
   const CalendarTimeLabelLayout({super.key, required this.child});
 
   final Widget child;
+
+  static TextStyle hourStyleOf(BuildContext context) =>
+      ResponsiveHelper.usesMobileControls(context)
+      ? context.textTheme.label
+      : context.textTheme.label.strong;
 
   static List<String> hoursOf(BuildContext context) {
     final labels = context
@@ -135,7 +144,7 @@ class CalendarTimeLabelLayout extends StatelessWidget {
     final hours = hoursOf(context);
     return _CalendarTimeLabelBuilder(
       hourLabels: hours,
-      hourStyle: context.textTheme.label.strong,
+      hourStyle: hourStyleOf(context),
       minuteStyle: context.textTheme.labelSm,
       dayStyle: context.textTheme.label.strong.copyWith(
         letterSpacing: calendarDayHeaderLetterSpacing,

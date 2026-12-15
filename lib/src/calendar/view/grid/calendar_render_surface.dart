@@ -298,7 +298,7 @@ class CalendarRenderSurface extends MultiChildRenderObjectWidget {
       devicePixelRatio: MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0,
       textScaler: MediaQuery.textScalerOf(context),
       hourLabels: CalendarTimeLabelLayout.hoursOf(context),
-      hourLabelStyle: context.textTheme.label.strong,
+      hourLabelStyle: CalendarTimeLabelLayout.hourStyleOf(context),
       minuteLabelStyle: context.textTheme.labelSm,
       dragPreview: dragPreview,
       onDragUpdate: onDragUpdate,
@@ -339,7 +339,7 @@ class CalendarRenderSurface extends MultiChildRenderObjectWidget {
       ..devicePixelRatio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0
       ..textScaler = MediaQuery.textScalerOf(context)
       ..hourLabels = CalendarTimeLabelLayout.hoursOf(context)
-      ..hourLabelStyle = context.textTheme.label.strong
+      ..hourLabelStyle = CalendarTimeLabelLayout.hourStyleOf(context)
       ..minuteLabelStyle = context.textTheme.labelSm
       ..dragPreview = dragPreview
       ..onDragUpdate = onDragUpdate
@@ -2025,8 +2025,11 @@ class RenderCalendarSurface extends RenderBox
     final int totalSlots = layoutTheme.visibleHourRows * metrics.slotsPerHour;
     painter.text = TextSpan(text: _hourLabels.first, style: hourLabelStyle);
     painter.layout();
+    final hourHeight = painter.height;
     final showMinutes =
-        metrics.slotHeight >= painter.height * 2 + _timeLabelInset;
+        layoutTheme.mobileTimeLabels ||
+        metrics.slotHeight >= hourHeight * 2 + _timeLabelInset;
+    var paintedBottom = offset.dy;
 
     for (int slot = 0; slot < totalSlots; slot++) {
       final int minutesFromStart = slot * metrics.minutesPerSlot;
@@ -2042,11 +2045,26 @@ class RenderCalendarSurface extends RenderBox
             ? _hourLabels[hour % Duration.hoursPerDay]
             : minute.toString().padLeft(2, '0'),
         style: isHourMark
-            ? hourLabelStyle.copyWith(color: calendarTitleColor)
+            ? hourLabelStyle.copyWith(
+                color: layoutTheme.mobileTimeLabels
+                    ? calendarTimeLabelColor
+                    : calendarTitleColor,
+              )
             : minuteLabelStyle.copyWith(color: calendarTimeLabelColor),
       );
       painter.layout();
       final labelDy = math.max(offset.dy, slotTop - painter.height / 2);
+      if (!isHourMark) {
+        final nextHour =
+            slotTop +
+            (metrics.slotsPerHour - slot % metrics.slotsPerHour) *
+                metrics.slotHeight;
+        if (labelDy < paintedBottom ||
+            labelDy + painter.height > nextHour - hourHeight / 2) {
+          continue;
+        }
+      }
+      paintedBottom = labelDy + painter.height;
       final labelX = labelRight - painter.width;
       painter.paint(
         canvas,

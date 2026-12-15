@@ -58,6 +58,7 @@ abstract class CalendarExperienceState<
   late final AnimationController _tasksTabPulseController;
   late final Animation<double> _tasksTabPulse;
   bool _usesMobileLayout = false;
+  VoidCallback? get onOpenMeetings => null;
   final _wideZoom = ValueNotifier(CalendarZoomLevel.defaultIndex);
   final _compactZoom = ValueNotifier(CalendarZoomLevel.compactIndex);
   final GlobalKey _gridKey = GlobalKey();
@@ -248,6 +249,10 @@ abstract class CalendarExperienceState<
         final Widget sidebar = CalendarSidebarHost<B>(
           key: PageStorageKey((B, calendarBloc.id, 'calendar-tasks-scroll')),
           sidebarKey: _sidebarKey,
+          onOpenMeetings:
+              !usesDesktopLayout && ResponsiveHelper.usesMobileControls(context)
+              ? onOpenMeetings
+              : null,
           onEditTask: () => _mobileTabController.index = 1,
           onDragSessionStarted: _handleCalendarSidebarDragSessionStarted,
           onDragSessionEnded: _handleCalendarSidebarDragSessionEnded,

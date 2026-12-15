@@ -428,6 +428,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
 
   void zoomReset() => _setZoomIndex(CalendarZoomLevel.defaultIndex);
 
+  void cycleZoom() => _setZoomIndex((_zoomIndex + 1) % _zoomLevels.length);
+
   void _setZoomIndex(int index) {
     if (index == _zoomIndex) return;
     final zoom = CalendarZoomScope.maybeOf(context);
@@ -3592,8 +3594,15 @@ class _CalendarWeekView extends StatelessWidget {
         final bool isWeekView =
             gridState.widget.state.viewMode == CalendarView.week &&
             (!compact || allowWeekViewInCompact);
-        final bottomScrollPadding =
-            MediaQuery.paddingOf(context).bottom + context.spacing.l;
+        final mobileControls = ResponsiveHelper.usesMobileControls(context);
+        final bottomInset = MediaQuery.paddingOf(context).bottom;
+        final bottomScrollPadding = mobileControls
+            ? math.max(bottomInset, context.spacing.m) +
+                  MediaQuery.textScalerOf(context)
+                      .clamp(minScaleFactor: 1)
+                      .scale(context.sizing.buttonHeightRegular) +
+                  context.spacing.s
+            : bottomInset + context.spacing.l;
         final responsive = ResponsiveHelper.spec(context);
         final headerDates = isWeekView
             ? weekDates
@@ -3950,6 +3959,53 @@ class _CalendarWeekView extends StatelessWidget {
                         left: 0,
                         child: CalendarHoverTitleBubble(),
                       ),
+                      if (mobileControls)
+                        PositionedDirectional(
+                          bottom: 0,
+                          start: 0,
+                          end: 0,
+                          child: SafeArea(
+                            top: false,
+                            minimum: EdgeInsets.fromLTRB(
+                              context.spacing.s,
+                              0,
+                              context.spacing.s,
+                              context.spacing.m,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              spacing: context.spacing.s,
+                              children: [
+                                Flexible(
+                                  child: AxiButton.outline(
+                                    onPressed: gridState.cycleZoom,
+                                    child: Text(
+                                      gridState
+                                          ._zoomLevels[gridState._zoomIndex]
+                                          .localizedLabel(context.l10n),
+                                      style: context.textTheme.label.strong,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ),
+                                if (!isWeekView)
+                                  Flexible(
+                                    child: AxiButton.outline(
+                                      onPressed: () => gridState.widget
+                                          .onViewChanged(CalendarView.month),
+                                      child: Text(
+                                        context.l10n.calendarViewMonth,
+                                        style: context.textTheme.label.strong,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),

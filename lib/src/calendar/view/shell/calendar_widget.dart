@@ -99,6 +99,10 @@ class _CalendarWidgetState
   @override
   bool get meetingSchedulingEnabled => widget.meetingSchedulingEnabled;
 
+  @override
+  VoidCallback get onOpenMeetings =>
+      () => showMeetingsPage(context);
+
   late final CalendarHoverTitleController _hoverTitleController =
       CalendarHoverTitleController();
   late final GlobalKey _calendarModalAnchorKey = GlobalKey(
@@ -312,7 +316,9 @@ class _CalendarWidgetState
         CalendarNavSurface(
           child: CalendarTaskPageMobileHeader(
             state: state,
-            onOpenMeetings: () => showMeetingsPage(context),
+            onOpenMeetings: ResponsiveHelper.usesMobileControls(context)
+                ? null
+                : onOpenMeetings,
             onUndo: () => calendarBloc.add(const CalendarEvent.undoRequested()),
             onRedo: () => calendarBloc.add(const CalendarEvent.redoRequested()),
             onSearchRequested: openTaskSearch,

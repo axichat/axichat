@@ -256,6 +256,7 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
             ),
           ),
           if (zoom != null &&
+              !ResponsiveHelper.usesMobileControls(context) &&
               state.viewMode != CalendarView.month &&
               CalendarTaskPageOverflowScope.maybeOf(context) == null)
             for (final (index, level) in calendarZoomLevelsFromContext(

@@ -185,7 +185,9 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
         builder: (context, constraints) {
           final requiredWidth =
               context.sizing.iconButtonTapTarget * 6 +
-              (context.spacing.xs + context.spacing.s * 4);
+              context.spacing.xs +
+              _UndoRedoGroup.gap(context) +
+              context.spacing.s * 3;
           final target = context.sizing.iconButtonTapTarget;
           final meetings = widget.onOpenMeetings;
           final showMeetings =
@@ -889,6 +891,11 @@ class CalendarNavigationLeadingActions extends StatelessWidget {
 }
 
 class _UndoRedoGroup extends StatelessWidget {
+  static double gap(BuildContext context) =>
+      ResponsiveHelper.usesMobileControls(context)
+      ? context.spacing.xs
+      : context.spacing.s;
+
   const _UndoRedoGroup({
     required this.onUndo,
     required this.onRedo,
@@ -906,7 +913,7 @@ class _UndoRedoGroup extends StatelessWidget {
     final bool isCompact = ResponsiveHelper.isCompact(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
-      spacing: context.spacing.s,
+      spacing: gap(context),
       children: [
         if (onUndo != null)
           _IconControlButton(

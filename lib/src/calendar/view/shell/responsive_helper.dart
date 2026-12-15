@@ -4,6 +4,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 
 enum CalendarSizeClass { compact, medium, expanded }
@@ -153,6 +154,13 @@ class ResponsiveHelper {
 
   static bool isCompact(BuildContext context) =>
       spec(context).sizeClass == CalendarSizeClass.compact;
+
+  static bool usesMobileControls(BuildContext context) {
+    final env = EnvScope.maybeOf(context);
+    return env != null &&
+        !env.isDesktopPlatform &&
+        env.navPlacement == NavPlacement.bottom;
+  }
 
   static bool isMedium(BuildContext context) =>
       spec(context).sizeClass == CalendarSizeClass.medium;

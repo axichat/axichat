@@ -87,6 +87,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 class TaskSidebar<B extends BaseCalendarBloc> extends StatefulWidget {
   const TaskSidebar({
     super.key,
+    this.onOpenMeetings,
     this.onDragSessionStarted,
     this.onDragSessionEnded,
     this.onDragGlobalPositionChanged,
@@ -97,6 +98,7 @@ class TaskSidebar<B extends BaseCalendarBloc> extends StatefulWidget {
     this.onEditTask,
   });
 
+  final VoidCallback? onOpenMeetings;
   final VoidCallback? onDragSessionStarted;
   final VoidCallback? onDragSessionEnded;
   final ValueChanged<Offset>? onDragGlobalPositionChanged;
@@ -553,8 +555,13 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
           final CalendarSidebarState uiState = _sidebarController.state;
           final mediaQuery = MediaQuery.of(context);
           final double keyboardInset = mediaQuery.viewInsets.bottom;
+          final meetings = keyboardInset == 0 ? widget.onOpenMeetings : null;
           final EdgeInsetsGeometry scrollPadding = EdgeInsets.only(
-            bottom: context.spacing.l + keyboardInset,
+            bottom:
+                context.spacing.l +
+                (meetings == null
+                    ? keyboardInset
+                    : context.sizing.buttonHeightRegular + context.spacing.l),
           );
           final resizable =
               ResponsiveHelper.isExpanded(context) &&
@@ -1158,6 +1165,16 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                     ),
                   ),
                 ),
+                if (meetings != null)
+                  PositionedDirectional(
+                    end: context.spacing.m,
+                    bottom: context.spacing.m,
+                    child: AxiFab(
+                      text: context.l10n.meetingsTitle,
+                      iconData: Icons.groups_outlined,
+                      onPressed: meetings,
+                    ),
+                  ),
                 if (resizable)
                   PositionedDirectional(
                     end: 0,
@@ -4635,9 +4652,15 @@ class _AddTaskSection extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: spacing.m,
-                  vertical: spacing.s,
+                padding: EdgeInsets.only(
+                  left: spacing.m,
+                  right: spacing.m,
+                  top: spacing.s,
+                  bottom:
+                      ResponsiveHelper.usesMobileControls(context) &&
+                          !uiState.showAdvancedOptions
+                      ? spacing.m + context.borderSide.width
+                      : spacing.s,
                 ),
                 child: toggle,
               ),
@@ -5168,10 +5191,47 @@ class _SidebarAccordionSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool isExpanded = uiState.expandedSection == section;
     final spacing = context.spacing;
+    final mobile = ResponsiveHelper.usesMobileControls(context);
+    final visibilityIcon = hideCompleted
+        ? Icons.visibility_off
+        : Icons.visibility;
+    final visibilityColor = hideCompleted
+        ? context.colorScheme.primary
+        : context.colorScheme.mutedForeground;
+    final visibilityKey = ValueKey('calendar-${section.name}-hide-completed');
     final visibilityLabel = hideCompleted
         ? context.l10n.calendarShowCompleted
         : context.l10n.calendarHideCompleted;
 
+    final heading = AxiPlainHeaderButton(
+      onPressed: () => onToggleSection(section),
+      padding: EdgeInsets.symmetric(vertical: spacing.s),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedRotation(
+            turns: isExpanded ? -0.5 : 0,
+            duration: context.reduceOrnamentalMotion
+                ? Duration.zero
+                : baseAnimationDuration,
+            child: Icon(
+              Icons.keyboard_arrow_down,
+              size: context.sizing.menuItemIconSize,
+              color: context.colorScheme.mutedForeground,
+            ),
+          ),
+          SizedBox(width: context.spacing.xxs),
+          _SectionCountBadge(count: itemCount, isExpanded: isExpanded),
+          SizedBox(width: context.spacing.xs),
+          Flexible(
+            child: Text(
+              title.toUpperCase(),
+              style: context.textTheme.sectionLabelM,
+            ),
+          ),
+        ],
+      ),
+    );
     return ValueListenableBuilder<CalendarSidebarSection?>(
       valueListenable: dropHover,
       builder: (context, hoveredSection, child) {
@@ -5226,72 +5286,79 @@ class _SidebarAccordionSection extends StatelessWidget {
             slivers: [
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: EdgeInsetsDirectional.only(
-                    start: spacing.m,
-                    end: spacing.s,
-                    top: spacing.xs,
-                    bottom: spacing.xs,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: AxiPlainHeaderButton(
-                          onPressed: () => onToggleSection(section),
-                          padding: EdgeInsets.symmetric(vertical: spacing.s),
-                          child: Row(
-                            children: [
-                              AnimatedRotation(
-                                turns: isExpanded ? -0.5 : 0,
-                                duration: context.reduceOrnamentalMotion
-                                    ? Duration.zero
-                                    : baseAnimationDuration,
-                                child: Icon(
-                                  Icons.keyboard_arrow_down,
-                                  size: context.sizing.menuItemIconSize,
-                                  color: context.colorScheme.mutedForeground,
+                  padding: mobile
+                      ? EdgeInsets.symmetric(horizontal: spacing.m)
+                      : EdgeInsetsDirectional.only(
+                          start: spacing.m,
+                          end: spacing.s,
+                          top: spacing.xs,
+                          bottom: spacing.xs,
+                        ),
+                  child: mobile
+                      ? OverflowBar(
+                          alignment: MainAxisAlignment.spaceBetween,
+                          spacing: spacing.xxs,
+                          overflowSpacing: spacing.xxs,
+                          children: [
+                            heading,
+                            Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: spacing.xs,
+                                vertical: spacing.s,
+                              ),
+                              child: AxiButton.ghost(
+                                key: visibilityKey,
+                                size: AxiButtonSize.sm,
+                                semanticLabel: visibilityLabel,
+                                onPressed: () =>
+                                    onToggleCompleted(!hideCompleted),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      visibilityIcon,
+                                      size: context.sizing.menuItemIconSize,
+                                      color: visibilityColor,
+                                    ),
+                                    SizedBox(width: spacing.xs),
+                                    Flexible(
+                                      child: Text(
+                                        context.l10n.calendarCompletedLabel,
+                                        style: context.textTheme.label.strong
+                                            .copyWith(color: visibilityColor),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              SizedBox(width: context.spacing.xxs),
-                              _SectionCountBadge(
-                                count: itemCount,
-                                isExpanded: isExpanded,
+                            ),
+                          ],
+                        )
+                      : Row(
+                          children: [
+                            Expanded(child: heading),
+                            if (ResponsiveHelper.isExpanded(context)) ...[
+                              CalendarTaskSortButton(
+                                mode: sortMode,
+                                onChanged: onSortModeChanged,
+                                iconOnly:
+                                    uiState.width <
+                                    context.sizing.calendarSidebarMinWidth +
+                                        context.sizing.iconButtonTapTarget * 4,
                               ),
-                              SizedBox(width: context.spacing.xs),
-                              Flexible(
-                                child: Text(
-                                  title.toUpperCase(),
-                                  style: context.textTheme.sectionLabelM,
-                                ),
-                              ),
+                              SizedBox(width: spacing.xs),
                             ],
-                          ),
+                            AxiIconButton.ghost(
+                              key: visibilityKey,
+                              iconData: visibilityIcon,
+                              semanticLabel: visibilityLabel,
+                              tooltip: visibilityLabel,
+                              selected: hideCompleted,
+                              onPressed: () =>
+                                  onToggleCompleted(!hideCompleted),
+                            ),
+                          ],
                         ),
-                      ),
-                      if (ResponsiveHelper.isExpanded(context)) ...[
-                        CalendarTaskSortButton(
-                          mode: sortMode,
-                          onChanged: onSortModeChanged,
-                          iconOnly:
-                              uiState.width <
-                              context.sizing.calendarSidebarMinWidth +
-                                  context.sizing.iconButtonTapTarget * 4,
-                        ),
-                        SizedBox(width: spacing.xs),
-                      ],
-                      AxiIconButton.ghost(
-                        key: ValueKey(
-                          'calendar-${section.name}-hide-completed',
-                        ),
-                        iconData: hideCompleted
-                            ? Icons.visibility_off
-                            : Icons.visibility,
-                        semanticLabel: visibilityLabel,
-                        tooltip: visibilityLabel,
-                        selected: hideCompleted,
-                        onPressed: () => onToggleCompleted(!hideCompleted),
-                      ),
-                    ],
-                  ),
                 ),
               ),
               _SidebarSectionTransition(
@@ -6804,7 +6871,11 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         widget.header,
-                        SizedBox(height: spacing.s),
+                        SizedBox(
+                          height: ResponsiveHelper.usesMobileControls(context)
+                              ? spacing.m
+                              : spacing.s,
+                        ),
                         field,
                         TaskFieldCharacterHint(controller: widget.controller),
                       ],
