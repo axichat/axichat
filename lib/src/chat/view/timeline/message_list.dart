@@ -495,7 +495,7 @@ class _ChatMessageListState extends State<_ChatMessageList> {
   bool _leftAfterFailure = false;
   late final ScrollController _scrollController;
   final _mountedRows = <String, ({Object owner, ChatTimelineItem item})>{};
-  List<String> _lastRenderedMessageIds = const <String>[];
+  List<String> _lastHydrationSignatures = const <String>[];
 
   @override
   void initState() {
@@ -833,23 +833,21 @@ class _ChatMessageListState extends State<_ChatMessageList> {
               .whereType<ChatTimelineMessageItem>()
               .toList(growable: false)
             ..sort((left, right) => left.id.compareTo(right.id));
-      final messageIds = renderedEntries
-          .map(_renderedMessageHydrationSignature)
-          .toList(growable: false);
-      if (!forced && listEquals(messageIds, _lastRenderedMessageIds)) {
+      final messages = <Message>[];
+      final signatures = <String>[];
+      for (final entry in renderedEntries) {
+        final parts = entry.meetingEmail?.messages ?? [entry.messageModel];
+        signatures.add(entry.attachmentIds.join('\u0000'));
+        for (final message in parts) {
+          messages.add(message);
+          signatures.add(_renderedMessageHydrationSignature(message));
+        }
+      }
+      if (!forced && listEquals(signatures, _lastHydrationSignatures)) {
         return;
       }
-      _lastRenderedMessageIds = messageIds;
-      widget.onRenderedMessagesChanged(
-        List<Message>.unmodifiable(
-          renderedEntries.expand((entry) {
-            final meetingEmail = entry.meetingEmail;
-            return meetingEmail == null
-                ? [entry.messageModel]
-                : meetingEmail.messages;
-          }),
-        ),
-      );
+      _lastHydrationSignatures = signatures;
+      widget.onRenderedMessagesChanged(List<Message>.unmodifiable(messages));
     });
   }
 
@@ -872,8 +870,7 @@ String _renderedMessageKey(Message message) {
   return '${message.chatId}\n${message.stanzaID}';
 }
 
-String _renderedMessageHydrationSignature(ChatTimelineMessageItem item) {
-  final message = item.messageModel;
+String _renderedMessageHydrationSignature(Message message) {
   return [
     _renderedMessageKey(message),
     message.deltaMsgId ?? '',
@@ -883,7 +880,6 @@ String _renderedMessageHydrationSignature(ChatTimelineMessageItem item) {
     message.htmlBody?.hashCode ?? '',
     message.subject?.hashCode ?? '',
     message.fileMetadataID ?? '',
-    item.attachmentIds.join('\u0000'),
   ].join('\n');
 }
 

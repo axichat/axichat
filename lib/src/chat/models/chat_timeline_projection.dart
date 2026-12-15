@@ -627,6 +627,7 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
           bodyTextForMessage: (part) => part.hasGeneratedEmailAttachmentCaption
               ? ''
               : emailBodyText(part),
+          htmlForMessage: emailHtml,
           isAuthoritativeBody: (part) => part.hasRfc822BodyContent,
           requireMeaningfulBody: false,
         );

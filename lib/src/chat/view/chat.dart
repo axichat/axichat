@@ -3849,27 +3849,17 @@ class _ChatState extends State<_ChatSession> {
     );
   }
 
-  String? _generatedMeetingTimelineNote(
+  MeetingMessage? _meetingTimelineSource(
     BuildContext context,
     ChatTimelineMessageItem item,
   ) {
     final meeting = item.meetingEmail;
     final attachmentId = meeting?.calendarAttachmentIds.singleOrNull;
-    if (meeting == null ||
-        attachmentId == null ||
-        item.error.isNotNone ||
-        !sameNormalizedAddressValue(
-          meeting.source.senderJid,
-          meeting.mailbox,
-        ) ||
-        item.resolvedHtmlBody != null ||
-        item.emailBodyBlocks.length > 1) {
+    if (meeting == null || attachmentId == null || item.error.isNotNone) {
       return null;
     }
-    final block = item.emailBodyBlocks.singleOrNull;
-    if (block?.resolvedHtmlBody != null) return null;
     final attachment = meeting.attachmentSources[attachmentId]!;
-    final source = context.select<MeetingBloc?, MeetingMessage?>(
+    return context.select<MeetingBloc?, MeetingMessage?>(
       (bloc) => bloc?.state
           .messagesForSource(
             chatId: attachment.chatId,
@@ -3880,7 +3870,26 @@ class _ChatState extends State<_ChatSession> {
           .singleOrNull
           ?.message,
     );
-    if (source == null) return null;
+  }
+
+  String? _generatedMeetingTimelineNote(
+    BuildContext context,
+    ChatTimelineMessageItem item,
+    MeetingMessage? source,
+  ) {
+    final meeting = item.meetingEmail;
+    if (source == null ||
+        meeting == null ||
+        !sameNormalizedAddressValue(
+          meeting.source.senderJid,
+          meeting.mailbox,
+        ) ||
+        item.resolvedHtmlBody != null ||
+        item.emailBodyBlocks.length > 1) {
+      return null;
+    }
+    final block = item.emailBodyBlocks.singleOrNull;
+    if (block?.resolvedHtmlBody != null) return null;
     return meetingInvitationTimelineNote(
       context,
       source: source,
@@ -3919,6 +3928,7 @@ class _ChatState extends State<_ChatSession> {
     required _MessageBubbleExtraAdder addExtra,
     required List<String> attachmentIds,
     required List<Widget> bubbleTextChildren,
+    required MeetingMessage? meetingSource,
     String? meetingNote,
   }) {
     final messageModel = timelineMessageItem.messageModel;
@@ -3928,9 +3938,14 @@ class _ChatState extends State<_ChatSession> {
     final availabilityMessage = timelineMessageItem.availabilityMessage;
     final subjectText = timelineMessageItem.subjectLabel?.trim() ?? _emptyText;
     final showSubjectBanner =
-        meetingEmail == null &&
         timelineMessageItem.showSubject &&
-        subjectText.isNotEmpty;
+        subjectText.isNotEmpty &&
+        (meetingSource == null ||
+            !meetingSubjectRepeatsTitle(
+              context.l10n,
+              meetingSource,
+              subjectText,
+            ));
     if (showSubjectBanner) {
       _appendMessageSubjectBanner(
         context: context,
@@ -4691,9 +4706,11 @@ class _ChatState extends State<_ChatSession> {
     }
 
     final meetingEmail = timelineMessageItem.meetingEmail;
+    final meetingSource = _meetingTimelineSource(context, timelineMessageItem);
     final meetingNote = _generatedMeetingTimelineNote(
       context,
       timelineMessageItem,
+      meetingSource,
     );
     var attachmentOwnsDetails = false;
     if (meetingEmail == null && messageModel.error.isNotNone) {
@@ -4803,6 +4820,7 @@ class _ChatState extends State<_ChatSession> {
         attachmentIds: attachmentIds,
         bubbleTextChildren: bubbleTextChildren,
         meetingNote: meetingNote,
+        meetingSource: meetingSource,
       );
     }
 
