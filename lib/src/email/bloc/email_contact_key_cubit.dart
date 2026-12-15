@@ -17,6 +17,7 @@ class EmailContactKeyCubit extends Cubit<EmailContactKeyState> {
   final EmailService _emailService;
   String? _address;
   String? _displayName;
+  EmailContactKeyIdle _idle = const EmailContactKeyIdle();
   String? _pendingImportPath;
   EmailOpenPgpKeyMetadata? _pendingMetadata;
 
@@ -90,8 +91,9 @@ class EmailContactKeyCubit extends Cubit<EmailContactKeyState> {
   }
 
   Future<void> cancelImport() async {
+    if (state is! EmailContactKeyConfirmationRequired) return;
     _clearPendingImport();
-    await _emitIdle();
+    emit(_idle);
   }
 
   Future<void> remove() async {
@@ -116,27 +118,24 @@ class EmailContactKeyCubit extends Cubit<EmailContactKeyState> {
   }
 
   Future<void> _emitIdle() async {
+    _idle = await _loadKey();
+    emit(_idle);
+  }
+
+  Future<EmailContactKeyIdle> _loadKey() async {
     final address = _address;
-    if (address == null) {
-      emit(const EmailContactKeyIdle());
-      return;
-    }
+    if (address == null) return const EmailContactKeyIdle();
     try {
       final account = await _emailService.activeEncryptionAccountInfo();
-      if (account == null) {
-        emit(const EmailContactKeyIdle());
-        return;
-      }
+      if (account == null) return const EmailContactKeyIdle();
       final key = await _emailService.trustedContactKeyForAddress(address);
-      emit(
-        EmailContactKeyIdle(
-          account: account,
-          trustedKey: key,
-          normalizedAddress: key?.normalizedAddress,
-        ),
+      return EmailContactKeyIdle(
+        account: account,
+        trustedKey: key,
+        normalizedAddress: key?.normalizedAddress,
       );
     } on EmailEncryptionNoActiveAccountException {
-      emit(const EmailContactKeyIdle());
+      return const EmailContactKeyIdle();
     }
   }
 
