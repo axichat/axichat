@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'dart:convert';
-
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
@@ -17,30 +15,40 @@ const String _calendarStateAcknowledgedAlertKeysKey =
 class CalendarStateStorageCodec {
   const CalendarStateStorageCodec._();
 
-  static CalendarState? decode(
-    Map<String, dynamic>? json, {
-    bool hydrated = false,
-  }) {
+  static Object? _copy(Object? value) => switch (value) {
+    Map() => _copyMap(value),
+    List() => value.map(_copy).toList(),
+    _ => value,
+  };
+
+  static Map<String, dynamic> _copyMap(Map<dynamic, dynamic> map) => {
+    for (final entry in map.entries) _key(entry.key): _copy(entry.value),
+  };
+
+  static String _key(Object? key) => key is String
+      ? key
+      : throw const FormatException('Invalid calendar key.');
+
+  static CalendarState? decode(Map<dynamic, dynamic>? json) {
     if (json == null) {
       return null;
     }
     final modelJson = json[_calendarStateModelKey];
-    final selectedDate = json[_calendarStateSelectedDateKey] as String?;
-    final view = json[_calendarStateViewModeKey] as String?;
-    final selectedDayIndex = json[_calendarStateSelectedDayIndexKey] as int?;
+    final selectedDate = json[_calendarStateSelectedDateKey];
+    final view = json[_calendarStateViewModeKey];
+    final selectedDayIndex = json[_calendarStateSelectedDayIndexKey];
     final acknowledgedAlertKeys = _decodeStringSet(
       json[_calendarStateAcknowledgedAlertKeysKey],
     );
 
-    if (modelJson is! Map || selectedDate == null || view == null) {
+    if (modelJson is! Map ||
+        selectedDate is! String ||
+        view is! String ||
+        (selectedDayIndex != null && selectedDayIndex is! int)) {
       return null;
     }
 
-    final model = CalendarModel.fromJson(
-      hydrated && modelJson is Map<String, dynamic>
-          ? modelJson
-          : jsonDecode(jsonEncode(modelJson)) as Map<String, dynamic>,
-    );
+    final model = CalendarModel.fromJson(_copyMap(modelJson));
     final parsedDate = DateTime.parse(selectedDate);
     final viewMode = CalendarView.values.firstWhere(
       (element) => element.name == view,
@@ -51,14 +59,14 @@ class CalendarStateStorageCodec {
       model: model,
       selectedDate: parsedDate,
       viewMode: viewMode,
-      selectedDayIndex: selectedDayIndex,
+      selectedDayIndex: selectedDayIndex as int?,
       acknowledgedCalendarAlertKeys: acknowledgedAlertKeys,
     );
   }
 
   static Map<String, dynamic>? encode(CalendarState state) {
     return {
-      _calendarStateModelKey: state.model.toJson(),
+      _calendarStateModelKey: _copyMap(state.model.toJson()),
       _calendarStateSelectedDateKey: state.selectedDate.toIso8601String(),
       _calendarStateViewModeKey: state.viewMode.name,
       if (state.selectedDayIndex != null)

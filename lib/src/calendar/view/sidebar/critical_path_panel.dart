@@ -1067,6 +1067,7 @@ class _CriticalPathPickerSheet extends StatefulWidget {
 class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
   String? _status;
   _PendingCriticalPathSelection? _pendingSelection;
+  bool _creatingDraftPath = false;
   ({String name, Set<String> ids, _CriticalPathMutationPhase phase})?
   _pendingCreation;
 
@@ -1099,6 +1100,7 @@ class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
 
   bool _isBusy(CalendarState? state) {
     return state?.isCriticalPathMutating == true ||
+        _creatingDraftPath ||
         _pendingSelection != null ||
         _pendingCreation != null;
   }
@@ -1130,12 +1132,12 @@ class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
       return;
     }
     if (widget.stayOpen && widget.onCreateNewPath != null) {
-      final String? status = await widget.onCreateNewPath!(context);
-      if (!mounted) {
-        return;
-      }
-      if (status != null) {
-        setState(() => _status = status);
+      setState(() => _creatingDraftPath = true);
+      try {
+        final status = await widget.onCreateNewPath!(context);
+        if (mounted && status != null) setState(() => _status = status);
+      } finally {
+        if (mounted) setState(() => _creatingDraftPath = false);
       }
       return;
     }

@@ -277,12 +277,12 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     String submittedTitleText,
   })?
   _pendingTaskCreation;
-  bool _awaitingCriticalPathCreate = false;
-  String? _pendingCriticalPathName;
+  bool _creatingDraftPath = false;
 
   RecurrenceFormValue get _advancedRecurrence => _draftController.recurrence;
 
-  bool get _isTaskFormActionLocked => _pendingTaskCreation != null;
+  bool get _isTaskFormActionLocked =>
+      _pendingTaskCreation != null || _creatingDraftPath;
 
   RecurrenceFormValue get _selectionRecurrence =>
       _selectionRecurrenceNotifier.value;
@@ -298,6 +298,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   bool _selectionChecklistDirty = false;
   bool _selectionRecurrenceDirty = false;
   bool _applyingSelection = false;
+  int _selectionRevision = 0;
   bool get _selectionRemindersDirty => _selectionReminderOffsets.isNotEmpty;
   TaskPriority? _selectionPendingPriority;
   bool? _selectionPendingCompletion;
@@ -606,26 +607,12 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                           final before = previous.selectedTaskIds;
                           final after = current.selectedTaskIds;
                           if (setEquals(before, after)) return false;
-                          if (_applyingSelection &&
-                              _selectionRecurrenceDirty &&
-                              !_selectionRecurrence.isActive &&
-                              setEquals(
-                                previous.model.storedTaskIds(before),
-                                after,
-                              )) {
-                            return false;
-                          }
-                          return _submittedReminderEdit == null ||
-                              !before.containsAll(after) ||
-                              before
-                                  .difference(after)
-                                  .any(
-                                    (id) =>
-                                        current.model.resolveTaskTarget(id) !=
-                                        null,
-                                  );
+                          return (!_applyingSelection &&
+                                  _submittedReminderEdit == null) ||
+                              identical(previous.model, current.model);
                         },
                         listener: (context, state) => setState(() {
+                          _selectionRevision++;
                           _selectionMessageTimer?.cancel();
                           _selectionMessage = null;
                           _submittedReminderEdit = null;
@@ -793,7 +780,8 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                             .saving
                                     ? null
                                     : () => _applySelectionBatchChanges(
-                                        reminderTaskIds: reminderTaskIds,
+                                        reminderTaskIds:
+                                            reminderFeedbackTaskIds,
                                       ),
                                 timeAdjustCallbacks:
                                     _SelectionTimeAdjustCallbacks(
@@ -1552,8 +1540,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       _setSelectionMessage(context.l10n.calendarSelectionRequired);
       return false;
     }
-    final submitted = context.read<B>().state;
-    final ids = Set<String>.unmodifiable(submitted.selectedTaskIds);
+    final revision = _selectionRevision;
+    final ids = Set<String>.unmodifiable(
+      context.read<B>().state.selectedTaskIds,
+    );
     final reminders = _selectionRemindersDirty
         ? CalendarSelectionRemindersChanged(
             taskIds: Set.unmodifiable(reminderTaskIds),
@@ -1629,19 +1619,14 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         );
         final failure = await context.read<B>().saveTaskEdit(edit);
         if (!mounted) return false;
-        final currentIds = context.read<B>().state.selectedTaskIds;
         if (failure != null) {
-          if (setEquals(ids, currentIds)) {
+          if (revision == _selectionRevision) {
             setState(() => _selectionMessage = failure.resolve(context.l10n));
           }
           return false;
         }
         _resetSelectionDraft();
-        final expected =
-            edit.recurrence != null && edit.recurrence!.rulesByTaskId == null
-            ? submitted.model.storedTaskIds(ids)
-            : ids;
-        if (!setEquals(expected, currentIds)) {
+        if (_selectionRevision != revision) {
           if (reminders != null) context.read<B>().add(reminders);
           return false;
         }
@@ -2125,19 +2110,20 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         .state
         .model
         .tasks[dropped.id];
-    if (source == null) {
+    if (source == null ||
+        source.id != dropped.id ||
+        dropped.occurrenceSeriesId != null) {
       FeedbackSystem.showError(context, context.l10n.calendarTaskNotFound);
       return;
     }
     if (!section.acceptsTaskDrop(isScheduled: source.isScheduled)) return;
-    final CalendarTask unscheduled = source.copyWith(
-      scheduledTime: null,
-      duration: null,
-      endDate: null,
-      startHour: null,
-      modifiedAt: DateTime.now(),
+    context.read<B>().add(
+      CalendarTaskEdit(
+        taskId: dropped.id,
+        start: (value: null),
+        end: (value: null),
+      ),
     );
-    context.read<B>().add(CalendarEvent.taskUpdated(task: unscheduled));
   }
 
   void _handleSidebarDragSessionStarted() {
@@ -3049,30 +3035,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         return;
       }
     }
-
-    if (!state.isCriticalPathMutating && _awaitingCriticalPathCreate) {
-      _awaitingCriticalPathCreate = false;
-      final String? pendingName = _pendingCriticalPathName;
-      _pendingCriticalPathName = null;
-      final String? createdPathId = state.criticalPathMutationError == null
-          ? state.lastCreatedCriticalPathId
-          : null;
-      if (createdPathId == null || pendingName == null) {
-        if (state.criticalPathMutationError != null) {
-          FeedbackSystem.showError(
-            context,
-            context.l10n.calendarCriticalPathCreateFailed,
-          );
-        }
-      } else {
-        _addQueuedCriticalPath(createdPathId);
-        FeedbackSystem.showSuccess(
-          context,
-          context.l10n.calendarCriticalPathQueuedCreate(pendingName),
-        );
-      }
-      return;
-    }
   }
 
   Future<void> _queueCriticalPathForDraft() async {
@@ -3094,9 +3056,22 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         if (!mounted || !pickerContext.mounted || name == null) {
           return null;
         }
-        _pendingCriticalPathName = name;
-        _awaitingCriticalPathCreate = true;
-        locate<B>().add(CalendarEvent.criticalPathCreated(name: name));
+        setState(() => _creatingDraftPath = true);
+        try {
+          final id = await locate<B>().createDraftPath(name);
+          if (!mounted) return null;
+          if (id == null) {
+            FeedbackSystem.showError(
+              context,
+              context.l10n.calendarCriticalPathCreateFailed,
+            );
+          } else {
+            _addQueuedCriticalPath(id);
+            return context.l10n.calendarCriticalPathQueuedCreate(name);
+          }
+        } finally {
+          if (mounted) setState(() => _creatingDraftPath = false);
+        }
         return null;
       },
     );

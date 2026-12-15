@@ -573,11 +573,6 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
                           _handleCalendarDragSignal();
                         },
                         onAcceptWithDetails: (details) {
-                          final CalendarTask restored =
-                              restoreCalendarTaskFromDragPayload(details.data);
-                          context.read<CalendarBloc>().add(
-                            CalendarEvent.taskUpdated(task: restored),
-                          );
                           widget.calendarBottomDragSession.value = null;
                           _setBottomDragHovering(false);
                           setState(() {

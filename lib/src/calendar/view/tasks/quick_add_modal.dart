@@ -90,7 +90,8 @@ class _QuickAddModalState extends State<QuickAddModal> {
   late final TaskDraftController _formController;
   String? _formError;
   Future<CalendarTaskCreationResult>? _submission;
-  bool _awaitingCriticalPathCreate = false;
+  bool _creatingDraftPath = false;
+  bool get _isBusy => _submission != null || _creatingDraftPath;
 
   @override
   void initState() {
@@ -134,17 +135,16 @@ class _QuickAddModalState extends State<QuickAddModal> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: _submission == null,
+      canPop: !_isBusy,
       child: CalendarDateInputClock(
         timeZone: widget.displayTimeZone,
         child: _QuickAddModalShell(
           formKey: _formKey,
           hasCalendarBloc: widget.hasCalendarBloc,
-          onCalendarStateChanged: _handleCalendarStateChanged,
           contentBuilder: (context, state) => _QuickAddModalContent(
             isSheet: widget.surface == QuickAddModalSurface.bottomSheet,
             formController: _formController,
-            isSubmitting: _submission != null,
+            isSubmitting: _isBusy,
             taskNameController: _taskNameController,
             descriptionController: _descriptionController,
             locationController: _locationController,
@@ -281,26 +281,8 @@ class _QuickAddModalState extends State<QuickAddModal> {
     });
   }
 
-  void _handleCalendarStateChanged(BuildContext context, CalendarState state) {
-    final l10n = context.l10n;
-    if (!state.isCriticalPathMutating) {
-      if (_awaitingCriticalPathCreate) {
-        _awaitingCriticalPathCreate = false;
-        final String? createdPathId = state.criticalPathMutationError == null
-            ? state.lastCreatedCriticalPathId
-            : null;
-        if (createdPathId != null) {
-          _addQueuedCriticalPath(createdPathId);
-        } else if (state.criticalPathMutationError != null) {
-          _setFormError(l10n.calendarCriticalPathCreateFailed);
-        }
-        return;
-      }
-    }
-  }
-
   Future<void> _queueCriticalPathForDraft() async {
-    if (_submission != null) return;
+    if (_isBusy) return;
     _setFormError(null);
     if (!widget.hasCalendarBloc) {
       _setFormError(context.l10n.calendarCriticalPathUnavailable);
@@ -330,17 +312,28 @@ class _QuickAddModalState extends State<QuickAddModal> {
         if (!mounted || !pickerContext.mounted || name == null) {
           return null;
         }
-        _awaitingCriticalPathCreate = true;
-        context.read<BaseCalendarBloc>().add(
-          CalendarEvent.criticalPathCreated(name: name),
-        );
+        setState(() => _creatingDraftPath = true);
+        try {
+          final id = await context.read<BaseCalendarBloc>().createDraftPath(
+            name,
+          );
+          if (!mounted) return null;
+          if (id == null) {
+            _setFormError(context.l10n.calendarCriticalPathCreateFailed);
+          } else {
+            _addQueuedCriticalPath(id);
+            return context.l10n.calendarCriticalPathQueuedCreate(name);
+          }
+        } finally {
+          if (mounted) setState(() => _creatingDraftPath = false);
+        }
         return null;
       },
     );
   }
 
   Future<void> _submitTask() async {
-    if (_submission != null) return;
+    if (_isBusy) return;
     _setFormError(null);
     _checklistController.commitPendingEntry();
     final bool isValid = _formKey.currentState?.validate() ?? false;
@@ -513,14 +506,11 @@ class _QuickAddModalShell extends StatelessWidget {
   const _QuickAddModalShell({
     required this.formKey,
     required this.hasCalendarBloc,
-    required this.onCalendarStateChanged,
     required this.contentBuilder,
   });
 
   final GlobalKey<ShadFormState> formKey;
   final bool hasCalendarBloc;
-  final void Function(BuildContext context, CalendarState state)
-  onCalendarStateChanged;
   final Widget Function(BuildContext context, CalendarState? state)
   contentBuilder;
 
@@ -535,11 +525,7 @@ class _QuickAddModalShell extends StatelessWidget {
         fieldIdSeparator: null,
         child: !hasCalendarBloc
             ? contentBuilder(context, null)
-            : BlocConsumer<BaseCalendarBloc, CalendarState>(
-                listenWhen: (previous, current) =>
-                    previous.isCriticalPathMutating !=
-                    current.isCriticalPathMutating,
-                listener: onCalendarStateChanged,
+            : BlocBuilder<BaseCalendarBloc, CalendarState>(
                 builder: (context, state) => contentBuilder(context, state),
               ),
       ),

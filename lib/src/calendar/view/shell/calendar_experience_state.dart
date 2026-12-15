@@ -808,8 +808,6 @@ abstract class CalendarExperienceState<
 
   @override
   void onDragCancelRequested(CalendarDragPayload payload) {
-    final CalendarTask restored = restoreTaskFromPayload(payload);
-    calendarBloc.add(CalendarEvent.taskUpdated(task: restored));
     _handleCalendarDragPayloadConsumed(payload);
     FeedbackSystem.showInfo(context, context.l10n.calendarDragCanceled);
   }

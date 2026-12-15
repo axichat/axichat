@@ -14,7 +14,6 @@ import 'package:flutter/services.dart';
 import 'package:google_nav_bar/google_nav_bar.dart';
 import 'package:shadcn_ui/shadcn_ui.dart' show LucideIcons;
 
-import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
 
 enum _CalendarDragSwitchSource { edge, tabBar }
@@ -874,10 +873,6 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
   }
 
   void onCancelBucketHoverChanged(bool isHovering) {}
-
-  CalendarTask restoreTaskFromPayload(CalendarDragPayload payload) {
-    return restoreCalendarTaskFromDragPayload(payload);
-  }
 
   void onDragCancelRequested(CalendarDragPayload payload);
 }

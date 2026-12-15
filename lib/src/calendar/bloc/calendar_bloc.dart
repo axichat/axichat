@@ -18,7 +18,6 @@ import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/storage/storage_builders.dart';
 import 'package:axichat/src/calendar/storage/calendar_storage_registry.dart';
-import 'package:axichat/src/calendar/storage/calendar_state_storage_codec.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_store.dart';
 import 'package:axichat/src/calendar/sync/calendar_sync_manager.dart';
@@ -31,7 +30,6 @@ import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:bloc_concurrency/bloc_concurrency.dart';
-import 'package:stream_transform/stream_transform.dart';
 import 'package:uuid/uuid.dart';
 
 CalendarSyncManager buildPersonalCalendarSyncManager(CalendarBloc owner) {
@@ -82,10 +80,8 @@ class CalendarBloc extends BaseCalendarBloc {
           !identical(registry.storageForPrefix(storagePrefix), storage)) {
         throw StateError('Calendar publication requires its registered store.');
       }
-      _storageRegistry = registry;
-      _restoredModelChecksum = state.model.checksum;
     }
-    _syncManager = syncManagerBuilder?.call(this);
+    if (ownsCalendarStorage) _syncManager = syncManagerBuilder?.call(this);
     final syncManager = _syncManager;
     if (syncManager != null) {
       _attachCalendarSyncSubscriptions();
@@ -105,9 +101,6 @@ class CalendarBloc extends BaseCalendarBloc {
       transformer: restartable(),
     );
     if (syncManager != null) {
-      _modelPublicationSubscription = _persistedWrites.listen(
-        _handlePersistedCalendar,
-      );
       add(
         CalendarEvent.snapshotPublishStatusChanged(
           status: syncManager.snapshotPublishStatus,
@@ -124,88 +117,41 @@ class CalendarBloc extends BaseCalendarBloc {
   final XmppService _xmppService;
   final Storage _calendarStorage;
   final String? _calendarAccountJid;
-  CalendarStorageRegistry? _storageRegistry;
-  CalendarModel? _persistedModel;
-  String? _restoredModelChecksum;
   final Completer<void> _observationEnded = Completer<void>();
   final Stream<List<MeetingDetails>>? _meetingStream;
   StreamSubscription<CalendarSyncDispatch>? _calendarSyncSubscription;
   StreamSubscription<PersonalCalendarSnapshotSyncSignal>?
   _personalCalendarSnapshotSubscription;
   StreamSubscription<CalendarSyncWarning>? _calendarSyncWarningSubscription;
-  late final _persistedWrites = _storageRegistry!
-      .completedWritesFor(storage: _calendarStorage, key: storageToken)
-      .map(
-        (write) =>
-            (model: _decodePersistedModel(write.value), origin: write.origin),
-      )
-      .takeUntil(_observationEnded.future);
-  StreamSubscription<({CalendarModel model, Object? origin})>?
-  _modelPublicationSubscription;
   Future<void> _pendingCalendarDispatch = Future<void>.value();
   Future<void> _pendingPersonalCalendarSnapshotDispatch = Future<void>.value();
 
   CalendarAvailabilityShareCoordinator? get availabilityCoordinator =>
       _availabilityCoordinator;
 
-  CalendarModel _decodePersistedModel(Object? value) {
-    if (value is! Map<String, dynamic>) {
-      throw StateError('Calendar storage returned an invalid state.');
-    }
-    final saved = CalendarStateStorageCodec.decode(value, hydrated: true);
-    if (saved == null) {
-      throw StateError('Calendar storage returned an invalid state.');
-    }
-    return saved.model;
-  }
-
-  bool get _ownsPublication =>
+  @override
+  bool get ownsCalendarStorage =>
+      super.ownsCalendarStorage &&
       !_observationEnded.isCompleted &&
       _calendarAccountJid != null &&
-      _xmppService.myJid == _calendarAccountJid &&
-      identical(
-        _storageRegistry?.storageForPrefix(storagePrefix),
-        _calendarStorage,
-      );
+      _xmppService.myJid == _calendarAccountJid;
 
   void _requirePublicationOwner() {
-    if (!_ownsPublication) {
+    if (!ownsCalendarStorage) {
       throw XmppAbortedException();
     }
   }
 
   CalendarModel _readPersistedModel() {
     _requirePublicationOwner();
-    final model = _persistedModel;
-    if (model == null) throw XmppAbortedException();
-    return model;
+    return currentModel;
   }
 
-  void _handlePersistedCalendar(({CalendarModel model, Object? origin}) write) {
-    if (!_ownsPublication) return;
-    final model = write.model;
-    final previousChecksum = _persistedModel?.checksum;
-    _persistedModel = model;
-    if (write.origin is _CalendarRemoteWrite ||
-        previousChecksum == model.checksum ||
-        (previousChecksum == null &&
-            model.checksum == _restoredModelChecksum)) {
-      return;
+  @override
+  void onCalendarCommitted(CalendarModel model) {
+    if (_syncManager != null && ownsCalendarStorage) {
+      add(_CalendarModelPublicationRequested(model));
     }
-    add(_CalendarModelPublicationRequested(model));
-  }
-
-  Future<CalendarModel> _awaitPersistedModel() async {
-    _requirePublicationOwner();
-    final model = _persistedModel;
-    if (model != null) return model;
-    final saved = await _persistedWrites
-        .map<CalendarModel?>((write) => write.model)
-        .timeout(const Duration(seconds: 5))
-        .firstWhere((_) => true, orElse: () => null);
-    _requirePublicationOwner();
-    if (saved == null) throw XmppAbortedException();
-    return saved;
   }
 
   Future<CalendarSnapshotPublishStatus> _observeSnapshotOperation(
@@ -280,7 +226,7 @@ class CalendarBloc extends BaseCalendarBloc {
     required CalendarSnapshotSyncOrigin origin,
     bool publishIfChanged = true,
   }) async {
-    await _awaitPersistedModel();
+    _requirePublicationOwner();
     return _observeSnapshotOperation(
       _xmppService.syncPersonalCalendarSnapshot(
         readModel: _readPersistedModel,
@@ -306,11 +252,21 @@ class CalendarBloc extends BaseCalendarBloc {
     await _mergeAndPersistRemoteModel(model);
   }
 
-  Future<CalendarModel> _mergeAndPersistRemoteModel(CalendarModel model) {
+  Future<CalendarModel> _mergeAndPersistRemoteModel(CalendarModel model) async {
     _requirePublicationOwner();
     final result = Completer<CalendarModel>();
-    add(_CalendarRemoteModelMergeRequested(model, result));
-    return result.future;
+    final observation = stream.listen(
+      (_) {},
+      onDone: () {
+        if (!result.isCompleted) result.completeError(XmppAbortedException());
+      },
+    );
+    try {
+      add(_CalendarRemoteModelMergeRequested(model, result));
+      return await result.future;
+    } finally {
+      await observation.cancel();
+    }
   }
 
   Future<void> _onRemoteModelMergeRequested(
@@ -320,62 +276,25 @@ class CalendarBloc extends BaseCalendarBloc {
     try {
       _requirePublicationOwner();
       final merged = currentModel.mergeWith(event.model);
-      final persisted = _persistedModel;
-      if (persisted != null &&
-          persisted.checksum == merged.checksum &&
-          currentModel.checksum == merged.checksum) {
-        event.result.complete(persisted);
-        return;
+      if (merged.checksum != currentModel.checksum) {
+        await emitModel(merged, emit, lastSyncTime: nextSyncTimestamp());
       }
-      final origin = _CalendarRemoteWrite();
-      final changesModel = currentModel.checksum != merged.checksum;
-      final saved = _persistedWrites
-          .where(
-            (write) => changesModel
-                ? identical(write.origin, origin)
-                : write.model.checksum == merged.checksum,
-          )
-          .map<CalendarModel?>((write) => write.model)
-          .timeout(const Duration(seconds: 5))
-          .firstWhere((_) => true, orElse: () => null);
-      if (changesModel) _emitRemoteModel(merged, emit, origin: origin);
-      final committed = await saved;
-      _requirePublicationOwner();
-      if (committed == null) throw XmppAbortedException();
-      event.result.complete(committed);
+      if (!event.result.isCompleted) {
+        event.result.complete(_readPersistedModel());
+      }
     } on XmppAbortedException catch (error, stack) {
-      event.result.completeError(error, stack);
-    } on TimeoutException catch (error, stack) {
-      event.result.completeError(error, stack);
+      if (!event.result.isCompleted) event.result.completeError(error, stack);
+    } on CalendarStorageException {
+      if (!event.result.isCompleted) {
+        event.result.completeError(XmppAbortedException());
+      }
     }
-  }
-
-  void _emitRemoteModel(
-    CalendarModel model,
-    Emitter<CalendarState> emit, {
-    _CalendarRemoteWrite? origin,
-  }) {
-    final registry = _storageRegistry;
-    if (registry == null) {
-      emitModel(model, emit, lastSyncTime: nextSyncTimestamp());
-      return;
-    }
-    registry.withWriteOrigin(origin ?? _CalendarRemoteWrite(), () {
-      emitModel(model, emit, lastSyncTime: nextSyncTimestamp());
-    });
   }
 
   Future<void> _handleSnapshotPublishStatus(
     CalendarSnapshotPublishStatus status,
   ) async {
-    if (_observationEnded.isCompleted ||
-        _xmppService.myJid != _calendarAccountJid ||
-        !identical(
-          _storageRegistry?.storageForPrefix(storagePrefix),
-          _calendarStorage,
-        )) {
-      return;
-    }
+    if (!ownsCalendarStorage) return;
     add(CalendarEvent.snapshotPublishStatusChanged(status: status));
   }
 
@@ -454,7 +373,7 @@ class CalendarBloc extends BaseCalendarBloc {
   Future<CalendarSnapshotPublishStatus> _handlePersonalCalendarSnapshotSignal(
     PersonalCalendarSnapshotSyncSignal signal,
   ) async {
-    await _awaitPersistedModel();
+    _requirePublicationOwner();
     if (signal.isCurrent?.call() == false) {
       return CalendarSnapshotPublishStatus.pending;
     }
@@ -498,7 +417,6 @@ class CalendarBloc extends BaseCalendarBloc {
   Future<void> close() async {
     if (!_observationEnded.isCompleted) _observationEnded.complete();
     _syncManager?.detach();
-    await _modelPublicationSubscription?.cancel();
     await _calendarSyncSubscription?.cancel();
     await _personalCalendarSnapshotSubscription?.cancel();
     await _calendarSyncWarningSubscription?.cancel();
@@ -585,7 +503,11 @@ class CalendarBloc extends BaseCalendarBloc {
     CalendarRemoteModelApplied event,
     Emitter<CalendarState> emit,
   ) async {
-    _emitRemoteModel(currentModel.mergeWith(event.model), emit);
+    await emitModel(
+      currentModel.mergeWith(event.model),
+      emit,
+      lastSyncTime: nextSyncTimestamp(),
+    );
   }
 
   Future<void> _onRemoteTaskApplied(
@@ -602,12 +524,12 @@ class CalendarBloc extends BaseCalendarBloc {
         final updatedModel = state.model.restoreTasks({
           event.task.id: event.task,
         });
-        _emitRemoteModel(updatedModel, emit);
+        await emitModel(updatedModel, emit, lastSyncTime: nextSyncTimestamp());
       case 'delete':
         final CalendarModel updatedModel = state.model.deleteTask(
           event.task.id,
         );
-        _emitRemoteModel(updatedModel, emit);
+        await emitModel(updatedModel, emit, lastSyncTime: nextSyncTimestamp());
       default:
         SafeLogging.debugLog(
           'Unknown remote operation: ${event.operation}',
@@ -731,8 +653,6 @@ final class _CalendarModelPublicationRequested implements CalendarEvent {
 
   final CalendarModel model;
 }
-
-final class _CalendarRemoteWrite {}
 
 final class _CalendarRemoteModelMergeRequested implements CalendarEvent {
   const _CalendarRemoteModelMergeRequested(this.model, this.result);

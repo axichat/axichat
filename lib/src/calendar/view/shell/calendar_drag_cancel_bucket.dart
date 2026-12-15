@@ -4,27 +4,10 @@
 import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:material_ui/material_ui.dart';
-
-CalendarTask restoreCalendarTaskFromDragPayload(CalendarDragPayload payload) {
-  final CalendarTask snapshot = payload.snapshot;
-  final DateTime? originalStart =
-      payload.pickupScheduledTime ??
-      snapshot.scheduledTime ??
-      payload.originSlot;
-  if (originalStart != null) {
-    return snapshot.withScheduled(
-      scheduledTime: originalStart,
-      duration: snapshot.duration,
-      endDate: snapshot.endDate,
-    );
-  }
-  return snapshot.copyWith(scheduledTime: null, endDate: snapshot.endDate);
-}
 
 class CalendarDragCancelBucket extends StatelessWidget {
   const CalendarDragCancelBucket({
