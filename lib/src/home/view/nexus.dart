@@ -639,6 +639,12 @@ class _HomeListPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final floatingActionButton = selectionActive ? null : tab.fab;
+    final reserveActions =
+        floatingActionButton != null &&
+        context
+                .dependOnInheritedWidgetOfExactType<HomeDetailScope>()
+                ?.reserveListActions ==
+            true;
     return Scaffold(
       resizeToAvoidBottomInset: false,
       extendBodyBehindAppBar: true,
@@ -654,11 +660,16 @@ class _HomeListPane extends StatelessWidget {
           : tab.body,
       bottomNavigationBar: tab.id == HomeTab.folders
           ? const _FoldersActions()
+          : reserveActions
+          ? Padding(
+              padding: EdgeInsets.all(context.spacing.m),
+              child: floatingActionButton,
+            )
           : null,
       floatingActionButtonAnimator: context.reduceOrnamentalMotion
           ? FloatingActionButtonAnimator.noAnimation
           : const AxiFabAnimator(),
-      floatingActionButton: floatingActionButton == null
+      floatingActionButton: floatingActionButton == null || reserveActions
           ? null
           : Padding(
               padding: EdgeInsets.only(bottom: context.spacing.xs),

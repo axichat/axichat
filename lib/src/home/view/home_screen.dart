@@ -2426,14 +2426,15 @@ class HomeDetailScope extends InheritedWidget {
     required this.destination,
     required this.selectedKey,
     required this.detailOnly,
+    required this.reserveListActions,
     required super.child,
   }) : _owner = owner;
 
   final _HomeContentState _owner;
   final Object? selectedKey;
   final HomeTab? destination;
-
   final bool detailOnly;
+  final bool reserveListActions;
 
   static HomeDetailScope? forTab(BuildContext context, HomeTab tab) {
     final scope = context.getInheritedWidgetOfExactType<HomeDetailScope>();
@@ -2456,6 +2457,7 @@ class HomeDetailScope extends InheritedWidget {
   @override
   bool updateShouldNotify(HomeDetailScope oldWidget) =>
       detailOnly != oldWidget.detailOnly ||
+      reserveListActions != oldWidget.reserveListActions ||
       destination != oldWidget.destination ||
       selectedKey != oldWidget.selectedKey ||
       _owner != oldWidget._owner;
@@ -2666,6 +2668,9 @@ class _HomeContentState extends State<_HomeContent> {
                     builder: (context, constraints) {
                       return HomeDetailScope._(
                         owner: this,
+                        reserveListActions:
+                            primaryMinWidth != null &&
+                            constraints.maxWidth < primaryMinWidth,
                         detailOnly:
                             primaryMinWidth == null ||
                             constraints.maxWidth <
