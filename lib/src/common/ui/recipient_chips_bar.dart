@@ -143,6 +143,10 @@ class RecipientChipsBar extends StatefulWidget {
   final String? inputError;
   final String? inputHint;
 
+  bool get _usesDeliverySuggestions =>
+      onDeliveryModeChanged != null &&
+      suggestionScope != RecipientSuggestionScope.contacts;
+
   @override
   RecipientChipsBarState createState() => RecipientChipsBarState();
 }
@@ -308,8 +312,8 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
   Map<String, String> _avatarPathsByJid = const <String, String>{};
   List<Chat> _availableAutocompleteChats = const <Chat>[];
   Map<MessageTransport, List<Contact>> _deliverySuggestions = const {};
-  Set<String> _knownDomains = const <String>{};
-  Set<String> _knownAddresses = const <String>{};
+  late Map<MessageTransport?, Iterable<Contact> Function(String, String)>
+  _optionsBuilders;
 
   bool get _hasRecipientCapacity => switch (widget.maxRecipients) {
     final limit? => widget.recipients.length < limit,
@@ -356,16 +360,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       parent: _collapseController,
       curve: Curves.easeInOutCubic,
     );
-    _lastRosterItems = List<RosterItem>.from(widget.rosterItems);
-    _lastAvailableChats = List<Chat>.from(widget.availableChats);
-    _lastRecipients = List<ComposerRecipient>.from(widget.recipients);
-    _avatarPathsByJid = _computeAvatarPaths();
-    _ownNormalizedJid = _normalizeAddress(widget.selfJid);
-    final pools = _computeSuggestionPools();
-    _availableAutocompleteChats = pools.availableChats;
-    _deliverySuggestions = pools.deliverySuggestions;
-    _knownDomains = pools.domains;
-    _knownAddresses = pools.addresses;
+    _refreshRecipientData();
   }
 
   _RecipientEntry _createEntry(
@@ -428,15 +423,6 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     entry.highlightedIndex.dispose();
   }
 
-  void _updateOwnJid(String? jid) {
-    final normalized = _normalizeAddress(jid);
-    if (normalized == _ownNormalizedJid) return;
-    setState(() {
-      _ownNormalizedJid = normalized;
-    });
-    _refreshSuggestionPools();
-  }
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -491,14 +477,10 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       _barCollapsed = false;
       _animateCollapse(false);
     }
-    if (oldWidget.selfJid != widget.selfJid) {
-      _updateOwnJid(widget.selfJid);
-    }
     _syncRenderedRecipients();
     _prunePendingRemoval();
     _pruneRevealedAddresses();
-    _refreshAvatarPaths();
-    _refreshSuggestionPools();
+    _refreshRecipientData(oldWidget);
   }
 
   @override
@@ -673,18 +655,8 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
             avatarPathsByJid: _avatarPathsByJid,
             selfIdentity: widget.selfIdentity,
             showSuggestionsWhenEmpty: widget.showSuggestionsWhenEmpty,
-            optionsBuilder: (raw) =>
-                transport == null ||
-                    widget.suggestionScope == RecipientSuggestionScope.contacts
-                ? _autocompleteOptions(
-                    raw,
-                    _availableAutocompleteChats,
-                    _knownDomains,
-                    _knownAddresses,
-                    primaryDomain: primaryDomain,
-                    excludedKeys: _excludedSuggestionKeys(),
-                  ).toList(growable: false)
-                : _displayableDeliverySuggestions(transport, raw),
+            primaryDomain: primaryDomain,
+            matchOptions: _optionsBuilders[transport]!,
             highlightedIndexListenable: entry.highlightedIndex,
             onOptionsChanged: entry.updateSuggestions,
             onSubmitted: () => _handleAutocompleteSubmit(entry),
@@ -1078,31 +1050,77 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     return next;
   }
 
-  void _refreshAvatarPaths() {
-    final rosterItems = widget.rosterItems;
-    final availableChats = widget.availableChats;
+  bool _sameRosterContacts(List<RosterItem> items) {
+    if (items.length != _lastRosterItems.length) return false;
+    for (var index = 0; index < items.length; index++) {
+      final item = items[index];
+      final previous = _lastRosterItems[index];
+      if (item.jid != previous.jid ||
+          item.title != previous.title ||
+          item.contactDisplayName != previous.contactDisplayName ||
+          item.avatarPath != previous.avatarPath ||
+          item.contactAvatarPath != previous.contactAvatarPath) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void _refreshRecipientData([RecipientChipsBar? previous]) {
     final recipients = widget.recipients;
-    if (listEquals(rosterItems, _lastRosterItems) &&
-        listEquals(availableChats, _lastAvailableChats) &&
-        listEquals(recipients, _lastRecipients) &&
-        recipients.indexed.every(
+    if (previous == null ||
+        !_sameRosterContacts(widget.rosterItems) ||
+        !listEquals(widget.availableChats, _lastAvailableChats) ||
+        !listEquals(recipients, _lastRecipients) ||
+        recipients.indexed.any(
           (entry) =>
-              entry.$2.target.effectiveAvatarPath ==
+              entry.$2.target.effectiveAvatarPath !=
               _lastRecipients[entry.$1].target.effectiveAvatarPath,
         )) {
+      _lastRosterItems = List.of(widget.rosterItems);
+      _lastAvailableChats = List.of(widget.availableChats);
+      _lastRecipients = List.of(recipients);
+      _avatarPathsByJid = _computeAvatarPaths();
+    } else if (previous.selfJid == widget.selfJid &&
+        previous.allowAddressTargets == widget.allowAddressTargets &&
+        previous.suggestionScope == widget.suggestionScope &&
+        previous.deliveryMode == widget.deliveryMode &&
+        previous._usesDeliverySuggestions == widget._usesDeliverySuggestions &&
+        (widget._usesDeliverySuggestions ||
+            _sameAddressSuggestions(previous))) {
       return;
     }
-    _lastRosterItems = List<RosterItem>.from(rosterItems);
-    _lastAvailableChats = List<Chat>.from(availableChats);
-    _lastRecipients = List<ComposerRecipient>.from(recipients);
-    final next = _computeAvatarPaths();
-    if (mapEquals(next, _avatarPathsByJid)) {
-      return;
-    }
-    setState(() {
-      _avatarPathsByJid = next;
-    });
+
+    _ownNormalizedJid = _normalizeAddress(widget.selfJid);
+    final pools = _computeSuggestionPools();
+    _availableAutocompleteChats = pools.availableChats;
+    _deliverySuggestions = pools.deliverySuggestions;
+    _optionsBuilders = {
+      for (final transport in [null, ...MessageTransport.values])
+        transport: (raw, domain) =>
+            transport == null ||
+                widget.suggestionScope == RecipientSuggestionScope.contacts
+            ? _autocompleteOptions(
+                raw,
+                pools.availableChats,
+                pools.domains,
+                pools.addresses,
+                primaryDomain: domain,
+                excludedKeys: _excludedSuggestionKeys(),
+              )
+            : _displayableDeliverySuggestions(transport, raw),
+    };
   }
+
+  bool _sameAddressSuggestions(RecipientChipsBar previous) =>
+      setEquals(previous.suggestionDomains, widget.suggestionDomains) &&
+      setEquals(previous.suggestionAddresses, widget.suggestionAddresses) &&
+      (previous.databaseSuggestionAddresses ==
+              widget.databaseSuggestionAddresses ||
+          listEquals(
+            previous.databaseSuggestionAddresses,
+            widget.databaseSuggestionAddresses,
+          ));
 
   ({
     List<Chat> availableChats,
@@ -1111,9 +1129,6 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     Map<MessageTransport, List<Contact>> deliverySuggestions,
   })
   _computeSuggestionPools() {
-    final usesDeliverySuggestions =
-        widget.onDeliveryModeChanged != null &&
-        widget.suggestionScope != RecipientSuggestionScope.contacts;
     final hiddenAddresses = widget.availableChats
         .where(
           (chat) =>
@@ -1137,7 +1152,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     final recipients = widget.recipients;
     final Set<String> nextDomains;
     final Set<String> nextAddresses;
-    if (!widget.allowAddressTargets || usesDeliverySuggestions) {
+    if (!widget.allowAddressTargets || widget._usesDeliverySuggestions) {
       nextDomains = const <String>{};
       nextAddresses = const <String>{};
     } else {
@@ -1217,7 +1232,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       availableChats: availableChats,
       domains: nextDomains,
       addresses: nextAddresses,
-      deliverySuggestions: !usesDeliverySuggestions
+      deliverySuggestions: !widget._usesDeliverySuggestions
           ? const {}
           : {
               for (final transport in MessageTransport.values)
@@ -1304,27 +1319,6 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
         )
         .take(_maxRecipientSuggestions)
         .toList(growable: false);
-  }
-
-  void _refreshSuggestionPools() {
-    final pools = _computeSuggestionPools();
-    if (listEquals(pools.availableChats, _availableAutocompleteChats) &&
-        setEquals(pools.domains, _knownDomains) &&
-        setEquals(pools.addresses, _knownAddresses) &&
-        MessageTransport.values.every(
-          (transport) => listEquals(
-            pools.deliverySuggestions[transport],
-            _deliverySuggestions[transport],
-          ),
-        )) {
-      return;
-    }
-    setState(() {
-      _availableAutocompleteChats = pools.availableChats;
-      _deliverySuggestions = pools.deliverySuggestions;
-      _knownDomains = pools.domains;
-      _knownAddresses = pools.addresses;
-    });
   }
 
   KeyEventResult _handleKeyEvent(_RecipientEntry entry, KeyEvent event) {
@@ -2777,7 +2771,8 @@ class _RecipientAutocompleteField extends StatelessWidget {
     required this.avatarPathsByJid,
     required this.selfIdentity,
     required this.showSuggestionsWhenEmpty,
-    required this.optionsBuilder,
+    required this.primaryDomain,
+    required this.matchOptions,
     required this.highlightedIndexListenable,
     required this.onOptionsChanged,
     required this.onSubmitted,
@@ -2796,7 +2791,9 @@ class _RecipientAutocompleteField extends StatelessWidget {
   final Map<String, String> avatarPathsByJid;
   final SelfAvatar selfIdentity;
   final bool showSuggestionsWhenEmpty;
-  final Iterable<Contact> Function(String raw) optionsBuilder;
+  final String primaryDomain;
+  final Iterable<Contact> Function(String raw, String primaryDomain)
+  matchOptions;
   final ValueListenable<int?> highlightedIndexListenable;
   final ValueChanged<List<Contact>> onOptionsChanged;
   final Future<bool> Function() onSubmitted;
@@ -2818,7 +2815,8 @@ class _RecipientAutocompleteField extends StatelessWidget {
         avatarPathsByJid: avatarPathsByJid,
         selfIdentity: selfIdentity,
         showSuggestionsWhenEmpty: showSuggestionsWhenEmpty,
-        optionsBuilder: optionsBuilder,
+        primaryDomain: primaryDomain,
+        matchOptions: matchOptions,
         highlightedIndexListenable: highlightedIndexListenable,
         onOptionsChanged: onOptionsChanged,
         onSubmitted: onSubmitted,
@@ -2842,7 +2840,8 @@ class _RecipientAutocompleteOverlay extends StatefulWidget {
     required this.avatarPathsByJid,
     required this.selfIdentity,
     required this.showSuggestionsWhenEmpty,
-    required this.optionsBuilder,
+    required this.primaryDomain,
+    required this.matchOptions,
     required this.highlightedIndexListenable,
     required this.onOptionsChanged,
     required this.onSubmitted,
@@ -2861,11 +2860,17 @@ class _RecipientAutocompleteOverlay extends StatefulWidget {
   final Map<String, String> avatarPathsByJid;
   final SelfAvatar selfIdentity;
   final bool showSuggestionsWhenEmpty;
-  final Iterable<Contact> Function(String raw) optionsBuilder;
+  final String primaryDomain;
+  final Iterable<Contact> Function(String raw, String primaryDomain)
+  matchOptions;
+
   final ValueListenable<int?> highlightedIndexListenable;
   final ValueChanged<List<Contact>> onOptionsChanged;
   final Future<bool> Function() onSubmitted;
   final Future<bool> Function(Contact) onRecipientAdded;
+
+  Iterable<Contact> optionsBuilder(String query) =>
+      matchOptions(query, primaryDomain);
 
   @override
   State<_RecipientAutocompleteOverlay> createState() =>
@@ -2997,7 +3002,14 @@ final class _RecipientAutocompleteOverlayState
       oldWidget.focusNode.removeListener(_syncPortalVisibility);
       widget.focusNode.addListener(_syncPortalVisibility);
     }
-    _recomputeOptions();
+    if (oldWidget.controller != widget.controller ||
+        oldWidget.matchOptions != widget.matchOptions ||
+        oldWidget.primaryDomain != widget.primaryDomain ||
+        oldWidget.showSuggestionsWhenEmpty != widget.showSuggestionsWhenEmpty) {
+      _recomputeOptions();
+    } else {
+      _syncPortalVisibility();
+    }
     syncAxiSurfaceRegistration(notify: false);
   }
 

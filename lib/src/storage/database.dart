@@ -2468,6 +2468,7 @@ class XmppDrift extends _$XmppDrift
               ))
               .go();
       if (deleted > 0) {
+        markTablesUpdated({recipientAddresses});
         await (delete(
           invites,
         )..where((row) => row.accountJid.equals(normalizedAccountJid))).go();
@@ -12027,7 +12028,14 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
     return chatsAccessor.selectForJids(resolvedChatIds.toList(growable: false));
   }
 
-  Selectable<String> _recipientAddressSuggestionsQuery({int? limit}) {
+  @override
+  Stream<List<String>> watchRecipientAddressSuggestions({int? limit}) =>
+      tableUpdates(TableUpdateQuery.onAllTables([recipientAddresses, chats]))
+          .startWith(const <TableUpdate>{})
+          .asyncMapSample((_) => getRecipientAddressSuggestions(limit: limit));
+
+  @override
+  Future<List<String>> getRecipientAddressSuggestions({int? limit}) async {
     final peerKey = _usesBuiltInExecutor
         ? _recipientAddressKey(chats.peerJid)
         : chats.peerJid;
@@ -12068,10 +12076,21 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
             const Constant<bool>(true),
           ]),
         );
-      return _RecipientSuggestions(
-        rows.map((row) => (row.read(address)!, row.read(isRoom)!)),
-        limit,
-      );
+      final snapshot = await rows
+          .map((row) => (row.read(address)!, row.read(isRoom)!))
+          .get();
+      final excluded = {
+        for (final (value, room) in snapshot)
+          if (room) value.toLowerCase(),
+      };
+      final suggestions = <String>[];
+      for (final (value, room) in snapshot) {
+        if (suggestions.length == limit) break;
+        if (!room && !excluded.contains(value.toLowerCase())) {
+          suggestions.add(value);
+        }
+      }
+      return suggestions;
     }
     query.where(
       (row) => _recipientAddressKey(row.address).isNotInQuery(roomKeys),
@@ -12079,16 +12098,8 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
     if (limit != null) {
       query.limit(limit);
     }
-    return query.map((row) => row.address);
+    return query.map((row) => row.address).get();
   }
-
-  @override
-  Stream<List<String>> watchRecipientAddressSuggestions({int? limit}) =>
-      _recipientAddressSuggestionsQuery(limit: limit).watch();
-
-  @override
-  Future<List<String>> getRecipientAddressSuggestions({int? limit}) =>
-      _recipientAddressSuggestionsQuery(limit: limit).get();
 
   @override
   Future<Chat?> getChat(String chatId) => chatsAccessor.selectOne(chatId);
@@ -14973,6 +14984,12 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
         );
       }
     });
+    if (obsolete.any((key) => previous[key]?.isRoom == true) ||
+        updated.values.any(
+          (item) => item.isRoom && previous[item.addressKey]?.isRoom != true,
+        )) {
+      markTablesUpdated({recipientAddresses});
+    }
     await _markDirectChatsXmppCapable([
       for (final item in updated.values)
         if (!item.isRoom) item.peerJid,
@@ -15055,7 +15072,10 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
         isRoom: old?.isRoom == true || isRoom(item.jid),
       );
       changed.add(next);
-      if (next.isRoom) continue;
+      if (next.isRoom) {
+        if (old?.isRoom != true) markTablesUpdated({recipientAddresses});
+        continue;
+      }
       await _ensureRosterContactChat(next);
       directPeers.add(next.jid);
     }
@@ -15079,6 +15099,9 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
         batch.deleteWhere(roster, (row) => row.addressKey.equals(key));
       }
     });
+    if (previous.values.any((item) => item.isRoom)) {
+      markTablesUpdated({recipientAddresses});
+    }
     await _markDirectChatsXmppCapable(
       directPeers,
       accountJid: principalAccountJid,
@@ -15153,10 +15176,11 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       final stored = <RosterItem>[];
       final direct = <String>[];
       for (final item in items) {
-        final room =
-            item.isRoom ||
-            isRoom(item.jid) ||
-            cachedRooms.contains(RosterItem.addressKeyFor(item.jid));
+        final wasRoom = cachedRooms.contains(
+          RosterItem.addressKeyFor(item.jid),
+        );
+        final room = wasRoom || item.isRoom || isRoom(item.jid);
+        if (room && !wasRoom) markTablesUpdated({recipientAddresses});
         if (!room) {
           await ensureContact?.call(item);
           direct.add(item.jid);
@@ -17325,34 +17349,6 @@ String? _trimmedReferenceValue(String? value) {
     return null;
   }
   return trimmed;
-}
-
-class _RecipientSuggestions extends Selectable<String> {
-  _RecipientSuggestions(this.rows, this.limit);
-
-  final Selectable<(String, bool)> rows;
-  final int? limit;
-
-  List<String> _filter(List<(String, bool)> snapshot) {
-    final rooms = {
-      for (final (address, isRoom) in snapshot)
-        if (isRoom) address.toLowerCase(),
-    };
-    final suggestions = <String>[];
-    for (final (address, isRoom) in snapshot) {
-      if (suggestions.length == limit) break;
-      if (!isRoom && !rooms.contains(address.toLowerCase())) {
-        suggestions.add(address);
-      }
-    }
-    return suggestions;
-  }
-
-  @override
-  Future<List<String>> get() async => _filter(await rows.get());
-
-  @override
-  Stream<List<String>> watch() => rows.watch().map(_filter);
 }
 
 const _addressLowerFunction = 'axi_address_lower';

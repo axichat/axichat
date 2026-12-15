@@ -158,11 +158,16 @@ class RosterAccessor extends BaseAccessor<RosterItem, $RosterTable>
           .getSingleOrNull();
 
   @override
-  Future<void> deleteOne(String value) =>
-      (delete(table)..where(
-            (row) => row.addressKey.equals(RosterItem.addressKeyFor(value)),
-          ))
-          .go();
+  Future<void> deleteOne(String value) async {
+    final removed =
+        await (delete(table)..where(
+              (row) => row.addressKey.equals(RosterItem.addressKeyFor(value)),
+            ))
+            .goAndReturn();
+    if (removed.any((item) => item.isRoom)) {
+      attachedDatabase.markTablesUpdated({attachedDatabase.recipientAddresses});
+    }
+  }
 }
 
 @DriftAccessor(tables: [Invites])
