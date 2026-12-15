@@ -1511,6 +1511,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required ChatEvent event,
   }) async {
     if (!_xmppAllowedForChat(chat)) {
+      if (event is ChatPinnedMessageSelected) {
+        return _messageService.loadPinTarget(chat, messageId);
+      }
       return _messageService.loadMessageByProtocolReferenceId(
         messageId,
         chatId: chat.chatId,
@@ -1524,6 +1527,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         oldestLoaded: _oldestLoadedXmppMessage,
         pageSize: messageBatchSize,
         isCurrent: () => _isCurrentHistoryJump(event, chat),
+        forPin: event is ChatPinnedMessageSelected,
       );
     } on XmppException catch (error, stackTrace) {
       _log.safeFine(_mamHydrateFailedLogMessage, error, stackTrace);
@@ -1734,22 +1738,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           senderNick == selfNick;
     }
     return false;
-  }
-
-  bool _canMutatePinForMessage({
-    required Message message,
-    required Chat chat,
-    required RoomState? roomState,
-  }) {
-    if (chat.defaultTransport.isEmail ||
-        _isLinkedXmppChat(chat) ||
-        message.isEmailBacked) {
-      return false;
-    }
-    if (chat.type != ChatType.groupChat) {
-      return chat.encryptionProtocol != EncryptionProtocol.omemo;
-    }
-    return roomState?.canPinMessages ?? false;
   }
 
   List<Message> _staleUnackedSendAgainCandidatesForMessages(
@@ -4900,10 +4888,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               chatId: chat.chatId,
             );
         if (!_isCurrentPinnedMessagesSource(sourceKey)) return;
-        final messageByReference = <String, Message>{
-          for (final message in state.items.followedBy(messages))
-            ?message.pinId(isGroupChat: chat.type == ChatType.groupChat):
-                message,
+        final messageByStanzaId = {
+          for (final message in messages) message.stanzaID: message,
         };
         final attachmentMaps = await _loadAttachmentMaps(messages);
         if (!_isCurrentPinnedMessagesSource(sourceKey)) return;
@@ -4913,7 +4899,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           if (messageId.isEmpty) {
             continue;
           }
-          final message = messageByReference[messageId];
+          final target = messageByStanzaId[entry.messageStanzaId];
+          final message =
+              target?.pinId(isGroupChat: chat.type == ChatType.groupChat) ==
+                  messageId
+              ? target
+              : null;
           final attachmentIds = message == null
               ? _emptyPinnedAttachmentIds
               : attachmentMaps.attachmentsByMessageId[_messageKey(message)] ??
@@ -5644,12 +5635,15 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     _beginHistoryJump(event);
     final isGroupChat = chat.type == ChatType.groupChat;
-    final currentMessage = state.items
+    final currentMessage = state.pinnedMessages
         .where(
-          (message) => message.pinId(isGroupChat: isGroupChat) == messageId,
+          (item) =>
+              item.messageStanzaId == messageId && item.chatId == chat.chatId,
         )
-        .firstOrNull;
-    if (currentMessage != null) {
+        .singleOrNull
+        ?.message;
+    if (currentMessage != null &&
+        _containsMessageId(state.items, currentMessage.stanzaID)) {
       _pendingScrollTargetMessageId = null;
       _emitScrollTargetRequest(emit, currentMessage.stanzaID);
       return;
@@ -8695,14 +8689,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return;
     }
     final chat = state.chat;
+    final message = event.message;
     if (chat == null ||
         chat.chatId != event.chat.chatId ||
-        event.message.chatId != chat.chatId) {
+        (message != null && message.chatId != chat.chatId)) {
       return;
     }
-    final isEmailBacked =
-        chat.defaultTransport.isEmail || event.message.isEmailBacked;
-    if (isEmailBacked ||
+    if (chat.defaultTransport.isEmail ||
+        message?.isEmailBacked == true ||
         _isLinkedXmppChat(chat) ||
         (chat.type != ChatType.groupChat &&
             chat.encryptionProtocol == EncryptionProtocol.omemo) ||
@@ -8734,7 +8728,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         );
         return;
       }
-      if (roomState.myRole.isVisitor || roomState.myRole.isNone) {
+      if (!roomState.canPinMessages) {
         emit(
           _attachToast(
             state,
@@ -8747,25 +8741,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         return;
       }
     }
-    if (!_canMutatePinForMessage(
-      message: event.message,
-      chat: chat,
-      roomState: event.roomState,
-    )) {
-      emit(
-        _attachToast(
-          state,
-          const ChatToast(
-            message: ChatMessageKey.chatPinPermissionDenied,
-            variant: ChatToastVariant.warning,
-          ),
-        ),
-      );
-      return;
-    }
-    final pinReference = event.message.pinId(
-      isGroupChat: chat.type == ChatType.groupChat,
-    );
+    final pinReference = message == null
+        ? event.missingReference
+        : message.pinId(isGroupChat: chat.type == ChatType.groupChat);
     if (pinReference == null) {
       emit(
         _attachToast(
@@ -8792,15 +8770,17 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         ? ChatMessageKey.chatMessagePinned
         : ChatMessageKey.chatMessageUnpinned;
     try {
-      if (event.pin) {
-        await _messageService.pinMessage(
+      if (message == null) {
+        await _messageService.unpinOwnReference(
           chatId: chat.chatId,
-          message: event.message,
+          messageReferenceId: pinReference,
         );
+      } else if (event.pin) {
+        await _messageService.pinMessage(chatId: chat.chatId, message: message);
       } else {
         await _messageService.unpinMessage(
           chatId: chat.chatId,
-          message: event.message,
+          message: message,
         );
       }
       emit(_attachToast(state, ChatToast(message: successMessage)));

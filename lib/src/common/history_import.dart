@@ -195,6 +195,7 @@ final class HistoryImports {
     Future<HistoryProgress> Function() step, {
     bool live = false,
     bool preserveProgress = false,
+    void Function()? onAutomaticPause,
   }) {
     final active = _active[source];
     if (active != null && (live || !_liveSources.contains(source))) {
@@ -303,6 +304,7 @@ final class HistoryImports {
         }
       } on HistoryImportPaused {
         if (!identical(_owners[source], owner)) return;
+        if (!_pauseRequests.contains(source)) onAutomaticPause?.call();
         final last = _progress[source];
         if (last != null && last.busy) {
           publish(last.atStage(HistoryStage.paused));

@@ -59,9 +59,6 @@ extension _MailboxImport on EmailService {
       if (pollAccountId == null) return;
       if (pollAccountId != id) throw const HistoryImportUnavailable();
       if (id == principalDeltaAccountId && !_mailAppVisible) {
-        if (!live) {
-          _initialInboxImports[id] = _InitialInboxImport.waitingForForeground;
-        }
         throw const HistoryImportPaused();
       }
       if (!_canCheckMailbox(id)) throw const HistoryImportUnavailable();
@@ -796,6 +793,12 @@ extension _MailboxImport on EmailService {
           }
         }),
         live: live,
+        onAutomaticPause: !live && pollAccountId != null
+            ? () {
+                _initialInboxImports[pollAccountId] =
+                    _InitialInboxImport.waitingForForeground;
+              }
+            : null,
         preserveProgress:
             live &&
             manual != null &&

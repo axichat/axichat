@@ -261,14 +261,16 @@ class PinnedMessageTile extends StatelessWidget {
     };
     final mayUnpin =
         canTogglePins &&
-        message != null &&
-        (item.pinnedBySelf || roomState?.canManagePins == true) &&
-        canTogglePinForMessage(
-          chat: chat,
-          message: message,
-          roomState: roomState,
-          selfJid: accountJid,
-        );
+        item.chatId == chat.chatId &&
+        (message == null
+            ? item.pinnedBySelf
+            : (item.pinnedBySelf || roomState?.canManagePins == true) &&
+                  canTogglePinForMessage(
+                    chat: chat,
+                    message: message,
+                    roomState: roomState,
+                    selfJid: accountJid,
+                  ));
     return Padding(
       padding: EdgeInsets.symmetric(vertical: spacing.xxs),
       child: AxiListTile(
@@ -310,11 +312,18 @@ class PinnedMessageTile extends StatelessWidget {
               iconData: LucideIcons.pinOff,
               semanticLabel: l10n.chatUnpinMessage,
               tooltip: l10n.chatUnpinMessage,
-              onPressed:
-                  message.awaitsMucReference(
-                    isGroupChat: isGroupChat,
-                    isEmailBacked: message.isEmailBacked,
-                  )
+              onPressed: message == null
+                  ? () => context.read<ChatBloc>().add(
+                      ChatMessagePinRequested.unpinMissing(
+                        missingReference: item.messageStanzaId,
+                        chat: chat,
+                        roomState: roomState,
+                      ),
+                    )
+                  : message.awaitsMucReference(
+                      isGroupChat: isGroupChat,
+                      isEmailBacked: message.isEmailBacked,
+                    )
                   ? null
                   : () => context.read<ChatBloc>().add(
                       ChatMessagePinRequested(

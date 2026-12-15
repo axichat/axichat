@@ -8081,131 +8081,36 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return <String>{normalizedSelfPinner};
   }
 
-  List<String> _pinReferencesForMessage({
-    required String messageReferenceId,
-    required Message message,
-  }) {
-    final references = <String>{};
-
-    void addReference(String? value) {
-      final trimmed = value?.trim();
-      if (trimmed == null || trimmed.isEmpty) {
-        return;
-      }
-      references.add(trimmed);
-    }
-
-    addReference(messageReferenceId);
-    addReference(message.trimmedStanzaId);
-    addReference(message.trimmedOriginId);
-    addReference(message.trimmedMucStanzaId);
-    return references.toList(growable: false);
-  }
-
-  Future<List<PinEntry>> _activeSelfPinRowsForMessage({
-    required String chatId,
-    required ChatType chatType,
-    required Message message,
-    required String messageReferenceId,
-    required String selfPinnerJid,
-  }) async {
-    final pinnerJids = _selfPinnerJidsForChat(
-      chatId: chatId,
-      chatType: chatType,
-      selfPinnerJid: selfPinnerJid,
-    );
-    if (pinnerJids.isEmpty) {
-      return const <PinEntry>[];
-    }
-    final references = _pinReferencesForMessage(
-      messageReferenceId: messageReferenceId,
-      message: message,
-    );
-    if (references.isEmpty) {
-      return const <PinEntry>[];
-    }
-    return await _dbOpReturning<XmppDatabase, List<PinEntry>>((db) async {
-      final entries = <PinEntry>[];
-      final seen = <String>{};
-      for (final pinnerJid in pinnerJids) {
-        for (final pinReference in references) {
-          final entry = await db.getMessagePin(
-            chatId: chatId,
-            messageReferenceId: pinReference,
-            pinnerJid: pinnerJid,
-          );
-          if (entry?.active != true) {
-            continue;
-          }
-          final key = '${entry!.pinnerJid}\u0000${entry.messageReferenceId}';
-          if (seen.add(key)) {
-            entries.add(entry);
-          }
-        }
-      }
-      return entries;
-    });
-  }
-
-  Future<PinnedMessageAggregate?> _activePinnedAggregateForMessage({
-    required String chatId,
-    required Message message,
-    required String messageReferenceId,
-    required String selfPinnerJid,
-  }) async {
-    final references = _pinReferencesForMessage(
-      messageReferenceId: messageReferenceId,
-      message: message,
-    );
-    if (references.isEmpty) {
-      return null;
-    }
-    return await _activePinnedAggregateForReferences(
-      chatId: chatId,
-      references: references.toSet(),
-      selfPinnerJid: selfPinnerJid,
-    );
-  }
-
-  Future<PinnedMessageAggregate?> _activePinnedAggregateForReference({
+  Future<List<PinEntry>> _activeSelfPinRowsForReference({
     required String chatId,
     required String messageReferenceId,
-    required String selfPinnerJid,
-  }) async {
-    final normalizedReference = messageReferenceId.trim();
-    if (normalizedReference.isEmpty) {
-      return null;
-    }
-    return await _activePinnedAggregateForReferences(
-      chatId: chatId,
-      references: {normalizedReference},
-      selfPinnerJid: selfPinnerJid,
-    );
-  }
-
-  Future<PinnedMessageAggregate?> _activePinnedAggregateForReferences({
-    required String chatId,
-    required Set<String> references,
-    required String selfPinnerJid,
-  }) async {
-    if (references.isEmpty) {
-      return null;
-    }
-    return await _dbOpReturning<XmppDatabase, PinnedMessageAggregate?>((
-      db,
-    ) async {
-      final aggregates = await db.getPinnedMessageAggregates(
+    required Set<String> pinnerJids,
+  }) => _dbOpReturning<XmppDatabase, List<PinEntry>>((db) async {
+    final entries = <PinEntry>[];
+    for (final pinnerJid in pinnerJids) {
+      final entry = await db.getMessagePin(
         chatId: chatId,
-        selfPinnerJid: selfPinnerJid,
+        messageReferenceId: messageReferenceId,
+        pinnerJid: pinnerJid,
       );
-      for (final aggregate in aggregates) {
-        if (references.contains(aggregate.messageReferenceId.trim())) {
-          return aggregate;
-        }
+      if (entry != null && entry.active && entry.identityVerified) {
+        entries.add(entry);
       }
-      return null;
-    });
-  }
+    }
+    return entries;
+  });
+
+  Future<bool> _hasActivePin({
+    required String chatId,
+    required String messageReferenceId,
+    required String selfPinnerJid,
+  }) => _dbOpReturning<XmppDatabase, bool>((db) async {
+    final pins = await db.getPinnedMessageAggregates(
+      chatId: chatId,
+      selfPinnerJid: selfPinnerJid,
+    );
+    return pins.any((pin) => pin.messageReferenceId == messageReferenceId);
+  });
 
   Future<bool> _isInboundPinSenderAuthorized({
     required String chatId,
@@ -10154,11 +10059,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     )) {
       throw XmppPinPermissionException();
     }
-    final reference = await _normalizePinMessageReferenceForChat(
-      chatId: normalizedChat,
-      chatType: resolvedChatType,
-      messageReferenceId: rawReference,
-    );
+    final reference = _pinReference(rawReference);
     if (reference == null) {
       return;
     }
@@ -10168,13 +10069,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return;
     }
     await _ensureLegacyPinnedMessagesMigrated(selfPinnerJid);
-    final activeAggregate = await _activePinnedAggregateForMessage(
+    if (await _hasActivePin(
       chatId: normalizedChat,
-      message: targetMessage,
       messageReferenceId: reference,
       selfPinnerJid: selfPinnerJid,
-    );
-    if (activeAggregate != null) {
+    )) {
       throw XmppPinAlreadyPinnedException();
     }
     final pinnedAt = DateTime.timestamp().toUtc();
@@ -10212,57 +10111,62 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (normalizedChat == null) {
       throw XmppMessageException();
     }
-    final targetMessage = await _loadPersistedPinTarget(
+    final target = await _loadPersistedPinTarget(
       chatId: normalizedChat,
       message: message,
     );
-    if (targetMessage == null) {
-      throw XmppMessageException();
-    }
     final chat = await _loadPinChat(normalizedChat);
-    if (chat == null) {
-      throw XmppMessageException();
-    }
-    final resolvedChatType = chat.type;
-    final rawReference = targetMessage.pinId(
-      isGroupChat: resolvedChatType == ChatType.groupChat,
+    if (target == null || chat == null) throw XmppMessageException();
+    final reference = target.pinId(
+      isGroupChat: chat.type == ChatType.groupChat,
     );
-    if (rawReference == null) {
-      throw XmppMessageException();
-    }
-    if (!await _canPinInChat(
-      chatId: normalizedChat,
-      chatType: resolvedChatType,
-    )) {
+    if (reference == null) throw XmppMessageException();
+    await _unpin(chat, reference, ownOnly: false);
+  }
+
+  Future<void> unpinOwnReference({
+    required String chatId,
+    required String messageReferenceId,
+  }) async {
+    final chat = await _loadPinChat(chatId);
+    if (chat == null || chat.chatId != chatId) throw XmppMessageException();
+    await _unpin(chat, messageReferenceId, ownOnly: true);
+  }
+
+  Future<void> _unpin(
+    Chat chat,
+    String rawReference, {
+    required bool ownOnly,
+  }) async {
+    final normalizedChat = chat.chatId;
+    final reference = _pinReference(rawReference);
+    final selfPinnerJid = _selfPinnerJid();
+    if (reference == null ||
+        selfPinnerJid == null ||
+        !chat.ownsXmppAccount(selfPinnerJid) ||
+        chat.archived ||
+        chat.isDetachedArchive ||
+        chat.defaultTransport.isEmail ||
+        !await _canPinInChat(chatId: normalizedChat, chatType: chat.type)) {
       throw XmppPinPermissionException();
     }
-    final reference = await _normalizePinMessageReferenceForChat(
-      chatId: normalizedChat,
-      chatType: resolvedChatType,
-      messageReferenceId: rawReference,
-    );
-    if (reference == null) {
-      throw XmppMessageException();
-    }
-    final messageId = reference;
-    final selfPinnerJid = _selfPinnerJid();
-    if (selfPinnerJid == null) {
-      throw XmppMessageException();
-    }
-    await _ensureLegacyPinnedMessagesMigrated(selfPinnerJid);
+    if (!ownOnly) await _ensureLegacyPinnedMessagesMigrated(selfPinnerJid);
     final unpinnedAt = DateTime.timestamp().toUtc();
-    final canClearAnyPins = _canClearAnyPinsForChat(
-      chatId: normalizedChat,
-      chatType: resolvedChatType,
-    );
+    final canClearAnyPins =
+        !ownOnly &&
+        _canClearAnyPinsForChat(chatId: normalizedChat, chatType: chat.type);
     final pinsToClear = canClearAnyPins
         ? const <PinEntry>[]
-        : await _activeSelfPinRowsForMessage(
+        : await _activeSelfPinRowsForReference(
             chatId: normalizedChat,
-            chatType: resolvedChatType,
-            message: targetMessage,
             messageReferenceId: reference,
-            selfPinnerJid: selfPinnerJid,
+            pinnerJids: ownOnly
+                ? {selfPinnerJid}
+                : _selfPinnerJidsForChat(
+                    chatId: normalizedChat,
+                    chatType: chat.type,
+                    selfPinnerJid: selfPinnerJid,
+                  ),
           );
     final scope = canClearAnyPins
         ? PinMessageMutationScope.all
@@ -10275,13 +10179,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (scope == PinMessageMutationScope.own) {
       await _dbOp<XmppDatabase>((db) async {
         for (final pinToClear in pinsToClear) {
-          final ownReferenceId = pinToClear.messageReferenceId.trim();
-          if (ownReferenceId.isEmpty) {
-            continue;
-          }
           await db.applyMessagePinMutation(
             chatId: normalizedChat,
-            messageReferenceId: ownReferenceId,
+            messageReferenceId: reference,
             messageStanzaId: pinToClear.messageStanzaId,
             messageOriginId: pinToClear.messageOriginId,
             messageMucStanzaId: pinToClear.messageMucStanzaId,
@@ -10306,9 +10206,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return;
     }
     if (scope == PinMessageMutationScope.own) {
-      await _queuePinRetraction(normalizedChat, messageId);
+      await _queuePinRetraction(normalizedChat, reference);
     } else {
-      await _queuePinClearAllRetraction(normalizedChat, messageId);
+      await _queuePinClearAllRetraction(normalizedChat, reference);
     }
     unawaited(
       fireAndForget(
@@ -10348,7 +10248,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await _ensureLegacyPinnedMessagesMigrated(selfPinnerJid);
       }
       await _ensurePendingPinSyncLoaded();
-      await _normalizeActivePinnedMessageAliasesForChat(normalizedChat);
       await _flushPendingSharedPinMutationsForChat(chatId: normalizedChat);
     } on XmppAbortedException {
       return;
@@ -12535,28 +12434,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return allowUniqueFallback && candidates.length == 1
         ? candidates.single
         : null;
-  }
-
-  Future<String?> _resolveOutboundPinMessageId({
-    required String chatId,
-    required String messageId,
-    required bool isGroupChat,
-  }) async {
-    final trimmedMessageId = messageId.trim();
-    if (trimmedMessageId.isEmpty) {
-      return null;
-    }
-    if (!isGroupChat) {
-      return trimmedMessageId;
-    }
-    final message = await _dbOpReturning<XmppDatabase, Message?>(
-      (db) =>
-          db.getMessageByProtocolReferenceId(trimmedMessageId, chatId: chatId),
-    );
-    if (message == null) {
-      return null;
-    }
-    return message.pinId(isGroupChat: true);
   }
 
   Future<void> _sendReactionUpdate({
@@ -16401,6 +16278,31 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
+  Message? _pinTarget(
+    Iterable<Message> candidates,
+    Chat chat,
+    String reference,
+  ) => candidates
+      .where(
+        (message) =>
+            message.chatId == chat.chatId &&
+            _pinReferenceMatchesMessage(
+              message: message,
+              chatType: chat.type,
+              messageReferenceId: reference,
+            ),
+      )
+      .singleOrNull;
+
+  Future<Message?> loadPinTarget(Chat chat, String reference) async =>
+      _pinTarget(
+        await loadMessagesByProtocolReferenceIds([
+          reference,
+        ], chatId: chat.chatId),
+        chat,
+        reference,
+      );
+
   Future<Message?> ensureMessageAvailableFromMamForChatSession({
     required String sessionId,
     required Chat chat,
@@ -16408,13 +16310,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     Message? oldestLoaded,
     int pageSize = 50,
     bool Function()? isCurrent,
+    bool forPin = false,
   }) async {
     final session = _chatMamSession(sessionId, chat: chat);
     bool current() =>
         _chatMamSessionIsCurrent(sessionId, session) &&
         isCurrent?.call() != false;
-    Future<Message?> lookup() =>
-        loadMessageByProtocolReferenceId(messageId, chatId: chat.chatId);
+    Future<Message?> lookup() => forPin
+        ? loadPinTarget(chat, messageId)
+        : loadMessageByProtocolReferenceId(messageId, chatId: chat.chatId);
     var target = await lookup();
     while (current() && target == null) {
       final page = await loadEarlierFromMamForChatSession(
@@ -18849,11 +18753,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     final chatType = isGroupChat ? ChatType.groupChat : ChatType.chat;
     if (chat.type != chatType) return true;
-    final reference = await _normalizePinMessageReferenceForChat(
-      chatId: normalizedChat,
-      chatType: chatType,
-      messageReferenceId: mutation.messageId,
-    );
+    final reference = _pinReference(mutation.messageId);
     if (reference == null) {
       return true;
     }
@@ -18867,13 +18767,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       timestamp: mutation.timestamp,
       event: event,
     );
-    Future<Message?> loadPinTarget() => _dbOpReturning<XmppDatabase, Message?>(
-      (db) =>
-          db.getMessageByProtocolReferenceId(reference, chatId: normalizedChat),
-    );
-    final message = mutation.scope == PinMessageMutationScope.all
-        ? null
-        : await loadPinTarget();
+    final candidates = await loadMessagesByProtocolReferenceIds([
+      reference,
+    ], chatId: normalizedChat);
+    final message = _pinTarget(candidates, chat, reference);
+    if (message == null && candidates.isNotEmpty && mutation.pinned) {
+      return true;
+    }
     if (message == null &&
         mutation.scope == PinMessageMutationScope.own &&
         !pendingMutation.identityVerified) {
@@ -18882,18 +18782,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         messageReferenceId: reference,
         mutation: pendingMutation,
       );
-      final saved = await loadPinTarget();
+      final saved = await loadPinTarget(chat, reference);
       if (saved != null) {
         await _applyPendingInboundPinMutationsForMessage(saved);
       }
-      return true;
-    }
-    if (message != null &&
-        !_pinReferenceMatchesMessage(
-          message: message,
-          chatType: chatType,
-          messageReferenceId: reference,
-        )) {
       return true;
     }
     final resolvedMutation = message == null
@@ -19026,12 +18918,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (selfPinnerJid == null) {
         return;
       }
-      final activeAggregate = await _activePinnedAggregateForReference(
+      if (await _hasActivePin(
         chatId: chatId,
         messageReferenceId: mutation.messageReferenceId,
         selfPinnerJid: selfPinnerJid,
-      );
-      if (activeAggregate != null) {
+      )) {
         return;
       }
     }
@@ -23119,14 +23010,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final pendingPublishes = syncSession.pendingPublishesSnapshot();
     var pendingChanged = false;
     for (final messageId in pendingClearAllRetractions) {
-      final trimmed = messageId.trim();
-      if (trimmed.isEmpty) {
-        continue;
-      }
-      final canonicalMessageId = await _normalizePinReferenceForChat(
-        chatId: chatId,
-        messageId: trimmed,
-      );
+      final canonicalMessageId = _pinReference(messageId);
       if (canonicalMessageId == null) {
         continue;
       }
@@ -23174,14 +23058,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           pendingChanged;
     }
     for (final messageId in pendingRetractions) {
-      final trimmed = messageId.trim();
-      if (trimmed.isEmpty) {
-        continue;
-      }
-      final canonicalMessageId = await _normalizePinReferenceForChat(
-        chatId: chatId,
-        messageId: trimmed,
-      );
+      final canonicalMessageId = _pinReference(messageId);
       if (canonicalMessageId == null) {
         continue;
       }
@@ -23221,14 +23098,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           pendingChanged;
     }
     for (final messageId in pendingPublishes) {
-      final trimmed = messageId.trim();
-      if (trimmed.isEmpty) {
-        continue;
-      }
-      final canonicalMessageId = await _normalizePinReferenceForChat(
-        chatId: chatId,
-        messageId: trimmed,
-      );
+      final canonicalMessageId = _pinReference(messageId);
       if (canonicalMessageId == null) {
         continue;
       }
@@ -23298,11 +23168,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         return false;
       }
     }
-    final outboundMessageId = await _resolveOutboundPinMessageId(
-      chatId: chatId,
-      messageId: messageStanzaId,
-      isGroupChat: isGroupChat,
-    );
+    final outboundMessageId = _pinReference(messageStanzaId);
     if (outboundMessageId == null) {
       return false;
     }
@@ -23390,93 +23256,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  Set<String> _pinMessageAliases(Message message) {
-    final aliases = <String>{};
-    final directReference = message.pinId(isGroupChat: false);
-    if (directReference != null) {
-      aliases.add(directReference);
-    }
-    final groupReference = message.pinId(isGroupChat: true);
-    if (groupReference != null) {
-      aliases.add(groupReference);
-    }
-    return aliases;
-  }
-
-  Future<void> _normalizeActivePinnedMessageAliasesForChat(
-    String chatId,
-  ) async {
-    final normalizedChat = _normalizedChatId(chatId);
-    if (normalizedChat == null) {
-      return;
-    }
-    final pinnedEntries =
-        await _dbOpReturning<XmppDatabase, List<PinnedMessageEntry>>(
-          (db) => db.getPinnedMessages(normalizedChat),
-        );
-    for (final entry in pinnedEntries) {
-      await _normalizePinReferenceForChat(
-        chatId: normalizedChat,
-        messageId: entry.messageStanzaId,
-      );
-    }
-  }
-
-  Future<String?> _normalizePinReferenceForChat({
-    required String chatId,
-    required String messageId,
-  }) async {
-    final trimmed = messageId.trim();
-    final normalizedChat = _normalizedChatId(chatId);
-    if (trimmed.isEmpty ||
-        isLegacyWireMessageReferenceValue(trimmed) ||
-        normalizedChat == null) {
-      return null;
-    }
-    final identity = await _pinReferenceIdentityForMessageId(
-      trimmed,
-      chatId: normalizedChat,
-    );
-    final canonicalId = identity.canonicalId.trim();
-    if (canonicalId.isEmpty || isLegacyWireMessageReferenceValue(canonicalId)) {
-      return null;
-    }
-    await _normalizePinAliasState(
-      chatId: normalizedChat,
-      canonicalMessageStanzaId: canonicalId,
-      aliases: identity.aliases,
-    );
-    return canonicalId;
-  }
-
-  Future<String?> _normalizePinMessageReferenceForChat({
-    required String chatId,
-    required ChatType chatType,
-    required String messageReferenceId,
-  }) async {
-    final rawValue = messageReferenceId.trim();
-    if (rawValue.isEmpty) {
-      return null;
-    }
-    final referencedMessage = await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByProtocolReferenceId(rawValue, chatId: chatId),
-    );
-    if (referencedMessage != null &&
-        !_pinReferenceMatchesMessage(
-          message: referencedMessage,
-          chatType: chatType,
-          messageReferenceId: rawValue,
-        )) {
-      return null;
-    }
-    final messageId = await _normalizePinReferenceForChat(
-      chatId: chatId,
-      messageId: rawValue,
-    );
-    if (messageId == null) {
-      return null;
-    }
-    return messageId;
+  String? _pinReference(String value) {
+    final id = value.trim();
+    return id.isEmpty || isLegacyWireMessageReferenceValue(id) ? null : id;
   }
 
   bool _pinReferenceMatchesMessage({
@@ -23486,139 +23268,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) {
     final expected = message.pinId(isGroupChat: chatType == ChatType.groupChat);
     return expected == messageReferenceId;
-  }
-
-  Future<({String canonicalId, Set<String> aliases})>
-  _pinReferenceIdentityForMessageId(
-    String messageId, {
-    required String chatId,
-  }) async {
-    final trimmed = messageId.trim();
-    if (trimmed.isEmpty) {
-      return (canonicalId: '', aliases: const <String>{});
-    }
-    final message = await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByProtocolReferenceId(trimmed, chatId: chatId),
-    );
-    if (message == null) {
-      return (canonicalId: trimmed, aliases: <String>{trimmed});
-    }
-    final aliases = _pinMessageAliases(message)..add(trimmed);
-    final canonicalId = _pinMessageReferenceId(message);
-    if (canonicalId == null) {
-      return (canonicalId: trimmed, aliases: aliases);
-    }
-    return (canonicalId: canonicalId, aliases: aliases);
-  }
-
-  Future<void> _normalizePinAliasState({
-    required String chatId,
-    required String canonicalMessageStanzaId,
-    required Set<String> aliases,
-  }) async {
-    final normalizedChat = _normalizedChatId(chatId);
-    final canonicalId = canonicalMessageStanzaId.trim();
-    if (normalizedChat == null || canonicalId.isEmpty) {
-      return;
-    }
-    final normalizedAliases = <String>{
-      canonicalId,
-      for (final alias in aliases)
-        if (alias.trim().isNotEmpty) alias.trim(),
-    };
-    await _dbOp<XmppDatabase>(
-      (db) => db.normalizePinnedMessageAliases(
-        chatId: normalizedChat,
-        canonicalMessageStanzaId: canonicalId,
-        aliases: normalizedAliases,
-      ),
-    );
-    await _rewritePendingPinAliases(
-      chatId: normalizedChat,
-      canonicalMessageStanzaId: canonicalId,
-      aliases: normalizedAliases,
-    );
-  }
-
-  Future<void> _rewritePendingPinAliases({
-    required String chatId,
-    required String canonicalMessageStanzaId,
-    required Set<String> aliases,
-  }) async {
-    await _ensurePendingPinSyncLoaded();
-    final normalizedChat = _normalizedChatId(chatId);
-    final canonicalId = canonicalMessageStanzaId.trim();
-    if (normalizedChat == null || canonicalId.isEmpty) {
-      return;
-    }
-    final aliasIds = aliases
-        .map((alias) => alias.trim())
-        .where((alias) => alias.isNotEmpty && alias != canonicalId)
-        .toSet();
-    if (aliasIds.isEmpty) {
-      return;
-    }
-
-    final syncSession = _pinSyncSession(normalizedChat);
-
-    var changed = false;
-    var movedPublish = false;
-    var movedRetraction = false;
-    for (final aliasId in aliasIds) {
-      if (syncSession.removePendingPublish(aliasId)) {
-        movedPublish = true;
-        changed = true;
-      }
-      if (syncSession.removePendingRetraction(aliasId)) {
-        movedRetraction = true;
-        changed = true;
-      }
-    }
-    if (movedPublish) {
-      syncSession.pendingPublishes.add(canonicalId);
-    }
-    if (movedRetraction) {
-      syncSession.pendingRetractions.add(canonicalId);
-    }
-    if (syncSession.pendingPublishes.contains(canonicalId) &&
-        syncSession.pendingRetractions.contains(canonicalId)) {
-      final record = await _dbOpReturning<XmppDatabase, PinnedMessageEntry?>(
-        (db) => db.getPinnedMessage(
-          chatId: normalizedChat,
-          messageStanzaId: canonicalId,
-        ),
-      );
-      if (record?.active == true) {
-        changed = syncSession.removePendingRetraction(canonicalId) || changed;
-      } else {
-        changed = syncSession.removePendingPublish(canonicalId) || changed;
-      }
-    }
-    if (changed) {
-      await _persistPendingPinSync();
-    }
-
-    final updatedOutboundMutations = <String, _OutboundPinMutation>{};
-    for (final entry in _outboundPinMutationsByStanzaId.entries) {
-      final mutation = entry.value;
-      if (mutation.chatId != normalizedChat ||
-          !aliasIds.contains(mutation.messageStanzaId)) {
-        continue;
-      }
-      updatedOutboundMutations[entry.key] = _OutboundPinMutation(
-        chatId: mutation.chatId,
-        messageStanzaId: canonicalId,
-        pinned: mutation.pinned,
-        scope: mutation.scope,
-      );
-    }
-    if (updatedOutboundMutations.isNotEmpty) {
-      _outboundPinMutationsByStanzaId.addAll(updatedOutboundMutations);
-    }
-  }
-
-  String? _pinMessageReferenceId(Message message) {
-    return message.pinId(isGroupChat: message.trimmedMucStanzaId != null);
   }
 
   String _normalizeBase64(String input) {

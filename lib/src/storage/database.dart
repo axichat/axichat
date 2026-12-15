@@ -11374,24 +11374,26 @@ WHERE chat_jid = ? AND stanza_i_d = ?
 SELECT
   p.chat_id,
   p.message_reference_id,
-  max(CASE
-    WHEN p.message_stanza_id IS NOT NULL THEN p.message_stanza_id
-    WHEN c.type = ${ChatType.chat.index} THEN direct.stanza_i_d
-    WHEN c.type = ${ChatType.groupChat.index} THEN room.stanza_i_d
-  END) AS message_stanza_id,
+  CASE c.type
+    WHEN ${ChatType.groupChat.index} THEN (
+      SELECT min(m.stanza_i_d) FROM messages m
+      WHERE m.chat_jid = p.chat_id AND m.muc_stanza_id = p.message_reference_id
+        AND m.delta_chat_id IS NULL AND m.delta_msg_id IS NULL
+      HAVING count(*) = 1
+    )
+    WHEN ${ChatType.chat.index} THEN (
+      SELECT m.stanza_i_d FROM messages m
+      WHERE m.chat_jid = p.chat_id AND m.stanza_i_d = p.message_reference_id
+        AND m.delta_chat_id IS NULL AND m.delta_msg_id IS NULL
+    )
+  END AS message_stanza_id,
   max(p.message_origin_id) AS message_origin_id,
   max(p.message_muc_stanza_id) AS message_muc_stanza_id,
   max(p.pinned_at) AS pinned_at,
   count(*) AS pin_count,
-  max(CASE WHEN p.pinner_jid = ? THEN 1 ELSE 0 END) AS pinned_by_self
+  max(CASE WHEN p.pinner_jid = ? AND p.identity_verified = 1 THEN 1 ELSE 0 END) AS pinned_by_self
 FROM message_pins p
-LEFT JOIN chats c ON p.message_stanza_id IS NULL AND c.jid = p.chat_id
-LEFT JOIN messages direct ON c.type = ${ChatType.chat.index}
-  AND direct.chat_jid = p.chat_id AND direct.stanza_i_d = p.message_reference_id
-  AND direct.delta_chat_id IS NULL AND direct.delta_msg_id IS NULL
-LEFT JOIN messages room ON c.type = ${ChatType.groupChat.index}
-  AND room.chat_jid = p.chat_id AND room.muc_stanza_id = p.message_reference_id
-  AND room.delta_chat_id IS NULL AND room.delta_msg_id IS NULL
+LEFT JOIN chats c ON c.jid = p.chat_id
 WHERE p.chat_id = ? AND p.active = 1
 GROUP BY p.chat_id, p.message_reference_id
 ORDER BY pinned_at DESC, p.message_reference_id DESC
@@ -11739,9 +11741,21 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
       return;
     }
     await transaction(() async {
-      final legacyRows = await (select(
-        pinnedMessages,
-      )..where((tbl) => tbl.active.equals(true))).get();
+      final legacyRows =
+          await (select(pinnedMessages)..where(
+                (row) =>
+                    row.active.equals(true) &
+                    notExistsQuery(
+                      select(messagePins)..where(
+                        (pin) =>
+                            pin.chatId.equalsExp(row.chatId) &
+                            pin.messageReferenceId.equalsExp(
+                              row.messageStanzaId,
+                            ),
+                      ),
+                    ),
+              ))
+              .get();
       for (final legacy in legacyRows) {
         final messageId = legacy.messageStanzaId.trim();
         if (messageId.isEmpty) {

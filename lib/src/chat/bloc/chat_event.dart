@@ -855,19 +855,27 @@ final class ChatRecipientEmailChatRequested extends ChatEvent {
 
 final class ChatMessagePinRequested extends ChatEvent {
   const ChatMessagePinRequested({
-    required this.message,
+    required Message this.message,
     required this.pin,
     required this.chat,
     this.roomState,
-  });
+  }) : missingReference = null;
 
-  final Message message;
+  const ChatMessagePinRequested.unpinMissing({
+    required String this.missingReference,
+    required this.chat,
+    this.roomState,
+  }) : pin = false,
+       message = null;
+
+  final Message? message;
+  final String? missingReference;
   final bool pin;
   final Chat chat;
   final RoomState? roomState;
 
   @override
-  List<Object?> get props => [message, pin, chat, roomState];
+  List<Object?> get props => [message, missingReference, pin, chat, roomState];
 }
 
 final class ChatMessageCollectionMembershipChanged extends ChatEvent {

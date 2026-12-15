@@ -706,11 +706,13 @@ class _ChatScaffoldBody extends StatelessWidget {
                   constraints.maxHeight - owner._bottomSectionHeight,
                 );
                 final pinnedMessageIds = state.pinnedMessages
-                    .map((item) => item.messageStanzaId)
+                    .map((item) => item.message?.stanzaID)
+                    .nonNulls
                     .toSet();
                 final selfPinnedMessageIds = state.pinnedMessages
                     .where((item) => item.pinnedBySelf)
-                    .map((item) => item.messageStanzaId)
+                    .map((item) => item.message?.stanzaID)
+                    .nonNulls
                     .toSet();
                 final canClearAnyPins =
                     isGroupChat && (state.roomState?.canManagePins ?? false);
@@ -728,16 +730,14 @@ class _ChatScaffoldBody extends StatelessWidget {
                       });
 
                 bool isPinnedMessage(Message message) {
-                  return message.referenceIds.any(pinnedMessageIds.contains);
+                  return pinnedMessageIds.contains(message.stanzaID);
                 }
 
                 bool isPinActionActiveMessage(Message message) {
                   if (canClearAnyPins && isPinnedMessage(message)) {
                     return true;
                   }
-                  return message.referenceIds.any(
-                    selfPinnedMessageIds.contains,
-                  );
+                  return selfPinnedMessageIds.contains(message.stanzaID);
                 }
 
                 bool canTogglePinMessage(Message message) {
