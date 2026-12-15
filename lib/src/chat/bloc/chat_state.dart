@@ -238,7 +238,6 @@ abstract class ChatState with _$ChatState {
     @Default(RequestStatus.none) RequestStatus axichatInvitePromptStatus,
     @Default(RequestStatus.none) RequestStatus contactAddStatus,
     @Default(false) bool canManageBlock,
-    @Default(false) bool canRefreshConversation,
     String? openChatJid,
     @Default(0) int openChatRequestId,
     String? scrollTargetMessageId,

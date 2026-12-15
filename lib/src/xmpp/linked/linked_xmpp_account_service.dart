@@ -215,7 +215,6 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
         .map(
           (statuses) => (
             statuses[normalizedAccountJid],
-            canRefreshConversation(normalizedAccountJid),
             _principalService
                     .linkedBlockingManager(normalizedAccountJid)
                     ?.ready ==
@@ -308,30 +307,6 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
 
   bool canImportHistory(String accountJid) =>
       _sessions[accountJid]?.canImportHistory == true;
-
-  bool canRefreshConversation(String accountJid) =>
-      _sessions[accountJid]?.canQueryArchive == true;
-
-  Future<void> refreshConversation(Chat chat, {required String sessionId}) {
-    final scope = _linkedHistoryScope(chat);
-    final history = _historySession(
-      sessionId: sessionId,
-      accountJid: scope.accountJid,
-      peerJid: scope.peerJid,
-    );
-    final session = _archiveSessionFor(scope.accountJid);
-    bool current() =>
-        _historySessionIsCurrent(sessionId, history) &&
-        identical(_sessions[scope.accountJid], session) &&
-        session.canQueryArchive;
-    return history.operations.run(
-      () => session.catchUpConversation(
-        peerJid: scope.peerJid,
-        pageSize: _chatHistoryPageSize,
-        isCurrent: current,
-      ),
-    );
-  }
 
   Future<List<String>> refreshForHome() async {
     final targets = await _operations.run(() async {

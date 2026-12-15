@@ -1048,27 +1048,24 @@ class _ChatState extends State<_ChatSession> {
   final _chatPageStorage = PageStorageBucket();
 
   var _chatRoute = ChatRouteIndex.main;
-  Future<void>? _refreshTask;
+  Future<void>? _importantRefresh;
 
-  Future<void> _refreshCurrentView() async {
-    if (_refreshTask != null) return;
-    final route = _chatRoute;
-    final task = route.isImportant
-        ? context.read<FoldersCubit>().refreshItems()
-        : context.read<ChatBloc>().refreshConversation().then((success) {
-            if (!success) throw XmppSyncIncompleteException();
-          });
-    setState(() => _refreshTask = task);
+  Future<void> _refreshImportant() async {
+    if (_importantRefresh != null) return;
+    final task = context.read<FoldersCubit>().refreshItems();
+    setState(() {
+      _importantRefresh = task;
+    });
     try {
       await task;
     } on XmppException {
-      if (mounted && _chatRoute == route) {
+      if (mounted && _chatRoute.isImportant) {
         ShadToaster.maybeOf(
           context,
         )?.show(FeedbackToast.error(message: context.l10n.chatsRefreshFailed));
       }
     } finally {
-      if (mounted) setState(() => _refreshTask = null);
+      if (mounted) setState(() => _importantRefresh = null);
     }
   }
 

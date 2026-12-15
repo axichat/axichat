@@ -271,8 +271,8 @@ final class _LinkedXmppSession {
           save: (jids) =>
               database.replaceLinkedXmppBlocks(account.accountJid, jids),
           onAvailabilityChanged: () {
-            onAvailabilityChanged();
             _startArchiveWhenReady(connection, _negotiatedStreamEpoch);
+            onAvailabilityChanged();
           },
         ),
         presenceManager,
@@ -710,8 +710,8 @@ final class _LinkedXmppSession {
         );
       }
       _archiveAvailable = supported;
-      if (supported) onAvailabilityChanged();
       _startArchiveWhenReady(connection, epoch);
+      if (canImportHistory) onAvailabilityChanged();
       return supported;
     } on Exception {
       if (_isCurrentStream(epoch)) _archiveDiscovery = null;
@@ -1052,8 +1052,7 @@ final class _LinkedXmppSession {
     _accountDiscoveryUsedCursors.add(beforeCursor);
     late MamPageResult result;
     try {
-      result = await _fetchArchivePage(
-        purpose: _LinkedXmppMamQueryPurpose.accountDiscovery,
+      result = await _fetchHistoricalArchivePage(
         before: beforeCursor,
         pageSize: pageSize,
         onProgress: onProgress,
@@ -1083,8 +1082,7 @@ final class _LinkedXmppSession {
           LinkedXmppAccountFailure.archive,
         );
       }
-      result = await _fetchArchivePage(
-        purpose: _LinkedXmppMamQueryPurpose.accountDiscovery,
+      result = await _fetchHistoricalArchivePage(
         before: '',
         end: syncState.catchUpSince,
         pageSize: pageSize,
@@ -1124,67 +1122,22 @@ final class _LinkedXmppSession {
     );
   });
 
-  Future<void> catchUpConversation({
-    required String peerJid,
-    required int pageSize,
-    required bool Function() isCurrent,
-  }) {
-    final epoch = _negotiatedStreamEpoch;
-    bool current() => isCurrent() && _isCurrentStream(epoch);
-    return _archiveOperations.run(() async {
-      if (!current()) throw XmppAbortedException();
-      final saved = await database.getLinkedXmppMamSyncState(
-        principalJid: principalJid,
-        accountJid: account.accountJid,
-      );
-      if (!current()) throw XmppAbortedException();
-      final since = saved?.catchUpSince?.toUtc();
-      final cursor = since == null ? saved?.catchUpCursor : null;
-      final latestOnly =
-          since == null &&
-          cursor == null &&
-          (saved == null || saved.phase.needsRecentWindow);
-      Future<MamPageResult> read(String? after) => _fetchArchivePage(
-        peerJid: peerJid,
-        start: since,
-        before: latestOnly ? '' : null,
-        after: after,
-        pageSize: pageSize,
-        purpose: latestOnly
-            ? _LinkedXmppMamQueryPurpose.recentWindow
-            : _LinkedXmppMamQueryPurpose.catchUp,
-      );
-      if (latestOnly) {
-        await read(null);
-        if (!current()) throw XmppAbortedException();
-        return;
-      }
-      await catchUpMamPages(read, isCurrent: current, initialAfter: cursor);
-    });
-  }
-
   Future<MamPageResult> fetchHistoricalArchivePage({
     String? peerJid,
     required String before,
     required int pageSize,
   }) => _archiveOperations.run(
-    () => _fetchArchivePage(
-      purpose: peerJid == null
-          ? _LinkedXmppMamQueryPurpose.accountDiscovery
-          : _LinkedXmppMamQueryPurpose.chatHistory,
+    () => _fetchHistoricalArchivePage(
       peerJid: peerJid,
       before: before,
       pageSize: pageSize,
     ),
   );
 
-  Future<MamPageResult> _fetchArchivePage({
-    required _LinkedXmppMamQueryPurpose purpose,
+  Future<MamPageResult> _fetchHistoricalArchivePage({
     String? peerJid,
-    DateTime? start,
     DateTime? end,
-    String? after,
-    String? before,
+    required String before,
     required int pageSize,
     HistorySaveProgress? onProgress,
   }) async {
@@ -1203,11 +1156,11 @@ final class _LinkedXmppSession {
     final streamEpoch = _negotiatedStreamEpoch;
     final result = await _queryArchivePage(
       manager: manager,
-      purpose: purpose,
+      purpose: peerJid == null
+          ? _LinkedXmppMamQueryPurpose.accountDiscovery
+          : _LinkedXmppMamQueryPurpose.chatHistory,
       before: before,
-      after: after,
       withJid: peerJid,
-      start: start,
       end: end,
       onProgress: onProgress,
       pageSize: pageSize,

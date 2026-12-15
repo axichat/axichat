@@ -379,13 +379,6 @@ final class _EmailSyncStateChanged extends ChatEvent {
   List<Object?> get props => [state];
 }
 
-final class _ChatArchiveSupportChanged extends ChatEvent {
-  const _ChatArchiveSupportChanged();
-
-  @override
-  List<Object?> get props => const [];
-}
-
 final class _XmppConnectionStateChanged extends ChatEvent {
   const _XmppConnectionStateChanged(this.state);
 

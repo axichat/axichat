@@ -458,14 +458,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<_RoomSelfAvatarUpdated>(_onRoomSelfAvatarUpdated);
     on<_EmailSyncStateChanged>(_onEmailSyncStateChanged);
     on<_XmppConnectionStateChanged>(_onXmppConnectionStateChanged);
-    on<_ChatArchiveSupportChanged>((event, emit) {
-      final chat = state.chat;
-      if (chat != null && !_isLinkedXmppChat(chat)) {
-        emit(
-          state.copyWith(canRefreshConversation: _canRefreshConversation(chat)),
-        );
-      }
-    });
     on<ChatMessageFocused>(_onChatMessageFocused);
     on<ChatReadVisibilityChanged>(_onChatReadVisibilityChanged);
     on<ChatReadThresholdChanged>(_onChatReadThresholdChanged);
@@ -627,10 +619,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         _rosterSubscription = xmppService.rosterStream().listen(
           (items) => add(_RosterUpdated(items)),
         );
-        xmppService.syncedEditsReady.addListener(_archiveAvailabilityChanged);
-        _mamSupportSubscription = xmppService.mamSupportStream.listen(
-          (_) => _archiveAvailabilityChanged(),
-        );
         add(_XmppConnectionStateChanged(xmppService.connectionState));
         _connectivitySubscription = xmppService.connectivityStream.listen(
           (connectionState) =>
@@ -776,7 +764,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   StreamSubscription<EmailOriginalContentSnapshot>?
   _emailOriginalContentSubscription;
   StreamSubscription<ConnectionState>? _connectivitySubscription;
-  StreamSubscription<bool>? _mamSupportSubscription;
   StreamSubscription<Map<String, FileMetadataData?>>? _fileMetadataSubscription;
   Set<String> _trackedFileMetadataIds = const <String>{};
   final Map<String, ({PseudoMessageType type, Map<String, dynamic> data})>
@@ -1257,7 +1244,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         sessionMode.allowsRemoteActivity && xmppService != null;
     return _withRosterContactAvailability(
       source.copyWith(
-        canRefreshConversation: _canRefreshConversation(chat),
         canManageBlock:
             remoteActionsAvailable && xmppService.canManageChatBlock(chat),
       ),
@@ -1594,68 +1580,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
     } on Exception catch (error, stackTrace) {
       _log.safeFine(_mamHydrateFailedLogMessage, error, stackTrace);
-    }
-  }
-
-  void _archiveAvailabilityChanged() => add(const _ChatArchiveSupportChanged());
-
-  bool _canRefreshConversation(Chat chat) {
-    final account = chat.accountJid;
-    if (account == null ||
-        !sessionMode.allowsRemoteActivity ||
-        chat.isDetachedArchive) {
-      return false;
-    }
-    if (chat.defaultTransport.isEmail) return _emailService != null;
-    if (!_canPageXmppHistory(chat) || chat.type != ChatType.chat) return false;
-    if (_isLinkedXmppChat(chat)) {
-      return _linkedXmppAccountService?.canRefreshConversation(account) == true;
-    }
-    return _messageService.canRefreshChatFromMam(chat);
-  }
-
-  Future<bool> refreshConversation() async {
-    final chat = state.chat;
-    final account = chat?.accountJid;
-    if (chat == null ||
-        account == null ||
-        _chatsService.myJid == null ||
-        !_canRefreshConversation(chat)) {
-      return false;
-    }
-    try {
-      if (chat.defaultTransport.isEmail) {
-        final email = _emailService;
-        if (email == null) return false;
-        return await email.refreshAccountMessages(account);
-      }
-      if (_isLinkedXmppChat(chat)) {
-        final linked = _linkedXmppAccountService;
-        if (linked == null) return false;
-        await linked.refreshConversation(
-          chat,
-          sessionId: _chatArchiveSessionId,
-        );
-      } else {
-        if (account != _chatsService.myJid ||
-            !_messageService.protocolActionsReady) {
-          return false;
-        }
-        await _messageService.refreshChatFromMamForSession(
-          sessionId: _chatArchiveSessionId,
-          chat: chat,
-          pageSize: messageBatchSize,
-        );
-      }
-      return true;
-    } on XmppException {
-      return false;
-    } on LinkedXmppAccountException {
-      return false;
-    } on EmailServiceException {
-      return false;
-    } on TimeoutException {
-      return false;
     }
   }
 
@@ -2236,7 +2160,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   @override
   Future<void> close() async {
     _isClosing = true;
-    _xmppService?.syncedEditsReady.removeListener(_archiveAvailabilityChanged);
     _chatSettingActionsDetached.complete();
     _restageUnresolvedUnreadBoundarySeed();
     await Future.wait([
@@ -2258,8 +2181,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final emailOriginalContentSubscription = _emailOriginalContentSubscription;
     _emailOriginalContentSubscription = null;
     await _detachAndCancelSubscription(emailOriginalContentSubscription);
-    await _detachAndCancelSubscription(_mamSupportSubscription);
-    _mamSupportSubscription = null;
     final connectivitySubscription = _connectivitySubscription;
     _connectivitySubscription = null;
     await _detachAndCancelSubscription(connectivitySubscription);
@@ -2717,18 +2638,13 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         event.status == LinkedXmppAccountStatus.connected ||
         event.status == LinkedXmppAccountStatus.encryptionUnavailable;
     final canManageBlock = _xmppService?.canManageChatBlock(chat) == true;
-    final canRefresh = _canRefreshConversation(chat);
     if (!event.statusChanged) {
-      emit(
-        state.copyWith(
-          canManageBlock: canManageBlock,
-          canRefreshConversation: canRefresh,
-        ),
-      );
+      if (state.canManageBlock != canManageBlock) {
+        emit(state.copyWith(canManageBlock: canManageBlock));
+      }
       return;
     }
     if (state.canManageBlock != canManageBlock ||
-        state.canRefreshConversation != canRefresh ||
         state.xmppOmemoReady != omemoReady ||
         sessionBecameAvailable &&
             state.xmppHistoryPaginationState ==
@@ -2736,7 +2652,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       emit(
         state.copyWith(
           canManageBlock: canManageBlock,
-          canRefreshConversation: canRefresh,
           xmppOmemoReady: omemoReady,
           xmppHistoryPaginationState: sessionBecameAvailable
               ? _xmppPaginationStateFor(
@@ -6601,13 +6516,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           event.state == ConnectionState.connected,
     );
     final chat = state.chat;
-    final canRefresh = chat != null && _canRefreshConversation(chat);
     if (stateChanged ||
-        state.canRefreshConversation != canRefresh ||
         state.xmppHistoryPaginationState != nextXmppPaginationState) {
       emit(
         state.copyWith(
-          canRefreshConversation: canRefresh,
           xmppConnectionState: event.state,
           xmppHistoryPaginationState: nextXmppPaginationState,
         ),
