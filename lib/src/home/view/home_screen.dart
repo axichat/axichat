@@ -2495,9 +2495,11 @@ class _HomeContentState extends State<_HomeContent> {
   Future<T?> _showDetail<T>(Widget content, {required Object itemKey}) async {
     final navigator = _detailNavigator.currentState;
     if (navigator == null) return null;
-    final route = MaterialPageRoute<T>(
+    final route = PageRouteBuilder<T>(
       settings: RouteSettings(arguments: itemKey),
-      builder: (_) => content,
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+      pageBuilder: (_, _, _) => content,
     );
     final previous = _detail;
     setState(() => _detail = route);
