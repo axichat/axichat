@@ -455,26 +455,120 @@ abstract class _FolderNode<T extends MessageCollectionSyncItem>
       ? cached
       : incoming;
 
-  Future<T?> publishIfNewer(
-    T candidate,
-    bool Function() current, {
-    bool allowInsert = true,
-  }) async {
+  Future<T?> publishIfNewer(T candidate, bool Function() current) async {
     if (!current()) return null;
     await ensureNode();
     if (!current()) return null;
     final remote = await readItem(candidate.itemId, emitOperationEvents: false);
     if (!remote.success || !current()) return null;
-    final stored = remote.item;
-    if (stored == null && !allowInsert) return candidate;
-    if (stored != null) {
-      final winner = mergeRefreshedItem(candidate, cached: stored);
-      if (identical(winner, stored) ||
-          payloadToXml(candidate).toXml() == payloadToXml(stored).toXml()) {
-        return stored;
+    if (!_needsPublication(candidate, remote.item)) return remote.item;
+    return await publishConfirmedItem(candidate) ? candidate : null;
+  }
+
+  bool _needsPublication(T candidate, T? stored) =>
+      stored == null ||
+      (!identical(mergeRefreshedItem(candidate, cached: stored), stored) &&
+          payloadToXml(candidate).toXml() != payloadToXml(stored).toXml());
+
+  PubSubManager? get _pubsub =>
+      getAttributes().getManagerById<PubSubManager>(mox.pubsubManager);
+  mox.JID get _host => getAttributes().getConnectionSettings().jid.toBare();
+
+  Future<({bool success, mox.XMLNode? xml})> _readPayload(
+    String node,
+    String id,
+  ) async {
+    const failed = (success: false, xml: null);
+    final pubsub = _pubsub;
+    if (pubsub == null) return failed;
+    final result = await pubsub
+        .getItem(_host, node, id, emitOperationEvents: false)
+        .timeout(
+          PubSubManager.itemRequestTimeout,
+          onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
+        );
+    if (result.isType<mox.PubSubError>()) {
+      final error = result.get<mox.PubSubError>();
+      return (
+        success:
+            error is mox.ItemNotFoundError || error is mox.NoItemReturnedError,
+        xml: null,
+      );
+    }
+    final item = result.get<mox.PubSubItem>();
+    if (item.id != id || !_validEnvelope(item, node) || item.payload == null) {
+      return failed;
+    }
+    return (success: true, xml: item.payload);
+  }
+
+  bool _validEnvelope(mox.PubSubItem item, String node) =>
+      item.node == node && item.hasValidOwnerPublisher(_host);
+
+  Future<Map<String, MessageCollectionSyncPayload>?> _readReferences(
+    String node,
+    Iterable<String> ids,
+    bool Function() current, {
+    String? collectionId,
+  }) async {
+    final references = <String, MessageCollectionSyncPayload>{};
+    final pubsub = _pubsub;
+    if (pubsub == null) return null;
+    final pending = ids.toList();
+    for (var i = 0; i < pending.length; i += historyPageSize) {
+      if (!current()) return null;
+      final requested = pending.skip(i).take(historyPageSize).toSet();
+      final received = <String, mox.XMLNode?>{};
+      if (requested.length > 1) {
+        final response = await pubsub
+            .getItemsById(_host, node, requested, emitOperationEvents: false)
+            .timeout(
+              PubSubManager.itemRequestTimeout,
+              onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
+            );
+        if (!current()) return null;
+        if (response.isType<mox.PubSubError>()) {
+          final error = response.get<mox.PubSubError>();
+          if (error is! mox.ItemNotFoundError &&
+              error is! mox.NoItemReturnedError) {
+            return null;
+          }
+        } else {
+          for (final item in response.get<List<mox.PubSubItem>>()) {
+            if (!requested.contains(item.id) ||
+                received.containsKey(item.id) ||
+                !_validEnvelope(item, node)) {
+              return null;
+            }
+            received[item.id] = item.payload;
+          }
+        }
+      }
+      final missing = requested.where((id) => received[id] == null).toList();
+      for (var j = 0; j < missing.length; j += maxConcurrentItemRequests) {
+        if (!current()) return null;
+        final group = missing.skip(j).take(maxConcurrentItemRequests).toList();
+        final reads = await Future.wait(
+          group.map((id) => _readPayload(node, id)),
+        );
+        if (!current()) return null;
+        for (final (index, read) in reads.indexed) {
+          if (!read.success) return null;
+          if (read.xml case final xml?) received[group[index]] = xml;
+        }
+      }
+      for (final id in requested) {
+        final xml = received[id];
+        if (xml == null) continue;
+        final payload = MessageCollectionSyncPayload.fromXml(xml, itemId: id);
+        if (payload == null ||
+            (collectionId != null && payload.collectionId != collectionId)) {
+          return null;
+        }
+        references[id] = payload;
       }
     }
-    return await publishConfirmedItem(candidate) ? candidate : null;
+    return references;
   }
 
   @override
@@ -516,6 +610,37 @@ final class FolderContentsNode
     return ref?.collectionId == collectionId ? ref : null;
   }
 
+  Future<Map<String, MessageCollectionSyncPayload>?> _readFolderItems(
+    Iterable<String> ids,
+    bool Function() current,
+  ) => _readReferences(nodeId, ids, current, collectionId: collectionId);
+
+  Future<Map<String, MessageCollectionSyncPayload>> publishEdits(
+    Map<String, MessageCollectionSyncPayload> edits,
+    bool Function(String) pending,
+  ) async {
+    final confirmed = <String, MessageCollectionSyncPayload>{};
+    bool current() => edits.keys.any(pending);
+    if (!current()) return confirmed;
+    await ensureNode();
+    if (!current() || !nodeSession.configurationConfirmed) return confirmed;
+    final ids = edits.values.map((ref) => ref.itemId).toSet();
+    final stored = await _readFolderItems(ids, current);
+    if (stored == null) return confirmed;
+    for (final entry in edits.entries) {
+      if (!pending(entry.key)) continue;
+      final ref = entry.value;
+      final previous = stored[ref.itemId];
+      if (previous != null && !_needsPublication(ref, previous)) {
+        confirmed[entry.key] = previous;
+      } else if (await publishConfirmedItem(ref)) {
+        stored[ref.itemId] = ref;
+        confirmed[entry.key] = ref;
+      }
+    }
+    return confirmed;
+  }
+
   @override
   mox.XMLNode payloadToXml(MessageCollectionSyncPayload payload) =>
       payload.toXml();
@@ -526,6 +651,7 @@ final class MessageCollectionsPubSubManager
   MessageCollectionsPubSubManager({String maxItems = _defaultMaxItems})
     : super(folderCatalogNode, maxItems);
   final _contents = <String, FolderContentsNode>{};
+  int _importNotifications = 0;
   FolderContentsNode contents(String collectionId) {
     final id = FolderContentsNode.nodeFor(collectionId);
     return _contents.putIfAbsent(
@@ -577,6 +703,15 @@ final class MessageCollectionsPubSubManager
 
   @override
   Future<void> onXmppEvent(mox.XmppEvent event) async {
+    if (event is mox.PubSubNotificationEvent &&
+        event.item.node == nodeId &&
+        event.item.id == FolderLegacyImport.references &&
+        event.isFromPepOwner(
+          getAttributes().getConnectionSettings().jid.toBare(),
+        )) {
+      _importNotifications++;
+      return;
+    }
     final node = _eventContents(event);
     if (node == null) {
       await super.onXmppEvent(event);
@@ -612,48 +747,19 @@ final class FolderLegacyImport {
       xml.attributes['xmlns'] == folderCatalogNode &&
       xml.attributes['stage'] == id;
 
-  PubSubManager? get _pubsub =>
-      catalog.getAttributes().getManagerById<PubSubManager>(mox.pubsubManager);
-  mox.JID get _host =>
-      catalog.getAttributes().getConnectionSettings().jid.toBare();
-
-  Future<moxlib.Result<mox.PubSubError, mox.PubSubItem>> _readItem(
-    String node,
-    String id,
-  ) async {
-    final pubsub = _pubsub;
-    if (pubsub == null) return moxlib.Result(mox.UnknownPubSubError());
-    return pubsub
-        .getItem(_host, node, id, emitOperationEvents: false)
-        .timeout(
-          PubSubManager.itemRequestTimeout,
-          onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
-        );
-  }
-
   Future<bool?> complete(String stage) async {
-    final result = await _readItem(folderCatalogNode, stage);
-    if (result.isType<mox.PubSubError>()) {
-      final error = result.get<mox.PubSubError>();
-      return error is mox.ItemNotFoundError || error is mox.NoItemReturnedError
-          ? false
-          : null;
-    }
-    final item = result.get<mox.PubSubItem>();
-    return item.node == folderCatalogNode &&
-            item.id == stage &&
-            item.hasValidOwnerPublisher(_host) &&
-            item.payload != null &&
-            isMarker(item.payload!, stage)
-        ? true
-        : null;
+    final result = await catalog._readPayload(folderCatalogNode, stage);
+    if (!result.success) return null;
+    final xml = result.xml;
+    if (xml == null) return false;
+    return isMarker(xml, stage) ? true : null;
   }
 
   Future<bool> finish(String stage) async {
-    final pubsub = _pubsub;
+    final pubsub = catalog._pubsub;
     if (pubsub == null) return false;
     return pubsub.publishControlItem(
-      _host,
+      catalog._host,
       folderCatalogNode,
       stage,
       mox.XMLNode.xmlns(
@@ -669,162 +775,89 @@ final class FolderLegacyImport {
     );
   }
 
-  final _inventory = <FolderContentsNode, Set<String>>{};
-  final _insertions = <FolderContentsNode, Set<String>>{};
-
-  Iterable<List<String>> planPublications(
-    Map<String, MessageCollectionSyncPayload> references,
-  ) {
-    final entries = references.entries.toList()
-      ..sort((a, b) {
-        final date = b.value.updatedAt.compareTo(a.value.updatedAt);
-        if (date != 0) return date;
-        if (a.value.active != b.value.active) return a.value.active ? 1 : -1;
-        return a.key.compareTo(b.key);
-      });
-    final keysById = <String, List<String>>{};
-    for (final entry in entries) {
-      final id = entry.value.itemId;
-      final node = catalog.contents(entry.value.collectionId);
-      _insertions.putIfAbsent(node, () => {}).add(id);
-      keysById.putIfAbsent(id, () => []).add(entry.key);
-    }
-    return keysById.values.toList().reversed;
-  }
-
-  Future<MessageCollectionSyncPayload?> publishReference(
-    MessageCollectionSyncPayload reference,
+  Future<bool> copyFolder(
+    FolderContentsNode node,
+    List<MessageCollectionSyncPayload> items,
     bool Function() current,
+    Future<void> Function(List<MessageCollectionSyncPayload>) apply,
   ) async {
-    final node = catalog.contents(reference.collectionId);
+    await node.ensureNode();
+    if (!current() || !node.nodeSession.configurationConfirmed) return false;
+    final ids = await _ids(node.nodeId);
+    if (ids == null || !current()) return false;
+    final existing = ids.toSet();
     final limit = int.parse(node.maxItemsValue);
-    var ids = _inventory[node];
-    final id = reference.itemId;
-    var candidates = _insertions[node];
-    if (ids == null ||
-        (ids.length == limit - 1 &&
-            (candidates == null || candidates.contains(id)) &&
-            !ids.contains(id))) {
-      final existing = await _ids(node.nodeId);
-      if (existing == null || !current()) return null;
-      ids = _inventory[node] = existing.toSet();
-      if (candidates != null) {
-        candidates = candidates
-            .difference(ids)
-            .take((limit - ids.length).clamp(0, limit))
-            .toSet();
-        _insertions[node] = candidates;
+    items.sort((a, b) {
+      final date = a.updatedAt.compareTo(b.updatedAt);
+      return date != 0 ? date : a.itemId.compareTo(b.itemId);
+    });
+    for (var i = 0; i < items.length; i += node.historyPageSize) {
+      final batch = items.skip(i).take(node.historyPageSize);
+      final keys = batch.map((item) => item.itemId);
+      final stored = await node._readFolderItems(
+        keys.where(existing.contains),
+        current,
+      );
+      if (stored == null || !current()) return false;
+      final confirmed = <MessageCollectionSyncPayload>[];
+      int? checkedRevision;
+      for (final item in batch) {
+        if (!current()) return false;
+        final id = item.itemId;
+        final previous = stored[id];
+        if (previous != null && !node._needsPublication(item, previous)) {
+          confirmed.add(previous);
+          continue;
+        }
+        if (checkedRevision != catalog._importNotifications ||
+            !catalog.nodeSession.subscriptionReady) {
+          checkedRevision = catalog._importNotifications;
+          final finished = await complete(references);
+          if (finished == null || !current()) return false;
+          if (finished) {
+            final latest = await node._readFolderItems(keys, current);
+            if (latest == null || !current()) return false;
+            confirmed
+              ..clear()
+              ..addAll(latest.values);
+            break;
+          }
+        }
+        if (!existing.contains(id) && existing.length >= limit) continue;
+        if (!await node.publishConfirmedItem(item) || !current()) return false;
+        existing.add(id);
+        confirmed.add(item);
       }
+      await apply(confirmed);
     }
-    final allowInsert =
-        ids.length < limit && (candidates == null || candidates.contains(id));
-    final winner = await node.publishIfNewer(
-      reference,
-      current,
-      allowInsert: allowInsert,
-    );
-    if (winner != null && allowInsert) ids.add(id);
-    return winner;
+    return true;
   }
 
   Future<Map<String, MessageCollectionSyncPayload>?> readReferences(
     Iterable<String> ids,
     bool Function() current,
-  ) async {
-    final references = <String, MessageCollectionSyncPayload>{};
-    final pubsub = _pubsub;
-    if (pubsub == null) return null;
-    final pending = ids.toList();
-    for (var i = 0; i < pending.length; i += catalog.historyPageSize) {
-      if (!current()) return null;
-      final requested = pending.skip(i).take(catalog.historyPageSize).toSet();
-      final result = await pubsub
-          .getItemsById(
-            _host,
-            messageCollectionsPubSubNode,
-            requested,
-            emitOperationEvents: false,
-          )
-          .timeout(
-            PubSubManager.itemRequestTimeout,
-            onTimeout: () => moxlib.Result(mox.UnknownPubSubError()),
-          );
-      if (!current()) return null;
-      if (result.isType<mox.PubSubError>()) {
-        final error = result.get<mox.PubSubError>();
-        if (error is! mox.ItemNotFoundError &&
-            error is! mox.NoItemReturnedError) {
-          return null;
-        }
-        if (requested.length == 1) continue;
-      } else {
-        final seen = <String>{};
-        for (final item in result.get<List<mox.PubSubItem>>()) {
-          if (!requested.contains(item.id) ||
-              !seen.add(item.id) ||
-              !_validEnvelope(item)) {
-            return null;
-          }
-          final xml = item.payload;
-          if (xml == null) continue;
-          final payload = MessageCollectionSyncPayload.fromXml(
-            xml,
-            itemId: item.id,
-          );
-          if (payload == null) return null;
-          references[item.id] = payload;
-          requested.remove(item.id);
-        }
-      }
-      for (final id in requested) {
-        final result = await read(id);
-        if (!current() || !result.success) return null;
-        if (result.item case final MessageCollectionSyncPayload item) {
-          references[id] = item;
-        }
-      }
-    }
-    return references;
-  }
+  ) => catalog._readReferences(messageCollectionsPubSubNode, ids, current);
 
   Future<List<String>?> ids() async => (await _ids(
     messageCollectionsPubSubNode,
   ))?.where(_legacyItemId.hasMatch).toList();
 
   Future<List<String>?> _ids(String node) async {
-    final pubsub = _pubsub;
+    final pubsub = catalog._pubsub;
     if (pubsub == null) return null;
-    final result = await pubsub.getItemIds(_host, node);
+    final result = await pubsub.getItemIds(catalog._host, node);
     if (result.error is mox.ItemNotFoundError && result.itemIds.isEmpty) {
       return [];
     }
     return result.isComplete && result.error == null ? result.itemIds : null;
   }
 
-  Future<({bool success, MessageCollectionSyncItem? item})> read(
-    String id,
-  ) async {
-    final result = await _readItem(messageCollectionsPubSubNode, id);
-    if (result.isType<mox.PubSubError>()) {
-      final error = result.get<mox.PubSubError>();
-      return (
-        success:
-            error is mox.ItemNotFoundError || error is mox.NoItemReturnedError,
-        item: null,
-      );
-    }
-    final item = result.get<mox.PubSubItem>();
-    final xml = item.payload;
-    if (item.id != id || !_validEnvelope(item) || xml == null) {
-      return (success: false, item: null);
-    }
-    final payload = MessageCollectionRecordSyncPayload.isDefinitionId(id)
-        ? MessageCollectionRecordSyncPayload.fromXml(xml, itemId: id)
-        : MessageCollectionSyncPayload.fromXml(xml, itemId: id);
+  Future<({bool success, MessageCollectionRecordSyncPayload? item})>
+  readDefinition(String id) async {
+    final result = await catalog._readPayload(messageCollectionsPubSubNode, id);
+    final xml = result.xml;
+    if (xml == null) return (success: result.success, item: null);
+    final payload = MessageCollectionRecordSyncPayload.fromXml(xml, itemId: id);
     return (success: payload != null, item: payload);
   }
-
-  bool _validEnvelope(mox.PubSubItem item) =>
-      item.node == messageCollectionsPubSubNode &&
-      item.hasValidOwnerPublisher(_host);
 }
