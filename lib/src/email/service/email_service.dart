@@ -6553,6 +6553,10 @@ class EmailService {
       return EmailSubmissionNotSubmitted(error);
     } on SqliteException catch (error) {
       return EmailSubmissionNotSubmitted(error);
+    } on DriftRemoteException catch (error) {
+      final cause = error.remoteCause;
+      if (cause is! SqliteException) rethrow;
+      return EmailSubmissionNotSubmitted(cause);
     } on FormatException catch (error) {
       return EmailSubmissionNotSubmitted(error);
     } on TimeoutException catch (error) {
@@ -6580,6 +6584,9 @@ class EmailService {
     } on FileSystemException catch (error, stackTrace) {
       _log.warning('Failed to record accepted email.', error, stackTrace);
     } on SqliteException catch (error, stackTrace) {
+      _log.warning('Failed to record accepted email.', error, stackTrace);
+    } on DriftRemoteException catch (error, stackTrace) {
+      if (error.remoteCause is! SqliteException) rethrow;
       _log.warning('Failed to record accepted email.', error, stackTrace);
     } on FormatException catch (error, stackTrace) {
       _log.warning('Failed to record accepted email.', error, stackTrace);

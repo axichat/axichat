@@ -23,6 +23,7 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:delta_ffi/delta_safe.dart';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show Value;
+import 'package:drift/isolate.dart' show DriftRemoteException;
 import 'package:logging/logging.dart';
 import 'package:sqlite3/common.dart' show SqliteException;
 import 'package:path/path.dart' as p;
@@ -2740,6 +2741,10 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       return EmailSubmissionNotSubmitted(error);
     } on SqliteException catch (error) {
       return EmailSubmissionNotSubmitted(error);
+    } on DriftRemoteException catch (error) {
+      final cause = error.remoteCause;
+      if (cause is! SqliteException) rethrow;
+      return EmailSubmissionNotSubmitted(cause);
     } on FormatException catch (error) {
       return EmailSubmissionNotSubmitted(error);
     } on TimeoutException catch (error) {
@@ -2796,6 +2801,9 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     } on FileSystemException catch (error, stackTrace) {
       _log.warning('Failed to record accepted email.', error, stackTrace);
     } on SqliteException catch (error, stackTrace) {
+      _log.warning('Failed to record accepted email.', error, stackTrace);
+    } on DriftRemoteException catch (error, stackTrace) {
+      if (error.remoteCause is! SqliteException) rethrow;
       _log.warning('Failed to record accepted email.', error, stackTrace);
     } on FormatException catch (error, stackTrace) {
       _log.warning('Failed to record accepted email.', error, stackTrace);

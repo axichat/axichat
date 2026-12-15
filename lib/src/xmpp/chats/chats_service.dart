@@ -277,8 +277,11 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     } on XmppAbortedException {
       return;
     } on XmppUnknownException catch (error, stackTrace) {
-      if (error.wrapped is! FileSystemException &&
-          error.wrapped is! SqliteException) {
+      final cause = error.wrapped;
+      if (cause is! FileSystemException &&
+          cause is! SqliteException &&
+          !(cause is DriftRemoteException &&
+              cause.remoteCause is SqliteException)) {
         rethrow;
       }
       _chatsLog.warning(
