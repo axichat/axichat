@@ -5,6 +5,8 @@ import 'package:axichat/src/common/ui/axi_spacing.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AxiSizing extends ThemeExtension<AxiSizing> {
+  static const double listEndItemHeightFactor = 1.5;
+
   const AxiSizing({
     this.authFormMaxWidth = 400,
     this.inputHeight = 48,

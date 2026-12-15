@@ -672,8 +672,17 @@ class _ChatMessageListState extends State<_ChatMessageList> {
                                   onRegister: _registerRow,
                                   onUnregister: _unregisterRow,
                                 );
-                                return KeyedSubtree(
+                                return Align(
                                   key: ValueKey<String>(items[index].id),
+                                  alignment: widget.showSearchResults
+                                      ? Alignment.topCenter
+                                      : Alignment.bottomCenter,
+                                  heightFactor:
+                                      showHistoryFooter &&
+                                          (widget.exhausted || failed) &&
+                                          index == items.length - 1
+                                      ? AxiSizing.listEndItemHeightFactor
+                                      : null,
                                   child: _isKeyboardHistoryItem(items[index])
                                       ? _ChatHistoryRow(
                                           item: items[index],

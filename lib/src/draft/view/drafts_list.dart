@@ -477,52 +477,59 @@ class _DraftsListBody extends StatelessWidget {
                   deletingDraftIds.contains(draft.id) ||
                   duplicatingDraftIds.contains(draft.id) ||
                   sendingDraftIds.contains(draft.id));
-          return ListItemPadding(
-            padding: EdgeInsets.symmetric(
-              horizontal: horizontalPadding,
-              vertical: desktop ? 0 : spacing.xs,
-            ),
-            child: _DraftListTile(
-              draft: draft,
-              issue: issue,
-              focusNode: focusNode,
-              busy: busy,
-              retrying: retrying,
-              onTap: busy || retrying || draft == null
-                  ? null
-                  : () => onOpenDraft(draft.id),
-              actions: [
-                if (draft != null) ...[
-                  AxiMenuAction(
-                    key: (draft.id, 'duplicate'),
-                    label: l10n.draftDuplicate,
-                    icon: LucideIcons.copy,
-                    enabled:
-                        !busy &&
-                        !retrying &&
-                        !draft.hasConflict &&
-                        draft.causalToken != null,
-                    onPressed: () => unawaited(onDuplicateDraft(draft)),
-                  ),
-                  AxiMenuAction(
-                    key: (draft.id, 'delete'),
-                    label: l10n.commonDelete,
-                    icon: LucideIcons.trash2,
-                    destructive: true,
-                    enabled: !busy && !retrying,
-                    onPressed: () => unawaited(onDeleteDraft(draft.id)),
-                  ),
+          return Align(
+            alignment: Alignment.topCenter,
+            heightFactor:
+                showFooter && index == listIssues.length + items.length - 1
+                ? AxiSizing.listEndItemHeightFactor
+                : null,
+            child: ListItemPadding(
+              padding: EdgeInsets.symmetric(
+                horizontal: horizontalPadding,
+                vertical: desktop ? 0 : spacing.xs,
+              ),
+              child: _DraftListTile(
+                draft: draft,
+                issue: issue,
+                focusNode: focusNode,
+                busy: busy,
+                retrying: retrying,
+                onTap: busy || retrying || draft == null
+                    ? null
+                    : () => onOpenDraft(draft.id),
+                actions: [
+                  if (draft != null) ...[
+                    AxiMenuAction(
+                      key: (draft.id, 'duplicate'),
+                      label: l10n.draftDuplicate,
+                      icon: LucideIcons.copy,
+                      enabled:
+                          !busy &&
+                          !retrying &&
+                          !draft.hasConflict &&
+                          draft.causalToken != null,
+                      onPressed: () => unawaited(onDuplicateDraft(draft)),
+                    ),
+                    AxiMenuAction(
+                      key: (draft.id, 'delete'),
+                      label: l10n.commonDelete,
+                      icon: LucideIcons.trash2,
+                      destructive: true,
+                      enabled: !busy && !retrying,
+                      onPressed: () => unawaited(onDeleteDraft(draft.id)),
+                    ),
+                  ],
+                  if (issue != null && (issue.issue.canRetry || retrying))
+                    AxiMenuAction(
+                      key: issue.revision,
+                      label: l10n.commonRetry,
+                      icon: LucideIcons.refreshCw,
+                      enabled: !busy && !retrying && context.canEditSynced,
+                      loading: retrying,
+                      onPressed: () => unawaited(onRetryDraftSync(issue)),
+                    ),
                 ],
-                if (issue != null && (issue.issue.canRetry || retrying))
-                  AxiMenuAction(
-                    key: issue.revision,
-                    label: l10n.commonRetry,
-                    icon: LucideIcons.refreshCw,
-                    enabled: !busy && !retrying && context.canEditSynced,
-                    loading: retrying,
-                    onPressed: () => unawaited(onRetryDraftSync(issue)),
-                  ),
-              ],
+              ),
             ),
           );
         },

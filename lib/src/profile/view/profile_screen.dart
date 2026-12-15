@@ -971,19 +971,24 @@ class _SettingsJumpMenu extends StatelessWidget {
     return ValueListenableBuilder<FocusNode?>(
       valueListenable: visibleSection,
       builder: (context, current, child) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: context.spacing.xs,
-          children: [
-            for (final (node, label) in sections)
-              AxiListButton(
-                selected: current == null
-                    ? node == sections.first.$1
-                    : current == node,
-                onPressed: () => _jumpTo(context, node),
-                child: Text(label),
-              ),
-          ],
+        return Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: IntrinsicWidth(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: context.spacing.xs,
+              children: [
+                for (final (node, label) in sections)
+                  AxiListButton(
+                    selected: current == null
+                        ? node == sections.first.$1
+                        : current == node,
+                    onPressed: () => _jumpTo(context, node),
+                    child: Text(label, textAlign: TextAlign.end),
+                  ),
+              ],
+            ),
+          ),
         );
       },
     );
