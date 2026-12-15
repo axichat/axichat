@@ -3369,7 +3369,13 @@ class EmailService {
     int generation,
   ) async {
     _requireLocalSenderNameSession(generation);
-    final binding = await _externalAccountBinding(address);
+    final _EmailAccountBinding binding;
+    try {
+      binding = await _externalAccountBinding(address);
+    } on DriftRemoteException catch (error) {
+      if (error.remoteCause is! SqliteException) rethrow;
+      throw ExternalEmailAccountFailure.storage;
+    }
     if (!await _transport.isConfigured(accountId: binding.deltaAccountId)) {
       throw ExternalEmailAccountFailure.unavailable;
     }
