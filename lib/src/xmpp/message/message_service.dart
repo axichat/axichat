@@ -4970,15 +4970,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return true;
     }
 
-    final remaining = saved?.cast<String>().toList() ?? <String>[];
-    final dates = <String, DateTime>{};
+    final keys = saved?.cast<String>().toList() ?? <String>[];
+    final candidates = <String, MessageCollectionSyncPayload>{};
     if (saved == null) {
       final complete = await importer.complete(FolderLegacyImport.references);
       if (complete == null) throw XmppSyncIncompleteException();
       if (!complete) {
         final ids = await importer.ids();
         if (ids == null) throw XmppSyncIncompleteException();
-        remaining
+        keys
           ..addAll(
             ids.where(
               (id) => !MessageCollectionRecordSyncPayload.isDefinitionId(id),
@@ -4986,39 +4986,40 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           )
           ..add(FolderLegacyImport.references);
       }
-      final counts = <String, int>{};
+      final localIds = <String, Set<String>>{};
       final limit = int.parse(manager.maxItemsValue);
       for (final row in local) {
+        requireCurrent();
         if (isInternalArchiveStorageJid(row.chatId)) continue;
-        final count = counts[row.collectionId] ?? 0;
-        if (count >= limit) continue;
-        if (local.length > limit &&
-            await _buildMessageCollectionPayload(row) == null) {
-          continue;
-        }
-        counts[row.collectionId] = count + 1;
-        final key = _membershipQueueKey(row);
-        dates[key] = row.addedAt;
-        remaining.add(key);
+        final ids = localIds.putIfAbsent(row.collectionId, () => {});
+        if (ids.length >= limit) continue;
+        final item = await _buildMessageCollectionPayload(row);
+        if (item == null) continue;
+        ids.add(item.itemId);
+        candidates[_membershipQueueKey(row)] = item;
+      }
+    } else {
+      for (final key in keys.where((key) => key.startsWith('['))) {
+        requireCurrent();
+        final row = await _queuedFolderMembership(jsonDecode(key) as List);
+        if (row == null || isInternalArchiveStorageJid(row.chatId)) continue;
+        final item = await _buildMessageCollectionPayload(row);
+        if (item != null) candidates[key] = item;
       }
     }
-    final finishRemote = remaining.remove(FolderLegacyImport.references);
+    final finishRemote = keys.remove(FolderLegacyImport.references);
     final remote = await importer.readReferences(
-      remaining.where((key) => !key.startsWith('[')),
+      keys.where((key) => !key.startsWith('[')),
       current,
     );
     requireCurrent();
     if (remote == null) throw XmppSyncIncompleteException();
     remote.removeWhere((_, item) => isInternalArchiveStorageJid(item.chatId));
-    remaining.removeWhere(
-      (key) => !key.startsWith('[') && !remote.containsKey(key),
-    );
-    if (saved == null) {
-      for (final entry in remote.entries) {
-        dates[entry.key] = entry.value.updatedAt;
-      }
-      remaining.sort((a, b) => dates[b]!.compareTo(dates[a]!));
-    }
+    candidates.addAll(remote);
+    final remaining = importer
+        .planPublications(candidates)
+        .map((versions) => versions.first)
+        .toList();
     Future<void> checkpoint({bool finished = false}) =>
         _dbOp<XmppStateStore>((store) async {
           requireCurrent();
@@ -11030,6 +11031,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     bool current() => epoch == lifecycleEpoch && protocolActionsReady;
     final replay = manager.legacyImport;
+    final references = <String, MessageCollectionSyncPayload>{};
     if (hashes.any(
       (id) => !MessageCollectionRecordSyncPayload.isDefinitionId(id),
     )) {
@@ -11041,14 +11043,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           chatId: row.chatId,
           messageReferenceId: row.messageReferenceId,
         );
-        if (hashes.contains(id)) {
-          legacy[id] = [row.collectionId, row.chatId, row.messageReferenceId];
-        }
+        if (!hashes.contains(id)) continue;
+        legacy[id] = [row.collectionId, row.chatId, row.messageReferenceId];
+        if (!current()) return;
+        final reference = await _buildMessageCollectionPayload(row);
+        if (reference != null) references[id] = reference;
       }
     }
     final ordered = [
       ...pendingPublishes.keys.where((id) => !hashes.contains(id)),
-      ...legacy.keys,
+      ...legacy.keys.where(MessageCollectionRecordSyncPayload.isDefinitionId),
+      for (final versions in replay.planPublications(references)) ...versions,
       ...hashes.where((id) => !legacy.containsKey(id)),
     ];
     for (final itemId in ordered) {

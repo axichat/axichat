@@ -670,6 +670,27 @@ final class FolderLegacyImport {
   }
 
   final _inventory = <FolderContentsNode, Set<String>>{};
+  final _insertions = <FolderContentsNode, Set<String>>{};
+
+  Iterable<List<String>> planPublications(
+    Map<String, MessageCollectionSyncPayload> references,
+  ) {
+    final entries = references.entries.toList()
+      ..sort((a, b) {
+        final date = b.value.updatedAt.compareTo(a.value.updatedAt);
+        if (date != 0) return date;
+        if (a.value.active != b.value.active) return a.value.active ? 1 : -1;
+        return a.key.compareTo(b.key);
+      });
+    final keysById = <String, List<String>>{};
+    for (final entry in entries) {
+      final id = entry.value.itemId;
+      final node = catalog.contents(entry.value.collectionId);
+      _insertions.putIfAbsent(node, () => {}).add(id);
+      keysById.putIfAbsent(id, () => []).add(entry.key);
+    }
+    return keysById.values.toList().reversed;
+  }
 
   Future<MessageCollectionSyncPayload?> publishReference(
     MessageCollectionSyncPayload reference,
@@ -679,18 +700,30 @@ final class FolderLegacyImport {
     final limit = int.parse(node.maxItemsValue);
     var ids = _inventory[node];
     final id = reference.itemId;
-    if (ids == null || (ids.length == limit - 1 && !ids.contains(id))) {
+    var candidates = _insertions[node];
+    if (ids == null ||
+        (ids.length == limit - 1 &&
+            (candidates == null || candidates.contains(id)) &&
+            !ids.contains(id))) {
       final existing = await _ids(node.nodeId);
       if (existing == null || !current()) return null;
       ids = _inventory[node] = existing.toSet();
+      if (candidates != null) {
+        candidates = candidates
+            .difference(ids)
+            .take((limit - ids.length).clamp(0, limit))
+            .toSet();
+        _insertions[node] = candidates;
+      }
     }
-    if (ids.length >= limit && !ids.contains(id)) return reference;
+    final allowInsert =
+        ids.length < limit && (candidates == null || candidates.contains(id));
     final winner = await node.publishIfNewer(
       reference,
       current,
-      allowInsert: ids.length < limit,
+      allowInsert: allowInsert,
     );
-    if (winner != null) ids.add(id);
+    if (winner != null && allowInsert) ids.add(id);
     return winner;
   }
 
@@ -725,11 +758,22 @@ final class FolderLegacyImport {
         }
         if (requested.length == 1) continue;
       } else {
+        final seen = <String>{};
         for (final item in result.get<List<mox.PubSubItem>>()) {
-          if (!requested.remove(item.id)) return null;
-          final payload = _parseItem(item);
-          if (payload is! MessageCollectionSyncPayload) return null;
+          if (!requested.contains(item.id) ||
+              !seen.add(item.id) ||
+              !_validEnvelope(item)) {
+            return null;
+          }
+          final xml = item.payload;
+          if (xml == null) continue;
+          final payload = MessageCollectionSyncPayload.fromXml(
+            xml,
+            itemId: item.id,
+          );
+          if (payload == null) return null;
           references[item.id] = payload;
+          requested.remove(item.id);
         }
       }
       for (final id in requested) {
@@ -770,19 +814,17 @@ final class FolderLegacyImport {
       );
     }
     final item = result.get<mox.PubSubItem>();
-    final payload = item.id == id ? _parseItem(item) : null;
+    final xml = item.payload;
+    if (item.id != id || !_validEnvelope(item) || xml == null) {
+      return (success: false, item: null);
+    }
+    final payload = MessageCollectionRecordSyncPayload.isDefinitionId(id)
+        ? MessageCollectionRecordSyncPayload.fromXml(xml, itemId: id)
+        : MessageCollectionSyncPayload.fromXml(xml, itemId: id);
     return (success: payload != null, item: payload);
   }
 
-  MessageCollectionSyncItem? _parseItem(mox.PubSubItem item) {
-    final xml = item.payload;
-    if (xml == null ||
-        item.node != messageCollectionsPubSubNode ||
-        !item.hasValidOwnerPublisher(_host)) {
-      return null;
-    }
-    return MessageCollectionRecordSyncPayload.isDefinitionId(item.id)
-        ? MessageCollectionRecordSyncPayload.fromXml(xml, itemId: item.id)
-        : MessageCollectionSyncPayload.fromXml(xml, itemId: item.id);
-  }
+  bool _validEnvelope(mox.PubSubItem item) =>
+      item.node == messageCollectionsPubSubNode &&
+      item.hasValidOwnerPublisher(_host);
 }
