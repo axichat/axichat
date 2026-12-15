@@ -4798,50 +4798,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     'folder_import_remaining_v1',
   );
 
-  static final _importRetention = XmppStateStore.registerKey(
-    'folder_import_retention',
-  );
-  static final _replayRetention = XmppStateStore.registerKey(
-    'folder_replay_retention',
-  );
-
-  Future<FolderLegacyImport> _folderImporter(
-    MessageCollectionsPubSubManager manager,
-    RegisteredStateKey key,
-  ) => _dbOpReturning<XmppStateStore, FolderLegacyImport>((store) {
-    final importer = manager.legacyImport;
-    final saved = store.read(key: key);
-    if (saved == null) return importer;
-    if (saved is! Map) throw XmppSyncIncompleteException();
-    for (final entry in saved.entries) {
-      final id = entry.key;
-      if (id is! String) throw XmppSyncIncompleteException();
-      final item = _storedFolderReference(id, entry.value);
-      if (item == null || isInternalArchiveStorageJid(item.chatId)) {
-        throw XmppSyncIncompleteException();
-      }
-      importer.retain(item);
-    }
-    return importer;
-  });
-
-  Future<bool> _confirmFolderRetention(
-    FolderLegacyImport importer,
-    RegisteredStateKey key,
-    bool Function() current,
-  ) => importer.confirmRetention(
-    current,
-    checkpoint: (items) => _dbOpReturning<XmppStateStore, void>((store) async {
-      if (!current()) throw XmppAbortedException();
-      if (!await store.write(
-        key: key,
-        value: {for (final item in items) item.itemId: item.toXml().attributes},
-      )) {
-        throw XmppSyncIncompleteException();
-      }
-    }),
-  );
-
   bool hasOlderCollectionItems(String collectionId) =>
       protocolActionsReady &&
       pubSubSupport.canUsePepNodes &&
@@ -5032,41 +4988,61 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     });
     requireCurrent();
     if (saved != null && saved.isEmpty) return;
-    final importer = await _folderImporter(manager, _importRetention);
-    requireCurrent();
-    late final List<String> remaining;
-    if (saved == null) {
-      final complete = await importer.complete(FolderLegacyImport.references);
-      if (complete == null) throw XmppSyncIncompleteException();
-      final ids = complete ? <String>[] : await importer.ids();
-      if (ids == null) throw XmppSyncIncompleteException();
-      final retained = <String, List<String>>{};
-      final limit = int.parse(manager.maxItemsValue);
-      for (final row in local) {
-        final keys = retained.putIfAbsent(row.collectionId, () => []);
-        if (keys.length >= limit) continue;
-        if (local.length > limit &&
-            await _buildMessageCollectionPayload(row) == null) {
-          continue;
-        }
-        keys.add(_membershipQueueKey(row));
-      }
-      remaining = [
-        ...ids.where(
-          (id) => !MessageCollectionRecordSyncPayload.isDefinitionId(id),
-        ),
-        for (final keys in retained.values) ...keys.reversed,
-        if (!complete) FolderLegacyImport.references,
-      ];
-    } else {
-      remaining = saved.cast<String>().toList();
-    }
+    final importer = manager.legacyImport;
     bool current() {
       requireCurrent();
       return true;
     }
 
+    final remaining = saved?.cast<String>().toList() ?? <String>[];
+    final dates = <String, DateTime>{};
+    if (saved == null) {
+      final complete = await importer.complete(FolderLegacyImport.references);
+      if (complete == null) throw XmppSyncIncompleteException();
+      if (!complete) {
+        final ids = await importer.ids();
+        if (ids == null) throw XmppSyncIncompleteException();
+        remaining
+          ..addAll(
+            ids.where(
+              (id) => !MessageCollectionRecordSyncPayload.isDefinitionId(id),
+            ),
+          )
+          ..add(FolderLegacyImport.references);
+      }
+      final counts = <String, int>{};
+      final limit = int.parse(manager.maxItemsValue);
+      for (final row in local) {
+        if (isInternalArchiveStorageJid(row.chatId)) continue;
+        final count = counts[row.collectionId] ?? 0;
+        if (count >= limit) continue;
+        if (local.length > limit &&
+            await _buildMessageCollectionPayload(row) == null) {
+          continue;
+        }
+        counts[row.collectionId] = count + 1;
+        final key = _membershipQueueKey(row);
+        dates[key] = row.addedAt;
+        remaining.add(key);
+      }
+    }
     final finishRemote = remaining.remove(FolderLegacyImport.references);
+    final remote = await importer.readReferences(
+      remaining.where((key) => !key.startsWith('[')),
+      current,
+    );
+    requireCurrent();
+    if (remote == null) throw XmppSyncIncompleteException();
+    remote.removeWhere((_, item) => isInternalArchiveStorageJid(item.chatId));
+    remaining.removeWhere(
+      (key) => !key.startsWith('[') && !remote.containsKey(key),
+    );
+    if (saved == null) {
+      for (final entry in remote.entries) {
+        dates[entry.key] = entry.value.updatedAt;
+      }
+      remaining.sort((a, b) => dates[b]!.compareTo(dates[a]!));
+    }
     Future<void> checkpoint({bool finished = false}) =>
         _dbOp<XmppStateStore>((store) async {
           requireCurrent();
@@ -5094,18 +5070,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               ? null
               : await _buildMessageCollectionPayload(row);
         } else {
-          final result = await importer.read(key);
-          if (!result.success) throw XmppSyncIncompleteException();
-          reference = result.item as MessageCollectionSyncPayload?;
+          reference = remote[key];
         }
-        if (reference == null ||
-            isInternalArchiveStorageJid(reference.chatId)) {
-          continue;
+        if (reference case final MessageCollectionSyncPayload item) {
+          final winner = await _messageCollectionPublicationQueue.run(() async {
+            requireCurrent();
+            return importer.publishReference(item, current);
+          });
+          requireCurrent();
+          if (winner == null) throw XmppSyncIncompleteException();
+          if (!localKey || !identical(item, winner)) imported.add(winner);
         }
-        final winner = await importer.publishReference(reference, current);
-        requireCurrent();
-        if (winner == null) throw XmppSyncIncompleteException();
-        if (!localKey || !identical(reference, winner)) imported.add(winner);
       }
       if (imported.isNotEmpty) {
         await _messageCollectionHistoryQueue.run(() async {
@@ -5114,16 +5089,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         });
       }
       remaining.removeRange(0, batch.length);
-      if (!importer.hasPendingRetention && remaining.isNotEmpty) {
-        await checkpoint();
-      }
+      if (remaining.isNotEmpty) await checkpoint();
     }
-    if (importer.hasPendingRetention &&
-        !await _messageCollectionPublicationQueue.run(
-          () => _confirmFolderRetention(importer, _importRetention, current),
-        )) {
-      throw XmppSyncIncompleteException();
-    }
+    requireCurrent();
     if (finishRemote && !await importer.finish(FolderLegacyImport.references)) {
       throw XmppSyncIncompleteException();
     }
@@ -10967,15 +10935,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       for (final id in _pendingMessageCollectionPublishes.keys)
         if (!completed.contains(id)) id,
     ];
-    await _dbOp<XmppStateStore>((ss) async {
-      if (epoch != lifecycleEpoch) throw XmppAbortedException();
-      if (!await ss.write(
-        key: _messageCollectionSyncPendingPublishesKey,
-        value: pending,
-      )) {
-        throw XmppSyncIncompleteException();
-      }
-    }, awaitDatabase: true);
+    try {
+      final written = await _dbOpReturning<XmppStateStore, bool>((store) {
+        if (epoch != lifecycleEpoch) throw XmppAbortedException();
+        return store.write(
+          key: _messageCollectionSyncPendingPublishesKey,
+          value: pending,
+        );
+      });
+      if (!written) throw XmppMessageException();
+    } on XmppUnknownException catch (error) {
+      throw XmppMessageException(error);
+    }
   }
 
   Future<void> _queueMessageCollectionPublish(
@@ -11082,12 +11053,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
     }
     bool current() => epoch == lifecycleEpoch && protocolActionsReady;
-    FolderLegacyImport? replay;
-    final awaitingRetention = <String, Object>{};
+    final replay = manager.legacyImport;
     if (hashes.any(
       (id) => !MessageCollectionRecordSyncPayload.isDefinitionId(id),
     )) {
-      replay = await _folderImporter(manager, _replayRetention);
       for (final row in await _localMessageCollectionEntries(
         includeInactive: true,
       )) {
@@ -11101,10 +11070,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         }
       }
     }
-    for (final entry in pendingPublishes.entries) {
+    final ordered = [
+      ...pendingPublishes.keys.where((id) => !hashes.contains(id)),
+      ...legacy.keys,
+      ...hashes.where((id) => !legacy.containsKey(id)),
+    ];
+    for (final itemId in ordered) {
       if (epoch != lifecycleEpoch) return;
-      final itemId = entry.key;
-      final version = entry.value;
+      final version = pendingPublishes[itemId]!;
       if (!identical(
         _pendingMessageCollectionPublishes[itemId]?.version,
         version,
@@ -11147,28 +11120,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           if (reference == null) continue;
           if (!current()) return;
           final winner = historical
-              ? await replay!.publishReference(reference, current)
+              ? await replay.publishReference(reference, current)
               : await manager
                     .contents(reference.collectionId)
                     .publishIfNewer(reference, current);
           if (winner == null) continue;
           if (!identical(winner, reference)) {
             await _messageCollectionHistoryQueue.run(() async {
-              if (current()) await _importFolderReferences([winner]);
+              if (epoch != lifecycleEpoch) throw XmppAbortedException();
+              await _importFolderReferences([winner]);
             });
           }
         }
       }
-      if (historical &&
-          !MessageCollectionRecordSyncPayload.isDefinitionId(itemId)) {
-        awaitingRetention[itemId] = version;
-        continue;
-      }
       await _clearPendingMessageCollectionPublishes({itemId: version}, epoch);
-    }
-    if (replay != null &&
-        await _confirmFolderRetention(replay, _replayRetention, current)) {
-      await _clearPendingMessageCollectionPublishes(awaitingRetention, epoch);
     }
     if (epoch != lifecycleEpoch) return;
     _armMessageCollectionPublicationTimer();
