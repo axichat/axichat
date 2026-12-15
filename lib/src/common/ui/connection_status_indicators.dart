@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
@@ -11,6 +12,7 @@ import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:lucide_icons_flutter/lucide_icons_400.dart';
+import 'package:lucide_icons_flutter/lucide_icons_600.dart';
 import 'package:material_ui/material_ui.dart' hide ConnectionState;
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -39,8 +41,9 @@ class ConnectionStatusIndicators extends StatelessWidget {
     final l10n = context.l10n;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final chatStatus = _chatStatusData(l10n);
-    final emailStatus = _emailStatusData(l10n);
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
+    final chatStatus = _chatStatusData(l10n, desktop: desktop);
+    final emailStatus = _emailStatusData(l10n, desktop: desktop);
     final interStatusSpacing =
         chatStatus.showsText(showTransportLabels) ||
             emailStatus.showsText(showTransportLabels)
@@ -100,7 +103,10 @@ class ConnectionStatusIndicators extends StatelessWidget {
     );
   }
 
-  _CapabilityStatusData _chatStatusData(AppLocalizations l10n) {
+  _CapabilityStatusData _chatStatusData(
+    AppLocalizations l10n, {
+    required bool desktop,
+  }) {
     final level = networkUnavailable
         ? _CapabilityLevel.offline
         : switch (xmppState) {
@@ -110,17 +116,22 @@ class ConnectionStatusIndicators extends StatelessWidget {
             _ => _CapabilityLevel.offline,
           };
     return _CapabilityStatusData(
-      icon: LucideIcons400.messageCircle,
+      icon: desktop
+          ? LucideIcons400.messageCircle
+          : LucideIcons600.messageCircle,
       label: l10n.sessionCapabilityChat,
       status: _chatStatusLabel(l10n),
       level: level,
     );
   }
 
-  _CapabilityStatusData _emailStatusData(AppLocalizations l10n) {
+  _CapabilityStatusData _emailStatusData(
+    AppLocalizations l10n, {
+    required bool desktop,
+  }) {
     final level = _emailLevel();
     return _CapabilityStatusData(
-      icon: LucideIcons400.mail,
+      icon: desktop ? LucideIcons400.mail : LucideIcons600.mail,
       label: l10n.sessionCapabilityEmail,
       status: _emailStatusLabel(l10n),
       level: level,
