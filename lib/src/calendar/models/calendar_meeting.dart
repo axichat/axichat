@@ -35,6 +35,9 @@ enum MeetingLifecycle {
   cancelled,
   invalid;
 
+  bool showWithSchedule({required bool hasEnded}) =>
+      !hasEnded || (this != scheduled && this != needsAction);
+
   bool get isScheduled =>
       this == MeetingLifecycle.scheduled ||
       this == MeetingLifecycle.accepted ||

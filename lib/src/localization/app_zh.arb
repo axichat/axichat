@@ -3839,6 +3839,7 @@
   "meetingDateRangeInvalid": "结束时间必须晚于开始时间。",
   "meetingRemovedRecipientsHelp": "发送此更新时，这些参与者将收到取消通知。",
   "meetingPeopleLabel": "参与人员",
+  "meetingGuestRoleRequired": "请在“来宾角色”中为每位来宾选择“必需”或“可选”。",
   "meetingGuestRolesLabel": "来宾角色",
   "meetingGuestAddressHint": "添加任意电子邮件地址",
   "meetingRequestResponsesLabel": "请来宾回复",

@@ -96,6 +96,7 @@ enum CalendarParticipantRole {
   bool get isChair => this == CalendarParticipantRole.chair;
   bool get isRequired => this == CalendarParticipantRole.requiredParticipant;
   bool get isOptional => this == CalendarParticipantRole.optionalParticipant;
+  bool get isEditableGuestRole => isRequired || isOptional;
   bool get isNonParticipant => this == CalendarParticipantRole.nonParticipant;
 
   int get storageValue => switch (this) {

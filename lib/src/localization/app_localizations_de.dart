@@ -9244,6 +9244,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get meetingPeopleLabel => 'Personen';
 
   @override
+  String get meetingGuestRoleRequired =>
+      'Wähle unter „Gastrollen“ für jeden Gast „Erforderlich“ oder „Optional“.';
+
+  @override
   String get meetingGuestRolesLabel => 'Gastrollen';
 
   @override

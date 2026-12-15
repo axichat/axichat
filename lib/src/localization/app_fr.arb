@@ -3839,6 +3839,7 @@
   "meetingDateRangeInvalid": "La fin doit être postérieure au début.",
   "meetingRemovedRecipientsHelp": "Ces invités recevront une annulation lorsque vous enverrez cette mise à jour.",
   "meetingPeopleLabel": "Personnes",
+  "meetingGuestRoleRequired": "Dans Rôles des invités, choisissez Obligatoire ou Facultatif pour chaque invité.",
   "meetingGuestRolesLabel": "Rôles des invités",
   "meetingGuestAddressHint": "Ajouter n’importe quelle adresse e-mail",
   "meetingRequestResponsesLabel": "Demander une réponse aux invités",

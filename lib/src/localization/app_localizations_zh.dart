@@ -8563,6 +8563,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingPeopleLabel => '参与人员';
 
   @override
+  String get meetingGuestRoleRequired => '请在“来宾角色”中为每位来宾选择“必需”或“可选”。';
+
+  @override
   String get meetingGuestRolesLabel => '来宾角色';
 
   @override
@@ -19073,6 +19076,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get meetingPeopleLabel => '參與者';
+
+  @override
+  String get meetingGuestRoleRequired => '請在「來賓角色」中為每位來賓選擇「必需」或「選填」。';
 
   @override
   String get meetingGuestRolesLabel => '來賓角色';

@@ -9064,6 +9064,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get meetingPeopleLabel => 'People';
 
   @override
+  String get meetingGuestRoleRequired =>
+      'Choose Required or Optional for each guest under Guest roles.';
+
+  @override
   String get meetingGuestRolesLabel => 'Guest roles';
 
   @override

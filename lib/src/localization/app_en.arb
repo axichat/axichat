@@ -4107,6 +4107,7 @@
   "meetingDateRangeInvalid": "End must be after start.",
   "meetingRemovedRecipientsHelp": "These guests will receive a cancellation when you send this update.",
   "meetingPeopleLabel": "People",
+  "meetingGuestRoleRequired": "Choose Required or Optional for each guest under Guest roles.",
   "meetingGuestRolesLabel": "Guest roles",
   "meetingGuestAddressHint": "Add any email address",
   "meetingRequestResponsesLabel": "Ask guests to respond",

@@ -3839,6 +3839,7 @@
   "meetingDateRangeInvalid": "La hora de finalización debe ser posterior a la de inicio.",
   "meetingRemovedRecipientsHelp": "Estos invitados recibirán una cancelación cuando envíes esta actualización.",
   "meetingPeopleLabel": "Personas",
+  "meetingGuestRoleRequired": "En Roles de invitados, elige Obligatorio u Opcional para cada invitado.",
   "meetingGuestRolesLabel": "Roles de invitados",
   "meetingGuestAddressHint": "Añadir cualquier dirección de correo electrónico",
   "meetingRequestResponsesLabel": "Pedir respuesta a los invitados",

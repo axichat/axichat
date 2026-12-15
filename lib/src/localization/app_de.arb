@@ -3839,6 +3839,7 @@
   "meetingDateRangeInvalid": "Das Ende muss nach dem Beginn liegen.",
   "meetingRemovedRecipientsHelp": "Diese Gäste erhalten eine Absage, wenn du diese Aktualisierung sendest.",
   "meetingPeopleLabel": "Personen",
+  "meetingGuestRoleRequired": "Wähle unter „Gastrollen“ für jeden Gast „Erforderlich“ oder „Optional“.",
   "meetingGuestRolesLabel": "Gastrollen",
   "meetingGuestAddressHint": "Beliebige E-Mail-Adresse hinzufügen",
   "meetingRequestResponsesLabel": "Gäste um Antwort bitten",

@@ -15513,6 +15513,12 @@ abstract class AppLocalizations {
   /// **'People'**
   String get meetingPeopleLabel;
 
+  /// No description provided for @meetingGuestRoleRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose Required or Optional for each guest under Guest roles.'**
+  String get meetingGuestRoleRequired;
+
   /// No description provided for @meetingGuestRolesLabel.
   ///
   /// In en, this message translates to:

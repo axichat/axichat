@@ -464,6 +464,9 @@ class _MeetingDetailsContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final showLifecycle = details.lifecycle.showWithSchedule(
+      hasEnded: hasEnded,
+    );
     final model = details.scheduling?.model;
     final task = model?.tasks.values.firstOrNull;
     final Widget? failure =
@@ -526,8 +529,7 @@ class _MeetingDetailsContent extends StatelessWidget {
           ),
         if (!canRespond &&
             details.canSendResponse &&
-            (!hasEnded ||
-                details.lifecycle != MeetingLifecycle.needsAction ||
+            (showLifecycle ||
                 details.latestLocalReply != null ||
                 action != null))
           _MeetingSection(
@@ -538,8 +540,7 @@ class _MeetingDetailsContent extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: context.spacing.s,
               children: [
-                if (!hasEnded ||
-                    details.lifecycle != MeetingLifecycle.needsAction)
+                if (showLifecycle)
                   MeetingStatusChip(lifecycle: details.lifecycle),
                 ?responseNotice,
                 _MeetingResponseFeedback(
@@ -561,15 +562,15 @@ class _MeetingDetailsContent extends StatelessWidget {
         ? Wrap(
             spacing: context.spacing.s,
             runSpacing: context.spacing.xxs,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (hasEnded)
                 Text(
                   context.l10n.meetingStatusPast,
                   style: context.textTheme.fieldLabel,
                 ),
-              if (!details.canSendResponse &&
-                  (!hasEnded ||
-                      details.lifecycle != MeetingLifecycle.scheduled))
+              if (hasEnded) ?detailsActions,
+              if (!details.canSendResponse && showLifecycle)
                 MeetingStatusChip(lifecycle: details.lifecycle),
             ],
           )
@@ -604,7 +605,7 @@ class _MeetingDetailsContent extends StatelessWidget {
           meetingUrl: meetingUrl,
           conferences: details.conferences,
         ),
-      if (detailsActions case final actions?)
+      if (detailsActions case final actions? when !hasEnded)
         _MeetingSummaryLine(child: actions),
     ];
     final reminders =
@@ -1340,7 +1341,7 @@ class _MeetingAttendeeSummary extends StatelessWidget {
               children: [
                 if (role != null)
                   Text(
-                    _meetingParticipantRoleLabel(context, role),
+                    meetingParticipantRoleLabel(context, role),
                     style: context.textTheme.muted,
                   ),
                 if (status != null)
@@ -1450,10 +1451,7 @@ class _CompactMeetingCard extends StatelessWidget {
                 style: context.textTheme.fieldLabel,
               ),
             ),
-          if (!canRespond &&
-              (!hasEnded ||
-                  (lifecycle != MeetingLifecycle.scheduled &&
-                      lifecycle != MeetingLifecycle.needsAction)))
+          if (!canRespond && lifecycle.showWithSchedule(hasEnded: hasEnded))
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: Semantics(
@@ -2285,10 +2283,13 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
             BlocSelector<
               MeetingBloc,
               MeetingState,
-              ({MeetingActionState? action, bool canSend})
+              ({MeetingActionState? action, bool canSend, bool hasEnded})
             >(
               selector: (state) => (
                 action: _matchingAction(state),
+                hasEnded: state.endedMeetingKeys.contains(
+                  widget.details.key.value,
+                ),
                 canSend: state.canSendFromAccount(
                   widget.details.key.deltaAccountId,
                 ),
@@ -2311,6 +2312,7 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
                           loading: sending,
                           onPressed:
                               sending ||
+                                  presentation.hasEnded ||
                                   !presentation.canSend ||
                                   _selectedRecipientKeys.isEmpty
                               ? null
@@ -2357,19 +2359,27 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
                                     SendRecipientOutcome
                                   >{},
                               enabled:
-                                  !sending && action?.status.isFailure == true,
+                                  !sending &&
+                                  !presentation.hasEnded &&
+                                  action?.status.isFailure == true,
                               onRecipientToggled: _toggleRecipient,
                             ),
                           ],
                         ),
                       ),
+                      if (presentation.hasEnded && !sending)
+                        AxiSheetSection(
+                          child: AxiErrorText(
+                            context.l10n.meetingEndedReadOnly,
+                          ),
+                        ),
                       AxiSheetSection(
                         child: TaskDescriptionField(
                           controller: _bodyController,
                           onChanged: _bodyChanged,
                           labelText: context.l10n.meetingEmailMessageLabel,
                           hintText: _defaultBody(context),
-                          enabled: !sending,
+                          enabled: !sending && !presentation.hasEnded,
                           contentPadding: EdgeInsets.symmetric(
                             horizontal: context.spacing.m,
                             vertical: context.spacing.m,
@@ -2669,7 +2679,7 @@ class MeetingRecipientSelectionList extends StatelessWidget {
                       ),
                     if (roles[recipient.recipientKey] case final role?)
                       Text(
-                        _meetingParticipantRoleLabel(context, role),
+                        meetingParticipantRoleLabel(context, role),
                         style: context.textTheme.muted,
                       ),
                     if (recipientOutcomes[recipient.recipientKey]
@@ -3123,7 +3133,7 @@ AxiStatusChipTone _meetingStatusTone(MeetingLifecycle lifecycle) {
   };
 }
 
-String _meetingParticipantRoleLabel(
+String meetingParticipantRoleLabel(
   BuildContext context,
   CalendarParticipantRole role,
 ) {
@@ -3200,6 +3210,27 @@ String meetingInvitationEmailBody(
         )!,
     if (description?.isNotEmpty == true) ...['', description!],
   ].join('\n');
+}
+
+bool meetingSubjectRepeatsTitle(
+  AppLocalizations l10n,
+  MeetingMessage source,
+  String subject,
+) {
+  if (!source.method.isRequest && !source.method.isCancel) return false;
+  final model = source.scheduling.model;
+  final title =
+      (model?.tasks.values.firstOrNull?.title ??
+              model?.dayEvents.values.firstOrNull?.title)
+          ?.trim();
+  if (title == null || title.isEmpty) return false;
+  if (subject == title) return true;
+  if (!source.authoredLocally) return false;
+  if (source.method.isCancel) {
+    return subject == l10n.meetingCancelSubject(title);
+  }
+  return subject == l10n.meetingRequestSubject(title) ||
+      subject == l10n.meetingUpdateSubject(title);
 }
 
 String? meetingInvitationTimelineNote(

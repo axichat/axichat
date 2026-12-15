@@ -466,10 +466,9 @@ class _MeetingListEntry extends StatelessWidget {
           dateLabel =
               '${TimeFormatter.formatFriendlyDateTime(context.l10n, displayed)} ${displayed.timeZoneName}';
         }
-        final bool showLifecycle =
-            !presentation.hasEnded ||
-            (meeting.lifecycle != MeetingLifecycle.scheduled &&
-                meeting.lifecycle != MeetingLifecycle.needsAction);
+        final showLifecycle = meeting.lifecycle.showWithSchedule(
+          hasEnded: presentation.hasEnded,
+        );
         final statusLabels = [
           if (presentation.hasEnded) context.l10n.meetingStatusPast,
           if (showLifecycle) meetingStatusLabel(context, meeting.lifecycle),
@@ -683,56 +682,61 @@ class _MeetingDetailsActions extends StatelessWidget {
               action?.status.isSending == true,
         );
       },
-      builder: (context, status) => Wrap(
-        runSpacing: context.spacing.s,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: context.spacing.s,
-        children: [
-          if (status.hasEnded)
-            AxiButton.outline(
-              minTapTargetHeight: context.sizing.iconButtonTapTarget,
-              leading: Icon(
-                Icons.event_repeat_outlined,
-                size: context.sizing.menuItemIconSize,
-              ),
-              onPressed: status.canSend
-                  ? () => _scheduleAgain(context, zone)
-                  : null,
-              child: Text(l10n.meetingScheduleAgain),
-            )
-          else if (meeting.canEdit)
-            AxiButton.outline(
-              minTapTargetHeight: context.sizing.iconButtonTapTarget,
-              leading: Icon(
-                Icons.edit_outlined,
-                size: context.sizing.menuItemIconSize,
-              ),
-              semanticLabel: l10n.meetingEditAction,
-              tooltip: l10n.meetingEditAction,
-              onPressed: status.canSend
-                  ? () => showMeetingEditorPage(
-                      context,
-                      seed: MeetingEditorSeed.fromMeeting(details: meeting),
-                      locate: context.read,
-                    )
-                  : null,
-              child: Text(l10n.chatActionEdit),
+      builder: (context, status) {
+        if (status.hasEnded) {
+          return AxiButton.ghost(
+            size: AxiButtonSize.inline,
+            minTapTargetHeight: context.sizing.compactControlTapTarget,
+            foregroundColor: context.colorScheme.primary,
+            leading: Icon(Icons.repeat, size: context.sizing.menuItemIconSize),
+            onPressed: status.canSend
+                ? () => _scheduleAgain(context, zone)
+                : null,
+            disabledReason: l10n.meetingExternalMailboxUnavailable(
+              meeting.localAccountAddress,
             ),
-          if (!status.hasEnded && meeting.canCancel)
-            AxiButton.destructiveGhost(
-              minTapTargetHeight: context.sizing.iconButtonTapTarget,
-              leading: Icon(
-                Icons.event_busy_outlined,
-                size: context.sizing.menuItemIconSize,
+            child: Text(l10n.meetingScheduleAgain),
+          );
+        }
+        return Wrap(
+          runSpacing: context.spacing.s,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: context.spacing.s,
+          children: [
+            if (meeting.canEdit)
+              AxiButton.outline(
+                minTapTargetHeight: context.sizing.iconButtonTapTarget,
+                leading: Icon(
+                  Icons.edit_outlined,
+                  size: context.sizing.menuItemIconSize,
+                ),
+                semanticLabel: l10n.meetingEditAction,
+                tooltip: l10n.meetingEditAction,
+                onPressed: status.canSend
+                    ? () => showMeetingEditorPage(
+                        context,
+                        seed: MeetingEditorSeed.fromMeeting(details: meeting),
+                        locate: context.read,
+                      )
+                    : null,
+                child: Text(l10n.chatActionEdit),
               ),
-              loading: status.cancelling,
-              onPressed: status.canSend && !status.cancelling
-                  ? () => showMeetingCancellationSheet(context, meeting)
-                  : null,
-              child: Text(l10n.meetingCancelAction),
-            ),
-        ],
-      ),
+            if (meeting.canCancel)
+              AxiButton.destructiveGhost(
+                minTapTargetHeight: context.sizing.iconButtonTapTarget,
+                leading: Icon(
+                  Icons.event_busy_outlined,
+                  size: context.sizing.menuItemIconSize,
+                ),
+                loading: status.cancelling,
+                onPressed: status.canSend && !status.cancelling
+                    ? () => showMeetingCancellationSheet(context, meeting)
+                    : null,
+                child: Text(l10n.meetingCancelAction),
+              ),
+          ],
+        );
+      },
     );
   }
 

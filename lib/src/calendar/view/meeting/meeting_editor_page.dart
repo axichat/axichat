@@ -1456,6 +1456,7 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
     _guests = List<ComposerRecipient>.from(widget.initialGuests);
     _removedGuests = List<ComposerRecipient>.from(widget.initialRemovedGuests);
     _roles = Map<String, CalendarParticipantRole>.from(widget.initialRoles);
+    _rolesExpanded = _needsRoleChoice;
     _requestResponses = widget.requestResponses;
   }
 
@@ -1520,11 +1521,27 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
                     setState(() => _rolesExpanded = !_rolesExpanded),
                 enabled: widget.enabled,
                 uppercase: false,
-                child: _MeetingGuestRoles(
-                  guests: _guests,
-                  roles: _roles,
-                  enabled: widget.enabled,
-                  onChanged: _setGuestRole,
+                child: Column(
+                  spacing: context.spacing.xs,
+                  children: [
+                    for (final guest in _guests)
+                      if (_recipientAddress(guest) case final address?)
+                        _MeetingGuestRoleRow(
+                          guest: guest,
+                          role:
+                              _roles[address] ??
+                              CalendarParticipantRole.requiredParticipant,
+                          existing: widget.originalGuestAddresses.contains(
+                            address,
+                          ),
+                          enabled: widget.enabled,
+                          onChanged: (role) {
+                            setState(() => _roles[address] = role);
+                            field.didChange(null);
+                            _notifyChanged();
+                          },
+                        ),
+                  ],
                 ),
               ),
             ),
@@ -1637,14 +1654,11 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
     _notifyChanged();
   }
 
-  void _setGuestRole(ComposerRecipient guest, CalendarParticipantRole role) {
-    final String? address = _recipientAddress(guest);
-    if (address == null) {
-      return;
-    }
-    setState(() => _roles[address] = role);
-    _notifyChanged();
-  }
+  bool get _needsRoleChoice => _roles.entries.any(
+    (entry) =>
+        !entry.value.isEditableGuestRole &&
+        !widget.originalGuestAddresses.contains(entry.key),
+  );
 
   String? _recipientAddress(ComposerRecipient recipient) {
     final intent = recipient.intent;
@@ -1663,6 +1677,7 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
     ].any((ComposerRecipient guest) => _recipientAddress(guest) == null)) {
       return context.l10n.calendarErrorInputInvalid;
     }
+    if (_needsRoleChoice) return context.l10n.meetingGuestRoleRequired;
     return null;
   }
 
@@ -2109,68 +2124,24 @@ class _MeetingAccountField extends StatelessWidget {
       );
 }
 
-class _MeetingGuestRoles extends StatelessWidget {
-  const _MeetingGuestRoles({
-    required this.guests,
-    required this.roles,
-    required this.enabled,
-    required this.onChanged,
-  });
-
-  final List<ComposerRecipient> guests;
-  final Map<String, CalendarParticipantRole> roles;
-  final bool enabled;
-  final void Function(ComposerRecipient guest, CalendarParticipantRole role)
-  onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final ComposerRecipient guest in guests) ...[
-          _MeetingGuestRoleRow(
-            guest: guest,
-            role: _meetingGuestRole(guest: guest, roles: roles),
-            enabled: enabled,
-            onChanged: (role) => onChanged(guest, role),
-          ),
-          if (guest != guests.last) SizedBox(height: context.spacing.xs),
-        ],
-      ],
-    );
-  }
-}
-
-CalendarParticipantRole _meetingGuestRole({
-  required ComposerRecipient guest,
-  required Map<String, CalendarParticipantRole> roles,
-}) {
-  final String? address = normalizedAddressKey(
-    guest.target.preferredEmailAddress,
-  );
-  if (address == null) {
-    throw StateError('Meeting guest address is unavailable');
-  }
-  return roles[address] ?? CalendarParticipantRole.requiredParticipant;
-}
-
 class _MeetingGuestRoleRow extends StatelessWidget {
   const _MeetingGuestRoleRow({
     required this.guest,
     required this.role,
+    required this.existing,
     required this.enabled,
     required this.onChanged,
   });
 
   final ComposerRecipient guest;
   final CalendarParticipantRole role;
+  final bool existing;
   final bool enabled;
   final ValueChanged<CalendarParticipantRole> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
+    final canChoose = role.isEditableGuestRole || !existing;
     return Row(
       children: [
         Expanded(
@@ -2184,34 +2155,23 @@ class _MeetingGuestRoleRow extends StatelessWidget {
         SizedBox(width: context.spacing.s),
         AxiDropdown<CalendarParticipantRole>(
           value: role,
-          enabled: enabled && (role.isRequired || role.isOptional),
+          enabled: enabled && canChoose,
           onChanged: onChanged,
-          options: role.isRequired || role.isOptional
-              ? <AxiDropdownOption<CalendarParticipantRole>>[
-                  AxiDropdownOption<CalendarParticipantRole>(
-                    value: CalendarParticipantRole.requiredParticipant,
-                    label: l10n.calendarParticipantRoleRequired,
+          options: [
+            if (!role.isEditableGuestRole)
+              AxiDropdownOption(
+                value: role,
+                label: meetingParticipantRoleLabel(context, role),
+                enabled: false,
+              ),
+            if (canChoose)
+              for (final choice in CalendarParticipantRole.values)
+                if (choice.isEditableGuestRole)
+                  AxiDropdownOption(
+                    value: choice,
+                    label: meetingParticipantRoleLabel(context, choice),
                   ),
-                  AxiDropdownOption<CalendarParticipantRole>(
-                    value: CalendarParticipantRole.optionalParticipant,
-                    label: l10n.calendarParticipantRoleOptional,
-                  ),
-                ]
-              : <AxiDropdownOption<CalendarParticipantRole>>[
-                  AxiDropdownOption<CalendarParticipantRole>(
-                    value: role,
-                    label: switch (role) {
-                      CalendarParticipantRole.chair =>
-                        l10n.calendarParticipantRoleChair,
-                      CalendarParticipantRole.requiredParticipant =>
-                        l10n.calendarParticipantRoleRequired,
-                      CalendarParticipantRole.optionalParticipant =>
-                        l10n.calendarParticipantRoleOptional,
-                      CalendarParticipantRole.nonParticipant =>
-                        l10n.calendarParticipantRoleNonParticipant,
-                    },
-                  ),
-                ],
+          ],
         ),
       ],
     );

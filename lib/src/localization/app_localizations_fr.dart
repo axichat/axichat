@@ -9269,6 +9269,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get meetingPeopleLabel => 'Personnes';
 
   @override
+  String get meetingGuestRoleRequired =>
+      'Dans Rôles des invités, choisissez Obligatoire ou Facultatif pour chaque invité.';
+
+  @override
   String get meetingGuestRolesLabel => 'Rôles des invités';
 
   @override

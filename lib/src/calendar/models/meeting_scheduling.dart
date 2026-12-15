@@ -47,7 +47,7 @@ class MeetingGuestIntent {
   final CalendarParticipantRole role;
   final bool included;
 
-  bool get hasEditableRole => role.isRequired || role.isOptional;
+  bool get hasEditableRole => role.isEditableGuestRole;
 }
 
 @immutable
