@@ -4891,7 +4891,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (!current()) return;
       await manager.subscribe();
       if (!current()) return;
-      await _importLegacyFolderDefinitions(manager, current);
       final snapshot = await manager.fetchAllWithStatus();
       if (!current()) return;
 
@@ -4917,6 +4916,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         localByItemId.remove(remote.itemId);
         await _applyMessageCollectionDefinitionSyncUpdate(remote);
       }
+      if (!current()) return;
+      await _importLegacyFolderDefinitions(manager, current);
+      if (!current()) return;
       if (!snapshot.isComplete) throw XmppSyncIncompleteException();
       for (final local in localByItemId.values) {
         final winner = await manager.publishIfNewer(
@@ -4976,9 +4978,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final old = await importer.readDefinition(id);
       if (!old.success) throw XmppSyncIncompleteException();
       if (old.item case final definition?) {
-        if (await manager.publishIfNewer(definition, current) == null) {
-          throw XmppSyncIncompleteException();
-        }
+        final winner = await manager.publishIfNewer(definition, current);
+        if (!current()) throw XmppAbortedException();
+        if (winner == null) throw XmppSyncIncompleteException();
+        await _applyMessageCollectionDefinitionSyncUpdate(winner);
       }
     }
     if (!current()) throw XmppAbortedException();
