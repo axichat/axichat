@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
@@ -36,6 +37,9 @@ class _CalendarTaskFeedbackObserverState<B extends BaseCalendarBloc>
     extends State<CalendarTaskFeedbackObserver<B>> {
   final _undoFeedbackChanges = StreamController<void>.broadcast();
   Set<String> _undoableOperationIds = const {};
+
+  Alignment? get _undoAlignment =>
+      defaultTargetPlatform.isMobile ? null : Alignment.bottomRight;
 
   @override
   void dispose() {
@@ -81,7 +85,7 @@ class _CalendarTaskFeedbackObserverState<B extends BaseCalendarBloc>
     FeedbackSystem.showSuccess(
       context,
       message,
-      alignment: Alignment.bottomRight,
+      alignment: _undoAlignment,
       action: _CalendarUndoAction(
         changes: _undoFeedbackChanges.stream,
         isAvailable: () =>
@@ -112,7 +116,7 @@ class _CalendarTaskFeedbackObserverState<B extends BaseCalendarBloc>
       context,
       message,
       title: l10n.calendarTaskRemovedTitle,
-      alignment: Alignment.bottomRight,
+      alignment: _undoAlignment,
       action: _CalendarUndoAction(
         changes: _undoFeedbackChanges.stream,
         isAvailable: () =>

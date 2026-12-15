@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -214,9 +215,13 @@ class _AxiToasterState extends State<ShadToaster>
     final horizontal = offset?.dx ?? context.spacing.m;
     final top =
         offset?.dy ??
-        (alignment.y < 0
-            ? safePadding.top + context.sizing.appBarHeight + context.spacing.s
-            : safePadding.top);
+        switch (alignment.y) {
+          < 0 when defaultTargetPlatform.isMobile =>
+            safePadding.top + context.spacing.m,
+          < 0 =>
+            safePadding.top + context.sizing.appBarHeight + context.spacing.s,
+          _ => safePadding.top,
+        };
     final bottom =
         offset?.dy ??
         (alignment.y > 0
