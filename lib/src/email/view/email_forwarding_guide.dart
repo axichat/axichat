@@ -651,38 +651,35 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
     });
   }
 
-  Future<void> _showWelcomeDialog() async {
-    if (!mounted) {
-      return;
-    }
-    final authenticationCubit = context.read<AuthenticationCubit>();
-    final authState = authenticationCubit.state;
-    if (!_debugAlwaysShowWelcome && !authState.allowsForegroundAccess) {
-      return;
+  String? get _welcomeAccount {
+    if (!context.read<AuthenticationCubit>().state.allowsForegroundAccess) {
+      return null;
     }
     final accountJid = _resolveForwardingAddress(context.read<XmppService>());
-    if (accountJid.isEmpty || _dialogShownForAccount == accountJid) {
-      return;
-    }
+    return accountJid.isEmpty || _dialogShownForAccount == accountJid
+        ? null
+        : accountJid;
+  }
+
+  Future<void> _showWelcomeDialog() async {
+    final accountJid = _welcomeAccount;
+    if (accountJid == null) return;
     final settingsCubit = context.read<SettingsCubit>();
-    final showNotifications = context
-        .read<Capability>()
-        .canRequestNotificationPermission;
     if (!_debugAlwaysShowWelcome &&
         await settingsCubit.accountWelcomeShownFor(accountJid) != false) {
       return;
     }
+    if (!mounted || _welcomeAccount != accountJid) return;
     final showRecoveryPrompt = await _shouldShowRecoverySetup(
       settingsCubit: settingsCubit,
-      authenticationCubit: authenticationCubit,
+      authenticationCubit: context.read<AuthenticationCubit>(),
       accountJid: accountJid,
     );
-    if (!mounted) {
-      return;
-    }
+    if (!mounted || _welcomeAccount != accountJid) return;
     _dialogShownForAccount = accountJid;
+    final capability = context.read<Capability>();
     final page = RepositoryProvider<Capability>.value(
-      value: context.read<Capability>(),
+      value: capability,
       child: MultiBlocProvider(
         providers: [
           BlocProvider.value(value: context.read<NotificationRequestCubit>()),
@@ -691,7 +688,7 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
         ],
         child: AccountWelcomePage(
           accountJid: accountJid,
-          showNotifications: showNotifications,
+          showNotifications: capability.canRequestNotificationPermission,
           showRecoveryPrompt: showRecoveryPrompt,
           onRecoveryDismissed: () =>
               settingsCubit.dismissRecoveryWelcomeFor(accountJid),
@@ -699,7 +696,7 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
       ),
     );
 
-    await Navigator.of(context).push<void>(
+    await Navigator.of(context, rootNavigator: true).push<void>(
       axiHorizontalPageRoute<void>(
         platform: defaultTargetPlatform,
         duration: context.reduceOrnamentalMotion
