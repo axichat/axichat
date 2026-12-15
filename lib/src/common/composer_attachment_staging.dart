@@ -12,6 +12,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
 
 final class ComposerAttachmentStagingException implements Exception {
   const ComposerAttachmentStagingException([this.wrapped]);
@@ -95,13 +96,7 @@ Future<ComposerAttachmentStage> stageComposerAttachment({
       childDirectoryName: sessionId,
     );
     await directory.create(recursive: true);
-    destination = await _uniqueAttachmentFile(
-      directory: directory,
-      fileName: _prefixedComposerAttachmentFileName(
-        prefix: fallbackId,
-        fileName: fileName,
-      ),
-    );
+    destination = _composerFile(directory, fileName);
   } on FileSystemException catch (error) {
     throw ComposerAttachmentStagingException(error);
   } on MissingPluginException catch (error) {
@@ -160,7 +155,6 @@ Future<ComposerAttachmentStage> stageComposerAttachment({
 Future<ComposerAttachmentStage> stageExistingComposerAttachment({
   required Attachment attachment,
   required String sessionId,
-  required String fallbackId,
 }) async {
   final Directory directory;
   final File destination;
@@ -170,17 +164,7 @@ Future<ComposerAttachmentStage> stageExistingComposerAttachment({
       childDirectoryName: sessionId,
     );
     await directory.create(recursive: true);
-    destination = await _uniqueAttachmentFile(
-      directory: directory,
-      fileName: _prefixedComposerAttachmentFileName(
-        prefix: fallbackId,
-        fileName: _composerAttachmentFileName(
-          fileName: attachment.fileName,
-          path: attachment.path,
-          fallback: fallbackId,
-        ),
-      ),
-    );
+    destination = _composerFile(directory, attachment.fileName);
   } on FileSystemException catch (error) {
     throw ComposerAttachmentStagingException(error);
   } on MissingPluginException catch (error) {
@@ -251,13 +235,7 @@ Future<ComposerAttachmentCommit> commitComposerStagedAttachment({
     )) {
       throw const ComposerAttachmentStagingException();
     }
-    destination = await _uniqueAttachmentFile(
-      directory: directory,
-      fileName: _prefixedComposerAttachmentFileName(
-        prefix: metadataId,
-        fileName: fileName,
-      ),
-    );
+    destination = _composerFile(directory, fileName);
   } on ComposerAttachmentStagingException {
     rethrow;
   } on FileSystemException catch (error) {
@@ -446,22 +424,12 @@ Future<void> _deleteFileIfChild({
   }
 }
 
-Future<File> _uniqueAttachmentFile({
-  required Directory directory,
-  required String fileName,
-}) async {
-  var candidate = File(p.join(directory.path, fileName));
-  if (!await candidate.exists()) {
-    return candidate;
-  }
-  final basename = p.basenameWithoutExtension(fileName);
+File _composerFile(Directory directory, String fileName) {
   final extension = p.extension(fileName);
-  var suffix = 1;
-  while (await candidate.exists()) {
-    candidate = File(p.join(directory.path, '$basename-$suffix$extension'));
-    suffix += 1;
-  }
-  return candidate;
+  final suffix = RegExp(r'^\.[a-zA-Z0-9]{1,16}$').hasMatch(extension)
+      ? extension
+      : '';
+  return File(p.join(directory.path, '${const Uuid().v4()}$suffix'));
 }
 
 String _composerAttachmentFileName({
@@ -477,11 +445,4 @@ String _composerAttachmentFileName({
     return normalized;
   }
   return fallback;
-}
-
-String _prefixedComposerAttachmentFileName({
-  required String prefix,
-  required String fileName,
-}) {
-  return '${normalizeAppOwnedPathSegment(prefix)}-$fileName';
 }

@@ -224,6 +224,12 @@ class PinnedMessageTile extends StatelessWidget {
         item.messageStanzaId.trim().isNotEmpty &&
         (message != null || !isHydrating);
     final missing = message == null;
+    final pending = context.select<ChatBloc, bool>(
+      (bloc) => bloc.state.pendingPins.contains((
+        chatId: item.chatId,
+        reference: item.messageStanzaId,
+      )),
+    );
     final sender = switch (message) {
       null => chat.localizedDisplayName(l10n),
       final message
@@ -312,6 +318,7 @@ class PinnedMessageTile extends StatelessWidget {
               iconData: LucideIcons.pinOff,
               semanticLabel: l10n.chatUnpinMessage,
               tooltip: l10n.chatUnpinMessage,
+              loading: pending,
               onPressed: message == null
                   ? () => context.read<ChatBloc>().add(
                       ChatMessagePinRequested.unpinMissing(

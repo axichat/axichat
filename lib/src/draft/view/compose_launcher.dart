@@ -382,7 +382,7 @@ Future<void> openComposeDraftForAddress(
   );
 }
 
-void openComposeDraft(
+bool openComposeDraft(
   BuildContext context, {
   ComposeDraftSeed? seed,
   int? id,
@@ -428,11 +428,11 @@ void openComposeDraft(
     if (onReturnToSource != null) {
       ComposeSourceScope._register(context, windowId, onReturnToSource);
     }
-    return;
+    return true;
   }
   final host = context
       .getElementForInheritedWidgetOfExactType<MobileComposeDraftHostScope>();
-  if (host == null) return;
+  if (host == null) return false;
   final hostScope = host.widget as MobileComposeDraftHostScope;
   final navigator = Navigator.of(host);
   final composeRouteOpaque = !axiShouldEnableIosEdgeSwipe(platform);
@@ -458,6 +458,7 @@ void openComposeDraft(
       onDraftMinimized: hostScope.onDraftMinimized,
     ),
   );
+  return true;
 }
 
 Future<void> _completeComposeRoute({

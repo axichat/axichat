@@ -423,10 +423,24 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     return _messageService.loadFileMetadataByIds(metadataIds);
   }
 
-  Future<List<String>> persistDraftAttachmentMetadata(
-    List<Attachment> attachments,
-  ) async {
-    return _messageService.persistDraftAttachmentMetadata(attachments);
+  Future<bool> handOffSharedAttachments(
+    List<Attachment> attachments, {
+    required bool Function(List<String> metadataIds) accept,
+  }) async {
+    final session = sessionIdentity;
+    if (session == null) return false;
+    final ids = await _messageService.persistDraftAttachmentMetadata(
+      attachments,
+    );
+    var accepted = false;
+    try {
+      accepted = sessionIdentity == session && accept(ids);
+      return accepted;
+    } finally {
+      if (!accepted && sessionIdentity == session) {
+        await _deleteDraftAttachmentMetadataIds(ids);
+      }
+    }
   }
 
   Future<composer_attachment_staging.ComposerAttachmentStage>
@@ -485,7 +499,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
             .stageExistingComposerAttachment(
               attachment: attachment,
               sessionId: sessionId,
-              fallbackId: metadata.id,
             );
         return PendingAttachment(
           id: metadata.id,

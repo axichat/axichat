@@ -2064,24 +2064,26 @@ class _HomeScreenState extends State<HomeScreen> {
           !locate<ShareIntentCubit>().isCurrent(payload)) {
         return;
       }
-      final attachmentMetadataIds = await locate<DraftCubit>()
-          .persistDraftAttachmentMetadata(preparedAttachments);
-      if (!mounted ||
-          !_canHandleShareIntent ||
-          !locate<ShareIntentCubit>().isCurrent(payload)) {
-        return;
-      }
-      if (body.isEmpty && attachmentMetadataIds.isEmpty) {
-        await locate<ShareIntentCubit>().consumeIfCurrent(payload);
-        return;
-      }
-      openComposeDraft(
-        context,
-        body: body,
-        jids: _emptyShareJids,
-        attachmentMetadataIds: attachmentMetadataIds,
+      final accepted = await locate<DraftCubit>().handOffSharedAttachments(
+        preparedAttachments,
+        accept: (ids) {
+          if (!mounted ||
+              !_canHandleShareIntent ||
+              !locate<ShareIntentCubit>().isCurrent(payload)) {
+            return false;
+          }
+          if (body.isEmpty && ids.isEmpty) return true;
+          return openComposeDraft(
+            context,
+            body: body,
+            jids: _emptyShareJids,
+            attachmentMetadataIds: ids,
+          );
+        },
       );
-      await locate<ShareIntentCubit>().consumeIfCurrent(payload);
+      if (accepted && mounted) {
+        await locate<ShareIntentCubit>().consumeIfCurrent(payload);
+      }
     } on ShareIntentFailure catch (failure) {
       if (mounted) {
         locate<ShareIntentCubit>().rejectIfCurrent(payload, failure);

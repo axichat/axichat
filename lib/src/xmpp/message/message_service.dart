@@ -10075,7 +10075,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (reference == null) {
       return;
     }
-    final messageId = reference;
     final selfPinnerJid = _selfPinnerJid();
     if (selfPinnerJid == null) {
       return;
@@ -10090,23 +10089,34 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     final pinnedAt = DateTime.timestamp().toUtc();
     await _dbOp<XmppDatabase>(
-      (db) => db.applyMessagePinMutation(
-        chatId: normalizedChat,
-        messageReferenceId: reference,
-        messageStanzaId: targetMessage.trimmedStanzaId,
-        messageOriginId: targetMessage.trimmedOriginId,
-        messageMucStanzaId: targetMessage.trimmedMucStanzaId,
-        pinnerJid: selfPinnerJid,
-        pinnedAt: pinnedAt,
-        active: true,
-        identityVerified: true,
-      ),
+      (db) => db.transaction(() async {
+        if (resolvedChatType == ChatType.groupChat) {
+          final candidates = await db.getMessagesByProtocolReferenceIds([
+            reference,
+          ], chatId: normalizedChat);
+          final match = _pinTargets(candidates, chat, reference).singleOrNull;
+          if (match?.stanzaID != targetMessage.stanzaID) {
+            throw XmppMessageException();
+          }
+        }
+        await db.applyMessagePinMutation(
+          chatId: normalizedChat,
+          messageReferenceId: reference,
+          messageStanzaId: targetMessage.trimmedStanzaId,
+          messageOriginId: targetMessage.trimmedOriginId,
+          messageMucStanzaId: targetMessage.trimmedMucStanzaId,
+          pinnerJid: selfPinnerJid,
+          pinnedAt: pinnedAt,
+          active: true,
+          identityVerified: true,
+        );
+      }),
     );
     if (chat.encryptionProtocol.isOmemo ||
         isAxichatWelcomeThreadJid(normalizedChat)) {
       return;
     }
-    await _queuePinPublish(normalizedChat, messageId);
+    await _queuePinPublish(normalizedChat, reference);
     unawaited(
       fireAndForget(
         () => _flushPendingPinSyncForExplicitChat(normalizedChat),
@@ -10366,6 +10376,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   final Map<String, Map<String, _PendingInboundAcknowledgement>>
   _pendingInboundAcknowledgementsByTarget = {};
   final Object _receiptRetryBootstrapOperationKey = Object();
+  final _attachmentCacheOperations = AsyncQueue();
   int? _attachmentCacheBytes;
   Directory? _attachmentDirectory;
   String? _attachmentCacheSessionPrefix;
@@ -16290,7 +16301,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  Message? _pinTarget(
+  Iterable<Message> _pinTargets(
     Iterable<Message> candidates,
     Chat chat,
     String reference,
@@ -16304,16 +16315,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               messageReferenceId: reference,
             ),
       )
-      .singleOrNull;
+      .take(2);
+
+  Future<Iterable<Message>> _loadPinTargets(
+    Chat chat,
+    String reference,
+  ) async => _pinTargets(
+    await loadMessagesByProtocolReferenceIds([reference], chatId: chat.chatId),
+    chat,
+    reference,
+  );
 
   Future<Message?> loadPinTarget(Chat chat, String reference) async =>
-      _pinTarget(
-        await loadMessagesByProtocolReferenceIds([
-          reference,
-        ], chatId: chat.chatId),
-        chat,
-        reference,
-      );
+      (await _loadPinTargets(chat, reference)).singleOrNull;
 
   Future<Message?> ensureMessageAvailableFromMamForChatSession({
     required String sessionId,
@@ -16328,11 +16342,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     bool current() =>
         _chatMamSessionIsCurrent(sessionId, session) &&
         isCurrent?.call() != false;
-    Future<Message?> lookup() => forPin
-        ? loadPinTarget(chat, messageId)
-        : loadMessageByProtocolReferenceId(messageId, chatId: chat.chatId);
-    var target = await lookup();
-    while (current() && target == null) {
+    Future<Iterable<Message>> lookup() async {
+      if (forPin) return _loadPinTargets(chat, messageId);
+      return [
+        ?await loadMessageByProtocolReferenceId(messageId, chatId: chat.chatId),
+      ];
+    }
+
+    var matches = await lookup();
+    while (current() && matches.isEmpty) {
       final page = await loadEarlierFromMamForChatSession(
         sessionId: sessionId,
         chat: chat,
@@ -16341,10 +16359,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         isCurrent: isCurrent,
       );
       if (!current()) return null;
-      target = await lookup();
+      matches = await lookup();
       if (page == null || session.complete) break;
     }
-    return current() ? target : null;
+    return current() ? matches.singleOrNull : null;
   }
 
   Future<MamPageResult> fetchBeforeFromArchive({
@@ -18782,7 +18800,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final candidates = await loadMessagesByProtocolReferenceIds([
       reference,
     ], chatId: normalizedChat);
-    final message = _pinTarget(candidates, chat, reference);
+    final message = _pinTargets(candidates, chat, reference).singleOrNull;
     if (message == null && candidates.isNotEmpty && mutation.pinned) {
       return true;
     }
@@ -22249,12 +22267,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       });
       requireSession();
       fireAndForget(
-        () => _enforceAttachmentCacheLimit(
-          database: downloadDatabase,
-          directory: directory,
-          operationEpoch: operationEpoch,
-          newestPath: finalFile.path,
-          addedBytes: fileSizeBytes,
+        () => _attachmentCacheOperations.run(
+          () => _enforceAttachmentCacheLimit(
+            database: downloadDatabase,
+            directory: directory,
+            operationEpoch: operationEpoch,
+            newestPath: finalFile.path,
+            addedBytes: fileSizeBytes,
+          ),
         ),
         operationName: 'MessageService.enforceAttachmentCacheLimit',
       );

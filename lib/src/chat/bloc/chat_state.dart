@@ -165,6 +165,8 @@ abstract class ChatState with _$ChatState {
     @Default(<String, String>{})
     Map<String, String> attachmentGroupLeaderByMessageId,
     @Default(<PinnedMessageItem>[]) List<PinnedMessageItem> pinnedMessages,
+    @Default(<({String chatId, String reference})>{})
+    Set<({String chatId, String reference})> pendingPins,
     @Default(<RelatedChatHistoryPreview>[])
     List<RelatedChatHistoryPreview> relatedChatHistory,
     @Default(ChatPinnedMessagesStatus.idle)

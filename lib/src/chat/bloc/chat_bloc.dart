@@ -22,6 +22,7 @@ import 'package:axichat/src/chat/models/rfc_email_group.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
+import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/event_transform.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/synthetic_reply.dart';
@@ -510,10 +511,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<ChatContactChanged>(_onChatContactChanged, transformer: sequential());
     on<ChatContactBannerDismissed>(_onChatContactBannerDismissed);
     on<ChatRecipientEmailChatRequested>(_onChatRecipientEmailChatRequested);
-    on<ChatMessagePinRequested>(
-      _onChatMessagePinRequested,
-      transformer: sequential(),
-    );
+    on<ChatMessagePinRequested>(_onChatMessagePinRequested);
     on<ChatMessageCollectionMembershipChanged>(
       _onChatMessageCollectionMembershipChanged,
       transformer: sequential(),
@@ -815,6 +813,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   String? _pendingScrollTargetMessageId;
   ChatEvent? _historyJumpRequest;
   final String _chatArchiveSessionId;
+  final _pinOperations = AsyncQueue();
 
   RestartableTimer? _typingTimer;
 
@@ -8669,6 +8668,30 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
       return;
     }
+    final key = (chatId: chat.chatId, reference: pinReference);
+    if (state.pendingPins.contains(key)) return;
+    emit(state.copyWith(pendingPins: {...state.pendingPins, key}));
+    try {
+      await _pinOperations.run(() async {
+        if (_isClosing || emit.isDone || state.chat?.chatId != key.chatId) {
+          return;
+        }
+        await _applyPinRequest(event, chat, pinReference, emit);
+      });
+    } finally {
+      if (!emit.isDone) {
+        emit(state.copyWith(pendingPins: {...state.pendingPins}..remove(key)));
+      }
+    }
+  }
+
+  Future<void> _applyPinRequest(
+    ChatMessagePinRequested event,
+    Chat chat,
+    String pinReference,
+    Emitter<ChatState> emit,
+  ) async {
+    final message = event.message;
     if (event.pin &&
         _isPinnedMessageInChat(chat: chat, messageReferenceId: pinReference)) {
       emit(
