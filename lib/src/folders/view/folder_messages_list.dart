@@ -194,8 +194,8 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
                           ),
                         ),
                   padding: EdgeInsets.only(
-                    top: widget.showChatLabel ? 0 : context.spacing.m,
-                    bottom: context.spacing.m,
+                    top: context.spacing.m,
+                    bottom: context.spacing.xxl,
                   ),
                   footer:
                       restoring ||
