@@ -1214,7 +1214,9 @@ class ChatsCubit extends Cubit<ChatsState> {
           stored.peerJid != sourceChat.peerJid ||
           (transport.isEmail
               ? !stored.supportsEmail &&
-                    !stored.supportsAxiEmailOutboundOverride
+                    !stored.supportsEmailOutboundOverrideForDomain(
+                      addressDomainPart(_emailService?.selfSenderJid),
+                    )
               : !stored.supportsXmpp) ||
           stored.isDetachedArchive) {
         throw XmppMessageException();
