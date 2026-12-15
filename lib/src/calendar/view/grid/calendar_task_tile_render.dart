@@ -197,6 +197,7 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
       return;
     }
     _handleExtent = value.clamp(4.0, double.infinity);
+    markNeedsPaint();
   }
 
   Duration get touchHoldDelay => _touchHoldDelay;
@@ -229,18 +230,6 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
 
   bool get _hasMouseInput =>
       RendererBinding.instance.mouseTracker.mouseIsConnected;
-
-  @override
-  void attach(PipelineOwner owner) {
-    super.attach(owner);
-    RendererBinding.instance.mouseTracker.addListener(markNeedsPaint);
-  }
-
-  @override
-  void detach() {
-    RendererBinding.instance.mouseTracker.removeListener(markNeedsPaint);
-    super.detach();
-  }
 
   CalendarTask get task => _task;
   set task(CalendarTask value) {
@@ -379,8 +368,7 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
   void paint(PaintingContext context, Offset offset) {
     super.paint(context, offset);
     if (!_showHandles ||
-        (_hasMouseInput &&
-            !_usesTouchHandles &&
+        (!_usesTouchHandles &&
             !_resizeActive &&
             interactionController.hoveredTaskId.value != task.id)) {
       return;

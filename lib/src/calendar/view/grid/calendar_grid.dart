@@ -4333,10 +4333,12 @@ class _CalendarGridContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<int>(
-      valueListenable:
-          gridState._taskInteractionController.resizePreviewRevision,
-      builder: (context, _, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        gridState._taskInteractionController.resizePreviewRevision,
+        RendererBinding.instance.mouseTracker,
+      ]),
+      builder: (context, _) {
         final bool allowHorizontalScroll =
             enableHorizontalScroll && dayColumnWidth != null;
         final responsive = ResponsiveHelper.spec(context);
