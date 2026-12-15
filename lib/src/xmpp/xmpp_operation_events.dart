@@ -110,18 +110,22 @@ final class XmppBootstrapActivity {
     }
   }
 
-  Future<T> _step<T>(
-    XmppPubSubOperation child,
-    void Function(XmppOperationEvent) emit,
-    Future<T> Function() action,
-    bool Function(T) succeeded,
-  ) async {
+  void _startNotice(void Function(XmppOperationEvent) emit) {
     _notice ??= group!.run(
       visible: true,
       emit: emit,
       action: () => _outcome.future,
       succeeded: (ok) => ok,
     );
+  }
+
+  Future<T> _step<T>(
+    XmppPubSubOperation child,
+    void Function(XmppOperationEvent) emit,
+    Future<T> Function() action,
+    bool Function(T) succeeded,
+  ) async {
+    _startNotice(emit);
     var ok = false;
     try {
       final result = await action();
@@ -283,6 +287,7 @@ final class XmppPubSubOperation {
   }
 
   void finish(void Function(XmppOperationEvent) emit, {required bool success}) {
+    if (_emittedStage == XmppOperationStage.cancel) return;
     if (!success && _waitDeadlineReached) {
       _cancelProgress(emit);
       return;
@@ -316,6 +321,33 @@ final class XmppPubSubOperation {
     _emit(emit, XmppOperationStage.failed, false);
   }
 
+  Future<T> runListRefresh<T>({
+    required String accountJid,
+    required bool Function() isCurrent,
+    required void Function(XmppOperationEvent) emit,
+    required Future<T> Function() action,
+    required bool Function(T) succeeded,
+  }) async {
+    final activity = XmppBootstrapActivity(
+      group: this,
+      accountJid: accountJid,
+      isCurrent: isCurrent,
+    );
+    late final T result;
+    await activity.run(() async {
+      _showForManualRefresh(emit);
+      activity._startNotice(emit);
+      var ok = false;
+      try {
+        result = await action();
+        ok = succeeded(result);
+      } finally {
+        if (!ok) _cancelProgress(emit);
+      }
+    });
+    return result;
+  }
+
   Future<T> run<T>({
     required bool visible,
     required void Function(XmppOperationEvent) emit,
@@ -330,7 +362,7 @@ final class XmppPubSubOperation {
       return activity._step(this, emit, action, succeeded);
     }
     _accountJid = activity?.accountJid;
-    _visibleOnManualRefresh = activity?._visibleOnManualRefresh == true;
+    if (activity?._visibleOnManualRefresh == true) _showForManualRefresh(emit);
     final report = _manual =
         activity?._manual ?? XmppManualRefreshReport.current;
     final observed = activity?.operations;

@@ -805,6 +805,49 @@ abstract interface class XmppBase {
   bool get demoOfflineMode;
 }
 
+extension XmppListRefresh on XmppBase {
+  Future<T> _refreshList<T>(
+    XmppPubSubOperation group,
+    Future<T> Function() action,
+    bool Function(T) succeeded,
+  ) {
+    final account = myJid;
+    if (account == null) return action();
+    final epoch = lifecycleEpoch;
+    return group.runListRefresh(
+      accountJid: account,
+      isCurrent: () =>
+          lifecycleEpoch == epoch && myJid == account && protocolActionsReady,
+      emit: emitXmppOperation,
+      action: action,
+      succeeded: succeeded,
+    );
+  }
+
+  Future<void> withFolderRefresh(
+    Future<void> Function() action, {
+    bool Function()? isCurrent,
+  }) => _refreshList(
+    XmppPubSubOperation(folderCatalogNode, XmppOperationKind.pubSubFetch),
+    action,
+    (_) => isCurrent?.call() != false,
+  );
+}
+
+extension XmppContactRefresh on XmppService {
+  Future<bool> refreshContacts() => _refreshList(
+    XmppPubSubOperation(contactsPubSubNode, XmppOperationKind.pubSubFetch),
+    () async {
+      final results = await Future.wait([
+        requestRoster().then((_) => true),
+        syncContactsSnapshot(),
+      ]);
+      return results.every((ok) => ok);
+    },
+    (ok) => ok,
+  );
+}
+
 class _AxiEntityCapabilitiesManager extends mox.EntityCapabilitiesManager {
   _AxiEntityCapabilitiesManager(
     super.capabilityHashBase, {

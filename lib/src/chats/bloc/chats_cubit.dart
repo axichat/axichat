@@ -323,8 +323,7 @@ class ChatsCubit extends Cubit<ChatsState> {
           if (!_xmppService.protocolActionsReady) {
             tasks.add(Future.value(false));
           } else if (contacts) {
-            tasks.add(_xmppService.requestRoster().then((_) => true));
-            tasks.add(_xmppService.syncContactsSnapshot());
+            tasks.add(_xmppService.refreshContacts());
           } else {
             tasks.add(
               _xmppService.syncGlobalMamCatchUpForRefresh().then(

@@ -4340,10 +4340,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<bool> syncDraftsSnapshot({bool recent = false}) async =>
       (await _queueDraftSnapshot(recent: recent)).synced;
 
-  Future<DraftRefreshResult> refreshDraftsFromServer() async =>
-      protocolActionsReady
-      ? (await _queueDraftSnapshot(recent: true, waitForCatchUp: true)).refresh
-      : DraftRefreshResult.offline;
+  Future<DraftRefreshResult> refreshDraftsFromServer() async {
+    if (!protocolActionsReady) return DraftRefreshResult.offline;
+    return _refreshList(
+      XmppPubSubOperation(draftsPubSubNode, XmppOperationKind.pubSubDrafts),
+      () async => (await _queueDraftSnapshot(
+        recent: true,
+        waitForCatchUp: true,
+      )).refresh,
+      (result) => result == DraftRefreshResult.refreshed,
+    );
+  }
 
   Future<DraftHistoryLoadResult> loadOlderDraftsPage({
     bool Function(Draft)? includeDraft,

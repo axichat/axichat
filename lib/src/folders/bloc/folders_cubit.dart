@@ -285,7 +285,8 @@ class FoldersCubit extends Cubit<FoldersState> {
     emit(state.copyWith(collections: collections));
   }
 
-  Future<void> refreshFolders() => _xmppService.refreshMessageCollections();
+  Future<void> refreshFolders() =>
+      _xmppService.withFolderRefresh(_xmppService.refreshMessageCollections);
 
   void openItems({bool Function()? active}) {
     _failedRead = null;
@@ -310,6 +311,13 @@ class FoldersCubit extends Cubit<FoldersState> {
     if (!_xmppService.protocolActionsReady) throw XmppDisconnectedException();
     if (!_canReadHistory) throw XmppSyncIncompleteException();
     final generation = _itemGeneration;
+    await _xmppService.withFolderRefresh(
+      () => _refreshRecentItems(generation),
+      isCurrent: () => generation == _itemGeneration && _canReadHistory,
+    );
+  }
+
+  Future<void> _refreshRecentItems(int generation) async {
     if (_remotePage case final page?) {
       if (page.request == FolderHistoryRequest.recent) return page.future;
       try {
