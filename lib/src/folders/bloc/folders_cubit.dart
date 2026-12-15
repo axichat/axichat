@@ -240,6 +240,7 @@ class FoldersCubit extends Cubit<FoldersState> {
     emit(
       state.copyWith(
         canRefreshItems: _canReadHistory,
+        serverHistoryChecked: state.serverHistoryChecked && _canReadHistory,
         hasMoreItems: state.hasMoreLocalItems || _hasRemoteItems,
         importStatus: _importStatus,
       ),
