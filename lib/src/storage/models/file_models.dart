@@ -338,9 +338,13 @@ final class DraftRecipientData {
   final MessageTransport? transport;
   final MessageTransport? preferredTransport;
 
+  bool get hasXmppResource =>
+      transport?.isEmail != true && hasXmppRecipientResource(displayAddress);
+
   bool get isUnresolvedAddressForTransport => switch (kind) {
     DraftRecipientKind.address || DraftRecipientKind.legacy =>
-      transport != null && transport!.addressKey(displayAddress) == null,
+      hasXmppResource ||
+          (transport != null && transport!.addressKey(displayAddress) == null),
     DraftRecipientKind.xmpp => validatedRosterAddress(peerJid) == null,
     DraftRecipientKind.email => false,
   };
@@ -1264,6 +1268,10 @@ final class DraftRecipients {
     final emailKeys = <(String, String)>{};
     final legacyKeys = <String>{};
     for (final recipient in source) {
+      if (recipient.isUnresolvedAddressForTransport) {
+        resolved.add(recipient);
+        continue;
+      }
       final added = switch (recipient.kind) {
         DraftRecipientKind.address => switch (switch (recipient.transport) {
           final transport? => transport.addressKey(recipient.address),
@@ -1288,9 +1296,7 @@ final class DraftRecipients {
           _ => false,
         },
       };
-      if (added || recipient.isUnresolvedAddressForTransport) {
-        resolved.add(recipient);
-      }
+      if (added) resolved.add(recipient);
     }
     return List<DraftRecipientData>.unmodifiable(resolved);
   }

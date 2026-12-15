@@ -2741,6 +2741,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         case DraftRecipientSelectionKind.portable:
           final recipient = selection.portableRecipient;
           if (recipient == null ||
+              recipient.hasXmppResource ||
               recipient.kind == DraftRecipientKind.legacy) {
             throw const FormatException('Invalid portable draft recipient.');
           }
@@ -2773,6 +2774,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   ) async {
     final portableRecipients = <DraftRecipientData>[];
     for (final recipient in draft.recipients.values) {
+      if (recipient.hasXmppResource) {
+        throw const FormatException('Invalid portable draft recipient.');
+      }
       if (recipient.kind != DraftRecipientKind.legacy) {
         final parsed = DraftRecipientData.fromJson(recipient.toJson());
         if (parsed == null || parsed.kind == DraftRecipientKind.legacy) {
