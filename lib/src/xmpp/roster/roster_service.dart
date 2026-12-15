@@ -98,10 +98,10 @@ mixin RosterService
     ];
   }
 
-  Future<void> requestRoster() async {
+  Future<bool> requestRoster() async {
     final epoch = lifecycleEpoch;
     final connection = _connection;
-    await connection.requestRoster(
+    final result = await connection.requestRoster(
       apply: (roster) async {
         if (epoch != lifecycleEpoch || !identical(connection, _connection)) {
           return;
@@ -109,6 +109,9 @@ mixin RosterService
         await _rosterState.handleRosterFetch(roster);
       },
     );
+    return epoch == lifecycleEpoch &&
+        identical(connection, _connection) &&
+        (result == null || result.isType<mox.RosterRequestResult>());
   }
 
   Future<void> addToRoster({required String jid, String? title}) async {

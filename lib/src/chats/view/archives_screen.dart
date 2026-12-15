@@ -26,7 +26,7 @@ class ArchivesScreen extends StatefulWidget {
 }
 
 class _ArchivesScreenState extends State<ArchivesScreen> {
-  Future<bool>? _refreshTask;
+  Future<ChatListRefreshResult>? _refreshTask;
 
   Future<void> _refresh() async {
     if (_refreshTask != null) return;
@@ -35,7 +35,7 @@ class _ArchivesScreenState extends State<ArchivesScreen> {
       _refreshTask = task;
     });
     try {
-      if (!await task && mounted) {
+      if (await task == ChatListRefreshResult.failed && mounted) {
         ShadToaster.maybeOf(
           context,
         )?.show(FeedbackToast.error(message: context.l10n.chatsRefreshFailed));

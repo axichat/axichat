@@ -5119,6 +5119,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String query = '',
     int? visibleCount,
     bool Function()? isCurrent,
+    void Function()? onPageRead,
   }) async {
     final epoch = lifecycleEpoch;
     final stream = negotiatedStreamEpoch;
@@ -5185,6 +5186,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           );
           requireCurrent();
           if (!page.success) throw XmppSyncIncompleteException();
+          onPageRead?.call();
           if (page.moreRecent) continue;
           node.recordCoverage(stream, revision);
           if (page.exhausted) {

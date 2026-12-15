@@ -54,11 +54,11 @@ final class XmppBootstrapActivity {
   void recordProgress() {
     final operation = group;
     if (operation != null) {
-      operation._progressRevision++;
+      operation.recordProgress();
       return;
     }
     for (final active in operations) {
-      active._progressRevision++;
+      active.recordProgress();
     }
   }
 
@@ -214,6 +214,7 @@ final class XmppPubSubOperation {
   String? _accountJid;
   int _progressRevision = 0;
   int get progressRevision => _progressRevision;
+  void recordProgress() => _progressRevision++;
   Future<void>? get retainFailureUntil =>
       _manual?.retainFailureUntil ?? _deferredFailureRetention;
 

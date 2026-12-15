@@ -824,28 +824,29 @@ extension XmppListRefresh on XmppBase {
     );
   }
 
-  Future<void> withFolderRefresh(
-    Future<void> Function() action, {
-    bool Function()? isCurrent,
-  }) => _refreshList(
-    XmppPubSubOperation(folderCatalogNode, XmppOperationKind.pubSubFetch),
-    action,
-    (_) => isCurrent?.call() != false,
-  );
-}
+  Future<void> withFolderRefresh(Future<void> Function() action) =>
+      _refreshList(
+        XmppPubSubOperation(folderCatalogNode, XmppOperationKind.pubSubFetch),
+        action,
+        (_) => true,
+      );
 
-extension XmppContactRefresh on XmppService {
-  Future<bool> refreshContacts() => _refreshList(
-    XmppPubSubOperation(contactsPubSubNode, XmppOperationKind.pubSubFetch),
-    () async {
-      final results = await Future.wait([
-        requestRoster().then((_) => true),
-        syncContactsSnapshot(),
-      ]);
-      return results.every((ok) => ok);
-    },
-    (ok) => ok,
-  );
+  Future<bool> withFolderHistoryRefresh(
+    Future<bool> Function(void Function() recordProgress) action,
+  ) {
+    final group = XmppPubSubOperation(
+      folderCatalogNode,
+      XmppOperationKind.pubSubFetch,
+    );
+    return _refreshList(group, () => action(group.recordProgress), (ok) => ok);
+  }
+
+  Future<bool> withContactRefresh(Future<bool> Function() action) =>
+      _refreshList(
+        XmppPubSubOperation(contactsPubSubNode, XmppOperationKind.pubSubFetch),
+        action,
+        (ok) => ok,
+      );
 }
 
 class _AxiEntityCapabilitiesManager extends mox.EntityCapabilitiesManager {

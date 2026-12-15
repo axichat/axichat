@@ -30,6 +30,8 @@ part 'chats_state.dart';
 
 enum ChatOpenResult { opened, cancelled, unavailable }
 
+enum ChatListRefreshResult { refreshed, failed, joined, cancelled }
+
 enum ChatRouteIndex {
   main,
   search,
@@ -306,42 +308,92 @@ class ChatsCubit extends Cubit<ChatsState> {
   }
 
   final LinkedXmppAccountService? _linkedXmpp;
+  final _contactRefreshes =
+      <(String, int, int, String?, SearchFilterId?), Future<bool>>{};
 
-  Future<bool> refreshList({
+  Future<ChatListRefreshResult> refreshList({
     SearchFilterId? filter,
     bool contacts = false,
     bool spam = false,
   }) async {
-    final email = _emailService;
     final principal = _xmppService.myJid;
-    if (principal == null) return false;
+    if (principal == null) return ChatListRefreshResult.failed;
     final accountJid = spam ? null : state.accountFilterJid;
+    final includeXmpp = !spam && filter != SearchFilterId.email;
+    final includePrincipal =
+        includeXmpp && (accountJid == null || accountJid == principal);
+    Future<bool> refresh() => _refreshSources(
+      principal: principal,
+      accountJid: accountJid,
+      contacts: contacts,
+      includePrincipal: includePrincipal,
+      linked: includeXmpp && accountJid != principal ? _linkedXmpp : null,
+      email: filter != SearchFilterId.xmpp ? _emailService : null,
+    );
+    if (!contacts || !includePrincipal || !_xmppService.protocolActionsReady) {
+      return await refresh()
+          ? ChatListRefreshResult.refreshed
+          : ChatListRefreshResult.failed;
+    }
+    final epoch = _xmppService.lifecycleEpoch;
+    final stream = _xmppService.negotiatedStreamEpoch;
+    final key = (principal, epoch, stream, accountJid, filter);
+    if (_contactRefreshes[key] case final pending?) {
+      await pending;
+      return ChatListRefreshResult.joined;
+    }
+    bool isCurrent() =>
+        _xmppService.myJid == principal &&
+        _xmppService.lifecycleEpoch == epoch &&
+        _xmppService.negotiatedStreamEpoch == stream;
+    final task = _xmppService.withContactRefresh(
+      () async => await refresh() && isCurrent(),
+    );
+    _contactRefreshes[key] = task;
+    try {
+      final ok = await task;
+      if (!isCurrent()) return ChatListRefreshResult.cancelled;
+      return ok
+          ? ChatListRefreshResult.refreshed
+          : ChatListRefreshResult.failed;
+    } finally {
+      _contactRefreshes.remove(key);
+    }
+  }
+
+  Future<bool> _refreshSources({
+    required String principal,
+    required String? accountJid,
+    required bool contacts,
+    required bool includePrincipal,
+    required LinkedXmppAccountService? linked,
+    required EmailService? email,
+  }) async {
     final tasks = <Future<bool?>>[];
     try {
-      if (!spam && filter != SearchFilterId.email) {
-        if (accountJid == null || accountJid == principal) {
-          if (!_xmppService.protocolActionsReady) {
-            tasks.add(Future.value(false));
-          } else if (contacts) {
-            tasks.add(_xmppService.refreshContacts());
-          } else {
-            tasks.add(
-              _xmppService.syncGlobalMamCatchUpForRefresh().then(
-                (outcome) =>
-                    outcome == MamGlobalSyncOutcome.completed ||
-                    outcome == MamGlobalSyncOutcome.skippedResumed,
-              ),
-            );
-          }
-        }
-        final linked = _linkedXmpp;
-        if (linked != null && accountJid != principal) {
+      if (includePrincipal) {
+        if (!_xmppService.protocolActionsReady) {
+          tasks.add(Future.value(false));
+        } else if (contacts) {
+          tasks
+            ..add(_xmppService.requestRoster())
+            ..add(_xmppService.syncContactsSnapshot());
+        } else {
           tasks.add(
-            linked.refreshList(accountJid: accountJid, rosterOnly: contacts),
+            _xmppService.syncGlobalMamCatchUpForRefresh().then(
+              (outcome) =>
+                  outcome == MamGlobalSyncOutcome.completed ||
+                  outcome == MamGlobalSyncOutcome.skippedResumed,
+            ),
           );
         }
       }
-      if (email != null && filter != SearchFilterId.xmpp) {
+      if (linked != null) {
+        tasks.add(
+          linked.refreshList(accountJid: accountJid, rosterOnly: contacts),
+        );
+      }
+      if (email != null) {
         tasks.add(_refreshEmailList(email, accountJid, contacts: contacts));
       }
       final results = await Future.wait(

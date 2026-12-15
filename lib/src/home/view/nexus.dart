@@ -831,12 +831,12 @@ Future<void> _refreshHomeList(BuildContext context, HomeTab tab) async {
     if (tab == HomeTab.contacts) {
       context.read<ContactsCubit>().refreshFailedDirectory();
     }
-    final ok = await context.read<ChatsCubit>().refreshList(
+    final result = await context.read<ChatsCubit>().refreshList(
       filter: context.read<HomeBloc>().state.stateFor(tab).filterId,
       contacts: tab == HomeTab.contacts,
       spam: tab == HomeTab.spam,
     );
-    if (!context.mounted || ok) return;
+    if (!context.mounted || result != ChatListRefreshResult.failed) return;
     message = context.l10n.chatsRefreshFailed;
   }
   if (!context.mounted || message == null) return;

@@ -386,7 +386,7 @@ class XmppConnection extends mox.XmppConnection {
   Future<moxlib.Result<mox.RosterRequestResult, mox.RosterError>?>
   requestRoster({Future<void> Function(mox.RosterRequestResult)? apply}) async {
     final manager = getRosterManager();
-    if (manager is! XmppRosterManager) return null;
+    if (manager is! XmppRosterManager) return moxlib.Result(mox.UnknownError());
     final version = manager.rosterVersioningAvailable()
         ? await manager._stateManager.getRosterVersion()
         : null;

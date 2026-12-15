@@ -249,7 +249,14 @@ class FoldersCubit extends Cubit<FoldersState> {
 
   int _itemGeneration = 0;
   var _localItemsStatus = RequestStatus.loading;
-  ({FolderHistoryRequest request, Future<void> future})? _remotePage;
+  ({
+    FolderHistoryRequest request,
+    Future<bool> future,
+    bool Function()? active,
+  })?
+  _remotePage;
+  Future<bool>? _itemsRefresh;
+  VoidCallback? _recordPageProgress;
   FolderHistoryRequest? _failedRead;
   String? _remoteSearch;
   bool get canPageAutomatically {
@@ -307,27 +314,47 @@ class FoldersCubit extends Cubit<FoldersState> {
     }
   }
 
-  Future<void> refreshItems() async {
+  void _requireHistoryAccess() {
     if (!_xmppService.protocolActionsReady) throw XmppDisconnectedException();
     if (!_canReadHistory) throw XmppSyncIncompleteException();
-    final generation = _itemGeneration;
-    await _xmppService.withFolderRefresh(
-      () => _refreshRecentItems(generation),
-      isCurrent: () => generation == _itemGeneration && _canReadHistory,
-    );
   }
 
-  Future<void> _refreshRecentItems(int generation) async {
+  Future<void> refreshItems() async {
+    _requireHistoryAccess();
+    if (_itemsRefresh case final pending?) {
+      await pending;
+      return;
+    }
+    final generation = _itemGeneration;
+    final refresh = _xmppService.withFolderHistoryRefresh((recordProgress) {
+      _recordPageProgress = recordProgress;
+      return _refreshRecentItems(generation);
+    });
+    _itemsRefresh = refresh;
+    try {
+      await refresh;
+    } finally {
+      if (identical(_itemsRefresh, refresh)) {
+        _itemsRefresh = null;
+        _recordPageProgress = null;
+      }
+    }
+  }
+
+  Future<bool> _refreshRecentItems(int generation) async {
     if (_remotePage case final page?) {
       if (page.request == FolderHistoryRequest.recent) return page.future;
       try {
         await page.future;
       } on XmppException {
       }
-      if (generation != _itemGeneration) return;
+      if (generation != _itemGeneration || page.active?.call() == false) {
+        return false;
+      }
+      _requireHistoryAccess();
       if (_remotePage case final current?) return current.future;
     }
-    await _loadRemoteItems(request: FolderHistoryRequest.recent, manual: true);
+    return _loadRemoteItems(request: FolderHistoryRequest.recent, manual: true);
   }
 
   Stream<List<FolderMessageItem>> _watchItems(
@@ -411,26 +438,36 @@ class FoldersCubit extends Cubit<FoldersState> {
   }) async {
     final generation = _itemGeneration;
     if (_failedRead == request) _failedRead = null;
-    final page = _xmppService.loadMessageCollectionPage(
-      request: request,
-      collectionId: collectionId,
-      chatId: chatId,
-      query: state.query,
-      visibleCount: state.items?.length ?? 0,
-      isCurrent: () =>
-          generation == _itemGeneration &&
-          _canReadHistory &&
-          active?.call() != false,
-    );
-    _remotePage = (request: request, future: page);
+    bool isCurrent() =>
+        generation == _itemGeneration &&
+        _canReadHistory &&
+        active?.call() != false;
+    Future<bool> read() async {
+      await _xmppService.loadMessageCollectionPage(
+        request: request,
+        collectionId: collectionId,
+        chatId: chatId,
+        query: state.query,
+        visibleCount: state.items?.length ?? 0,
+        isCurrent: isCurrent,
+        onPageRead: () {
+          if (isCurrent()) _recordPageProgress?.call();
+        },
+      );
+      return isCurrent();
+    }
+
+    final page = read();
+    _remotePage = (request: request, future: page, active: active);
     emit(
       state.copyWith(itemsLoading: _itemsLoading, itemsFailed: _itemsFailed),
     );
     try {
-      await page;
+      if (!await page) return false;
     } on XmppException {
       if (generation == _itemGeneration) _failedRead ??= request;
       if (manual) rethrow;
+      return false;
     } finally {
       if (identical(_remotePage?.future, page)) _remotePage = null;
       if (generation == _itemGeneration) {
@@ -438,14 +475,13 @@ class FoldersCubit extends Cubit<FoldersState> {
           state.copyWith(
             itemsLoading: _itemsLoading,
             itemsFailed: _itemsFailed,
-            serverHistoryChecked: _failedRead == null && _canReadHistory,
+            serverHistoryChecked: _failedRead == null && isCurrent(),
             hasMoreItems: state.hasMoreLocalItems || _hasRemoteItems,
           ),
         );
       }
     }
-    if (generation != _itemGeneration) return false;
-    return !_itemsFailed && active?.call() != false;
+    return manual || !_itemsFailed;
   }
 
   Future<void> retryItems({bool Function()? active}) async {
@@ -507,6 +543,8 @@ class FoldersCubit extends Cubit<FoldersState> {
     _itemGeneration++;
     if (normalizedQuery != state.query) _remoteSearch = null;
     _remotePage = null;
+    _itemsRefresh = null;
+    _recordPageProgress = null;
     _failedRead = null;
     _itemLimit = _itemPageSize;
     emit(
