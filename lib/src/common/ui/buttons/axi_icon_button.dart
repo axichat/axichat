@@ -383,13 +383,13 @@ class _AxiIconButtonState extends State<AxiIconButton> {
               )
             : (widget.icon == null
                   ? Icon(
-                      widget.iconData,
+                      context.actionIcon(widget.iconData),
                       size: iconSize,
                       color: resolvedForeground,
                     )
                   : IconTheme.merge(
                       data: IconThemeData(size: iconSize),
-                      child: widget.icon!,
+                      child: context.actionIconSlot(widget.icon!),
                     ));
         Color background = resolvedBackground;
         if (emphasized) {

@@ -159,7 +159,7 @@ class CriticalPathPanel extends StatelessWidget {
                       turns: isExpanded ? 0.5 : 0,
                       duration: baseAnimationDuration,
                       child: Icon(
-                        Icons.expand_more,
+                        context.actionIcon(Icons.expand_more),
                         size: context.sizing.menuItemIconSize,
                         color: colors.mutedForeground,
                       ),
@@ -187,9 +187,11 @@ class CriticalPathPanel extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
-                          hideCompleted
-                              ? Icons.visibility_off
-                              : Icons.visibility,
+                          context.actionIcon(
+                            hideCompleted
+                                ? Icons.visibility_off
+                                : Icons.visibility,
+                          ),
                           size: context.sizing.menuItemIconSize,
                           color: hideCompleted
                               ? colors.primary
@@ -823,7 +825,7 @@ class CriticalPathMembershipList extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    Icons.route,
+                    context.actionIcon(Icons.route),
                     size: context.sizing.menuItemIconSize,
                     color: colors.mutedForeground,
                   ),

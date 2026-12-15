@@ -1584,7 +1584,7 @@ class _DateLabelState extends State<_DateLabel>
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Icon(
-                    Icons.calendar_today_outlined,
+                    context.actionIcon(Icons.calendar_today_outlined),
                     size: context.sizing.menuItemIconSize,
                     color: iconColor,
                   ),
@@ -1598,9 +1598,11 @@ class _DateLabelState extends State<_DateLabel>
                   ),
                   SizedBox(width: context.spacing.s),
                   Icon(
-                    isOpen
-                        ? Icons.keyboard_arrow_up
-                        : Icons.keyboard_arrow_down,
+                    context.actionIcon(
+                      isOpen
+                          ? Icons.keyboard_arrow_up
+                          : Icons.keyboard_arrow_down,
+                    ),
                     size: context.sizing.iconButtonIconSize,
                     color: iconColor,
                   ),

@@ -9,6 +9,7 @@ export 'package:axichat/src/common/ui/axi_collection_focus.dart';
 export 'package:axichat/src/common/ui/axi_collection_list_view.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+export 'axi_action_icons.dart';
 export 'axi_adaptive_layout.dart';
 
 export 'package:axichat/src/common/ui/axi_adaptive_row.dart';

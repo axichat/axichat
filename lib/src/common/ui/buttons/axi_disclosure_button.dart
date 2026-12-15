@@ -43,7 +43,7 @@ class AxiDisclosureButton extends StatelessWidget {
                 ? Duration.zero
                 : baseAnimationDuration,
             child: Icon(
-              LucideIcons.chevronDown,
+              context.actionIcon(LucideIcons.chevronDown),
               size: context.sizing.menuItemIconSize,
               color: context.textTheme.secondaryControl.color,
             ),

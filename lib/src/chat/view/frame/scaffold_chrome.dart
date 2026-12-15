@@ -30,7 +30,11 @@ class _ActionCountBadgeIcon extends StatelessWidget {
     final spacing = context.spacing;
     final sizing = context.sizing;
     final double iconSize = context.iconTheme.size ?? sizing.iconButtonIconSize;
-    final icon = Icon(iconData, size: iconSize, color: iconColor);
+    final icon = Icon(
+      context.actionIcon(iconData),
+      size: iconSize,
+      color: iconColor,
+    );
     if (count <= _pinnedBadgeHiddenCount) {
       return icon;
     }

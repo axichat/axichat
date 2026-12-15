@@ -255,7 +255,7 @@ class _AxiListTileState extends State<AxiListTile> {
                     maxWidth: sizing.iconButtonSize,
                     maxHeight: sizing.iconButtonSize,
                   ),
-              child: widget.leading,
+              child: context.actionIconSlot(widget.leading!),
             ),
       title:
           widget.titleWidget ??

@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/axi_action_icons.dart';
 import 'package:axichat/src/common/ui/axi_adaptive_sheet.dart';
 import 'package:axichat/src/common/ui/axi_collection_focus.dart';
 import 'package:axichat/src/common/ui/axi_motion.dart';
@@ -545,7 +546,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
                   ),
                   child: DefaultTextStyle(
                     style: context.textTheme.muted.copyWith(color: foreground),
-                    child: widget.action.leading!,
+                    child: context.actionIconSlot(widget.action.leading!),
                   ),
                 ),
               )
@@ -554,7 +555,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
             : Padding(
                 padding: EdgeInsetsDirectional.only(end: context.spacing.s),
                 child: Icon(
-                  widget.action.icon,
+                  context.actionIcon(widget.action.icon),
                   size: context.sizing.popupMenuItemIconSize,
                   color: foreground,
                 ),
@@ -570,7 +571,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
                   ),
                   child: DefaultTextStyle(
                     style: context.textTheme.muted.copyWith(color: foreground),
-                    child: widget.action.trailing!,
+                    child: context.actionIconSlot(widget.action.trailing!),
                   ),
                 ),
               );

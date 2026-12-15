@@ -572,8 +572,8 @@ class _AxiButtonState extends State<AxiButton> {
           ),
           if (widget.child != null)
             widget.constrainChild && widget.child is! Flexible
-                ? Flexible(child: widget.child!)
-                : widget.child!,
+                ? Flexible(child: context.actionIconSlot(widget.child!))
+                : context.actionIconSlot(widget.child!),
           ButtonIconSlot(
             key: const ValueKey('axi-button-trailing-icon-slot'),
             alignment: AlignmentDirectional.centerEnd,

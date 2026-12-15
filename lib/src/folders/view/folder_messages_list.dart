@@ -427,11 +427,13 @@ class _FolderMessageTile extends StatelessWidget {
     final leading = opening
         ? AxiProgressIndicator(iconSize: sizing.iconButtonIconSize)
         : Icon(
-            showImportantMarker
-                ? LucideIcons.star
-                : isEmail
-                ? LucideIcons.mail
-                : LucideIcons.messageCircle,
+            context.actionIcon(
+              showImportantMarker
+                  ? LucideIcons.star
+                  : isEmail
+                  ? LucideIcons.mail
+                  : LucideIcons.messageCircle,
+            ),
             size: sizing.iconButtonIconSize,
           );
     final timestamp = AxiTooltip(
