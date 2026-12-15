@@ -1406,6 +1406,7 @@ class EmailService {
   int _deltaOperationQueueEpoch = 0;
 
   _EmailRuntimePhase _runtimePhase = _EmailRuntimePhase.stopped;
+  Future<void>? _startFuture;
   Future<void>? _stopFuture;
   EmailDeltaRuntime? _stopFutureTransport;
   Future<bool>? _pendingNativeCleanup;
@@ -1646,54 +1647,27 @@ class EmailService {
   Future<_EmailCatchUpResult> _requestEmailCatchUp(
     _EmailCatchUpReason reason, {
     String? parentTraceId,
-    bool Function()? isStillRelevant,
-  }) async {
-    final queue = _catchUpQueueFor(reason);
-    switch (queue) {
-      case _EmailCatchUpQueue.none:
-        return _runEmailCatchUp(
-          reason,
-          parentTraceId: parentTraceId,
-          isStillRelevant: isStillRelevant,
-        );
-      case _EmailCatchUpQueue.imapSync:
-        var result = _EmailCatchUpResult.skipped;
-        await _imapSyncQueue.run(() async {
-          result = await _runEmailCatchUp(
-            reason,
-            parentTraceId: parentTraceId,
-            isStillRelevant: isStillRelevant,
-          );
-        });
-        return result;
-      case _EmailCatchUpQueue.channelOverflow:
-        var result = _EmailCatchUpResult.skipped;
-        await _channelOverflowRecoveryQueue.run(() async {
-          result = await _runEmailCatchUp(
-            reason,
-            parentTraceId: parentTraceId,
-            isStillRelevant: isStillRelevant,
-          );
-        });
-        return result;
-      case _EmailCatchUpQueue.reconnectCatchUp:
-        var result = _EmailCatchUpResult.skipped;
-        await _reconnectCatchUpQueue.run(() async {
-          result = await _runEmailCatchUp(
-            reason,
-            parentTraceId: parentTraceId,
-            isStillRelevant: isStillRelevant,
-          );
-        });
-        return result;
-    }
+  }) {
+    final epoch = _deltaOperationQueueEpoch;
+    final queue = switch (_catchUpQueueFor(reason)) {
+      _EmailCatchUpQueue.none => null,
+      _EmailCatchUpQueue.imapSync => _imapSyncQueue,
+      _EmailCatchUpQueue.channelOverflow => _channelOverflowRecoveryQueue,
+      _EmailCatchUpQueue.reconnectCatchUp => _reconnectCatchUpQueue,
+    };
+    Future<_EmailCatchUpResult> run() =>
+        _runEmailCatchUp(reason, parentTraceId: parentTraceId, epoch: epoch);
+    return queue == null ? run() : queue.run(run);
   }
 
   Future<_EmailCatchUpResult> _runEmailCatchUp(
     _EmailCatchUpReason reason, {
     String? parentTraceId,
-    bool Function()? isStillRelevant,
+    required int epoch,
   }) async {
+    bool isStillRelevant() =>
+        epoch == _deltaOperationQueueEpoch && !_blocksRuntimeReentry;
+    if (!isStillRelevant()) return _EmailCatchUpResult.skipped;
     final traceId = _nextTraceId('email.catchUp');
     final stopwatch = Stopwatch()..start();
     final fetchTimeout = _catchUpFetchTimeout(reason);
@@ -1738,7 +1712,7 @@ class EmailService {
       );
       return _EmailCatchUpResult.skipped;
     }
-    if (isStillRelevant?.call() == false) {
+    if (!isStillRelevant()) {
       _traceEmailOperation(
         'email.catchUp',
         'skip',
@@ -1761,7 +1735,7 @@ class EmailService {
     }
     if (_shouldRefreshImapCapabilitiesForCatchUp(reason)) {
       await _refreshImapCapabilities();
-      if (isStillRelevant?.call() == false) {
+      if (!isStillRelevant()) {
         _traceEmailOperation(
           'email.catchUp',
           'skip',
@@ -1781,6 +1755,7 @@ class EmailService {
     var fetched = false;
     if (_shouldPrepareDeltaProjectionCursorBeforeFetch(reason)) {
       await _ensureDeltaProjectionCursorsForCatchUp();
+      if (!isStillRelevant()) return _EmailCatchUpResult.skipped;
     }
     if (shouldFetch) {
       if (ioRunningForFetch &&
@@ -1793,7 +1768,7 @@ class EmailService {
       }
     }
     final ioRunningAfterFetch = _transport.isIoRunning;
-    if (isStillRelevant?.call() == false) {
+    if (!isStillRelevant()) {
       _traceEmailOperation(
         'email.catchUp',
         'skip',
@@ -1824,7 +1799,7 @@ class EmailService {
       networkNotified = true;
     }
 
-    if (!await _ensureBackgroundSyncReady()) {
+    if (!isStillRelevant() || !_acceptsRuntimeWork) {
       _traceEmailOperation(
         'email.catchUp',
         'skip',
@@ -1888,6 +1863,7 @@ class EmailService {
               reconcileProviderSpam:
                   reason == _EmailCatchUpReason.foregroundResume,
             );
+      if (!isStillRelevant()) return _EmailCatchUpResult.skipped;
       projectedMessageCount = incrementalProjection.syncedMessageCount;
       projectedFreshIdCount = incrementalProjection.freshIdCount;
       projectedAffectedChatCount = incrementalProjection.affectedChatCount;
@@ -1903,6 +1879,7 @@ class EmailService {
         await _chatlistSyncQueue.run(() => _retrySubmissionRecords());
       }
     }
+    if (!isStillRelevant()) return _EmailCatchUpResult.skipped;
     if (_shouldFlushNotificationsForCatchUp(reason)) {
       await _flushQueuedNotifications();
     }
@@ -3843,6 +3820,11 @@ class EmailService {
     if (error is DeltaTransportSecurityException) {
       return ExternalEmailAccountFailure.certificate;
     }
+    if (error is DeltaOperationException &&
+        error.authenticationEvidence?.outcome ==
+            DeltaAuthenticationOutcome.rejected) {
+      return ExternalEmailAccountFailure.authentication;
+    }
     final text = error.message.toLowerCase();
     if (text.contains('certificate') ||
         text.contains('unknown issuer') ||
@@ -3866,11 +3848,6 @@ class EmailService {
         text.contains('network') ||
         text.contains('unreachable')) {
       return ExternalEmailAccountFailure.network;
-    }
-    if (error is DeltaOperationException &&
-        error.authenticationEvidence?.outcome ==
-            DeltaAuthenticationOutcome.rejected) {
-      return ExternalEmailAccountFailure.authentication;
     }
     return ExternalEmailAccountFailure.configuration;
   }
@@ -5240,31 +5217,31 @@ class EmailService {
   }
 
   Future<void> start() async {
-    if (_provisioningBlockedScope != null) {
+    if (_provisioningBlockedScope != null || !hasActiveSession) {
       throw const EmailProvisioningAccountUnavailableException();
-    }
-    if (!hasActiveSession) {
-      throw const EmailProvisioningAccountUnavailableException();
-    }
-    final pendingCleanup = _pendingNativeCleanup;
-    if (pendingCleanup != null) {
-      await pendingCleanup;
     }
     if (_acceptsRuntimeWork) {
       return;
     }
-    if (_blocksRuntimeReentry) {
+    if (_blocksRuntimeReentry || _nativeCleanupPending) {
       throw const EmailServiceStoppingException();
     }
-    if (!_listenerAttached) {
-      _attachTransportListener();
-    }
+    return _startFuture ??= _runStart().whenComplete(() {
+      _startFuture = null;
+    });
+  }
+
+  Future<void> _runStart() async {
+    _attachTransportListener();
     final accountIds = await _openRuntimeAccountSessions();
     await _applyNormalExistingHistoryImportPolicy(accountIds: accountIds);
-    await _mdnConfigQueue.run(
-      () => _applyEmailReadReceiptPreference(accountIds: accountIds),
-    );
+    await _mdnConfigQueue.run(() {
+      if (!_canProcessDeltaWork) throw const EmailServiceStoppingException();
+      return _applyEmailReadReceiptPreference(accountIds: accountIds);
+    });
+    if (!_canProcessDeltaWork) throw const EmailServiceStoppingException();
     await _transport.start();
+    if (!_canProcessDeltaWork) throw const EmailServiceStoppingException();
     _runtimePhase = _EmailRuntimePhase.running;
     _mailboxAccountsSubscription ??= externalAccountsStream.listen((_) {
       _startImapSyncLoop();
@@ -5280,25 +5257,39 @@ class EmailService {
 
   Future<List<int>> _openRuntimeAccountSessions() async {
     final generation = _credentialSession.generation;
-    final accountIds = _usableDeltaAccountIds(await _transport.accountIds());
+    final epoch = _deltaOperationQueueEpoch;
     final principalAccountId = principalDeltaAccountId;
+    void requireCurrent() {
+      if (epoch != _deltaOperationQueueEpoch ||
+          generation != _credentialSession.generation ||
+          principalAccountId != principalDeltaAccountId ||
+          _blocksRuntimeReentry) {
+        throw const EmailServiceStoppingException();
+      }
+    }
+
+    final accountIds = _usableDeltaAccountIds(await _transport.accountIds());
+    requireCurrent();
     if (principalAccountId == null ||
         !accountIds.contains(principalAccountId)) {
       throw const EmailProvisioningAccountUnavailableException();
     }
     final openedAccountIds = <int>[];
     for (final accountId in accountIds) {
+      requireCurrent();
       await _runLinkedAccountFailureIsolated(
         accountId: accountId,
         operation: 'open email account for runtime',
         body: () async {
           await _transport.ensureAccountSession(accountId);
+          requireCurrent();
           if (accountId != principalAccountId &&
               await _transport.getCoreConfig(
                     ExternalEmailProvider.pendingLinkConfigKey,
                     accountId: accountId,
                   ) ==
                   '1') {
+            requireCurrent();
             await _rollbackExternalDeltaAccount(_transport, accountId);
             return;
           }
@@ -5306,7 +5297,9 @@ class EmailService {
               !await _transport.isConfigured(accountId: accountId)) {
             return;
           }
-          final address = await _validatedDeltaAccountAddress(accountId);
+          requireCurrent();
+          final address = await _readOpenAccountAddress(accountId);
+          requireCurrent();
           final bccSelf = EmailDeltaRuntime.bccSelfValue(
             address,
             isPrincipal:
@@ -5318,10 +5311,7 @@ class EmailService {
             accountId: accountId,
           );
           if (savedBccSelf != bccSelf) {
-            if (_credentialSession.generation != generation ||
-                principalDeltaAccountId != principalAccountId) {
-              throw const EmailServiceStoppingException();
-            }
+            requireCurrent();
             await _transport.setCoreConfig(
               key: EmailDeltaRuntime.bccSelfConfigKey,
               value: bccSelf,
@@ -5332,6 +5322,7 @@ class EmailService {
         },
       );
     }
+    requireCurrent();
     return List<int>.unmodifiable(openedAccountIds);
   }
 
@@ -5462,6 +5453,8 @@ class EmailService {
     _credentialSession.invalidateBootstrapOperations();
     await _drainDeltaOperationQueueForShutdown();
     await _resetDeltaOperationQueue();
+    final starting = _startFuture;
+    if (starting != null) await _awaitRuntimeWorkForStop(starting);
     final stopTransport = _transport;
     if (!identical(stopTransport, transport)) {
       _detachTransportListener(transport: stopTransport);
@@ -5652,7 +5645,9 @@ class EmailService {
     final matchingStopFuture = identical(_stopFutureTransport, transport)
         ? _stopFuture
         : null;
-    final pendingRuntimeWork = _pendingRuntimeWorkForNativeCleanup();
+    final pendingRuntimeWork = _awaitRuntimeWorkForStop(
+      _pendingRuntimeWorkForNativeCleanup(),
+    );
     final pendingDatabaseRuntimeWork = _pendingDatabaseRuntimeWorkForLogout();
 
     _detachTransportListener(transport: transport);
@@ -5675,7 +5670,7 @@ class EmailService {
 
     await _runLogoutStep(
       'app database drain',
-      () => _awaitLogoutRuntimeWork(pendingDatabaseRuntimeWork),
+      () => _awaitRuntimeWorkForStop(pendingDatabaseRuntimeWork),
     );
 
     var durableCleanupSucceeded = true;
@@ -5744,6 +5739,7 @@ class EmailService {
 
   Future<void> _pendingRuntimeWorkForNativeCleanup() async {
     await Future.wait<void>([
+      ?_startFuture,
       _deltaOperationQueue,
       _channelOverflowRecoveryQueue.pending,
       _imapSyncQueue.pending,
@@ -5835,12 +5831,14 @@ class EmailService {
     }
   }
 
-  Future<void> _awaitLogoutRuntimeWork(Future<void> pendingRuntimeWork) async {
+  Future<void> _awaitRuntimeWorkForStop(Future<void> pendingRuntimeWork) async {
     try {
       await pendingRuntimeWork;
+    } on EmailServiceStoppingException {
+      return;
     } on Exception catch (error, stackTrace) {
       _log.warning(
-        'Pending email runtime work failed during logout cleanup',
+        'Pending email runtime work failed during shutdown',
         error,
         stackTrace,
       );
@@ -5878,10 +5876,7 @@ class EmailService {
         matchingStopFuture: matchingStopFuture,
       ),
     );
-    await _runLogoutStep(
-      'service request drain',
-      () => _awaitLogoutRuntimeWork(pendingRuntimeWork),
-    );
+    await _runLogoutStep('service request drain', () => pendingRuntimeWork);
 
     Object? runtimeCleanupError;
     StackTrace? runtimeCleanupStackTrace;
@@ -7903,6 +7898,8 @@ class EmailService {
             _EmailReconnectRestartPolicy.foregroundResume,
           );
       }
+    } on EmailServiceStoppingException {
+      return;
     } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
       _log.fine(
         'Email network transition cancelled because the Delta worker stopped.',
@@ -8138,9 +8135,13 @@ class EmailService {
       );
       return false;
     }
-    final accountIds = await _openRuntimeAccountSessions();
-    await _applyNormalExistingHistoryImportPolicy(accountIds: accountIds);
+    final epoch = _deltaOperationQueueEpoch;
     try {
+      final accountIds = await _openRuntimeAccountSessions();
+      await _applyNormalExistingHistoryImportPolicy(accountIds: accountIds);
+      if (epoch != _deltaOperationQueueEpoch || _blocksRuntimeReentry) {
+        return false;
+      }
       final result = await _transport.performBackgroundFetch(timeout);
       _traceEmailOperation(
         'email.backgroundFetch',
@@ -8151,7 +8152,11 @@ class EmailService {
           'elapsedMs': stopwatch.elapsedMilliseconds,
         },
       );
-      return result;
+      return result &&
+          epoch == _deltaOperationQueueEpoch &&
+          !_blocksRuntimeReentry;
+    } on EmailServiceStoppingException {
+      return false;
     } on Exception catch (error) {
       _traceEmailOperation(
         'email.backgroundFetch',
@@ -8471,7 +8476,9 @@ class EmailService {
         await _applyNormalExistingHistoryImportPolicy(
           accountIds: [binding.deltaAccountId],
         );
-        if (epoch != _deltaOperationQueueEpoch) return false;
+        if (epoch != _deltaOperationQueueEpoch || _blocksRuntimeReentry) {
+          return false;
+        }
         return _transport.performAccountFetch(
           _foregroundFetchTimeout,
           accountId: binding.deltaAccountId,
@@ -8514,6 +8521,9 @@ class EmailService {
         ? _EmailCatchUpReason.homeHistoryRefresh
         : _EmailCatchUpReason.homeUnreadRefresh;
     final result = await _requestEmailCatchUp(reason);
+    if (epoch != _deltaOperationQueueEpoch || !_acceptsRuntimeWork) {
+      return false;
+    }
     await _repairLocalEmailChatSummariesBestEffort();
     await _retryStoredRecipientMetadata(epoch: epoch);
     return result.fetched && result.projected;
@@ -13491,34 +13501,18 @@ class EmailService {
     throw const EmailServiceExistingHistoryImportUnsupportedException();
   }
 
-  Future<bool> _applyExistingHistoryImportDisabled({
-    Iterable<int>? accountIds,
+  Future<void> _applyNormalExistingHistoryImportPolicy({
+    required Iterable<int> accountIds,
   }) async {
-    final resolvedAccountIds = await _deltaConfigAccountIds(
-      accountIds: accountIds,
-      deferredLogMessage: 'Email existing-history import config deferred.',
-    );
-    if (resolvedAccountIds.isEmpty) {
-      return false;
-    }
-    final appliedAccountIds = <int>{};
-    for (final accountId in resolvedAccountIds) {
-      if (!appliedAccountIds.add(accountId)) {
-        continue;
-      }
+    final epoch = _deltaOperationQueueEpoch;
+    for (final accountId in _usableDeltaAccountIds(accountIds)) {
+      if (epoch != _deltaOperationQueueEpoch || _blocksRuntimeReentry) return;
       await _runLinkedAccountFailureIsolated(
         accountId: accountId,
         operation: 'restore normal email history fetching',
         body: () => _disableExistingHistoryImport(accountId),
       );
     }
-    return true;
-  }
-
-  Future<void> _applyNormalExistingHistoryImportPolicy({
-    Iterable<int>? accountIds,
-  }) async {
-    await _applyExistingHistoryImportDisabled(accountIds: accountIds);
   }
 
   Future<void> _setRequiredDeltaCoreConfig({
@@ -13980,6 +13974,10 @@ class EmailService {
       operation: 'open exact email account',
       body: () => _transport.ensureAccountSession(accountId),
     );
+    return _readOpenAccountAddress(accountId);
+  }
+
+  Future<String> _readOpenAccountAddress(int accountId) async {
     final cachedAddress = normalizedAddressValue(
       _transport.selfJidForAccount(accountId),
     );
