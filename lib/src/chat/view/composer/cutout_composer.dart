@@ -235,6 +235,8 @@ class ChatCutoutComposer extends StatelessWidget {
                         strutStyle: textStrutStyle,
                         cursorHeight: textStyle.fontSize,
                         decoration: InputDecoration(
+                          fillColor: Colors.transparent,
+                          hoverColor: Colors.transparent,
                           border: InputBorder.none,
                           enabledBorder: InputBorder.none,
                           focusedBorder: InputBorder.none,
