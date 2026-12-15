@@ -50,6 +50,7 @@ final class _AccountMamRequest {
   final incomplete = <String>{};
   final failure = Completer<mox.MAMQueryResult?>();
   String? stanzaId;
+  bool? numericCompletion;
   void reject(MamPageFailure reason) {
     if (!failure.isCompleted) failure.completeError(reason);
   }
@@ -117,7 +118,7 @@ final class AccountMamQueryGate extends mox.XmppManagerBase {
         }
       }
       return AccountMamPage._(
-        result.complete,
+        request.numericCompletion ?? result.complete,
         result.rsm,
         result.queryId,
         entries,
@@ -201,6 +202,11 @@ final class AccountMamQueryGate extends mox.XmppManagerBase {
       request.reject(MamPageFailure.invalid);
       return state..done = true;
     }
+    request.numericCompletion = switch (fin?.attributes['complete']) {
+      '1' => true,
+      '0' => false,
+      _ => null,
+    };
     final stable = fin?.attributes['stable'];
     if (stable == 'false' || stable == '0') {
       request.reject(MamPageFailure.invalid);

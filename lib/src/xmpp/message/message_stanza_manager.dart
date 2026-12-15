@@ -958,6 +958,7 @@ class MessageStanzaManager extends mox.XmppManagerBase {
     mox.Stanza stanza, {
     required bool Function(String)? isMucJid,
   }) =>
+      stanza.firstTag('event', xmlns: mox.pubsubEventXmlns) != null ||
       (stanza.from?.isNotEmpty == true && _isMucInvite(stanza)) ||
       const LegacyOmemoCodec().isProtocolOnlyArchiveStanza(
         stanza,

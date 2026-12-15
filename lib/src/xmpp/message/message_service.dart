@@ -7629,7 +7629,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (!messageSaved) return attachmentMetadata;
     await _applyMucInviteLifecycleToRoomState(message);
     if (shouldSeedConversationIndex) {
-      await _seedConversationIndexForDirectChatCreation(message.chatId);
+      fireAndForget(
+        () => _seedConversationIndexForDirectChatCreation(message.chatId),
+        operationName: 'MessageService.seedConversationIndex',
+      );
     }
     await _applyPendingOutboundMessageStatusesForChat(message.chatId);
     final savedChat =
@@ -11564,10 +11567,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       var restarted = false;
       while (true) {
         final queryId = 'axi-mam-${uuid.v4()}';
-        final receipt = recovering
-            ? _PrincipalHistoryPage(null, historical: false)
-            : null;
-        if (receipt != null) _manualHistoryQueries[queryId] = receipt;
+        final receipt = _PrincipalHistoryPage(null, historical: false);
+        _manualHistoryQueries[queryId] = receipt;
         late AccountMamPage result;
         try {
           result = await _fetchGlobalMamPage(
@@ -11577,13 +11578,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             start: start,
             pageSize: pageSize,
           );
-          if (receipt != null) {
-            if ((!result.complete && result.entries.isEmpty) ||
-                (result.entries.isNotEmpty && result.rsm?.last == null)) {
-              throw XmppMessageException();
-            }
-            await _confirmPrincipalPage(result, receipt);
+          if ((before == null && !result.complete && result.entries.isEmpty) ||
+              (result.entries.isNotEmpty && result.rsm?.last == null)) {
+            throw XmppMessageException();
           }
+          await _confirmPrincipalPage(result, receipt);
         } on _MamCursorExpired {
           if (after == null || restarted) rethrow;
           final expired = after;
@@ -11611,7 +11610,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           recovering = restarted = true;
           continue;
         } finally {
-          if (receipt != null) _manualHistoryQueries.remove(queryId);
+          _manualHistoryQueries.remove(queryId);
         }
         _throwIfMamGlobalSyncOwnerChanged(
           operationEpoch: operationEpoch,
@@ -11648,7 +11647,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             syncOwner: syncOwner,
           );
         } else if (before == '' &&
-            (result.complete || !startedWithCarbons) &&
             result.entries.isEmpty &&
             result.rsm?.first == null &&
             lastId == null) {
