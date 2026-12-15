@@ -650,6 +650,7 @@ class _FoldersOverviewPage extends StatelessWidget {
     final folderState = context.watch<FoldersCubit>().state;
     final collections = folderState.collections;
     final spacing = context.spacing;
+    final mobile = EnvScope.of(context).usesMobileControls;
     if (collections == null) {
       return Center(
         child: AxiProgressIndicator(color: context.colorScheme.foreground),
@@ -670,10 +671,14 @@ class _FoldersOverviewPage extends StatelessWidget {
         child: ListView(
           key: const PageStorageKey('folders-scroll'),
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.symmetric(horizontal: spacing.xs),
+          padding: mobile
+              ? EdgeInsets.symmetric(vertical: spacing.s)
+              : EdgeInsets.symmetric(horizontal: spacing.xs),
           children: [
             for (final (index, folder) in folders.indexed) ...[
-              if (index > 0 && folder.kind != folders[index - 1].kind)
+              if (!mobile &&
+                  index > 0 &&
+                  folder.kind != folders[index - 1].kind)
                 Padding(
                   padding: EdgeInsets.symmetric(vertical: spacing.s),
                   child: const AxiModalEdgeDivider(),
@@ -683,6 +688,7 @@ class _FoldersOverviewPage extends StatelessWidget {
                 badgeCount:
                     folderState.unreadByFolder[folder.collectionId] ?? 0,
               ),
+              if (mobile) SizedBox(height: spacing.xs),
             ],
           ],
         ),
@@ -818,6 +824,7 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
     }
     final spacing = context.spacing;
     final folder = widget.folder;
+    final env = EnvScope.of(context);
     final content = _HomeFolderMessagesTab(
       folder: folder,
       searchSlot: folder.isImportant
@@ -836,7 +843,7 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
           ),
         ),
         SizedBox(width: spacing.s),
-        if (EnvScope.of(context).isDesktopPlatform)
+        if (env.isDesktopPlatform)
           AxiIconButton.ghost(
             iconData: LucideIcons.refreshCw,
             semanticLabel: context.l10n.commonRefresh,
@@ -860,7 +867,7 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (EnvScope.of(context).isDesktopPlatform)
+            if (env.isDesktopPlatform)
               AxiAppBar(
                 showTitle: false,
                 expandHeight: true,
@@ -871,11 +878,11 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
               Padding(
                 padding: EdgeInsets.symmetric(
                   horizontal: spacing.s,
-                  vertical: spacing.xs,
+                  vertical: env.usesMobileControls ? spacing.s : spacing.xs,
                 ),
                 child: header,
               ),
-              const AxiModalEdgeDivider(),
+              if (!env.usesMobileControls) const AxiModalEdgeDivider(),
             ],
             Expanded(child: content),
           ],
@@ -936,9 +943,17 @@ class _FolderListRow extends StatelessWidget {
     final sizing = context.sizing;
     final label = folder.label(l10n);
     final ltr = Directionality.of(context) == TextDirection.ltr;
-    return AxiListButton(
+    final mobile = EnvScope.of(context).usesMobileControls;
+    final badge = badgeCount > 0
+        ? AxiCountBadge(
+            key: ValueKey<String>('home-folders-badge-${folder.collectionId}'),
+            count: badgeCount,
+            diameter: sizing.iconButtonIconSize,
+          )
+        : null;
+    final button = AxiListButton(
       key: ValueKey<String>('home-folders-row-${folder.collectionId}'),
-      selected: selected,
+      selected: mobile ? null : selected,
       onPressed: onPressed,
       semanticLabel: isBack
           ? l10n.commonLabeledValue(l10n.commonBack, label)
@@ -949,11 +964,21 @@ class _FolderListRow extends StatelessWidget {
               size: sizing.menuItemIconSize,
             )
           : Icon(folder.iconData),
-      trailing: isBack
+      trailing: isBack && !mobile
           ? null
-          : Icon(
-              ltr ? LucideIcons.chevronRight : LucideIcons.chevronLeft,
-              size: sizing.menuItemIconSize,
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (mobile) ...[
+                  ?badge,
+                  if (!isBack) SizedBox(width: spacing.xs),
+                ],
+                if (!isBack)
+                  Icon(
+                    ltr ? LucideIcons.chevronRight : LucideIcons.chevronLeft,
+                    size: sizing.menuItemIconSize,
+                  ),
+              ],
             ),
       child: Row(
         spacing: spacing.s,
@@ -961,20 +986,20 @@ class _FolderListRow extends StatelessWidget {
           Flexible(
             child: Text(
               label,
-              style: isBack ? context.textTheme.chatTitle : null,
+              style: isBack && !mobile ? context.textTheme.chatTitle : null,
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (badgeCount > 0)
-            AxiCountBadge(
-              key: ValueKey<String>(
-                'home-folders-badge-${folder.collectionId}',
-              ),
-              count: badgeCount,
-              diameter: sizing.iconButtonIconSize,
-            ),
+          if (!mobile) ?badge,
         ],
       ),
+    );
+    if (!mobile) return button;
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: sizing.listButtonHeight + spacing.s,
+      ),
+      child: button,
     );
   }
 }

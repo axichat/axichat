@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/common/ui/buttons/button_icon_slot.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -508,6 +509,9 @@ class _AxiListButtonState extends State<AxiListButton> {
     );
     const collapsedKey = ValueKey('axi_list_button_collapsed');
     const expandedKey = ValueKey('axi_list_button_expanded');
+    final alignment = EnvScope.maybeOf(context)?.usesMobileControls == true
+        ? AlignmentDirectional.topEnd
+        : AlignmentDirectional.centerEnd;
     return AnimatedSwitcher(
       duration: animationDuration,
       switchInCurve: Curves.easeInOutCubic,
@@ -517,7 +521,7 @@ class _AxiListButtonState extends State<AxiListButton> {
       transitionBuilder: (child, animation) => SizeTransition(
         sizeFactor: animation,
         axis: Axis.horizontal,
-        alignment: AlignmentDirectional.centerEnd,
+        alignment: alignment,
         child: child,
       ),
       child: canCollapse

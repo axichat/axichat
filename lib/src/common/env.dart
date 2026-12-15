@@ -66,6 +66,9 @@ class Env {
       ? NavPlacement.rail
       : NavPlacement.bottom;
 
+  bool get usesMobileControls =>
+      !isDesktopPlatform && navPlacement == NavPlacement.bottom;
+
   CommandSurface get commandSurface =>
       isDesktopPlatform ? CommandSurface.menu : CommandSurface.sheet;
 

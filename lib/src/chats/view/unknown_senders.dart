@@ -3,12 +3,16 @@
 
 part of 'package:axichat/src/chats/view/chats_list.dart';
 
-class MessageRequestsSummary extends StatelessWidget {
-  const MessageRequestsSummary({super.key});
+class _MessageRequestsHeader extends StatelessWidget {
+  const _MessageRequestsHeader({required this.state});
+
+  final ChatsState state;
 
   @override
-  Widget build(BuildContext context) => BlocBuilder<ChatsCubit, ChatsState>(
-    builder: (context, state) => Text(
+  Widget build(BuildContext context) {
+    final env = EnvScope.maybeOf(context);
+    final spacing = context.spacing;
+    final summary = Text(
       context.l10n.messageRequestsSummary(
         state.requestSearchQuery.isEmpty &&
                 state.accountFilterJid == null &&
@@ -20,9 +24,40 @@ class MessageRequestsSummary extends StatelessWidget {
             ? state.scopedNewUnreadCount
             : state.matchingRequestsUnreadCount,
       ),
-      style: context.textTheme.metadata,
-    ),
-  );
+      style: env?.usesMobileControls == true
+          ? context.textTheme.supporting
+          : context.textTheme.metadata,
+    );
+    if (env?.navPlacement == NavPlacement.rail) {
+      return Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: spacing.m,
+          vertical: spacing.s,
+        ),
+        child: summary,
+      );
+    }
+    final title = Text(
+      context.l10n.messageRequestsTitle,
+      style: context.textTheme.pageTitle,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.all(spacing.m),
+          child: env?.isDesktopPlatform == true
+              ? AxiAdaptiveRow(leading: title, trailing: summary)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: spacing.xs,
+                  children: [title, summary],
+                ),
+        ),
+        const AxiModalEdgeDivider(),
+      ],
+    );
+  }
 }
 
 class UnknownSendersPage extends StatelessWidget {
@@ -38,27 +73,7 @@ class UnknownSendersPage extends StatelessWidget {
         builder: (context, state) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (EnvScope.maybeOf(context)?.navPlacement !=
-                NavPlacement.rail) ...[
-              Padding(
-                padding: EdgeInsets.all(context.spacing.m),
-                child: AxiAdaptiveRow(
-                  leading: Text(
-                    context.l10n.messageRequestsTitle,
-                    style: context.textTheme.pageTitle,
-                  ),
-                  trailing: const MessageRequestsSummary(),
-                ),
-              ),
-              const AxiModalEdgeDivider(),
-            ] else
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: context.spacing.m,
-                  vertical: context.spacing.s,
-                ),
-                child: const MessageRequestsSummary(),
-              ),
+            _MessageRequestsHeader(state: state),
             Expanded(
               child: AxiCollectionListView(
                 physics: const AlwaysScrollableScrollPhysics(),

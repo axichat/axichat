@@ -155,12 +155,8 @@ class ResponsiveHelper {
   static bool isCompact(BuildContext context) =>
       spec(context).sizeClass == CalendarSizeClass.compact;
 
-  static bool usesMobileControls(BuildContext context) {
-    final env = EnvScope.maybeOf(context);
-    return env != null &&
-        !env.isDesktopPlatform &&
-        env.navPlacement == NavPlacement.bottom;
-  }
+  static bool usesMobileControls(BuildContext context) =>
+      EnvScope.maybeOf(context)?.usesMobileControls == true;
 
   static bool isMedium(BuildContext context) =>
       spec(context).sizeClass == CalendarSizeClass.medium;

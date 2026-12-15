@@ -368,14 +368,20 @@ class _ChatTileSlot extends StatelessWidget {
         null;
     final spacing = context.spacing;
     final textScaler = MediaQuery.textScalerOf(context);
+    final env = EnvScope.of(context);
+    final badgeInset = env.usesMobileControls
+        ? textScaler.scale(spacing.xs) / 2
+        : 0.0;
     return ListItemPadding(
-      padding: EnvScope.of(context).isDesktopPlatform
+      padding: env.isDesktopPlatform
           ? EdgeInsets.symmetric(horizontal: spacing.xs)
           : EdgeInsets.fromLTRB(
               spacing.s,
-              textScaler.scale(spacing.xxs),
+              env.usesMobileControls
+                  ? badgeInset
+                  : textScaler.scale(spacing.xxs),
               spacing.s,
-              textScaler.scale(spacing.s),
+              textScaler.scale(spacing.s) - badgeInset,
             ),
       child: ChatListTile(
         item: chat,
@@ -1074,11 +1080,16 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final desktop = EnvScope.of(context).isDesktopPlatform;
+    final env = EnvScope.of(context);
+    final desktop = env.isDesktopPlatform;
+    final insetShift = env.usesMobileControls && _displayedItems.isNotEmpty
+        ? MediaQuery.textScalerOf(context).scale(spacing.xs) / 2
+        : 0.0;
     final scrollbarInset = spacing.xxs;
     final scrollbarThickness = spacing.xs;
     final slivers = <Widget>[
-      if (!desktop) SliverToBoxAdapter(child: SizedBox(height: spacing.xs)),
+      if (!desktop)
+        SliverToBoxAdapter(child: SizedBox(height: spacing.xs + insetShift)),
       AxiCollectionFocus.sliver(
         controller: _collectionController,
         itemKeys: [for (final chat in _displayedItems) chat.chatId],
@@ -1140,7 +1151,8 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
       ),
       SliverToBoxAdapter(
         child: SizedBox(
-          height: context.sizing.buttonHeightRegular + spacing.m * 2,
+          height:
+              context.sizing.buttonHeightRegular + spacing.m * 2 - insetShift,
         ),
       ),
     ];
@@ -1321,12 +1333,14 @@ class _ChatListTileState extends State<ChatListTile>
         ? AxiCountBadgeMetrics.resolve(context, count: unreadCount)
         : null;
     final subtitlePreview = item.subtitlePreview(l10n);
+    final inlineActions =
+        EnvScope.maybeOf(context)?.usesMobileControls == false;
     final timestamp = item.latestMessage?.timestamp;
     final timestampLabel = timestamp == null
         ? null
         : context.compactTimestamp(timestamp, now: now);
     final timestampCutoutSideGap = spacing.xs;
-    final timestampSize = timestampLabel == null
+    final timestampSize = inlineActions || timestampLabel == null
         ? null
         : _resolveTimestampSize(context, timestampLabel);
     final timestampCutoutDepth = timestampSize == null
@@ -1369,27 +1383,20 @@ class _ChatListTileState extends State<ChatListTile>
         await _handleTap(item);
       };
     }
-    final env = EnvScope.maybeOf(context);
-    final inlineActions =
-        env?.navPlacement == NavPlacement.rail ||
-        env?.isDesktopPlatform == true;
     final leadingAvatarSize = sizing.iconButtonSize;
     final cutoutGap = spacing.xxs;
     final iconButtonSize = sizing.iconButtonSize;
     final iconCutoutDepth = (iconButtonSize / 2) + cutoutGap;
+    final verticalInset = inlineActions
+        ? 0.0
+        : scaled(isEmailChatRow ? spacing.xxs : spacing.xs);
     final tilePadding = EdgeInsetsDirectional.only(
       start: scaled(spacing.s),
       end: inlineActions
           ? spacing.s
           : scaled((showUnreadBadge ? spacing.m : spacing.s) + iconCutoutDepth),
-      top: inlineActions
-          ? 0
-          : scaled(isEmailChatRow ? spacing.xxs : spacing.xs),
-      bottom: inlineActions
-          ? 0
-          : timestampLabel != null
-          ? scaled(spacing.s)
-          : scaled(isEmailChatRow ? spacing.xxs : spacing.xs),
+      top: verticalInset,
+      bottom: verticalInset,
     );
     final tileAction = selectionActive
         ? _ChatSelectionCutoutButton(
@@ -1521,7 +1528,7 @@ class _ChatListTileState extends State<ChatListTile>
           thickness:
               unreadBadgeMetrics.size.width / textScaler.scale(1) +
               (spacing.xxs * 2),
-          interiorClearance: spacing.xxs,
+          interiorClearance: spacing.xs / 2,
           cornerRadius: context.radii.squircle,
           child: _UnreadBadge(
             count: unreadCount,
@@ -1701,9 +1708,11 @@ class _ChatListTileState extends State<ChatListTile>
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.of(context).textScaler,
     )..layout();
+    final size = painter.size;
+    painter.dispose();
     _cachedTimestampLabel = label;
-    _cachedTimestampSize = painter.size;
-    return painter.size;
+    _cachedTimestampSize = size;
+    return size;
   }
 
   Future<void> _handleTap(Chat chat) async {
