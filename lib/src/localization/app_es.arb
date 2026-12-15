@@ -1081,6 +1081,8 @@
   "settingsDonateLabel": "Donar",
   "settingsSupportAxichat": "Apoyar a Axichat",
   "settingsDonationDescription": "Las donaciones ayudan a mantener Axichat y sus servidores.",
+  "settingsDonationDonated": "Ya he donado",
+  "settingsDonationThanks": "¡Gracias por apoyar a Axichat!",
   "settingsDonationHidden": "Puedes donar más adelante desde la web de Axichat o en Ajustes → Acerca de → Donar.",
   "profileFeedbackPromptTitle": "Ayúdanos a mejorar Axichat",
   "profileFeedbackReadAll": "Leemos todos los comentarios.",

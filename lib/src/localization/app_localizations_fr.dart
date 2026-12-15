@@ -3173,6 +3173,12 @@ class AppLocalizationsFr extends AppLocalizations {
       'Les dons aident à maintenir Axichat et à faire fonctionner ses serveurs.';
 
   @override
+  String get settingsDonationDonated => 'J’ai fait un don';
+
+  @override
+  String get settingsDonationThanks => 'Merci de soutenir Axichat !';
+
+  @override
   String get settingsDonationHidden =>
       'Vous pouvez toujours faire un don sur le site d’Axichat ou dans Paramètres → À propos → Faire un don.';
 

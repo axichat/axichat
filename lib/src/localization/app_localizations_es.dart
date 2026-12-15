@@ -3154,6 +3154,12 @@ class AppLocalizationsEs extends AppLocalizations {
       'Las donaciones ayudan a mantener Axichat y sus servidores.';
 
   @override
+  String get settingsDonationDonated => 'Ya he donado';
+
+  @override
+  String get settingsDonationThanks => '¡Gracias por apoyar a Axichat!';
+
+  @override
   String get settingsDonationHidden =>
       'Puedes donar más adelante desde la web de Axichat o en Ajustes → Acerca de → Donar.';
 

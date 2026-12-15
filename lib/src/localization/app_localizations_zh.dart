@@ -2917,6 +2917,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsDonationDescription => '捐赠有助于维护 Axichat 和维持服务器运行。';
 
   @override
+  String get settingsDonationDonated => '我已捐赠';
+
+  @override
+  String get settingsDonationThanks => '感谢您支持 Axichat！';
+
+  @override
   String get settingsDonationHidden => '您仍可在 Axichat 网站或设置 → 关于 → 捐赠中捐赠。';
 
   @override
@@ -13429,6 +13435,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get settingsDonationDescription => '捐贈有助於維護 Axichat 和維持伺服器運作。';
+
+  @override
+  String get settingsDonationDonated => '我已捐贈';
+
+  @override
+  String get settingsDonationThanks => '感謝您支持 Axichat！';
 
   @override
   String get settingsDonationHidden => '您仍可在 Axichat 網站或設定 → 關於 → 捐贈中捐贈。';

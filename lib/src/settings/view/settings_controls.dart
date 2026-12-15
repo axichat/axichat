@@ -145,11 +145,11 @@ class _SettingsControlsState extends State<SettingsControls> {
   Future<bool>? _hidingDonation;
 
   Future<void> _openDonationDialog(String accountJid) async {
-    final hide = await showFadeScaleDialog<bool>(
+    final action = await showFadeScaleDialog<_DonationAction>(
       context: context,
       builder: (_) => const _DonationDialog(),
     );
-    if (hide != true || !mounted) return;
+    if (action == null || !mounted) return;
     final saving = context.read<SettingsCubit>().hideDonationPrompt(
       accountJid: accountJid,
     );
@@ -164,7 +164,11 @@ class _SettingsControlsState extends State<SettingsControls> {
       ShadToaster.maybeOf(context)?.show(
         hidden
             ? FeedbackToast.success(
-                message: context.l10n.settingsDonationHidden,
+                message: switch (action) {
+                  _DonationAction.donated =>
+                    context.l10n.settingsDonationThanks,
+                  _DonationAction.hide => context.l10n.settingsDonationHidden,
+                },
               )
             : FeedbackToast.error(message: context.l10n.transferFailed),
       );
@@ -2629,6 +2633,8 @@ class _FeedbackAboutActionState extends State<_FeedbackAboutAction> {
   }
 }
 
+enum _DonationAction { donated, hide }
+
 class _DonationDialog extends StatefulWidget {
   const _DonationDialog();
 
@@ -2680,10 +2686,16 @@ class _DonationDialogState extends State<_DonationDialog> {
           onPressed: _opening == null ? _donate : null,
           child: Text(context.l10n.settingsDonateLabel),
         ),
-        SizedBox(height: context.spacing.l),
+        SizedBox(height: context.spacing.s),
         AxiButton.secondary(
           widthBehavior: AxiButtonWidth.expand,
-          onPressed: () => Navigator.of(context).pop(true),
+          onPressed: () => Navigator.of(context).pop(_DonationAction.donated),
+          child: Text(context.l10n.settingsDonationDonated),
+        ),
+        SizedBox(height: context.spacing.s),
+        AxiButton.outline(
+          widthBehavior: AxiButtonWidth.expand,
+          onPressed: () => Navigator.of(context).pop(_DonationAction.hide),
           child: Text(context.l10n.commonHide),
         ),
       ],

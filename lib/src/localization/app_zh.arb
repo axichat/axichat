@@ -1080,6 +1080,8 @@
   "settingsDonateLabel": "捐赠",
   "settingsSupportAxichat": "支持 Axichat",
   "settingsDonationDescription": "捐赠有助于维护 Axichat 和维持服务器运行。",
+  "settingsDonationDonated": "我已捐赠",
+  "settingsDonationThanks": "感谢您支持 Axichat！",
   "settingsDonationHidden": "您仍可在 Axichat 网站或设置 → 关于 → 捐赠中捐赠。",
   "profileFeedbackPromptTitle": "请帮助我们改进 Axichat",
   "profileFeedbackReadAll": "我们会阅读所有反馈。",

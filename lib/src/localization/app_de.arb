@@ -1080,6 +1080,8 @@
   "settingsDonateLabel": "Spenden",
   "settingsSupportAxichat": "Axichat unterstützen",
   "settingsDonationDescription": "Spenden helfen, Axichat zu pflegen und die Server zu betreiben.",
+  "settingsDonationDonated": "Ich habe gespendet",
+  "settingsDonationThanks": "Vielen Dank für deine Unterstützung von Axichat!",
   "settingsDonationHidden": "Du kannst weiterhin auf der Axichat-Website oder unter Einstellungen → Über → Spenden spenden.",
   "profileFeedbackPromptTitle": "Bitte hilf uns, Axichat zu verbessern",
   "profileFeedbackReadAll": "Wir lesen jedes Feedback.",

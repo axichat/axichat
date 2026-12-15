@@ -5425,6 +5425,18 @@ abstract class AppLocalizations {
   /// **'Donations help maintain Axichat and keep its servers running.'**
   String get settingsDonationDescription;
 
+  /// No description provided for @settingsDonationDonated.
+  ///
+  /// In en, this message translates to:
+  /// **'I donated'**
+  String get settingsDonationDonated;
+
+  /// No description provided for @settingsDonationThanks.
+  ///
+  /// In en, this message translates to:
+  /// **'Thank you for supporting Axichat!'**
+  String get settingsDonationThanks;
+
   /// No description provided for @settingsDonationHidden.
   ///
   /// In en, this message translates to:
