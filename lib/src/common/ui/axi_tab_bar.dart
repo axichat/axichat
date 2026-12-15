@@ -14,6 +14,7 @@ class AxiTabBar extends StatelessWidget {
     this.badges = const <int>[],
     this.badgeOffset,
     this.controller,
+    this.onTap,
     this.padding = EdgeInsets.zero,
     this.backgroundColor,
     this.minTabWidth = 90,
@@ -31,6 +32,7 @@ class AxiTabBar extends StatelessWidget {
   final List<int> badges;
   final Offset? badgeOffset;
   final TabController? controller;
+  final ValueChanged<int>? onTap;
   final EdgeInsetsGeometry padding;
   final Color? backgroundColor;
   final double minTabWidth;
@@ -89,6 +91,7 @@ class AxiTabBar extends StatelessWidget {
             padding: padding,
             child: TabBar(
               controller: controller,
+              onTap: onTap,
               tabs: buildBadgeTabs(),
               isScrollable: useScrollable,
               tabAlignment: alignment,
@@ -120,7 +123,10 @@ class AxiContentTabBar extends StatelessWidget {
     super.key,
     required this.labels,
     this.controller,
+    this.onTap,
     this.surfaceKey,
+    this.selectedTabKey,
+    this.maxLabelWidth,
     this.badgeKeys = const <Key>[],
     required this.badgeCounts,
     required this.selectedIndex,
@@ -130,7 +136,10 @@ class AxiContentTabBar extends StatelessWidget {
   final TabAlignment alignment;
   final List<String> labels;
   final TabController? controller;
+  final ValueChanged<int>? onTap;
   final Key? surfaceKey;
+  final Key? selectedTabKey;
+  final double? maxLabelWidth;
   final List<Key> badgeKeys;
   final List<int> badgeCounts;
   final int selectedIndex;
@@ -214,6 +223,7 @@ class AxiContentTabBar extends StatelessWidget {
             ),
             child: AxiTabBar(
               controller: controller,
+              onTap: onTap,
               backgroundColor: inline ? colors.background : colors.card,
               isScrollableOverride: scrollable,
               tabAlignmentOverride: !fitLabels && scrollable
@@ -226,6 +236,7 @@ class AxiContentTabBar extends StatelessWidget {
               unselectedLabelColor: colors.foreground,
               tabs: List<Widget>.generate(labels.length, (index) {
                 return Tab(
+                  key: index == safeSelectedIndex ? selectedTabKey : null,
                   height: tabHeight,
                   child: AxiTapBounce(
                     child: _ContentTabItem(
@@ -238,6 +249,7 @@ class AxiContentTabBar extends StatelessWidget {
                           : 0,
                       selected: index == safeSelectedIndex,
                       width: fitLabels ? null : tabWidth,
+                      maxLabelWidth: maxLabelWidth,
                     ),
                   ),
                 );
@@ -257,6 +269,7 @@ class _ContentTabItem extends StatelessWidget {
     required this.badgeCount,
     required this.selected,
     required this.width,
+    required this.maxLabelWidth,
   });
 
   final Key? badgeKey;
@@ -264,6 +277,7 @@ class _ContentTabItem extends StatelessWidget {
   final int badgeCount;
   final bool selected;
   final double? width;
+  final double? maxLabelWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -283,13 +297,19 @@ class _ContentTabItem extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              label,
-              maxLines: 1,
-              softWrap: false,
-              style: (selected
-                  ? context.textTheme.buttonLabel
-                  : context.textTheme.secondaryControl),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: maxLabelWidth ?? double.infinity,
+              ),
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: (selected
+                    ? context.textTheme.buttonLabel
+                    : context.textTheme.secondaryControl),
+              ),
             ),
             if (badgeMetrics != null) ...[
               SizedBox(width: spacing.xs),

@@ -26,7 +26,10 @@ class ComposeWindowOverlay extends StatefulWidget {
   State<ComposeWindowOverlay> createState() => ComposeWindowOverlayState();
 }
 
-class ComposeWindowOverlayState extends State<ComposeWindowOverlay> {
+class ComposeWindowOverlayState extends State<ComposeWindowOverlay>
+    with TickerProviderStateMixin {
+  final _selectedTabKey = GlobalKey();
+  TabController? _tabs;
   final _forms = <int, GlobalKey<DraftFormState>>{};
   final _titles = <int, String>{};
   final _minimizeFocusNode = FocusNode(
@@ -40,15 +43,34 @@ class ComposeWindowOverlayState extends State<ComposeWindowOverlay> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _syncForms(context.read<ComposeWindowCubit>().state);
+    _syncWindows(context.read<ComposeWindowCubit>().state);
   }
 
-  void _syncForms(ComposeWindowState state) {
+  void _syncWindows(ComposeWindowState state) {
     final ids = state.windows.map((entry) => entry.id).toSet();
     _forms.removeWhere((id, _) => !ids.contains(id));
     _titles.removeWhere((id, _) => !ids.contains(id));
     for (final id in ids) {
       _forms.putIfAbsent(id, GlobalKey<DraftFormState>.new);
+    }
+    final duration = context.reduceOrnamentalMotion
+        ? Duration.zero
+        : baseAnimationDuration;
+    final index = state.windows.indexWhere((tab) => tab.id == state.activeId);
+    if (ids.length < 2) {
+      _tabs?.dispose();
+      _tabs = null;
+    } else if (_tabs?.length != ids.length ||
+        _tabs?.animationDuration != duration) {
+      _tabs?.dispose();
+      _tabs = TabController(
+        length: state.windows.length,
+        initialIndex: index,
+        animationDuration: duration,
+        vsync: this,
+      );
+    } else {
+      _tabs!.index = index;
     }
     if (ids.isEmpty) {
       _offset = null;
@@ -56,8 +78,17 @@ class ComposeWindowOverlayState extends State<ComposeWindowOverlay> {
     }
   }
 
+  bool _revealResizedTab(ScrollMetricsNotification notification) {
+    final tab = _selectedTabKey.currentContext;
+    if (tab != null && notification.depth == 0) {
+      unawaited(Scrollable.ensureVisible(tab, alignment: 0.5));
+    }
+    return false;
+  }
+
   @override
   void dispose() {
+    _tabs?.dispose();
     _minimizeFocusNode.dispose();
     super.dispose();
   }
@@ -91,7 +122,7 @@ class ComposeWindowOverlayState extends State<ComposeWindowOverlay> {
   Widget build(
     BuildContext context,
   ) => BlocConsumer<ComposeWindowCubit, ComposeWindowState>(
-    listener: (_, state) => _syncForms(state),
+    listener: (_, state) => _syncWindows(state),
     builder: (context, state) {
       if (state.windows.isEmpty) return const SizedBox.shrink();
       final entry = state.active;
@@ -238,31 +269,23 @@ class ComposeWindowOverlayState extends State<ComposeWindowOverlay> {
                           child: Column(
                             children: [
                               if (state.windows.length > 1)
-                                SingleChildScrollView(
-                                  scrollDirection: Axis.horizontal,
-                                  primary: false,
-                                  child: Row(
-                                    children: [
+                                NotificationListener<ScrollMetricsNotification>(
+                                  onNotification: _revealResizedTab,
+                                  child: AxiContentTabBar(
+                                    controller: _tabs,
+                                    onTap: (index) => context
+                                        .read<ComposeWindowCubit>()
+                                        .select(state.windows[index].id),
+                                    selectedTabKey: _selectedTabKey,
+                                    selectedIndex: state.windows.indexOf(entry),
+                                    alignment: TabAlignment.center,
+                                    maxLabelWidth:
+                                        sizing.navigationRailExpandedWidth,
+                                    labels: [
                                       for (final tab in state.windows)
-                                        ConstrainedBox(
-                                          key: ValueKey(tab.id),
-                                          constraints: BoxConstraints(
-                                            maxWidth: sizing
-                                                .navigationRailExpandedWidth,
-                                          ),
-                                          child: AxiButton.ghost(
-                                            selected: tab.id == entry.id,
-                                            onPressed: () => context
-                                                .read<ComposeWindowCubit>()
-                                                .select(tab.id),
-                                            child: Text(
-                                              _title(tab),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                        ),
+                                        _title(tab),
                                     ],
+                                    badgeCounts: const [],
                                   ),
                                 ),
                               Expanded(
