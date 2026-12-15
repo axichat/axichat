@@ -666,7 +666,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                             : context.l10n.commonSave,
                       ),
                     ),
-                    AxiButton.outline(
+                    AxiButton.secondary(
                       widthBehavior: AxiButtonWidth.expand,
                       onPressed: widget.state.busy ? null : widget.onCancel,
                       child: Text(context.l10n.commonCancel),

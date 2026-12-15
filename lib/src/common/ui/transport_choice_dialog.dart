@@ -518,7 +518,7 @@ Future<MessageTransport?> showTransportChoiceDialog(
             ),
           ]
         : MessageTransport.values;
-    final cancel = AxiButton.outline(
+    final cancel = AxiButton.secondary(
       onPressed: () => Navigator.of(context).pop(),
       child: Text(l10n.commonCancel),
     );
@@ -535,10 +535,7 @@ Future<MessageTransport?> showTransportChoiceDialog(
           if (!context.isMobilePlatform) cancel,
           for (final method in methods)
             if (available.contains(method))
-              AxiButton(
-                variant: snapshot.data == method
-                    ? AxiButtonVariant.primary
-                    : AxiButtonVariant.secondary,
+              AxiButton.outline(
                 onPressed: () {
                   if (ModalRoute.isCurrentOf(context) == true) {
                     Navigator.of(context).pop(method);
@@ -724,7 +721,7 @@ _showConversationAccountDialog(
             style: context.modalHeaderTextStyle,
           ),
           actions: [
-            AxiButton.outline(
+            AxiButton.secondary(
               onPressed: () => Navigator.of(context).pop(),
               child: Text(l10n.commonCancel),
             ),

@@ -1502,7 +1502,7 @@ class _AvailabilityDualActionRow extends StatelessWidget {
       spacing: context.spacing.s,
       runSpacing: context.spacing.s,
       children: [
-        AxiButton.ghost(
+        AxiButton.outline(
           constrainChild: true,
           onPressed: onPrimaryPressed,
           child: Text(primaryLabel),
@@ -1537,7 +1537,7 @@ class _AvailabilityActionRow extends StatelessWidget {
       spacing: context.spacing.s,
       runSpacing: context.spacing.s,
       children: [
-        AxiButton.ghost(
+        AxiButton.secondary(
           constrainChild: true,
           onPressed: isBusy ? null : onBack,
           child: Text(context.l10n.commonBack),

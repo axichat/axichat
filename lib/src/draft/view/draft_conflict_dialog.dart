@@ -240,7 +240,7 @@ class _DraftConflictDialogState extends State<_DraftConflictDialog> {
       actions: [
         AxiModalDismissRegion(
           enabled: !_resolving,
-          child: AxiButton.outline(
+          child: AxiButton.secondary(
             onPressed: !_resolving
                 ? () => closeSheetWithKeyboardDismiss(
                     context,

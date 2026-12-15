@@ -2859,7 +2859,7 @@ class DraftFormState extends State<DraftForm> {
               onPressed: () => pop(_DraftFormCloseAction.discard),
               child: Text(l10n.draftDiscard),
             ),
-            AxiButton.outline(
+            AxiButton.secondary(
               onPressed: () => pop(_DraftFormCloseAction.cancel),
               child: Text(l10n.draftGoBack),
             ),

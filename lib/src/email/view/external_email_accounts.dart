@@ -572,7 +572,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
               ],
             ),
             SizedBox(height: spacing.s),
-            AxiButton.outline(
+            AxiButton.secondary(
               onPressed: widget.onCancel,
               child: Text(context.l10n.commonCancel),
             ),
@@ -806,7 +806,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                             : context.l10n.commonSave,
                       ),
                     ),
-                    AxiButton.outline(
+                    AxiButton.secondary(
                       widthBehavior: AxiButtonWidth.expand,
                       onPressed: _busy ? null : widget.onCancel,
                       child: Text(context.l10n.commonCancel),

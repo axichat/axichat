@@ -309,7 +309,7 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
         primaryAction: compact ? null : saveButton,
         children: [
           if (widget.rule != null)
-            AxiButton.destructiveGhost(
+            AxiButton.destructive(
               onPressed: busy || offlineReason != null
                   ? null
                   : () => unawaited(_delete()),

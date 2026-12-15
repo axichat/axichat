@@ -422,12 +422,12 @@ class AccountRecoveryWelcomeContent extends StatelessWidget {
           spacing: spacing.s,
           runSpacing: spacing.s,
           children: [
-            AxiButton.secondary(
+            AxiButton.outline(
               leading: const Icon(LucideIcons.mail),
               onPressed: () async => await _showEmailSetup(context),
               child: Text(context.l10n.recoveryAddEmailAction),
             ),
-            AxiButton.secondary(
+            AxiButton.outline(
               leading: const Icon(LucideIcons.smartphone),
               onPressed: () async => await _showTotpSetup(context),
               child: Text(context.l10n.recoveryAddTotpAction),

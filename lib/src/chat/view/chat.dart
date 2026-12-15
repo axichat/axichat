@@ -6841,14 +6841,14 @@ class _ChatState extends State<_ChatSession> {
               ),
               actions: [
                 AxiButton(
-                  variant: AxiButtonVariant.destructiveGhost,
+                  variant: AxiButtonVariant.destructive,
                   onPressed: saving
                       ? null
                       : () => close(_InlineComposerCloseAction.discard),
                   child: Text(l10n.draftDiscard),
                 ),
 
-                AxiButton.outline(
+                AxiButton.secondary(
                   onPressed: saving
                       ? null
                       : () => close(_InlineComposerCloseAction.cancel),

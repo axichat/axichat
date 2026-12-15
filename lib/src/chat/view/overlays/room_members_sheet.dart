@@ -1213,7 +1213,7 @@ class _RoomAvatarEditorSheetState extends State<RoomAvatarEditorSheet> {
         final useActionEnabled = avatarState.canUseCarouselAvatar;
         final Widget actions = AxiDialogActions(
           children: [
-            AxiButton.outline(
+            AxiButton.secondary(
               onPressed: _saveOperation == null ? widget.onCancel : null,
               child: Text(l10n.commonCancel),
             ),
@@ -1531,7 +1531,7 @@ class _NicknameSheetState extends State<_NicknameSheet> {
         child: Text(l10n.mucUpdateNickname),
       ),
       children: [
-        AxiButton.outline(
+        AxiButton.secondary(
           onPressed: _submission != null
               ? null
               : () => closeSheetWithKeyboardDismiss(context, widget.onCancel),

@@ -869,11 +869,12 @@ class CriticalPathAddButton extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TaskSecondaryButton(
-          label: context.l10n.calendarAddToCriticalPath,
-          icon: Icons.route,
+        AxiButton.outline(
+          leading: Icon(Icons.route, size: context.sizing.menuItemIconSize),
           widthBehavior: AxiButtonWidth.expand,
+          constrainChild: true,
           onPressed: repeating ? null : onAddPath,
+          child: Text(context.l10n.calendarAddToCriticalPath),
         ),
         if (repeating) ...[
           SizedBox(height: context.spacing.s),
@@ -1547,7 +1548,7 @@ Future<String?> promptCriticalPathName({
                   child: Text(context.l10n.commonSave),
                 ),
                 children: [
-                  AxiButton.outline(
+                  AxiButton.secondary(
                     onPressed: () => closeSheetWithKeyboardDismiss(
                       context,
                       () => Navigator.of(dialogContext).maybePop(),

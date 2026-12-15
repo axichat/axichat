@@ -1617,7 +1617,7 @@ class _DeadlinePickerActions extends StatelessWidget {
         children: [
           if (hasValue && onClear != null)
             AxiButton(
-              variant: AxiButtonVariant.ghost,
+              variant: AxiButtonVariant.outline,
               onPressed: onClear,
               child: Text(context.l10n.commonClear),
             ),
@@ -1628,7 +1628,7 @@ class _DeadlinePickerActions extends StatelessWidget {
             children: [
               AxiModalDismissRegion(
                 child: AxiButton(
-                  variant: AxiButtonVariant.ghost,
+                  variant: AxiButtonVariant.secondary,
                   onPressed: onCancel,
                   child: Text(context.l10n.commonCancel),
                 ),

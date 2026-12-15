@@ -2327,7 +2327,7 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
                         const Spacer(),
                         AxiModalDismissRegion(
                           enabled: !sending,
-                          child: AxiButton.outline(
+                          child: AxiButton.secondary(
                             onPressed: sending
                                 ? null
                                 : () => closeSheetWithKeyboardDismiss(
@@ -2854,7 +2854,7 @@ class _MeetingSendConfirmationDialogState
           style: context.modalHeaderTextStyle,
         ),
         actions: [
-          AxiButton.outline(
+          AxiButton.secondary(
             onPressed: navigator.pop,
             child: Text(context.l10n.commonGoBack),
           ),

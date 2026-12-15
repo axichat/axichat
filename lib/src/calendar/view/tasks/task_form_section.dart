@@ -1225,7 +1225,7 @@ class TaskSecondaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool disabled = isBusy || onPressed == null;
-    return AxiButton.outline(
+    return AxiButton.secondary(
       size: size,
       widthBehavior: widthBehavior,
       constrainChild: true,
@@ -1261,7 +1261,7 @@ class TaskDestructiveButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool disabled = isBusy || onPressed == null;
     return AxiButton(
-      variant: AxiButtonVariant.destructiveGhost,
+      variant: AxiButtonVariant.destructive,
       size: size,
       widthBehavior: widthBehavior,
       loading: isBusy,

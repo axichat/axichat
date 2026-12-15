@@ -76,7 +76,7 @@ Future<bool?> confirm(
         actions: [
           if (destructiveConfirm) confirmButton,
           if (destructiveConfirm) const Spacer(),
-          AxiButton.outline(
+          AxiButton.secondary(
             onPressed: () => pop(false),
             child: Text(resolvedCancelLabel),
           ),
@@ -233,7 +233,7 @@ class _EmailSendConfirmationDialogState
         style: context.modalHeaderTextStyle,
       ),
       actions: [
-        AxiButton.outline(
+        AxiButton.secondary(
           onPressed: () => pop(
             const EmailSendConfirmationDecision(
               confirmed: false,

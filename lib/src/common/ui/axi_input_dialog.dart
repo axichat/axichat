@@ -61,7 +61,7 @@ class AxiInputDialog extends StatelessWidget {
     final List<Widget> secondaryActions = [
       AxiModalDismissRegion(
         enabled: canPop,
-        child: AxiButton.outline(
+        child: AxiButton.secondary(
           key: const ValueKey('input-dialog-cancel'),
           widthBehavior: primaryButtonWidth == AxiButtonWidth.expand
               ? AxiButtonWidth.expand

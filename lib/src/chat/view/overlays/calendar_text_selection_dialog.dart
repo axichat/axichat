@@ -91,7 +91,7 @@ class _CalendarTextSelectionDialogState
         ),
         AxiModalDismissRegion(
           child: AxiButton(
-            variant: AxiButtonVariant.ghost,
+            variant: AxiButtonVariant.secondary,
             widthBehavior: AxiButtonWidth.expand,
             onPressed: () => closeSheetWithKeyboardDismiss(
               context,

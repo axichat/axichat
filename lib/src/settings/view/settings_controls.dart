@@ -973,7 +973,7 @@ class _SettingsControlsState extends State<SettingsControls> {
             ),
             child: Text(licensesLabel),
           ),
-          AxiButton.ghost(
+          AxiButton.secondary(
             onPressed: () => Navigator.of(dialogContext).pop(),
             child: Text(closeLabel),
           ),
@@ -1278,7 +1278,7 @@ class _EmailSenderDisplayNameDialogState
         ),
         AxiModalDismissRegion(
           enabled: _submission == null,
-          child: AxiButton.outline(
+          child: AxiButton.secondary(
             widthBehavior: AxiButtonWidth.expand,
             onPressed: _submission == null
                 ? () => closeSheetWithKeyboardDismiss(
@@ -1663,7 +1663,7 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
             style: dialogContext.modalHeaderTextStyle,
           ),
           actions: [
-            AxiButton.outline(
+            AxiButton.secondary(
               autofocus: true,
               onPressed: () => pop(null),
               child: Text(dialogContext.l10n.commonCancel),
@@ -2488,7 +2488,7 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
                             : null,
                         child: Text(l10n.profileFeedbackAlreadyResponded),
                       ),
-                      AxiButton.ghost(
+                      AxiButton.secondary(
                         busy: _pendingAction != null,
                         onPressed:
                             _pendingAction == null &&
@@ -2689,13 +2689,13 @@ class _DonationDialogState extends State<_DonationDialog> {
           child: Text(context.l10n.settingsDonateLabel),
         ),
         SizedBox(height: context.spacing.s),
-        AxiButton.secondary(
+        AxiButton.outline(
           widthBehavior: AxiButtonWidth.expand,
           onPressed: () => Navigator.of(context).pop(_DonationAction.donated),
           child: Text(context.l10n.settingsDonationDonated),
         ),
         SizedBox(height: context.spacing.s),
-        AxiButton.outline(
+        AxiButton.secondary(
           widthBehavior: AxiButtonWidth.expand,
           onPressed: () => Navigator.of(context).pop(_DonationAction.hide),
           child: Text(context.l10n.commonHide),

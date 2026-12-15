@@ -1457,7 +1457,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
               child: Text(context.l10n.calendarSelectionDiscardChanges),
             ),
             const Spacer(),
-            AxiButton.outline(
+            AxiButton.secondary(
               onPressed: () => pop(_SelectionCloseAction.cancel),
               child: Text(context.l10n.commonGoBack),
             ),
@@ -3587,7 +3587,11 @@ class _SelectionAdjustButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TaskSecondaryButton(label: label, onPressed: onPressed);
+    return AxiButton.outline(
+      constrainChild: true,
+      onPressed: onPressed,
+      child: Text(label),
+    );
   }
 }
 
@@ -3872,14 +3876,15 @@ class _SelectionActionsRow<B extends BaseCalendarBloc> extends StatelessWidget {
       padding: EdgeInsets.zero,
       gap: context.spacing.s,
       children: [
-        TaskDestructiveButton(
-          label: l10n.calendarDeleteSelected,
+        AxiButton.destructiveGhost(
           onPressed: hasTasks ? onDeleteSelected : null,
+          child: Text(l10n.calendarDeleteSelected),
         ),
         const Spacer(),
-        TaskSecondaryButton(
-          label: l10n.calendarClearSelection,
+        AxiButton.outline(
+          constrainChild: true,
           onPressed: hasTasks ? onClearSelection : null,
+          child: Text(l10n.calendarClearSelection),
         ),
         AxiMore(
           actions: [

@@ -26,11 +26,11 @@ Future<LinkAction?> showLinkActionDialog(
         ),
         title: Text(title, style: context.modalHeaderTextStyle),
         actions: [
-          AxiButton.outline(
+          AxiButton.secondary(
             onPressed: () => pop(null),
             child: Text(cancelLabel),
           ),
-          AxiButton.secondary(
+          AxiButton.outline(
             onPressed: () => pop(LinkAction.copy),
             child: Text(copyLabel),
           ),

@@ -4827,7 +4827,7 @@ class _MeetingRescheduleDialogState extends State<_MeetingRescheduleDialog> {
           actions: [
             AxiModalDismissRegion(
               enabled: !sending,
-              child: AxiButton.outline(
+              child: AxiButton.secondary(
                 onPressed: sending
                     ? null
                     : () => closeSheetWithKeyboardDismiss(

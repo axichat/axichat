@@ -569,7 +569,7 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
                 style: context.textTheme.small,
               ),
               SizedBox(height: spacing.s),
-              AxiButton.primary(
+              AxiButton.outline(
                 focusNode: _emailMethodFocusNode,
                 widthBehavior: AxiButtonWidth.expand,
                 autofocus:
@@ -580,7 +580,7 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
                 child: Text(context.l10n.recoveryEmailCodeAction),
               ),
               SizedBox(height: spacing.s),
-              AxiButton.secondary(
+              AxiButton.outline(
                 widthBehavior: AxiButtonWidth.expand,
                 onPressed: _loading
                     ? null

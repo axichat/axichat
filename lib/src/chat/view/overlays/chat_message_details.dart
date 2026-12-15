@@ -803,14 +803,14 @@ class _TextDumpDialog extends StatelessWidget {
       title: Text(title, style: context.modalHeaderTextStyle),
       actions: [
         AxiButton(
-          variant: AxiButtonVariant.secondary,
+          variant: AxiButtonVariant.outline,
           onPressed: () async {
             await Clipboard.setData(ClipboardData(text: content));
           },
           child: Text(copyLabel),
         ),
         AxiButton(
-          variant: AxiButtonVariant.outline,
+          variant: AxiButtonVariant.secondary,
           onPressed: () => Navigator.of(context).pop(),
           child: Text(closeLabel),
         ),

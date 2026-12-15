@@ -199,7 +199,7 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
       ),
       footer: AxiSheetActions(
         children: [
-          AxiButton.outline(
+          AxiButton.secondary(
             onPressed: widget.loading
                 ? null
                 : () => closeSheetWithKeyboardDismiss(context, widget.onClose),

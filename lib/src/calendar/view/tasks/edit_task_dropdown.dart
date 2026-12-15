@@ -422,12 +422,12 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
           ),
           actions: [
             AxiButton(
-              variant: AxiButtonVariant.destructiveGhost,
+              variant: AxiButtonVariant.destructive,
               onPressed: () => pop(_EditTaskCloseAction.discard),
               child: Text(context.l10n.calendarEditDiscardChanges),
             ),
             const Spacer(),
-            AxiButton.outline(
+            AxiButton.secondary(
               onPressed: () => pop(_EditTaskCloseAction.cancel),
               child: Text(context.l10n.commonGoBack),
             ),

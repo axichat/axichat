@@ -526,7 +526,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                 onPressed: () => Navigator.of(dialogContext).pop(true),
                 child: Text(dialogContext.l10n.calendarEditDiscardChanges),
               ),
-              AxiButton.outline(
+              AxiButton.secondary(
                 onPressed: () => Navigator.of(dialogContext).pop(false),
                 child: Text(dialogContext.l10n.commonGoBack),
               ),
@@ -2251,7 +2251,7 @@ class _MeetingEditorActions extends StatelessWidget {
       leading: Icon(LucideIcons.send, size: context.sizing.menuItemIconSize),
       child: Text(actionLabel),
     );
-    final cancel = AxiButton.outline(
+    final cancel = AxiButton.secondary(
       onPressed: onCancel,
       child: Text(context.l10n.commonCancel),
     );

@@ -32,7 +32,7 @@ Future<bool?> showNotificationDialog(
                 style: context.modalHeaderTextStyle,
               ),
               actions: [
-                AxiButton.outline(
+                AxiButton.secondary(
                   onPressed: state.isRequestingPermissions
                       ? null
                       : () => context.pop(false),
