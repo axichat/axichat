@@ -121,14 +121,19 @@ double _minimumListWidth(BuildContext context, HomeTab? tab) {
     iconsWidth =
         sizing.menuItemIconSize + iconSize + sizing.buttonHeightRegular;
   }
-  final size = desktop ? AxiButtonSize.toolbar : AxiButtonSize.regular;
+  final size = desktop ? AxiButtonSize.sm : AxiButtonSize.regular;
   final edgeInset = desktop ? spacing.xs * 2 : 0.0;
   final labelsWidth = labels.fold<double>(
     0,
     (width, text) =>
         width +
         TextPainter.computeWidth(
-          text: TextSpan(text: text, style: context.textTheme.buttonLabel),
+          text: TextSpan(
+            text: text,
+            style: desktop
+                ? context.textTheme.compactButtonLabel
+                : context.textTheme.buttonLabel,
+          ),
           textDirection: Directionality.of(context),
           textScaler: MediaQuery.textScalerOf(context),
           locale: Localizations.maybeLocaleOf(context),
@@ -138,8 +143,10 @@ double _minimumListWidth(BuildContext context, HomeTab? tab) {
       labelsWidth +
       iconsWidth +
       labels.length *
-          (size.padding(spacing).horizontal + edgeInset + size.gap(spacing)) +
-      spacing.s * 2;
+          (size.padding(spacing).horizontal +
+              edgeInset +
+              (desktop ? spacing.xs : size.gap(spacing))) +
+      AxiButton.groupSpacing(context) * 2;
   return math.max(
     sizing.desktopPrimaryPaneMinWidth,
     rowWidth + kFloatingActionButtonMargin * 2,
@@ -155,7 +162,7 @@ class HomeChatActions extends StatelessWidget {
     return Wrap(
       alignment: WrapAlignment.end,
       crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: spacing.s,
+      spacing: AxiButton.groupSpacing(context),
       runSpacing: spacing.s,
       children: [
         ChatsFilterButton(locate: context.read),

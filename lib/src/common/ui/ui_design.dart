@@ -21,6 +21,8 @@ extension AxiSemanticTextTheme on ShadTextTheme {
       custom['axi.fieldLabelSecondary'] ?? small;
   TextStyle get fieldInput => custom['axi.fieldInput'] ?? p;
   TextStyle get buttonLabel => custom['axi.buttonLabel'] ?? small;
+  TextStyle get compactButtonLabel =>
+      custom['axi.compactButtonLabel'] ?? buttonLabel;
   TextStyle get metadata => custom['axi.metadata'] ?? muted;
   TextStyle get attachmentTitle => custom['axi.attachmentTitle'] ?? fieldLabel;
   TextStyle get attachmentMetadata =>

@@ -200,6 +200,12 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   final double navigationRailExpandedWidth;
   final double desktopPrimaryPaneMinWidth;
   final double desktopListMaxWidth;
+
+  double desktopColumnInset(double width) =>
+      ((width - desktopPrimaryPaneMinWidth - desktopListMaxWidth) / 2).clamp(
+        0.0,
+        double.infinity,
+      );
   final double desktopPrimaryPaneMaxWidth;
   final double desktopSecondaryPaneMinWidth;
   final double desktopPaneResizeHandleWidth;

@@ -377,9 +377,7 @@ double _homeListInset(BuildContext context, HomeTab? tab, double width) {
       !EnvScope.of(context).isDesktopPlatform) {
     return 0;
   }
-  final sizing = context.sizing;
-  final limit = sizing.desktopPrimaryPaneMinWidth + sizing.desktopListMaxWidth;
-  return math.max(0, (width - limit) / 2);
+  return context.sizing.desktopColumnInset(width);
 }
 
 class _HomeListArea extends StatelessWidget {

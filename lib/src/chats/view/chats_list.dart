@@ -1317,7 +1317,8 @@ class _ChatListTileState extends State<ChatListTile>
         ? AxiCountBadgeMetrics.resolve(context, count: unreadCount)
         : null;
     final subtitlePreview = item.subtitlePreview(l10n);
-    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
+    final env = EnvScope.maybeOf(context);
+    final desktop = env?.isDesktopPlatform == true;
     final timestampStyle = desktop
         ? context.textTheme.metadata
         : context.textTheme.muted;
@@ -1346,7 +1347,7 @@ class _ChatListTileState extends State<ChatListTile>
         ? motion.tapHoverAlpha
         : motion.tapSplashAlpha;
     final selectionOverlay = colors.primary.withValues(alpha: overlayAlpha);
-    final selected = isSelected || (desktop && isOpen);
+    final selected = isSelected || (isOpen && env?.usesMobileControls == false);
     final selectedBackground = selected
         ? Color.alphaBlend(selectionOverlay, colors.card)
         : colors.card;

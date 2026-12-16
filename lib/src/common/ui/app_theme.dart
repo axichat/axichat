@@ -274,6 +274,7 @@ class AppTheme {
           foreground,
         ),
         'axi.buttonLabel': semantic(14, 20, FontWeight.w600, foreground),
+        'axi.compactButtonLabel': semantic(13, 18, FontWeight.w500, foreground),
         'axi.metadata': semantic(12, 16, FontWeight.w400, mutedForeground),
         'axi.attachmentTitle': semantic(
           14,

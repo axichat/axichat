@@ -309,8 +309,13 @@ class _ProfileBodyState extends State<_ProfileBody>
                         sizing.profileWideSidebarMinWidth,
                         sizing.profileWideSidebarMaxWidth,
                       );
+                final desktop =
+                    EnvScope.maybeOf(context)?.isDesktopPlatform == true;
+                final pageInset = desktop
+                    ? sizing.desktopColumnInset(constraints.maxWidth)
+                    : 0.0;
                 final splitForm =
-                    EnvScope.maybeOf(context)?.isDesktopPlatform == true &&
+                    desktop &&
                     constraints.maxWidth >=
                         sizing.profileWideSidebarMaxWidth +
                             context.borderSide.width +
@@ -371,6 +376,7 @@ class _ProfileBodyState extends State<_ProfileBody>
                   ProfilePage.externalEmailAccounts =>
                     ExternalEmailAccountsPage(
                       pageBuilder: (title, body) => _ProfilePageScaffold(
+                        pageInset: pageInset,
                         title: title,
                         onBack: _popSubpage,
                         demoOffline: demoOffline,
@@ -387,6 +393,7 @@ class _ProfileBodyState extends State<_ProfileBody>
                     ),
                   ProfilePage.linkedXmppAccounts => LinkedXmppAccountsPage(
                     pageBuilder: (title, body) => _ProfilePageScaffold(
+                      pageInset: pageInset,
                       title: title,
                       onBack: _popSubpage,
                       demoOffline: demoOffline,
@@ -403,6 +410,7 @@ class _ProfileBodyState extends State<_ProfileBody>
                   ),
                 };
                 final Widget mainPage = _ProfilePageScaffold(
+                  pageInset: pageInset,
                   demoOffline: demoOffline,
                   backgroundColor: profileSidebarColor,
                   body: SafeArea(
@@ -441,6 +449,7 @@ class _ProfileBodyState extends State<_ProfileBody>
                       }.contains(_profileRoute)
                     ? subpage
                     : _ProfilePageScaffold(
+                        pageInset: pageInset,
                         onBack: _popSubpage,
                         demoOffline: demoOffline,
                         backgroundColor: profileSidebarColor,
@@ -476,6 +485,7 @@ class _ProfileBodyState extends State<_ProfileBody>
 
 class _ProfilePageScaffold extends StatelessWidget {
   const _ProfilePageScaffold({
+    required this.pageInset,
     required this.demoOffline,
     required this.backgroundColor,
     required this.body,
@@ -483,6 +493,7 @@ class _ProfilePageScaffold extends StatelessWidget {
     this.title,
   });
 
+  final double pageInset;
   final String? title;
   final bool demoOffline;
   final Color backgroundColor;
@@ -499,13 +510,21 @@ class _ProfilePageScaffold extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
+        titleSpacing: pageInset > 0 && onBack == null
+            ? pageInset + spacing.m
+            : null,
+        actionsPadding: pageInset > 0
+            ? EdgeInsetsDirectional.only(end: pageInset)
+            : null,
         leadingWidth: onBack == null
             ? null
-            : sizing.iconButtonTapTarget + spacing.m,
+            : pageInset + sizing.iconButtonTapTarget + spacing.m,
         leading: onBack == null
             ? null
             : Padding(
-                padding: EdgeInsets.only(left: spacing.m),
+                padding: EdgeInsetsDirectional.only(
+                  start: pageInset + spacing.m,
+                ),
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: SizedBox(
@@ -552,7 +571,10 @@ class _ProfilePageScaffold extends StatelessWidget {
             ),
         ],
       ),
-      body: body,
+      body: Padding(
+        padding: EdgeInsets.symmetric(horizontal: pageInset),
+        child: body,
+      ),
     );
   }
 }

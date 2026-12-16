@@ -1214,7 +1214,7 @@ class _DraftAttachmentsSection extends StatelessWidget {
                   ? context.colorScheme.card
                   : null,
               color: enabled && !loading && !addingAttachment
-                  ? null
+                  ? context.colorScheme.foreground
                   : context.colorScheme.mutedForeground,
               buttonSize: context.sizing.inputHeight,
               loading: addingAttachment,

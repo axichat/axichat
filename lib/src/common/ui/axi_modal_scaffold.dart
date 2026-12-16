@@ -519,7 +519,7 @@ class AxiFormActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final spacing = gap ?? context.spacing.s;
+    final spacing = gap ?? AxiButton.groupSpacing(context);
     if (primaryAction case final action? when context.isMobilePlatform) {
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -546,7 +546,7 @@ class AxiFormActions extends StatelessWidget {
       return Row(
         mainAxisSize: MainAxisSize.max,
         children: _withGaps(
-          gap: spacing,
+          gap: gap ?? context.spacing.s,
           children: actions,
           buildGap: (gap) => SizedBox(width: gap),
         ),
@@ -598,7 +598,7 @@ class _AxiActionGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Wrap(
     alignment: WrapAlignment.end,
-    spacing: gap ?? context.spacing.s,
+    spacing: gap ?? AxiButton.groupSpacing(context),
     runSpacing: context.spacing.s,
     children: children,
   );

@@ -178,6 +178,11 @@ enum AxiButtonWidth {
 }
 
 class AxiButton extends StatefulWidget {
+  static double groupSpacing(BuildContext context) =>
+      EnvScope.maybeOf(context)?.isDesktopPlatform == true
+      ? 0
+      : context.spacing.s;
+
   const AxiButton({
     super.key,
     required this.variant,
@@ -534,21 +539,27 @@ class _AxiButtonState extends State<AxiButton> {
                 width: context.borderSide.width,
               )
             : null;
+        final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
+        final compact =
+            desktop &&
+            widget.widthBehavior != AxiButtonWidth.expand &&
+            widget.size != AxiButtonSize.inline &&
+            widget.size != AxiButtonSize.sm;
+        final size = compact ? AxiButtonSize.sm : widget.size;
         final shape = RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(
-            widget.size.cornerRadius(context.radii),
-          ),
+          borderRadius: BorderRadius.circular(size.cornerRadius(context.radii)),
           side: borderSide ?? BorderSide.none,
         );
         final TextStyle baseTextStyle = widget.size == AxiButtonSize.inline
             ? context.textTheme.small
+            : compact
+            ? context.textTheme.compactButtonLabel
             : context.textTheme.buttonLabel;
         final textStyle = baseTextStyle.copyWith(
           color: foreground,
           decoration: widget.variant.textDecoration(),
           decorationColor: foreground,
         );
-        final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
         final defaultIconSize = desktop
             ? context.sizing.iconButtonIconSize
             : null;
@@ -568,7 +579,7 @@ class _AxiButtonState extends State<AxiButton> {
           ),
           _ => leading,
         };
-        final double gap = widget.size.gap(context.spacing);
+        final gap = compact ? context.spacing.xs : size.gap(context.spacing);
         final double iconGap = widget.child == null ? 0 : gap;
         final List<Widget> rowChildren = <Widget>[
           if (leading == null)
@@ -597,13 +608,7 @@ class _AxiButtonState extends State<AxiButton> {
           ),
         ];
 
-        final compact =
-            desktop &&
-            widget.widthBehavior != AxiButtonWidth.expand &&
-            widget.size != AxiButtonSize.inline &&
-            widget.size != AxiButtonSize.sm;
-        final defaultPadding = (compact ? AxiButtonSize.toolbar : widget.size)
-            .padding(context.spacing);
+        final defaultPadding = size.padding(context.spacing);
         final padding =
             widget.padding ??
             (reserveProgress

@@ -737,7 +737,7 @@ class _FoldersActions extends StatelessWidget {
               child: Wrap(
                 alignment: WrapAlignment.end,
                 crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: spacing.s,
+                spacing: AxiButton.groupSpacing(context),
                 runSpacing: spacing.s,
                 children: [
                   AxiFab(

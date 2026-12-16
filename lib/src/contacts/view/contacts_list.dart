@@ -376,7 +376,7 @@ class ContactsActionGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     return Wrap(
-      spacing: spacing.s,
+      spacing: AxiButton.groupSpacing(context),
       runSpacing: spacing.s,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
