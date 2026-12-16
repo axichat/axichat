@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
+
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/routes.dart';
 import 'package:go_router/go_router.dart';
@@ -19,6 +21,7 @@ import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/home/view/home_screen.dart' show HomeShell;
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
@@ -584,10 +587,13 @@ void showMeetingDetailsPage(
       ),
     ),
   );
-  Navigator.of(context).push<void>(
-    axiHorizontalPageRoute<void>(
-      platform: defaultTargetPlatform,
-      builder: (_) => content,
+  unawaited(
+    HomeShell.pushMeetingDetails(
+      context,
+      axiHorizontalPageRoute<void>(
+        platform: defaultTargetPlatform,
+        builder: (_) => content,
+      ),
     ),
   );
 }

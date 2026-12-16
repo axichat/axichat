@@ -1319,6 +1319,20 @@ class HomeShell extends StatefulWidget {
 
   final StatefulNavigationShell navigationShell;
 
+  static Future<void> pushMeetingDetails(
+    BuildContext context,
+    PageRoute<void> route,
+  ) async {
+    final shell = context.findAncestorStateOfType<_HomeShellState>();
+    if (shell?._meetingDetails?.isActive == true) return;
+    shell?._meetingDetails = route;
+    try {
+      await Navigator.of(context).push<void>(route);
+    } finally {
+      if (shell?._meetingDetails == route) shell?._meetingDetails = null;
+    }
+  }
+
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
@@ -1331,6 +1345,7 @@ class _HomeShellState extends State<HomeShell> {
   final ValueNotifier<CalendarBottomDragSession?> _calendarBottomDragSession =
       ValueNotifier<CalendarBottomDragSession?>(null);
   final ValueNotifier<int> _bottomNavIndex = ValueNotifier<int>(0);
+  PageRoute<void>? _meetingDetails;
   final _folderPaneKey = GlobalKey();
   final ValueNotifier<FolderHomeSection?> _foldersSection =
       ValueNotifier<FolderHomeSection?>(null);
@@ -1521,7 +1536,14 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  void _closeMeetingDetails() {
+    final route = _meetingDetails;
+    if (route == null || !route.isCurrent) return;
+    route.navigator?.removeRoute(route);
+  }
+
   void _showChatsForIntent() {
+    _closeMeetingDetails();
     _selectDetailChat(null, null);
     _homeTabIndex.value = 0;
     _bottomNavIndex.value = 0;
@@ -1577,6 +1599,7 @@ class _HomeShellState extends State<HomeShell> {
     if (index < 0 || index >= HomeDestination.values.length) {
       return;
     }
+    _closeMeetingDetails();
     if (index == _profileBottomNavIndex) {
       if (widget.navigationShell.currentIndex == _profileBranchIndex) {
         return;
@@ -1733,8 +1756,12 @@ class _HomeShellState extends State<HomeShell> {
                                     HomeDestination.drafts.index
                                 ? messagingTabs.length
                                 : selectedIndex,
-                            onMeetingsSelected: () => widget.navigationShell
-                                .goBranch(_meetingsBranchIndex),
+                            onMeetingsSelected: () {
+                              _closeMeetingDetails();
+                              widget.navigationShell.goBranch(
+                                _meetingsBranchIndex,
+                              );
+                            },
                             tabs: [
                               ...messagingTabs,
                               tabs.singleWhere(
