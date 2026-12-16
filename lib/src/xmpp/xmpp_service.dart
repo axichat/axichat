@@ -116,6 +116,9 @@ import 'package:intl/intl.dart';
 import 'package:logging/logging.dart';
 import 'package:moxlib/moxlib.dart' as moxlib;
 import 'package:moxxmpp/moxxmpp.dart' as mox;
+// ignore: implementation_imports
+import 'package:moxxmpp/src/parser.dart'
+    show XMPPStreamElement, XMPPStreamObject;
 import 'package:moxxmpp/src/util/queue.dart' show StanzaQueueOverflowException;
 // ignore: implementation_imports
 import 'package:moxxmpp/src/xeps/xep_0198/types.dart' show StreamManagementData;
@@ -171,6 +174,7 @@ part 'presence/presence_service.dart';
 part 'roster/roster_service.dart';
 
 part 'connection/xmpp_connection.dart';
+part 'connection/session_negotiation.dart';
 part 'connection/xmpp_endpoint_resolver.dart';
 part 'connection/outbound_xml_sanitizer_manager.dart';
 
@@ -3300,7 +3304,7 @@ class XmppService extends XmppBase
     );
     _ensureConnectionEpoch(epoch);
     _restoreMucServiceHost(storedMucServiceHost);
-    final smNegotiator = mox.StreamManagementNegotiator();
+    final smNegotiator = XmppStreamManagementNegotiator();
     if (storedResource != null && storedResource.isNotEmpty) {
       smNegotiator.resource = storedResource;
     }
@@ -3315,7 +3319,7 @@ class XmppService extends XmppBase
       if (_enableStreamManagement) smNegotiator,
       AxiSasl2Negotiator(),
       mox.Bind2Negotiator()..tag = 'axichat',
-      mox.ResourceBindingNegotiator(),
+      XmppResourceNegotiator(),
     ];
     await connection.registerFeatureNegotiators(featureNegotiators);
     _ensureConnectionEpoch(epoch);
@@ -5583,134 +5587,6 @@ class XmppService extends XmppBase
       'axi.${generateRandomString(length: 7, seed: DateTime.now().millisecondsSinceEpoch)}';
 }
 
-class XmppClientNegotiator extends mox.ClientToServerNegotiator {
-  XmppClientNegotiator() : super();
-
-  void Function()? onEndpointAccepted;
-
-  @override
-  void register(
-    mox.NegotiationsDoneCallback onNegotiationsDone,
-    mox.ErrorCallback handleError,
-    mox.IsAuthenticatedFunction isAuthenticated,
-    mox.SendNonzaFunction sendNonza,
-    mox.GetConnectionSettingsFunction getConnectionSettings,
-    mox.ResetStreamParserFunction resetStreamParser,
-  ) {
-    super.register(
-      () async {
-        onEndpointAccepted?.call();
-        await onNegotiationsDone();
-      },
-      handleError,
-      isAuthenticated,
-      sendNonza,
-      getConnectionSettings,
-      resetStreamParser,
-    );
-  }
-}
-
-class XmppStartTlsNegotiator extends mox.StartTlsNegotiator {
-  @override
-  bool matchesFeature(List<mox.XMLNode> features) =>
-      !attributes.getSocket().isSecure() && super.matchesFeature(features);
-}
-
-class XmppTlsRequirementNegotiator extends mox.XmppFeatureNegotiatorBase {
-  XmppTlsRequirementNegotiator()
-    : super(
-        _tlsRequirementNegotiatorPriority,
-        _tlsRequirementSendStreamHeader,
-        _tlsRequirementNegotiatorXmlns,
-        _tlsRequirementNegotiatorId,
-      );
-
-  @override
-  bool matchesFeature(List<mox.XMLNode> features) =>
-      _tlsRequirementMatchesAllFeatures;
-
-  @override
-  Future<moxlib.Result<mox.NegotiatorState, mox.NegotiatorError>> negotiate(
-    mox.XMLNode nonza,
-  ) async {
-    if (attributes.getSocket().isSecure()) {
-      return const moxlib.Result(mox.NegotiatorState.done);
-    }
-    if (!_hasStartTlsFeature(nonza)) {
-      return moxlib.Result(_XmppTlsRequiredError());
-    }
-    return const moxlib.Result(mox.NegotiatorState.done);
-  }
-
-  bool _hasStartTlsFeature(mox.XMLNode nonza) {
-    if (nonza.tag != _streamFeaturesTag) {
-      return _tlsRequirementNonFeatureDefault;
-    }
-    return nonza.children.any(
-      (feature) => feature.attributes['xmlns'] == mox.startTlsXmlns,
-    );
-  }
-}
-
-class _XmppTlsRequiredError extends mox.NegotiatorError {
-  _XmppTlsRequiredError();
-
-  @override
-  bool isRecoverable() => _tlsRequirementErrorRecoverable;
-
-  @override
-  String toString() => _tlsRequirementErrorMessage;
-}
-
-class XmppResourceNegotiator extends mox.ResourceBindingNegotiator {
-  XmppResourceNegotiator({required this.resource}) : super();
-
-  final String resource;
-
-  bool _attempted = false;
-
-  @override
-  Future<moxlib.Result<mox.NegotiatorState, mox.NegotiatorError>> negotiate(
-    mox.XMLNode nonza,
-  ) async {
-    if (!_attempted) {
-      final stanza = mox.XMLNode.xmlns(
-        tag: 'iq',
-        xmlns: mox.stanzaXmlns,
-        attributes: {'type': 'set', 'id': const Uuid().v4()},
-        children: [
-          mox.XMLNode.xmlns(
-            tag: 'bind',
-            xmlns: mox.bindXmlns,
-            children: [mox.XMLNode(tag: 'resource', text: resource)],
-          ),
-        ],
-      );
-
-      _attempted = true;
-      attributes.sendNonza(stanza);
-      return const moxlib.Result(mox.NegotiatorState.ready);
-    } else {
-      if (nonza.tag != 'iq' || nonza.attributes['type'] != 'result') {
-        return moxlib.Result(mox.ResourceBindingFailedError());
-      }
-
-      final bind = nonza.firstTag('bind')!;
-      final rawJid = bind.firstTag('jid')!.innerText();
-      final resource = mox.JID.fromString(rawJid).resource;
-      attributes.setResource(resource);
-      return const moxlib.Result(mox.NegotiatorState.done);
-    }
-  }
-
-  @override
-  void reset() {
-    _attempted = false;
-    super.reset();
-  }
-}
-
 final class _ListConversionSink<T> implements Sink<List<T>> {
   _ListConversionSink(this._onData);
 
@@ -6855,6 +6731,34 @@ class SessionStreamManagementManager extends mox.StreamManagementManager {
   SessionStreamManagementManager()
     : super(ackTimeout: XmppStreamManagementManager.ackTimeoutDuration);
 
+  ({String id, mox.JID jid})? _session;
+
+  @override
+  Future<void> resetState() async {
+    _session = null;
+    await super.resetState();
+  }
+
+  @override
+  Future<void> onXmppEvent(mox.XmppEvent event) async {
+    if (event is mox.StreamManagementEnabledEvent) {
+      final binding = getAttributes().getNegotiatorById(
+        mox.resourceBindingNegotiator,
+      );
+      final id = event.id;
+      _session =
+          binding is XmppResourceNegotiator &&
+              binding._confirmed &&
+              id != null &&
+              id.isNotEmpty
+          ? (id: id, jid: binding._bound!)
+          : null;
+    } else if (event is mox.StreamResumeFailedEvent) {
+      _session = null;
+    }
+    await super.onXmppEvent(event);
+  }
+
   @override
   bool shouldTriggerAckedEvent(mox.Stanza stanza) {
     return stanza.tag == 'message' &&
@@ -7026,8 +6930,12 @@ class XmppStreamManagementManager extends SessionStreamManagementManager
       _log.fine('Saving s2c: ${state.s2c}...');
       await ss.write(key: serverToClientCountKey, value: state.s2c);
       final resumptionId = state.streamResumptionId;
-      if (resumptionId != null) {
-        await ss.write(key: streamResumptionIDKey, value: resumptionId);
+      final session = _session;
+      if (session != null && session.id == resumptionId) {
+        await ss.write(
+          key: streamResumptionIDKey,
+          value: {'stream': session.id, 'jid': session.jid.toString()},
+        );
       } else {
         await ss.delete(key: streamResumptionIDKey);
         await ss.delete(key: _carbonsSessionKey);
@@ -7035,7 +6943,10 @@ class XmppStreamManagementManager extends SessionStreamManagementManager
       final resumptionLocation = state.streamResumptionLocation;
       final endpointSecurity =
           owner._connection.socketWrapper.connectedEndpointSecurity;
-      if (resumptionLocation != null && endpointSecurity != null) {
+      if (session != null &&
+          session.id == resumptionId &&
+          resumptionLocation != null &&
+          endpointSecurity != null) {
         await ss.write(
           key: streamResumptionLocationKey,
           value: resumptionLocation,
@@ -7054,6 +6965,15 @@ class XmppStreamManagementManager extends SessionStreamManagementManager
   @override
   Future<void> loadState() async {
     await owner._dbOp<XmppStateStore>((ss) async {
+      final entry = ss.read(key: streamResumptionIDKey);
+      final account = parseJid(owner.myJid);
+      if (account == null || entry is! Map) return;
+      final id = entry['stream'];
+      final raw = entry['jid'];
+      if (id is! String || id.trim().isEmpty || raw is! String) return;
+      final jid = _sessionJid(raw, account);
+      if (jid == null || jid.isBare()) return;
+      _session = (id: id, jid: jid);
       var newState = state;
       if (ss.read(key: clientToServerCountKey) case int c2s) {
         _log.fine('Loading c2s: ${state.c2s}...');
@@ -7063,9 +6983,7 @@ class XmppStreamManagementManager extends SessionStreamManagementManager
         _log.fine('Loading s2c: ${state.s2c}...');
         newState = newState.copyWith(s2c: s2c);
       }
-      if (ss.read(key: streamResumptionIDKey) case String resID) {
-        newState = newState.copyWith(streamResumptionId: resID);
-      }
+      newState = newState.copyWith(streamResumptionId: id);
       final resumptionLocation = ss.read(key: streamResumptionLocationKey);
       final endpointSecurityName = ss.read(
         key: streamResumptionEndpointSecurityKey,
@@ -7106,73 +7024,4 @@ class XmppStreamManagementManager extends SessionStreamManagementManager
     }
     await super.onXmppEvent(event);
   }
-}
-
-class SaslScramNegotiator extends mox.SaslScramNegotiator {
-  SaslScramNegotiator() : super(10, '', '', mox.ScramHashType.sha512);
-
-  @override
-  bool matchesFeature(List<mox.XMLNode> features) {
-    if (!super.matchesFeature(features)) {
-      return false;
-    }
-    return attributes.getSocket().isSecure();
-  }
-
-  String? get saltedPassword =>
-      _saltedPassword != null ? base64Encode(_saltedPassword!) : null;
-  List<int>? _saltedPassword;
-
-  @override
-  Future<List<int>> calculateSaltedPassword(String salt, int iterations) async {
-    final settings =
-        attributes.getConnectionSettings() as XmppConnectionSettings;
-    final salted = settings.passwordPreHashed
-        ? base64Decode(settings.password)
-        : await super.calculateSaltedPassword(salt, iterations);
-    if (identical(settings, attributes.getConnectionSettings())) {
-      _saltedPassword = salted;
-    }
-    return salted;
-  }
-
-  @override
-  Future<moxlib.Result<mox.NegotiatorState, mox.NegotiatorError>> negotiate(
-    mox.XMLNode nonza,
-  ) async {
-    return _makeSaslFailuresNonRecoverable(await super.negotiate(nonza));
-  }
-}
-
-class AxiSasl2Negotiator extends mox.Sasl2Negotiator {
-  AxiSasl2Negotiator() : super();
-
-  @override
-  Future<moxlib.Result<mox.NegotiatorState, mox.NegotiatorError>> negotiate(
-    mox.XMLNode nonza,
-  ) async {
-    return _makeSaslFailuresNonRecoverable(await super.negotiate(nonza));
-  }
-}
-
-moxlib.Result<mox.NegotiatorState, mox.NegotiatorError>
-_makeSaslFailuresNonRecoverable(
-  moxlib.Result<mox.NegotiatorState, mox.NegotiatorError> result,
-) {
-  if (!result.isType<mox.SaslError>()) {
-    return result;
-  }
-  return moxlib.Result(_NonRecoverableSaslError(result.get<mox.SaslError>()));
-}
-
-class _NonRecoverableSaslError extends mox.SaslError {
-  _NonRecoverableSaslError(this.inner);
-
-  final mox.SaslError inner;
-
-  @override
-  bool isRecoverable() => false;
-
-  @override
-  String toString() => inner.toString();
 }

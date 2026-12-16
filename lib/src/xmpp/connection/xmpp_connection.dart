@@ -74,6 +74,10 @@ class XmppConnection extends mox.XmppConnection {
 
   @override
   set connectionSettings(covariant XmppConnectionSettings connectionSettings) {
+    if (_hasConnectionSettings &&
+        !this.connectionSettings.jid.bareCompare(connectionSettings.jid)) {
+      throw XmppAuthenticationException();
+    }
     _hasConnectionSettings = true;
     _domainProvider.updateFromJid(connectionSettings.jid);
     socketWrapper.setExplicitEndpointSecurity(

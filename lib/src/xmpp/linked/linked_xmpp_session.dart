@@ -222,12 +222,10 @@ final class _LinkedXmppSession {
       mox.SaslScramNegotiator(20, '', '', mox.ScramHashType.sha256),
       mox.SaslScramNegotiator(10, '', '', mox.ScramHashType.sha1),
       mox.SaslPlainNegotiator(),
-      mox.Sasl2Negotiator(),
+      AxiSasl2Negotiator(),
       mox.Bind2Negotiator()..tag = 'axichat-linked',
-      mox.StreamManagementNegotiator(),
-      mox.ResourceBindingNegotiator(
-        requestedResource: XmppService.generateResource(),
-      ),
+      XmppStreamManagementNegotiator(),
+      XmppResourceNegotiator(resource: XmppService.generateResource()),
     ]);
   }
 
