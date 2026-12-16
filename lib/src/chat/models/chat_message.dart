@@ -3,6 +3,7 @@
 
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
+import 'package:axichat/src/storage/models/message_models.dart';
 
 enum ChatMessageKey {
   verificationRepairRequested,
@@ -43,6 +44,9 @@ enum ChatMessageKey {
   messageErrorOmemoRecipientKeyUnavailable,
   messageErrorOmemoUntrustedDevice,
   messageErrorOmemoCompromisedDevice,
+  messageErrorOmemoSessionRepairRequired,
+  messageErrorOmemoTooManyDevices,
+  messageErrorOmemoPreparationTimedOut,
   chatComposerEmptyMessage,
   chatComposerEmailUnavailable,
   externalSendingUnavailable,
@@ -187,6 +191,12 @@ extension ChatMessageKeyL10n on ChatMessageKey {
       l10n.messageErrorOmemoUntrustedDevice,
     ChatMessageKey.messageErrorOmemoCompromisedDevice =>
       l10n.messageErrorOmemoCompromisedDevice,
+    ChatMessageKey.messageErrorOmemoSessionRepairRequired =>
+      MessageError.omemoSessionRepairRequired.label(l10n),
+    ChatMessageKey.messageErrorOmemoTooManyDevices =>
+      MessageError.omemoTooManyDevices.label(l10n),
+    ChatMessageKey.messageErrorOmemoPreparationTimedOut =>
+      MessageError.omemoPreparationTimedOut.label(l10n),
     ChatMessageKey.chatComposerEmptyMessage => l10n.chatComposerEmptyMessage,
     ChatMessageKey.chatComposerEmailUnavailable =>
       l10n.chatComposerEmailUnavailable,

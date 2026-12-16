@@ -166,6 +166,15 @@ enum MessageError {
 
   bool get isNotNone => this != none;
 
+  bool isSendFailure({required bool hasOmemoFingerprint}) => switch (this) {
+    none ||
+    fileDownloadFailure ||
+    fileDecryptionFailure ||
+    plaintextFileInOmemo ||
+    notEncryptedForDevice => false,
+    _ => !isOmemoDecryptionFailure || hasOmemoFingerprint,
+  };
+
   String? encryptionExplanation(AppLocalizations l10n) => switch (this) {
     notEncryptedForDevice => l10n.chatEncryptionNotForDeviceExplanation,
     noDecryptionKey => l10n.chatEncryptionMissingKeyExplanation,
@@ -796,13 +805,12 @@ abstract class Message with _$Message implements Insertable<Message> {
     }
   }
 
-  String? get effectiveSenderRealJid {
-    if (isEmailBacked) return null;
-    final realJid = bareAddress(senderRealJid)?.trim();
-    if (realJid == null || realJid.isEmpty) {
-      return null;
-    }
-    return realJid;
+  String? get effectiveSenderRealJid =>
+      isEmailBacked ? null : _realSender(senderRealJid);
+
+  static String? _realSender(String? senderRealJid) {
+    final jid = bareAddress(senderRealJid)?.trim();
+    return jid == null || jid.isEmpty ? null : jid;
   }
 
   bool get isMucOccupantSender {
@@ -833,11 +841,23 @@ abstract class Message with _$Message implements Insertable<Message> {
         realJid: incoming.effectiveSenderRealJid,
       );
 
-  bool isFromAccount(String? accountJid) {
-    if (isEmailBacked) {
+  bool isFromAccount(String? accountJid) => senderIsAccount(
+    accountJid: accountJid,
+    senderJid: senderJid,
+    senderRealJid: senderRealJid,
+    email: isEmailBacked,
+  );
+
+  static bool senderIsAccount({
+    required String? accountJid,
+    required String senderJid,
+    required String? senderRealJid,
+    required bool email,
+  }) {
+    if (email) {
       return sameNormalizedAddressValue(senderJid, accountJid);
     }
-    final realJid = effectiveSenderRealJid;
+    final realJid = _realSender(senderRealJid);
     if (realJid != null) {
       return sameBareAddress(realJid, accountJid);
     }

@@ -1556,6 +1556,7 @@ class ChatMessagePreview extends Equatable {
     this.subject,
     this.body,
     this._error,
+    this._failedTransport,
     this._filename,
     this._taskTitle, [
     this._searchSource,
@@ -1577,6 +1578,7 @@ class ChatMessagePreview extends Equatable {
         MessageError.none,
         null,
         null,
+        null,
       );
 
   factory ChatMessagePreview.pendingEmail({
@@ -1589,6 +1591,7 @@ class ChatMessagePreview extends Equatable {
     String? filename,
     String? taskTitle,
     MessageError error = MessageError.none,
+    MessageTransport? failedTransport,
   }) {
     final title = _collapse(subject);
     final text = body ?? '';
@@ -1601,6 +1604,7 @@ class ChatMessagePreview extends Equatable {
       title,
       title.isEmpty ? _collapse(plain) : '',
       error,
+      failedTransport,
       filename?.trim(),
       taskTitle?.trim(),
       title.isNotEmpty && plain.isNotEmpty
@@ -1618,6 +1622,7 @@ class ChatMessagePreview extends Equatable {
       text.subject,
       text.body,
       _error,
+      _failedTransport,
       _filename,
       _taskTitle,
       text._searchSource,
@@ -1630,6 +1635,7 @@ class ChatMessagePreview extends Equatable {
     required String subject,
     required String body,
     required MessageError error,
+    MessageTransport? failedTransport,
     required String? filename,
     required String? taskTitle,
     required String? searchSubject,
@@ -1641,6 +1647,7 @@ class ChatMessagePreview extends Equatable {
     subject,
     body,
     error,
+    failedTransport,
     filename?.trim(),
     taskTitle?.trim(),
     searchBody == null
@@ -1667,6 +1674,7 @@ class ChatMessagePreview extends Equatable {
     required EmailHtmlPreviewCache htmlPreviews,
     required PseudoMessageType? type,
     required MessageError error,
+    MessageTransport? failedTransport,
     required String? taskTitle,
     required ({String? filename})? attachment,
   }) {
@@ -1677,6 +1685,7 @@ class ChatMessagePreview extends Equatable {
         '',
         '',
         MessageError.none,
+        null,
         null,
         null,
       );
@@ -1777,6 +1786,7 @@ class ChatMessagePreview extends Equatable {
       title,
       summary,
       error,
+      failedTransport,
       attachment?.filename?.trim(),
       task,
       searchBody != summary ||
@@ -1798,11 +1808,19 @@ class ChatMessagePreview extends Equatable {
   final String subject;
   final String body;
   final MessageError _error;
+  final MessageTransport? _failedTransport;
   final String? _filename;
   final String? _taskTitle;
   final ({String? subject, String body, String? original})? _searchSource;
 
   ({String subject, String body})? subtitle(AppLocalizations l10n) {
+    if (_failedTransport case final transport?) {
+      final text = ChatSubjectCodec.readableText(subject: subject, body: body);
+      return (
+        subject: '',
+        body: transport.deliveryFailureText(l10n, _collapse(text)),
+      );
+    }
     final text = switch (_kind) {
       _ChatPreviewKind.text => body,
       _ChatPreviewKind.task => _taskTitle,
@@ -1857,6 +1875,7 @@ class ChatMessagePreview extends Equatable {
     subject,
     body,
     _error,
+    _failedTransport,
     _filename,
     _taskTitle,
     _searchSource,

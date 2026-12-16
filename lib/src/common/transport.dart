@@ -90,6 +90,13 @@ final class RecipientTransportOptions {
 }
 
 extension MessageTransportDisplay on MessageTransport {
+  String deliveryFailureText(AppLocalizations l10n, String body) {
+    final label = isEmail
+        ? l10n.chatEmailDeliveryFailed
+        : l10n.chatXmppDeliveryFailed;
+    return body.isEmpty ? label : l10n.chatMessageErrorWithBody(label, body);
+  }
+
   String protocolLabel(AppLocalizations l10n) =>
       isEmail ? l10n.sessionCapabilityEmail : label;
 

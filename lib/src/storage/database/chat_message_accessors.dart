@@ -1191,6 +1191,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     final email =
         previewMessage.deltaChatId.isNotNull() |
         previewMessage.deltaMsgId.isNotNull();
+    final hasFingerprint = previewMessage.omemoFingerprint.isNotNull();
     const source = CustomExpression<String>(
       r"json_extract(chat_preview.pseudo_message_data, '$.emailTextSource')",
     );
@@ -1270,6 +1271,9 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
         uncachedBody,
         previewMessage.chatId,
         previewMessage.stanzaID,
+        previewMessage.senderJid,
+        previewMessage.senderRealJid,
+        hasFingerprint,
         previewMessage.error,
         previewMessage.pseudoMessageType,
         hasAttachment,
@@ -1292,6 +1296,21 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
               jsonDecode(task) as Map<String, dynamic>,
             )?.task.title;
       final error = row.readWithConverter(previewMessage.error)!;
+      final retracted = row.read(previewMessage.retracted)!;
+      final isEmail = row.read(email)!;
+      MessageTransport? failedTransport;
+      if (!retracted &&
+          error.isSendFailure(hasOmemoFingerprint: row.read(hasFingerprint)!) &&
+          Message.senderIsAccount(
+            accountJid: projected.accountJid,
+            senderJid: row.read(previewMessage.senderJid)!,
+            senderRealJid: row.read(previewMessage.senderRealJid),
+            email: isEmail,
+          )) {
+        failedTransport = isEmail
+            ? MessageTransport.email
+            : MessageTransport.xmpp;
+      }
       final attachment = row.read(hasAttachment)!
           ? (filename: row.read(metadata.filename))
           : null;
@@ -1304,6 +1323,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
             subject: cached.subject,
             body: cached.body,
             error: error,
+            failedTransport: failedTransport,
             filename: attachment?.filename,
             taskTitle: taskTitle,
             searchSubject: cached.searchSubject,
@@ -1316,8 +1336,6 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       final subject = row.read(previewMessage.subject);
       final body = row.read(uncachedBody);
       final emailSections = preparePreviews ? null : row.read(sections);
-      final retracted = row.read(previewMessage.retracted)!;
-      final isEmail = row.read(email)!;
       if (preparePreviews &&
           isEmail &&
           !retracted &&
@@ -1338,6 +1356,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
             filename: attachment?.filename,
             taskTitle: taskTitle,
             error: error,
+            failedTransport: failedTransport,
           ),
         );
       }
@@ -1365,6 +1384,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
             previewMessage.pseudoMessageType,
           ),
           error: error,
+          failedTransport: failedTransport,
           taskTitle: taskTitle,
           attachment: attachment,
         ),

@@ -11320,6 +11320,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       ChatMessageKey.messageErrorServiceUnavailable,
     MessageError.serverNotFound => ChatMessageKey.messageErrorServerNotFound,
     MessageError.serverTimeout => ChatMessageKey.messageErrorServerTimeout,
+    MessageError.none ||
     MessageError.unknown => ChatMessageKey.messageErrorUnknown,
     MessageError.notEncryptedForDevice =>
       ChatMessageKey.messageErrorNotEncryptedForDevice,
@@ -11376,7 +11377,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       ChatMessageKey.messageErrorOmemoUntrustedDevice,
     MessageError.omemoCompromisedDevice =>
       ChatMessageKey.messageErrorOmemoCompromisedDevice,
-    _ => ChatMessageKey.messageErrorUnknown,
+    MessageError.omemoSessionRepairRequired =>
+      ChatMessageKey.messageErrorOmemoSessionRepairRequired,
+    MessageError.omemoTooManyDevices =>
+      ChatMessageKey.messageErrorOmemoTooManyDevices,
+    MessageError.omemoPreparationTimedOut =>
+      ChatMessageKey.messageErrorOmemoPreparationTimedOut,
   };
 
   ChatMessageKey _chatMessageKeyForFanOutFailure(

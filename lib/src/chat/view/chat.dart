@@ -4706,18 +4706,10 @@ class _ChatState extends State<_ChatSession> {
               l10n: l10n,
             )
           : null;
-      final String errorText;
-      if (deliveryExplanation == null) {
-        errorText = messageText;
-      } else {
-        final label = isEmailMessage
-            ? l10n.chatEmailDeliveryFailed
-            : l10n.chatXmppDeliveryFailed;
-        final body = messageModel.readableText;
-        errorText = body.isEmpty
-            ? label
-            : l10n.chatMessageErrorWithBody(label, body);
-      }
+      final errorText = deliveryExplanation == null
+          ? messageText
+          : (isEmailMessage ? MessageTransport.email : MessageTransport.xmpp)
+                .deliveryFailureText(l10n, messageModel.readableText);
       _appendErrorBubbleContent(
         context: context,
         showErrorLabel: isError && deliveryExplanation == null,
