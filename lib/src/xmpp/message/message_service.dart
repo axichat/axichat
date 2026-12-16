@@ -7449,7 +7449,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final inserted = write == _InboundMessageWrite.inserted;
     if (inserted &&
         delivery != LinkedXmppMessageDelivery.historical &&
-        !_isArchivedOrOfflineMessage(event)) {
+        !event.isFromMAM &&
+        (event.get<mox.DelayedDeliveryData>() == null ||
+            (!isGroupChat &&
+                !isServerThread &&
+                !event.isCarbon &&
+                !message.isFromAccount(accountJid)))) {
       _messageStream.add(message);
     }
     if (isPrincipalAccount) {
