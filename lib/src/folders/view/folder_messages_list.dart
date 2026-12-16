@@ -475,7 +475,7 @@ class _FolderMessageTile extends StatelessWidget {
           titleWidget: Row(
             spacing: spacing.s,
             children: [
-              leading,
+              IgnoreBaseline(child: leading),
               Expanded(
                 child: Text(
                   wide ? chatLabel : subject ?? chatLabel ?? preview!,
