@@ -170,9 +170,17 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     final upcoming = <MeetingDetails>[];
     final history = <MeetingDetails>[];
     final endedMeetingKeys = <String>{};
+    final endedSources =
+        <({String meeting, String chat, String message, String attachment})>{};
     final presentationStarts = <String, DateTime>{};
     final historyDates = <String, DateTime>{};
     DateTime? nextBoundary;
+    void considerBoundary(DateTime? end) {
+      if (end == null || !end.isAfter(now)) return;
+      final next = nextBoundary;
+      if (next == null || end.isBefore(next)) nextBoundary = end;
+    }
+
     for (final meeting in meetingPage) {
       if (meeting.lifecycle == MeetingLifecycle.invalid) continue;
       final DateTime? boundary = meeting.historyBoundaryIn(_displayTimeZone);
@@ -208,21 +216,23 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
       if (presentationStart != null) {
         presentationStarts[meeting.key.value] = presentationStart;
       }
-      if (boundary != null && boundary.isAfter(now)) {
-        if (nextBoundary == null || boundary.isBefore(nextBoundary)) {
-          nextBoundary = boundary;
+      considerBoundary(boundary);
+      for (final source in meeting.messages) {
+        if (source.method.isReply) continue;
+        final end = identical(source.scheduling, meeting.scheduling)
+            ? boundary
+            : meeting.historyBoundaryIn(_displayTimeZone, source: source);
+        if (end != null && !end.isAfter(now)) {
+          endedSources.add(source._cardKey);
         }
+        considerBoundary(end);
       }
       final DateTime? occurrenceBoundary = occurrence == null
           ? null
           : occurrence.isAllDay
           ? _displayTimeZone.dayStart(occurrence.end, daysLater: 1)
           : occurrence.end;
-      if (occurrenceBoundary != null && occurrenceBoundary.isAfter(now)) {
-        if (nextBoundary == null || occurrenceBoundary.isBefore(nextBoundary)) {
-          nextBoundary = occurrenceBoundary;
-        }
-      }
+      considerBoundary(occurrenceBoundary);
     }
     requests.sort(
       (first, second) =>
@@ -244,6 +254,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
         upcoming: List<MeetingDetails>.unmodifiable(upcoming),
         history: List<MeetingDetails>.unmodifiable(history),
         endedMeetingKeys: Set<String>.unmodifiable(endedMeetingKeys),
+        endedSources: Set.unmodifiable(endedSources),
         presentationStarts: Map<String, DateTime>.unmodifiable(
           presentationStarts,
         ),

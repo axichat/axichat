@@ -1586,6 +1586,7 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
         bool canSend,
         bool responseInFlight,
         bool hasEnded,
+        bool? sourceEnded,
       })
     >(
       selector: (state) {
@@ -1598,6 +1599,9 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
           responseInFlight:
               action?.kind == MeetingActionKind.response &&
               action?.status.isSending == true,
+          sourceEnded: widget.compact && widget.sourceMessage != null
+              ? state.sourceHasEnded(widget.sourceMessage!)
+              : null,
           hasEnded: state.endedMeetingKeys.contains(
             widget.meetingDetails.key.value,
           ),
@@ -1640,7 +1644,7 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
               : null,
           detailsActions: widget.detailsActions,
           sourceAction: widget.sourceAction,
-          hasEnded: presentation.hasEnded,
+          hasEnded: presentation.sourceEnded ?? presentation.hasEnded,
           meetingDetails: widget.meetingDetails,
           compact: widget.compact,
           messageFooter: widget.messageFooter,
@@ -1650,6 +1654,7 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
           responseRecipient: responseRecipient,
           actionsEnabled:
               widget.actionsEnabled &&
+              !presentation.hasEnded &&
               (presentation.canSend ||
                   (widget.meetingDetails.canSendResponse &&
                       !widget.meetingDetails.responseRequested)) &&

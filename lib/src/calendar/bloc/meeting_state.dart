@@ -167,6 +167,16 @@ final class MeetingActionState extends Equatable {
   ];
 }
 
+extension on MeetingMessage {
+  ({String meeting, String chat, String message, String attachment})
+  get _cardKey => (
+    meeting: key.value,
+    chat: source.chatId,
+    message: sourceMessageId,
+    attachment: attachment.id,
+  );
+}
+
 final class _MeetingSources {
   _MeetingSources(List<MeetingDetails> meetings) {
     for (final meeting in meetings) {
@@ -226,6 +236,7 @@ final class MeetingState extends Equatable {
     this.upcoming = const <MeetingDetails>[],
     this.history = const <MeetingDetails>[],
     this.endedMeetingKeys = const <String>{},
+    this.endedSources = const {},
     this.allMeetings = const <MeetingDetails>[],
     this.presentationStarts = const <String, DateTime>{},
     this.actionsByKey = const <String, MeetingActionState>{},
@@ -240,11 +251,16 @@ final class MeetingState extends Equatable {
   final List<MeetingDetails> upcoming;
   final List<MeetingDetails> history;
   final Set<String> endedMeetingKeys;
+  final Set<({String meeting, String chat, String message, String attachment})>
+  endedSources;
   final List<MeetingDetails> allMeetings;
   final Map<String, DateTime> presentationStarts;
   final Map<String, MeetingActionState> actionsByKey;
   final Map<String, ReminderPreferences> pendingReminderPreferences;
   final Map<String, int> pendingReminderSaves;
+
+  bool sourceHasEnded(MeetingMessage source) =>
+      endedSources.contains(source._cardKey);
 
   static final _sourcesByHistory = Expando<_MeetingSources>();
 
@@ -312,6 +328,8 @@ final class MeetingState extends Equatable {
     List<MeetingDetails>? upcoming,
     List<MeetingDetails>? history,
     Set<String>? endedMeetingKeys,
+    Set<({String meeting, String chat, String message, String attachment})>?
+    endedSources,
     List<MeetingDetails>? allMeetings,
     Map<String, DateTime>? presentationStarts,
     Map<String, MeetingActionState>? actionsByKey,
@@ -326,6 +344,7 @@ final class MeetingState extends Equatable {
       upcoming: upcoming ?? this.upcoming,
       history: history ?? this.history,
       endedMeetingKeys: endedMeetingKeys ?? this.endedMeetingKeys,
+      endedSources: endedSources ?? this.endedSources,
       allMeetings: allMeetings ?? this.allMeetings,
       presentationStarts: presentationStarts ?? this.presentationStarts,
       actionsByKey: actionsByKey ?? this.actionsByKey,
@@ -344,6 +363,7 @@ final class MeetingState extends Equatable {
     upcoming,
     history,
     endedMeetingKeys,
+    endedSources,
     allMeetings,
     presentationStarts,
     actionsByKey,

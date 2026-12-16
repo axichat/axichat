@@ -866,8 +866,8 @@ class MeetingDetails {
   DateTime? get historyBoundary =>
       historyBoundaryIn(const DisplayTimeZone.device());
 
-  DateTime? historyBoundaryIn(DisplayTimeZone zone) {
-    final CalendarModel? model = scheduling?.model;
+  DateTime? historyBoundaryIn(DisplayTimeZone zone, {MeetingMessage? source}) {
+    final model = source == null ? scheduling?.model : source.scheduling.model;
     final CalendarTask? task = model?.tasks.values.firstOrNull;
     if (task != null && task.hasRecurrenceData) {
       final CalendarCollection? collection = model?.collection;
@@ -885,11 +885,15 @@ class MeetingDetails {
         )?.end,
       );
     }
-    final DayEvent? event = _presentedDayEvent;
+    final event = source == null
+        ? _presentedDayEvent
+        : source._presentedDayEvent;
     final DateTime? boundary = event?.recurrence != null
         ? event!.finiteRecurrenceEnd
-        : end ?? start;
-    if (boundary == null || !isAllDay) {
+        : source == null
+        ? end ?? start
+        : source.end ?? source.start;
+    if (boundary == null || !(source?.isAllDay ?? isAllDay)) {
       return boundary;
     }
     return zone.dayStart(boundary, daysLater: 1);
