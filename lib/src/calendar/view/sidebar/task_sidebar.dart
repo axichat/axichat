@@ -3739,10 +3739,7 @@ class _SelectionPanel<B extends BaseCalendarBloc> extends StatelessWidget {
                 ),
         ),
         Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: context.spacing.m,
-            vertical: context.spacing.m,
-          ),
+          padding: EdgeInsets.symmetric(vertical: context.spacing.m),
           decoration: BoxDecoration(
             color: calendarContainerColor,
             border: Border(
@@ -3755,33 +3752,42 @@ class _SelectionPanel<B extends BaseCalendarBloc> extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TaskSectionHeader(
-                title: l10n.calendarSelectionMode,
-                padding: EdgeInsets.only(bottom: context.spacing.s),
-                trailing: AxiButton.outline(
-                  onPressed: onExitSelection,
-                  child: Text(l10n.calendarExit),
-                ),
+              _SelectionFields(
+                children: [
+                  TaskSectionHeader(
+                    title: l10n.calendarSelectionMode,
+                    padding: EdgeInsets.only(bottom: context.spacing.s),
+                    trailing: AxiButton.outline(
+                      onPressed: onExitSelection,
+                      child: Text(l10n.calendarExit),
+                    ),
+                  ),
+                  Text(
+                    l10n.calendarTasksSelected(total).replaceAll('#', '$total'),
+                    style: calendarSubtitleTextStyle,
+                  ),
+                ],
               ),
-              Text(
-                l10n.calendarTasksSelected(total).replaceAll('#', '$total'),
-                style: calendarSubtitleTextStyle,
+              const TaskSectionDivider(),
+              _SelectionFields(
+                children: [
+                  TaskSectionHeader(title: l10n.calendarActions),
+                  SizedBox(height: context.spacing.s),
+                  ValueListenableBuilder<RecurrenceFormValue>(
+                    valueListenable: recurrenceNotifier,
+                    builder: (context, recurrence, _) =>
+                        _SelectionActionsRow<B>(
+                          hasTasks: hasTasks,
+                          tasks: tasks,
+                          repeating: recurrence.isActive,
+                          onClearSelection: onClearSelection,
+                          onExportSelected: onExportSelected,
+                          onDeleteSelected: onDeleteSelected,
+                        ),
+                  ),
+                ],
               ),
-              TaskSectionDivider(verticalPadding: context.spacing.m),
-              TaskSectionHeader(title: l10n.calendarActions),
-              SizedBox(height: context.spacing.s),
-              ValueListenableBuilder<RecurrenceFormValue>(
-                valueListenable: recurrenceNotifier,
-                builder: (context, recurrence, _) => _SelectionActionsRow<B>(
-                  hasTasks: hasTasks,
-                  tasks: tasks,
-                  repeating: recurrence.isActive,
-                  onClearSelection: onClearSelection,
-                  onExportSelected: onExportSelected,
-                  onDeleteSelected: onDeleteSelected,
-                ),
-              ),
-              TaskSectionDivider(verticalPadding: context.spacing.m),
+              const TaskSectionDivider(),
               _SelectionBatchEditSection(
                 hasTasks: hasTasks,
                 titleController: selectionTitleController,
@@ -3796,23 +3802,27 @@ class _SelectionPanel<B extends BaseCalendarBloc> extends StatelessWidget {
                 onApplyChanges: onApplySelectionChanges,
                 timeAdjustCallbacks: timeAdjustCallbacks,
               ),
-              TaskSectionDivider(verticalPadding: context.spacing.m),
-              TaskSectionHeader(title: l10n.calendarPriorityLabel),
-              SizedBox(height: context.spacing.s),
-              _SelectionPriorityControls(
-                tasks: tasks,
-                pendingPriority: pendingPriority,
-                onPriorityChanged: onPriorityChanged,
+              const TaskSectionDivider(),
+              _SelectionFields(
+                children: [
+                  TaskSectionHeader(title: l10n.calendarPriorityLabel),
+                  SizedBox(height: context.spacing.s),
+                  _SelectionPriorityControls(
+                    tasks: tasks,
+                    pendingPriority: pendingPriority,
+                    onPriorityChanged: onPriorityChanged,
+                  ),
+                  SizedBox(height: context.spacing.m),
+                  _SelectionCompletionToggle(
+                    hasTasks: hasTasks,
+                    allCompleted: allCompleted,
+                    isIndeterminate: completionIndeterminate,
+                    pendingCompleted: pendingCompleted,
+                    onChanged: onCompletionChanged,
+                  ),
+                ],
               ),
-              SizedBox(height: context.spacing.m),
-              _SelectionCompletionToggle(
-                hasTasks: hasTasks,
-                allCompleted: allCompleted,
-                isIndeterminate: completionIndeterminate,
-                pendingCompleted: pendingCompleted,
-                onChanged: onCompletionChanged,
-              ),
-              TaskSectionDivider(verticalPadding: context.spacing.m),
+              const TaskSectionDivider(),
               _SelectionReminderAndRepeatSections<B>(
                 hasTasks: hasTasks,
                 reminders: reminders,
@@ -3829,7 +3839,12 @@ class _SelectionPanel<B extends BaseCalendarBloc> extends StatelessWidget {
                 recurrenceReferenceStart: recurrenceReferenceStart,
                 onRecurrenceChanged: onRecurrenceChanged,
               ),
-              _SelectionReminderSaveFeedback<B>(taskIds: reminderTaskIds),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+                child: _SelectionReminderSaveFeedback<B>(
+                  taskIds: reminderTaskIds,
+                ),
+              ),
             ],
           ),
         ),
@@ -3848,6 +3863,21 @@ class _SelectionPanel<B extends BaseCalendarBloc> extends StatelessWidget {
       ],
     );
   }
+}
+
+class _SelectionFields extends StatelessWidget {
+  const _SelectionFields({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
+  );
 }
 
 class _SelectionActionsRow<B extends BaseCalendarBloc> extends StatelessWidget {
@@ -3950,61 +3980,74 @@ class _SelectionBatchEditSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        TaskSectionHeader(title: l10n.calendarBatchEdit),
-        SizedBox(height: context.spacing.s),
-        _SelectionTextField(
-          label: l10n.calendarBatchTitle,
-          controller: titleController,
-          hint: l10n.calendarBatchTitleHint,
-          maxLines: null,
-          textInputAction: TextInputAction.done,
-          enabled: hasTasks,
-          onChanged: onTitleChanged,
+        _SelectionFields(
+          children: [
+            TaskSectionHeader(title: l10n.calendarBatchEdit),
+            SizedBox(height: context.spacing.s),
+            _SelectionTextField(
+              label: l10n.calendarBatchTitle,
+              controller: titleController,
+              hint: l10n.calendarBatchTitleHint,
+              maxLines: null,
+              textInputAction: TextInputAction.done,
+              enabled: hasTasks,
+              onChanged: onTitleChanged,
+            ),
+            SizedBox(height: context.spacing.s),
+            _SelectionTextField(
+              label: l10n.calendarBatchDescription,
+              controller: descriptionController,
+              hint: l10n.calendarBatchDescriptionHint,
+              enabled: hasTasks,
+              minLines: 2,
+              maxLines: 3,
+              onChanged: onDescriptionChanged,
+            ),
+            SizedBox(height: context.spacing.s),
+            _SelectionLocationField(
+              controller: locationController,
+              helper: locationHelper,
+              enabled: hasTasks,
+              onChanged: onLocationChanged,
+              label: l10n.calendarBatchLocation,
+              hint: l10n.calendarBatchLocationHint,
+            ),
+            SizedBox(height: context.spacing.s),
+          ],
         ),
-        SizedBox(height: context.spacing.s),
-        _SelectionTextField(
-          label: l10n.calendarBatchDescription,
-          controller: descriptionController,
-          hint: l10n.calendarBatchDescriptionHint,
-          enabled: hasTasks,
-          minLines: 2,
-          maxLines: 3,
-          onChanged: onDescriptionChanged,
+        const TaskSectionDivider(),
+        _SelectionFields(
+          children: [
+            IgnorePointer(
+              ignoring: !hasTasks,
+              child: Opacity(
+                opacity: hasTasks ? 1 : 0.6,
+                child: TaskChecklist(controller: checklistController),
+              ),
+            ),
+            SizedBox(height: context.spacing.m),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TaskPrimaryButton(
+                label: l10n.calendarApplyChanges,
+                onPressed: hasTasks && hasPendingSelectionEdits
+                    ? onApplyChanges
+                    : null,
+              ),
+            ),
+            SizedBox(height: context.spacing.m),
+          ],
         ),
-        SizedBox(height: context.spacing.s),
-        _SelectionLocationField(
-          controller: locationController,
-          helper: locationHelper,
-          enabled: hasTasks,
-          onChanged: onLocationChanged,
-          label: l10n.calendarBatchLocation,
-          hint: l10n.calendarBatchLocationHint,
-        ),
-        SizedBox(height: context.spacing.s),
-        IgnorePointer(
-          ignoring: !hasTasks,
-          child: Opacity(
-            opacity: hasTasks ? 1 : 0.6,
-            child: TaskChecklist(controller: checklistController),
-          ),
-        ),
-        SizedBox(height: context.spacing.m),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TaskPrimaryButton(
-            label: l10n.calendarApplyChanges,
-            onPressed: hasTasks && hasPendingSelectionEdits
-                ? onApplyChanges
-                : null,
-          ),
-        ),
-        SizedBox(height: context.spacing.m),
-        TaskSectionDivider(verticalPadding: context.spacing.m),
-        TaskSectionHeader(title: l10n.calendarAdjustTime),
-        SizedBox(height: context.spacing.s),
-        _SelectionTimeAdjustRow(
-          enabled: hasTasks,
-          callbacks: timeAdjustCallbacks,
+        const TaskSectionDivider(),
+        _SelectionFields(
+          children: [
+            TaskSectionHeader(title: l10n.calendarAdjustTime),
+            SizedBox(height: context.spacing.s),
+            _SelectionTimeAdjustRow(
+              enabled: hasTasks,
+              callbacks: timeAdjustCallbacks,
+            ),
+          ],
         ),
       ],
     );
@@ -4257,9 +4300,12 @@ class _SelectionReminderAndRepeatSections<B extends BaseCalendarBloc>
   @override
   Widget build(BuildContext context) {
     if (!hasTasks) {
-      return Text(
-        context.l10n.calendarSelectionNoneShort,
-        style: context.textTheme.label.copyWith(color: calendarSubtitleColor),
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+        child: Text(
+          context.l10n.calendarSelectionNoneShort,
+          style: context.textTheme.label.copyWith(color: calendarSubtitleColor),
+        ),
       );
     }
 
@@ -4273,51 +4319,62 @@ class _SelectionReminderAndRepeatSections<B extends BaseCalendarBloc>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (hasReminderCapableTasks) ...[
-                  ReminderPreferencesField(
-                    value: reminders,
-                    onChanged: (preferences, _) {
-                      onChanged(ReminderAnchor.start, preferences.startOffsets);
-                      onChanged(
-                        ReminderAnchor.deadline,
-                        preferences.deadlineOffsets,
-                      );
-                    },
-                    onOffsetsChanged: onChanged,
-                    onPermissionRequested: onReminderPermissionsRequested,
-                    title: context.l10n.calendarRemindersSection,
-                    mixedAnchors: remindersMixed,
-                    showBothAnchors: true,
-                    enabled: hasTasks && !remindersSaving,
+                  _SelectionFields(
+                    children: [
+                      ReminderPreferencesField(
+                        value: reminders,
+                        onChanged: (preferences, _) {
+                          onChanged(
+                            ReminderAnchor.start,
+                            preferences.startOffsets,
+                          );
+                          onChanged(
+                            ReminderAnchor.deadline,
+                            preferences.deadlineOffsets,
+                          );
+                        },
+                        onOffsetsChanged: onChanged,
+                        onPermissionRequested: onReminderPermissionsRequested,
+                        title: context.l10n.calendarRemindersSection,
+                        mixedAnchors: remindersMixed,
+                        showBothAnchors: true,
+                        enabled: hasTasks && !remindersSaving,
+                      ),
+                      SizedBox(height: context.spacing.s),
+                      Text(
+                        context.l10n.calendarReminderSelectionInactive,
+                        style: context.textTheme.muted,
+                      ),
+                    ],
                   ),
-                  SizedBox(height: context.spacing.s),
-                  Text(
-                    context.l10n.calendarReminderSelectionInactive,
-                    style: context.textTheme.muted,
-                  ),
-                  TaskSectionDivider(verticalPadding: context.spacing.m),
+                  const TaskSectionDivider(),
                 ],
-                if (recurrenceMixed) ...[
-                  const _SelectionMixedRecurrenceNotice(),
-                  SizedBox(height: context.spacing.s),
-                ],
-                BlocSelector<B, CalendarState, bool>(
-                  selector: (state) => state.selectionIncludesPathTask,
-                  builder: (context, inPath) => TaskRecurrenceSection(
-                    inCriticalPath: inPath,
-                    title: context.l10n.calendarRepeatLabel,
-                    value: recurrence,
-                    onChanged: onRecurrenceChanged,
-                    referenceStart: recurrenceReferenceStart,
-                    fallbackWeekday: fallbackWeekday,
-                    chipSpacing: context.spacing.s,
-                    chipRunSpacing: context.spacing.s,
-                    weekdaySpacing: context.spacing.m,
-                    advancedSectionSpacing: context.spacing.m,
-                    endSpacing: context.spacing.m,
-                    fieldGap: context.spacing.m,
-                    intervalSelectWidth: calendarCompactDayColumnWidth,
-                    enabled: hasTasks,
-                  ),
+                _SelectionFields(
+                  children: [
+                    if (recurrenceMixed) ...[
+                      const _SelectionMixedRecurrenceNotice(),
+                      SizedBox(height: context.spacing.s),
+                    ],
+                    BlocSelector<B, CalendarState, bool>(
+                      selector: (state) => state.selectionIncludesPathTask,
+                      builder: (context, inPath) => TaskRecurrenceSection(
+                        inCriticalPath: inPath,
+                        title: context.l10n.calendarRepeatLabel,
+                        value: recurrence,
+                        onChanged: onRecurrenceChanged,
+                        referenceStart: recurrenceReferenceStart,
+                        fallbackWeekday: fallbackWeekday,
+                        chipSpacing: context.spacing.s,
+                        chipRunSpacing: context.spacing.s,
+                        weekdaySpacing: context.spacing.m,
+                        advancedSectionSpacing: context.spacing.m,
+                        endSpacing: context.spacing.m,
+                        fieldGap: context.spacing.m,
+                        intervalSelectWidth: calendarCompactDayColumnWidth,
+                        enabled: hasTasks,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             );
@@ -7031,7 +7088,6 @@ class _AdvancedOptions extends StatelessWidget {
           child: TaskChecklist(
             controller: checklistController,
             label: l10n.calendarFragmentChecklistLabel,
-            showDivider: false,
             showHeader: false,
             inputVariant: AxiInputVariant.ghost,
           ),

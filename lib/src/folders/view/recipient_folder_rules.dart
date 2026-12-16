@@ -279,11 +279,11 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
         !fromInvalid &&
         !recipientInvalid &&
         (validFrom != null || validRecipient != null);
-    final compact = widget.rule != null && context.isMobilePlatform;
+    final editing = widget.rule != null;
     final saveButton = AxiButton.primary(
-      widthBehavior: compact
+      widthBehavior: editing
           ? AxiButtonWidth.fitWithProgress
-          : AxiButtonWidth.expand,
+          : context.dialogSubmitWidth,
       loading: state.ruleSaving,
       disabledReason: offlineReason,
       onPressed:
@@ -306,17 +306,17 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
         onClose: busy ? null : () => Navigator.of(context).maybePop(),
       ),
       footer: AxiSheetActions(
-        primaryAction: compact ? null : saveButton,
+        primaryAction: editing ? null : saveButton,
         children: [
-          if (widget.rule != null)
+          if (editing)
             AxiButton.destructive(
               onPressed: busy || offlineReason != null
                   ? null
                   : () => unawaited(_delete()),
               child: Text(l10n.commonDelete),
             ),
-          if (compact) const Spacer(),
-          if (compact) saveButton,
+          if (editing) const Spacer(),
+          if (editing) saveButton,
         ],
       ),
       children: [

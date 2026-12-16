@@ -128,7 +128,8 @@ class AppBarActions extends StatelessWidget {
             for (var index = 0; index < visible.length; index++) ...[
               KeyedSubtree(
                 key: ValueKey(visible[index].key),
-                child: AxiIconButton.outline(
+                child: AxiIconButton.raw(
+                  variant: AxiIconButtonVariant.toolbar(context),
                   iconData: visible[index].iconData,
                   icon: visible[index].icon,
                   semanticLabel: visible[index].tooltip ?? visible[index].label,

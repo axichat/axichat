@@ -1490,6 +1490,7 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
               style: context.textTheme.supporting,
             ),
           ),
+          if (!context.isMobilePlatform) SizedBox(height: context.spacing.s),
           _MeetingRecipientSources(
             inputController: widget.inputController,
             inputFocusNode: widget.inputFocusNode,
@@ -2276,17 +2277,12 @@ class _MeetingEditorActions extends StatelessWidget {
             spacing: context.spacing.s,
             children: [
               if (hasEnded) AxiErrorText(context.l10n.meetingEndedReadOnly),
-              if (context.isMobilePlatform && (!hasEnded || loading))
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: context.spacing.s,
-                  runSpacing: context.spacing.s,
-                  children: [cancel, send],
-                )
-              else ...[
-                if (!hasEnded || loading) send,
-                cancel,
-              ],
+              if (context.isMobilePlatform && hasEnded && !loading)
+                cancel
+              else
+                AxiFormActions(
+                  children: [cancel, if (!hasEnded || loading) send],
+                ),
             ],
           ),
         ),

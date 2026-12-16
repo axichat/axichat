@@ -3101,7 +3101,7 @@ class _FileAttachmentState extends State<_FileAttachment>
         child: Icon(
           LucideIcons.paperclip,
           size: sizing.iconButtonIconSize,
-          color: colors.mutedForeground,
+          color: context.isMobilePlatform ? null : colors.mutedForeground,
         ),
       ),
     );
@@ -4540,6 +4540,13 @@ class AttachmentDocumentIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sizing = context.sizing;
+    if (context.isMobilePlatform) {
+      return Icon(
+        LucideIcons.file,
+        size: sizing.iconButtonIconSize,
+        color: context.colorScheme.mutedForeground,
+      );
+    }
     return Icon(
       switch (kind) {
         AttachmentPreviewKind.pdf ||
@@ -4660,7 +4667,9 @@ class AttachmentGalleryCardContent extends StatelessWidget {
             children: [
               if (isList)
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: context.isMobilePlatform
+                      ? CrossAxisAlignment.start
+                      : CrossAxisAlignment.center,
                   spacing: spacing.s,
                   children: [
                     thumbnail,

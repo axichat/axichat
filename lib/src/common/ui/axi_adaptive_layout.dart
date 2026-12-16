@@ -749,9 +749,13 @@ class AxiPaneSlot extends StatelessWidget {
             excluding: !interactive,
             child: TickerMode(
               enabled: interactive,
-              child: AxiRouteVisibility(
-                current: interactive && AxiRouteVisibility.isCurrentOf(context),
-                child: child,
+              child: TooltipVisibility(
+                visible: interactive && TooltipVisibility.of(context),
+                child: AxiRouteVisibility(
+                  current:
+                      interactive && AxiRouteVisibility.isCurrentOf(context),
+                  child: child,
+                ),
               ),
             ),
           ),

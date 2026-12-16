@@ -104,7 +104,6 @@ class SettingsControls extends StatefulWidget {
   const SettingsControls({
     super.key,
     this.showDivider = false,
-    this.fullWidthDividers = false,
     this.anchors,
     required this.locate,
     required this.onAccountRecovery,
@@ -121,7 +120,6 @@ class SettingsControls extends StatefulWidget {
   });
 
   final bool showDivider;
-  final bool fullWidthDividers;
   final SettingsSectionAnchors? anchors;
   final T Function<T>() locate;
   final VoidCallback onAccountRecovery;
@@ -245,9 +243,6 @@ class _SettingsControlsState extends State<SettingsControls> {
         );
         final hostedPrincipal =
             state.endpointConfig.isAxiImDomain && isAxiJid(profileJid);
-        final double dividerIndent = widget.fullWidthDividers
-            ? 0.0
-            : sectionHeaderPadding.horizontal;
         final canRequestNotifications = context
             .watch<Capability>()
             .canRequestNotificationPermission;
@@ -256,693 +251,712 @@ class _SettingsControlsState extends State<SettingsControls> {
             : '${context.l10n.homeTabNew} → ${context.l10n.messageRequestsTitle}';
         return Column(
           mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.start,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (emailEnabled)
-              _FeedbackFormCard(
-                visible: state.feedbackPromptVisible,
-                recipientAddress: feedbackEmail,
-                accountJid: profileJid,
-                promptActionsVisible: true,
+              SizedBox(
+                width: sizing.desktopListMaxWidth,
+                child: _FeedbackFormCard(
+                  visible: state.feedbackPromptVisible,
+                  recipientAddress: feedbackEmail,
+                  accountJid: profileJid,
+                  promptActionsVisible: true,
+                ),
               ),
-            _SettingsSectionHeader(
+            _SettingsSection(
               focusNode: widget.anchors?.important,
               label: context.l10n.settingsSectionImportant,
               showDivider: widget.showDivider,
-              dividerIndent: dividerIndent,
-              padding: sectionHeaderPadding,
-            ),
-            if (state.donationPromptEligible &&
-                context.select<SettingsCubit, bool>(
-                  (cubit) => cubit.showsDonationPromptFor(profileJid),
-                ))
-              _SettingsActionButton(
-                label: context.l10n.settingsSupportAxichat,
-                leading: _DonationHeart(key: ValueKey(profileJid)),
-                trailing: Icon(
-                  LucideIcons.chevronRight,
-                  size: sizing.menuItemIconSize,
-                ),
-                busy: _hidingDonation != null,
-                onPressed: _hidingDonation == null
-                    ? () => _openDonationDialog(profileJid)
-                    : null,
-              ),
-            if (canRequestNotifications &&
-                context.watch<Capability>().canForegroundService)
-              const NotificationRequest(),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsUnknownSendersChats,
-              subtitle: context.l10n.settingsUnknownSendersChatsDescription(
-                unknownSenderDestination,
-              ),
-              subtitleHighlight: unknownSenderDestination,
-              state: state,
-              settingId: GlobalSettingId.unknownSenderPolicy,
-              value: state.unknownSenderPolicy == UnknownSenderPolicy.chats,
-              chats: chatItems,
-              onChanged: (enabled) =>
-                  context.read<SettingsCubit>().setUnknownSenderPolicy(
-                    enabled
-                        ? UnknownSenderPolicy.chats
-                        : UnknownSenderPolicy.requests,
+              children: [
+                if (state.donationPromptEligible &&
+                    context.select<SettingsCubit, bool>(
+                      (cubit) => cubit.showsDonationPromptFor(profileJid),
+                    ))
+                  _SettingsActionButton(
+                    label: context.l10n.settingsSupportAxichat,
+                    leading: _DonationHeart(key: ValueKey(profileJid)),
+                    trailing: Icon(
+                      LucideIcons.chevronRight,
+                      size: sizing.menuItemIconSize,
+                    ),
+                    busy: _hidingDonation != null,
+                    onPressed: _hidingDonation == null
+                        ? () => _openDonationDialog(profileJid)
+                        : null,
                   ),
+                if (canRequestNotifications &&
+                    context.watch<Capability>().canForegroundService)
+                  const NotificationRequest(),
+                _SettingsSwitchRow(
+                  title: context.l10n.settingsUnknownSendersChats,
+                  subtitle: context.l10n.settingsUnknownSendersChatsDescription(
+                    unknownSenderDestination,
+                  ),
+                  subtitleHighlight: unknownSenderDestination,
+                  state: state,
+                  settingId: GlobalSettingId.unknownSenderPolicy,
+                  value: state.unknownSenderPolicy == UnknownSenderPolicy.chats,
+                  chats: chatItems,
+                  onChanged: (enabled) =>
+                      context.read<SettingsCubit>().setUnknownSenderPolicy(
+                        enabled
+                            ? UnknownSenderPolicy.chats
+                            : UnknownSenderPolicy.requests,
+                      ),
+                ),
+              ],
             ),
-
-            _SettingsSectionHeader(
+            _SettingsSection(
               focusNode: widget.anchors?.account,
               label: context.l10n.settingsSectionAccount,
-              showDivider: true,
-              dividerIndent: dividerIndent,
-              padding: sectionHeaderPadding,
-            ),
-            const HostedAccountAccessButton(),
-            _SettingsActionButton(
-              iconData: LucideIcons.link,
-              label: context.l10n.profileConnectChatAccounts,
-              onPressed: xmppEnabled ? widget.onLinkedXmppAccounts : null,
-            ),
-            _SettingsActionButton(
-              iconData: LucideIcons.mailPlus,
-              label: context.l10n.profileConnectEmailAccounts,
-              onPressed: emailEnabled ? widget.onExternalEmailAccounts : null,
-            ),
-            _SettingsActionButton(
-              iconData: LucideIcons.user,
-              label: context.l10n.profileEditAvatar,
-              onPressed:
-                  widget.onAvatar ??
-                  () => context.push(
-                    const AvatarEditorRoute().location,
-                    extra: widget.locate,
-                  ),
-            ),
-            _SettingsActionButton(
-              iconData: LucideIcons.keyRound,
-              label: context.l10n.profileChangePassword,
-              onPressed: widget.onChangePassword,
-            ),
-            if (hostedPrincipal)
-              _SettingsActionButton(
-                iconData: LucideIcons.shieldCheck,
-                label: context.l10n.recoverySettingsTitle,
-                onPressed: widget.onAccountRecovery,
-              ),
-            if (hostedPrincipal)
-              _SettingsActionButton(
-                iconData: LucideIcons.trash2,
-                label: context.l10n.profileDeleteAccount,
-                destructive: true,
-                onPressed: widget.onDeleteAccount,
-              )
-            else
-              Padding(
-                padding: sectionHeaderPadding,
-                child: Text(
-                  context.l10n.authSelfHostedAccountDeletionNotice,
-                  style: context.textTheme.supporting,
+              children: [
+                const HostedAccountAccessButton(),
+                _SettingsActionButton(
+                  iconData: LucideIcons.link,
+                  label: context.l10n.profileConnectChatAccounts,
+                  onPressed: xmppEnabled ? widget.onLinkedXmppAccounts : null,
                 ),
-              ),
-            _SettingsSectionHeader(
+                _SettingsActionButton(
+                  iconData: LucideIcons.mailPlus,
+                  label: context.l10n.profileConnectEmailAccounts,
+                  onPressed: emailEnabled
+                      ? widget.onExternalEmailAccounts
+                      : null,
+                ),
+                _SettingsActionButton(
+                  iconData: LucideIcons.user,
+                  label: context.l10n.profileEditAvatar,
+                  onPressed:
+                      widget.onAvatar ??
+                      () => context.push(
+                        const AvatarEditorRoute().location,
+                        extra: widget.locate,
+                      ),
+                ),
+                _SettingsActionButton(
+                  iconData: LucideIcons.keyRound,
+                  label: context.l10n.profileChangePassword,
+                  onPressed: widget.onChangePassword,
+                ),
+                if (hostedPrincipal)
+                  _SettingsActionButton(
+                    iconData: LucideIcons.shieldCheck,
+                    label: context.l10n.recoverySettingsTitle,
+                    onPressed: widget.onAccountRecovery,
+                  ),
+                if (hostedPrincipal)
+                  _SettingsActionButton(
+                    iconData: LucideIcons.trash2,
+                    label: context.l10n.profileDeleteAccount,
+                    destructive: true,
+                    onPressed: widget.onDeleteAccount,
+                  )
+                else
+                  Padding(
+                    padding: sectionHeaderPadding,
+                    child: Text(
+                      context.l10n.authSelfHostedAccountDeletionNotice,
+                      style: context.textTheme.supporting,
+                    ),
+                  ),
+              ],
+            ),
+            _SettingsSection(
               focusNode: widget.anchors?.data,
               label: context.l10n.settingsSectionData,
-              dividerIndent: dividerIndent,
-              padding: sectionHeaderPadding,
+              children: [
+                _SettingsActionButton(
+                  iconData: LucideIcons.image,
+                  label: context.l10n.draftAttachmentsLabel,
+                  onPressed: widget.onAttachments,
+                ),
+                _SettingsActionButton(
+                  iconData: LucideIcons.archive,
+                  label: context.l10n.profileArchives,
+                  onPressed:
+                      widget.onArchives ??
+                      () => const ArchivesRoute().push(context),
+                ),
+                _SettingsActionButton(
+                  iconData: LucideIcons.history,
+                  label: context.l10n.historyImportTitle,
+                  onPressed: () => showHistoryImport(context),
+                ),
+                _SettingsActionButton(
+                  iconData: LucideIcons.userRoundPlus,
+                  label: context.l10n.emailContactsImportTitle,
+                  onPressed: emailEnabled
+                      ? () => EmailContactImportDialog.show(context)
+                      : null,
+                ),
+                _SettingsActionButton(
+                  iconData: LucideIcons.messagesSquare,
+                  label: exportActionLabel(ProfileExportKind.xmppMessages),
+                  loading: exportLoading(ProfileExportKind.xmppMessages),
+                  busy: _exportOperation != null,
+                  onPressed: exportBusy
+                      ? null
+                      : () async => await _handleXmppMessageExport(context),
+                ),
+                _SettingsActionButton(
+                  iconData: LucideIcons.mail,
+                  label: exportActionLabel(ProfileExportKind.emailMessages),
+                  loading: exportLoading(ProfileExportKind.emailMessages),
+                  busy: _exportOperation != null,
+                  onPressed: exportBusy || !emailEnabled
+                      ? null
+                      : () async => await _handleEmailMessageExport(context),
+                ),
+                ContactExportFormatMenuButton(
+                  iconData: LucideIcons.users,
+                  label: exportActionLabel(ProfileExportKind.xmppContacts),
+                  loading: exportLoading(ProfileExportKind.xmppContacts),
+                  busy: _exportOperation != null,
+                  onSelected: exportBusy
+                      ? null
+                      : (format) async =>
+                            await _handleXmppContactsExport(context, format),
+                ),
+                ContactExportFormatMenuButton(
+                  iconData: LucideIcons.userRound,
+                  label: exportActionLabel(ProfileExportKind.emailContacts),
+                  loading: exportLoading(ProfileExportKind.emailContacts),
+                  busy: _exportOperation != null,
+                  onSelected: exportBusy || !emailEnabled
+                      ? null
+                      : (format) async =>
+                            await _handleEmailContactsExport(context, format),
+                ),
+              ],
             ),
-            _SettingsActionButton(
-              iconData: LucideIcons.image,
-              label: context.l10n.draftAttachmentsLabel,
-              onPressed: widget.onAttachments,
-            ),
-            _SettingsActionButton(
-              iconData: LucideIcons.archive,
-              label: context.l10n.profileArchives,
-              onPressed:
-                  widget.onArchives ??
-                  () => const ArchivesRoute().push(context),
-            ),
-            _SettingsActionButton(
-              iconData: LucideIcons.history,
-              label: context.l10n.historyImportTitle,
-              onPressed: () => showHistoryImport(context),
-            ),
-            _SettingsActionButton(
-              iconData: LucideIcons.userRoundPlus,
-              label: context.l10n.emailContactsImportTitle,
-              onPressed: emailEnabled
-                  ? () => EmailContactImportDialog.show(context)
-                  : null,
-            ),
-            _SettingsActionButton(
-              iconData: LucideIcons.messagesSquare,
-              label: exportActionLabel(ProfileExportKind.xmppMessages),
-              loading: exportLoading(ProfileExportKind.xmppMessages),
-              busy: _exportOperation != null,
-              onPressed: exportBusy
-                  ? null
-                  : () async => await _handleXmppMessageExport(context),
-            ),
-            _SettingsActionButton(
-              iconData: LucideIcons.mail,
-              label: exportActionLabel(ProfileExportKind.emailMessages),
-              loading: exportLoading(ProfileExportKind.emailMessages),
-              busy: _exportOperation != null,
-              onPressed: exportBusy || !emailEnabled
-                  ? null
-                  : () async => await _handleEmailMessageExport(context),
-            ),
-            ContactExportFormatMenuButton(
-              iconData: LucideIcons.users,
-              label: exportActionLabel(ProfileExportKind.xmppContacts),
-              loading: exportLoading(ProfileExportKind.xmppContacts),
-              busy: _exportOperation != null,
-              onSelected: exportBusy
-                  ? null
-                  : (format) async =>
-                        await _handleXmppContactsExport(context, format),
-            ),
-            ContactExportFormatMenuButton(
-              iconData: LucideIcons.userRound,
-              label: exportActionLabel(ProfileExportKind.emailContacts),
-              loading: exportLoading(ProfileExportKind.emailContacts),
-              busy: _exportOperation != null,
-              onSelected: exportBusy || !emailEnabled
-                  ? null
-                  : (format) async =>
-                        await _handleEmailContactsExport(context, format),
-            ),
-            _SettingsSectionHeader(
+            _SettingsSection(
               focusNode: widget.anchors?.appearance,
               label: context.l10n.settingsSectionAppearance,
-              dividerIndent: dividerIndent,
-              padding: sectionHeaderPadding,
-            ),
-            _SettingsControlRow(
-              title: context.l10n.settingsLanguage,
-              state: state,
-              settingId: GlobalSettingId.language,
-              chats: chatItems,
-              trailing: LanguageSelector(
-                busy: state.isGlobalSettingLoading(GlobalSettingId.language),
-                allowReselect: true,
-              ),
-            ),
-            _SettingsControlRow(
-              title: context.l10n.meetingTimeZoneLabel,
-              state: state,
-              settingId: GlobalSettingId.calendarTimeZone,
-              chats: chatItems,
-              trailing: AxiButton.outline(
-                onPressed: () => showCalendarTimeZonePreference(
-                  context,
-                  date: state.displayTimeZone.display(DateTime.now()),
-                ),
-                child: Text(
-                  state.calendarTimeZoneId?.replaceAll('_', ' ') ??
-                      context.l10n.calendarUseDeviceTimeZone,
-                ),
-              ),
-            ),
-            ThemeAndColorSettings(state: state),
-            _SettingsControlRow(
-              title: context.l10n.settingsMessageTextSize,
-              state: state,
-              settingId: GlobalSettingId.messageTextSize,
-              chats: chatItems,
-              trailing: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
-                child: AxiDropdown<MessageTextSize>(
-                  allowReselect: true,
-                  value: state.messageTextSize,
-                  maxWidth: sizing.menuMaxWidth,
-                  busy: state.isGlobalSettingLoading(
-                    GlobalSettingId.messageTextSize,
-                  ),
-                  onChanged: (messageTextSize) {
-                    context.read<SettingsCubit>().updateMessageTextSize(
-                      messageTextSize,
-                    );
-                  },
-                  options: MessageTextSize.values
-                      .map(
-                        (messageTextSize) => AxiDropdownOption<MessageTextSize>(
-                          value: messageTextSize,
-                          label: messageTextSize.label(context.l10n),
-                          child: _MessageTextSizeOptionLabel(
-                            value: messageTextSize,
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  selectedBuilder:
-                      (BuildContext context, MessageTextSize value) =>
-                          _MessageTextSizeOptionLabel(value: value),
-                ),
-              ),
-            ),
-            _SettingsControlRow(
-              title: context.l10n.settingsMessageAlignment,
-              state: state,
-              settingId: GlobalSettingId.messageAlignment,
-              chats: chatItems,
-              trailing: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
-                child: AxiDropdown<MessageAlignment>(
-                  allowReselect: true,
-                  value: state.messageAlignment,
-                  maxWidth: sizing.menuMaxWidth,
-                  busy: state.isGlobalSettingLoading(
-                    GlobalSettingId.messageAlignment,
-                  ),
-                  onChanged: (alignment) => context
-                      .read<SettingsCubit>()
-                      .updateMessageAlignment(alignment),
-                  options: MessageAlignment.values
-                      .map(
-                        (alignment) => AxiDropdownOption<MessageAlignment>(
-                          value: alignment,
-                          label: alignment.label(context.l10n),
-                          child: Text(
-                            alignment.label(context.l10n),
-                            style: context.textTheme.small,
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  selectedBuilder: (context, alignment) => Text(
-                    alignment.label(context.l10n),
-                    style: context.textTheme.small,
-                  ),
-                ),
-              ),
-            ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsLowMotion,
-              subtitle: context.l10n.settingsLowMotionDescription,
-              state: state,
-              settingId: GlobalSettingId.lowMotion,
-              value: state.lowMotion,
-              chats: chatItems,
-              onChanged: (lowMotion) =>
-                  context.read<SettingsCubit>().setLowMotion(lowMotion),
-            ),
-            _SettingsControlRow(
-              title: context.l10n.settingsSyncNotices,
-              subtitle: context.l10n.settingsSyncNoticesDescription,
-              state: state,
-              settingId: GlobalSettingId.reconnectOverlayVisibility,
-              chats: chatItems,
-              trailing: AxiDropdown<ReconnectOverlayVisibility>(
-                value: state.reconnectOverlayVisibility,
-                maxWidth: sizing.menuMaxWidth,
-                busy: state.isGlobalSettingLoading(
-                  GlobalSettingId.reconnectOverlayVisibility,
-                ),
-                onChanged: (visibility) => context
-                    .read<SettingsCubit>()
-                    .setReconnectOverlayVisibility(visibility),
-                options: [
-                  for (final visibility in ReconnectOverlayVisibility.values)
-                    AxiDropdownOption(
-                      value: visibility,
-                      label: visibility.label(context.l10n),
-                      child: Text(visibility.label(context.l10n)),
+              children: [
+                _SettingsControlRow(
+                  title: context.l10n.settingsLanguage,
+                  state: state,
+                  settingId: GlobalSettingId.language,
+                  chats: chatItems,
+                  trailing: LanguageSelector(
+                    busy: state.isGlobalSettingLoading(
+                      GlobalSettingId.language,
                     ),
-                ],
-                selectedBuilder: (context, visibility) =>
-                    Text(visibility.label(context.l10n)),
-              ),
-            ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsColorfulAvatars,
-              subtitle: context.l10n.settingsColorfulAvatarsDescription,
-              state: state,
-              settingId: GlobalSettingId.colorfulAvatars,
-              value: state.colorfulAvatars,
-              chats: chatItems,
-              onChanged: (colorfulAvatars) => context
-                  .read<SettingsCubit>()
-                  .setColorfulAvatars(colorfulAvatars),
-            ),
-            if (canChangeAppIcon)
-              _SettingsControlRow(
-                title: context.l10n.settingsAppIcon,
-                state: state,
-                settingId: GlobalSettingId.appIcon,
-                chats: chatItems,
-                trailing: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
-                  child: AxiDropdown<AppIconStyle>(
-                    value: state.appIconStyle,
-                    maxWidth: sizing.menuMaxWidth,
-                    busy: state.isGlobalSettingLoading(GlobalSettingId.appIcon),
-                    onChanged: (appIconStyle) => context
-                        .read<SettingsCubit>()
-                        .updateAppIconStyle(appIconStyle),
-                    options: AppIconStyle.values
-                        .map(
-                          (appIconStyle) => AxiDropdownOption<AppIconStyle>(
-                            value: appIconStyle,
-                            label: appIconStyle.label(context.l10n),
-                            child: Text(
-                              appIconStyle.label(context.l10n),
-                              style: context.textTheme.small,
+                    allowReselect: true,
+                  ),
+                ),
+                _SettingsControlRow(
+                  title: context.l10n.meetingTimeZoneLabel,
+                  state: state,
+                  settingId: GlobalSettingId.calendarTimeZone,
+                  chats: chatItems,
+                  trailing: AxiButton.outline(
+                    onPressed: () => showCalendarTimeZonePreference(
+                      context,
+                      date: state.displayTimeZone.display(DateTime.now()),
+                    ),
+                    child: Text(
+                      state.calendarTimeZoneId?.replaceAll('_', ' ') ??
+                          context.l10n.calendarUseDeviceTimeZone,
+                    ),
+                  ),
+                ),
+                ThemeAndColorSettings(state: state),
+                _SettingsControlRow(
+                  title: context.l10n.settingsMessageTextSize,
+                  state: state,
+                  settingId: GlobalSettingId.messageTextSize,
+                  chats: chatItems,
+                  trailing: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
+                    child: AxiDropdown<MessageTextSize>(
+                      allowReselect: true,
+                      value: state.messageTextSize,
+                      maxWidth: sizing.menuMaxWidth,
+                      busy: state.isGlobalSettingLoading(
+                        GlobalSettingId.messageTextSize,
+                      ),
+                      onChanged: (messageTextSize) {
+                        context.read<SettingsCubit>().updateMessageTextSize(
+                          messageTextSize,
+                        );
+                      },
+                      options: MessageTextSize.values
+                          .map(
+                            (messageTextSize) =>
+                                AxiDropdownOption<MessageTextSize>(
+                                  value: messageTextSize,
+                                  label: messageTextSize.label(context.l10n),
+                                  child: _MessageTextSizeOptionLabel(
+                                    value: messageTextSize,
+                                  ),
+                                ),
+                          )
+                          .toList(),
+                      selectedBuilder:
+                          (BuildContext context, MessageTextSize value) =>
+                              _MessageTextSizeOptionLabel(value: value),
+                    ),
+                  ),
+                ),
+                _SettingsControlRow(
+                  title: context.l10n.settingsMessageAlignment,
+                  state: state,
+                  settingId: GlobalSettingId.messageAlignment,
+                  chats: chatItems,
+                  trailing: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
+                    child: AxiDropdown<MessageAlignment>(
+                      allowReselect: true,
+                      value: state.messageAlignment,
+                      maxWidth: sizing.menuMaxWidth,
+                      busy: state.isGlobalSettingLoading(
+                        GlobalSettingId.messageAlignment,
+                      ),
+                      onChanged: (alignment) => context
+                          .read<SettingsCubit>()
+                          .updateMessageAlignment(alignment),
+                      options: MessageAlignment.values
+                          .map(
+                            (alignment) => AxiDropdownOption<MessageAlignment>(
+                              value: alignment,
+                              label: alignment.label(context.l10n),
+                              child: Text(
+                                alignment.label(context.l10n),
+                                style: context.textTheme.small,
+                              ),
                             ),
-                          ),
-                        )
-                        .toList(),
-                    selectedBuilder: (context, appIconStyle) => Text(
-                      appIconStyle.label(context.l10n),
-                      style: context.textTheme.small,
+                          )
+                          .toList(),
+                      selectedBuilder: (context, alignment) => Text(
+                        alignment.label(context.l10n),
+                        style: context.textTheme.small,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            _SettingsSectionHeader(
+                _SettingsSwitchRow(
+                  title: context.l10n.settingsLowMotion,
+                  subtitle: context.l10n.settingsLowMotionDescription,
+                  state: state,
+                  settingId: GlobalSettingId.lowMotion,
+                  value: state.lowMotion,
+                  chats: chatItems,
+                  onChanged: (lowMotion) =>
+                      context.read<SettingsCubit>().setLowMotion(lowMotion),
+                ),
+                _SettingsControlRow(
+                  title: context.l10n.settingsSyncNotices,
+                  subtitle: context.l10n.settingsSyncNoticesDescription,
+                  state: state,
+                  settingId: GlobalSettingId.reconnectOverlayVisibility,
+                  chats: chatItems,
+                  trailing: AxiDropdown<ReconnectOverlayVisibility>(
+                    value: state.reconnectOverlayVisibility,
+                    maxWidth: sizing.menuMaxWidth,
+                    busy: state.isGlobalSettingLoading(
+                      GlobalSettingId.reconnectOverlayVisibility,
+                    ),
+                    onChanged: (visibility) => context
+                        .read<SettingsCubit>()
+                        .setReconnectOverlayVisibility(visibility),
+                    options: [
+                      for (final visibility
+                          in ReconnectOverlayVisibility.values)
+                        AxiDropdownOption(
+                          value: visibility,
+                          label: visibility.label(context.l10n),
+                          child: Text(visibility.label(context.l10n)),
+                        ),
+                    ],
+                    selectedBuilder: (context, visibility) =>
+                        Text(visibility.label(context.l10n)),
+                  ),
+                ),
+                _SettingsSwitchRow(
+                  title: context.l10n.settingsColorfulAvatars,
+                  subtitle: context.l10n.settingsColorfulAvatarsDescription,
+                  state: state,
+                  settingId: GlobalSettingId.colorfulAvatars,
+                  value: state.colorfulAvatars,
+                  chats: chatItems,
+                  onChanged: (colorfulAvatars) => context
+                      .read<SettingsCubit>()
+                      .setColorfulAvatars(colorfulAvatars),
+                ),
+                if (canChangeAppIcon)
+                  _SettingsControlRow(
+                    title: context.l10n.settingsAppIcon,
+                    state: state,
+                    settingId: GlobalSettingId.appIcon,
+                    chats: chatItems,
+                    trailing: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: sizing.menuMaxWidth,
+                      ),
+                      child: AxiDropdown<AppIconStyle>(
+                        value: state.appIconStyle,
+                        maxWidth: sizing.menuMaxWidth,
+                        busy: state.isGlobalSettingLoading(
+                          GlobalSettingId.appIcon,
+                        ),
+                        onChanged: (appIconStyle) => context
+                            .read<SettingsCubit>()
+                            .updateAppIconStyle(appIconStyle),
+                        options: AppIconStyle.values
+                            .map(
+                              (appIconStyle) => AxiDropdownOption<AppIconStyle>(
+                                value: appIconStyle,
+                                label: appIconStyle.label(context.l10n),
+                                child: Text(
+                                  appIconStyle.label(context.l10n),
+                                  style: context.textTheme.small,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        selectedBuilder: (context, appIconStyle) => Text(
+                          appIconStyle.label(context.l10n),
+                          style: context.textTheme.small,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            _SettingsSection(
               focusNode: widget.anchors?.notifications,
               label: context.l10n.settingsSectionNotifications,
-              dividerIndent: dividerIndent,
-              padding: sectionHeaderPadding,
-            ),
-            if (canRequestNotifications) const NotificationRequest(),
-            _SettingsTile(
-              child: AxiSettingsRow(
-                title: context.l10n.settingsMuteAllNotifications,
-                description:
-                    context.l10n.settingsMuteAllNotificationsDescription,
-                status: const _SettingsStatusChip(
-                  kind: _SettingsStatusKind.deviceOnly,
+              children: [
+                if (canRequestNotifications) const NotificationRequest(),
+                _SettingsTile(
+                  child: AxiSettingsRow(
+                    title: context.l10n.settingsMuteAllNotifications,
+                    description:
+                        context.l10n.settingsMuteAllNotificationsDescription,
+                    status: const _SettingsStatusChip(
+                      kind: _SettingsStatusKind.deviceOnly,
+                    ),
+                    control: AxiSwitch(
+                      value: state.allNotificationsMuted,
+                      onChanged: (muted) => context
+                          .read<SettingsCubit>()
+                          .setAllNotificationsMuted(muted),
+                    ),
+                  ),
                 ),
-                control: AxiSwitch(
-                  value: state.allNotificationsMuted,
+                _SettingsSwitchRow(
+                  title: context.l10n.settingsMuteChatNotifications,
+                  subtitle:
+                      context.l10n.settingsMuteChatNotificationsDescription,
+                  state: state,
+                  settingId: GlobalSettingId.chatNotificationsMuted,
+                  value: state.chatNotificationsMuted,
+                  chats: chatItems,
                   onChanged: (muted) => context
                       .read<SettingsCubit>()
-                      .setAllNotificationsMuted(muted),
+                      .setChatNotificationsMuted(muted),
                 ),
-              ),
+                _SettingsSwitchRow(
+                  title: context.l10n.settingsMuteEmailNotifications,
+                  subtitle:
+                      context.l10n.settingsMuteEmailNotificationsDescription,
+                  state: state,
+                  settingId: GlobalSettingId.emailNotificationsMuted,
+                  value: state.emailNotificationsMuted,
+                  enabled: emailEnabled,
+                  chats: chatItems,
+                  onChanged: (muted) => context
+                      .read<SettingsCubit>()
+                      .setEmailNotificationsMuted(muted),
+                ),
+                if (defaultTargetPlatform.supportsNotificationPreviewControls)
+                  _SettingsSwitchRow(
+                    title: context.l10n.settingsNotificationPreviews,
+                    subtitle:
+                        context.l10n.settingsNotificationPreviewsDescription,
+                    state: state,
+                    settingId: GlobalSettingId.notificationPreviews,
+                    value: state.notificationPreviewsEnabled,
+                    chats: chatItems,
+                    onChanged: (enabled) => context
+                        .read<SettingsCubit>()
+                        .setNotificationPreviews(enabled),
+                  ),
+              ],
             ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsMuteChatNotifications,
-              subtitle: context.l10n.settingsMuteChatNotificationsDescription,
-              state: state,
-              settingId: GlobalSettingId.chatNotificationsMuted,
-              value: state.chatNotificationsMuted,
-              chats: chatItems,
-              onChanged: (muted) => context
-                  .read<SettingsCubit>()
-                  .setChatNotificationsMuted(muted),
-            ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsMuteEmailNotifications,
-              subtitle: context.l10n.settingsMuteEmailNotificationsDescription,
-              state: state,
-              settingId: GlobalSettingId.emailNotificationsMuted,
-              value: state.emailNotificationsMuted,
-              enabled: emailEnabled,
-              chats: chatItems,
-              onChanged: (muted) => context
-                  .read<SettingsCubit>()
-                  .setEmailNotificationsMuted(muted),
-            ),
-            if (defaultTargetPlatform.supportsNotificationPreviewControls)
-              _SettingsSwitchRow(
-                title: context.l10n.settingsNotificationPreviews,
-                subtitle: context.l10n.settingsNotificationPreviewsDescription,
-                state: state,
-                settingId: GlobalSettingId.notificationPreviews,
-                value: state.notificationPreviewsEnabled,
-                chats: chatItems,
-                onChanged: (enabled) => context
-                    .read<SettingsCubit>()
-                    .setNotificationPreviews(enabled),
-              ),
-            _SettingsSectionHeader(
+            _SettingsSection(
               focusNode: widget.anchors?.security,
               label: context.l10n.settingsSectionSecurity,
-              dividerIndent: dividerIndent,
-              padding: sectionHeaderPadding,
+              children: [
+                const OfflineAccessSetting(),
+                _EmailEncryptionBetaRow(
+                  settingsState: state,
+                  emailEnabled: emailEnabled,
+                  chats: chatItems,
+                ),
+                _SettingsActionButton(
+                  iconData: LucideIcons.userX,
+                  label: context.l10n.profileBlocklistTitle,
+                  onPressed:
+                      widget.onBlocklist ??
+                      () => context.push(const BlocklistRoute().location),
+                ),
+                const ProfileFingerprint(),
+              ],
             ),
-            const OfflineAccessSetting(),
-            _EmailEncryptionBetaRow(
-              settingsState: state,
-              emailEnabled: emailEnabled,
-              chats: chatItems,
-            ),
-            _SettingsActionButton(
-              iconData: LucideIcons.userX,
-              label: context.l10n.profileBlocklistTitle,
-              onPressed:
-                  widget.onBlocklist ??
-                  () => context.push(const BlocklistRoute().location),
-            ),
-            const ProfileFingerprint(),
-            _SettingsSectionHeader(
+            _SettingsSection(
               focusNode: widget.anchors?.chatPreferences,
               label: context.l10n.settingsSectionChats,
-              dividerIndent: dividerIndent,
-              padding: sectionHeaderPadding,
-            ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsChatSendOnEnter,
-              subtitle: context.l10n.settingsChatSendOnEnterDescription,
-              state: state,
-              settingId: GlobalSettingId.chatSendOnEnter,
-              value: state.chatSendOnEnter,
-              chats: chatItems,
-              onChanged: (enabled) =>
-                  context.read<SettingsCubit>().setChatSendOnEnter(enabled),
-            ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsChatReadReceipts,
-              subtitle: context.l10n.settingsChatReadReceiptsDescription,
-              state: state,
-              settingId: GlobalSettingId.chatReadReceipts,
-              value: state.chatReadReceipts,
-              chats: chatItems,
-              onChanged: (enabled) =>
-                  context.read<SettingsCubit>().setChatReadReceipts(enabled),
-            ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsTypingIndicators,
-              subtitle: context.l10n.settingsTypingIndicatorsDescription,
-              state: state,
-              settingId: GlobalSettingId.typingIndicators,
-              value: state.indicateTyping,
-              chats: chatItems,
-              onChanged: (indicateTyping) => context
-                  .read<SettingsCubit>()
-                  .setIndicateTyping(indicateTyping),
-            ),
-            if (xmppEnabled) ...[
-              _SettingsSwitchRow(
-                title: context.l10n.settingsAutoDownloadImages,
-                subtitle: context.l10n.attachmentImagesInChatsHint,
-                state: state,
-                settingId: GlobalSettingId.attachmentAutoDownloadImages,
-                value: state.autoDownloadImages,
-                chats: chatItems,
-                onChanged: (enabled) => context
-                    .read<SettingsCubit>()
-                    .setAttachmentAutoDownloadSettings(
-                      imagesEnabled: enabled,
-                      videosEnabled: state.autoDownloadVideos,
-                      documentsEnabled: state.autoDownloadDocuments,
-                      archivesEnabled: state.autoDownloadArchives,
-                    ),
-              ),
-              _SettingsSwitchRow(
-                title: context.l10n.settingsAutoDownloadVideos,
-                state: state,
-                settingId: GlobalSettingId.attachmentAutoDownloadVideos,
-                value: state.autoDownloadVideos,
-                chats: chatItems,
-                onChanged: (enabled) => context
-                    .read<SettingsCubit>()
-                    .setAttachmentAutoDownloadSettings(
-                      imagesEnabled: state.autoDownloadImages,
-                      videosEnabled: enabled,
-                      documentsEnabled: state.autoDownloadDocuments,
-                      archivesEnabled: state.autoDownloadArchives,
-                    ),
-              ),
-              _SettingsSwitchRow(
-                title: context.l10n.settingsAutoDownloadDocuments,
-                state: state,
-                settingId: GlobalSettingId.attachmentAutoDownloadDocuments,
-                value: state.autoDownloadDocuments,
-                chats: chatItems,
-                onChanged: (enabled) => context
-                    .read<SettingsCubit>()
-                    .setAttachmentAutoDownloadSettings(
-                      imagesEnabled: state.autoDownloadImages,
-                      videosEnabled: state.autoDownloadVideos,
-                      documentsEnabled: enabled,
-                      archivesEnabled: state.autoDownloadArchives,
-                    ),
-              ),
-              _SettingsSwitchRow(
-                title: context.l10n.settingsAutoDownloadArchives,
-                state: state,
-                settingId: GlobalSettingId.attachmentAutoDownloadArchives,
-                value: state.autoDownloadArchives,
-                chats: chatItems,
-                onChanged: (enabled) => context
-                    .read<SettingsCubit>()
-                    .setAttachmentAutoDownloadSettings(
-                      imagesEnabled: state.autoDownloadImages,
-                      videosEnabled: state.autoDownloadVideos,
-                      documentsEnabled: state.autoDownloadDocuments,
-                      archivesEnabled: enabled,
-                    ),
-              ),
-              _SettingsOverrideSummary(
-                chats: _chatOverridesFor(
-                  ChatSettingId.attachmentAutoDownload,
-                  chatItems,
+              children: [
+                _SettingsSwitchRow(
+                  title: context.l10n.settingsChatSendOnEnter,
+                  subtitle: context.l10n.settingsChatSendOnEnterDescription,
+                  state: state,
+                  settingId: GlobalSettingId.chatSendOnEnter,
+                  value: state.chatSendOnEnter,
+                  chats: chatItems,
+                  onChanged: (enabled) =>
+                      context.read<SettingsCubit>().setChatSendOnEnter(enabled),
                 ),
-                padding: sectionHeaderPadding,
-              ),
-            ],
-            _SettingsSectionHeader(
+                _SettingsSwitchRow(
+                  title: context.l10n.settingsChatReadReceipts,
+                  subtitle: context.l10n.settingsChatReadReceiptsDescription,
+                  state: state,
+                  settingId: GlobalSettingId.chatReadReceipts,
+                  value: state.chatReadReceipts,
+                  chats: chatItems,
+                  onChanged: (enabled) => context
+                      .read<SettingsCubit>()
+                      .setChatReadReceipts(enabled),
+                ),
+                _SettingsSwitchRow(
+                  title: context.l10n.settingsTypingIndicators,
+                  subtitle: context.l10n.settingsTypingIndicatorsDescription,
+                  state: state,
+                  settingId: GlobalSettingId.typingIndicators,
+                  value: state.indicateTyping,
+                  chats: chatItems,
+                  onChanged: (indicateTyping) => context
+                      .read<SettingsCubit>()
+                      .setIndicateTyping(indicateTyping),
+                ),
+                if (xmppEnabled) ...[
+                  _SettingsSwitchRow(
+                    title: context.l10n.settingsAutoDownloadImages,
+                    subtitle: context.l10n.attachmentImagesInChatsHint,
+                    state: state,
+                    settingId: GlobalSettingId.attachmentAutoDownloadImages,
+                    value: state.autoDownloadImages,
+                    chats: chatItems,
+                    onChanged: (enabled) => context
+                        .read<SettingsCubit>()
+                        .setAttachmentAutoDownloadSettings(
+                          imagesEnabled: enabled,
+                          videosEnabled: state.autoDownloadVideos,
+                          documentsEnabled: state.autoDownloadDocuments,
+                          archivesEnabled: state.autoDownloadArchives,
+                        ),
+                  ),
+                  _SettingsSwitchRow(
+                    title: context.l10n.settingsAutoDownloadVideos,
+                    state: state,
+                    settingId: GlobalSettingId.attachmentAutoDownloadVideos,
+                    value: state.autoDownloadVideos,
+                    chats: chatItems,
+                    onChanged: (enabled) => context
+                        .read<SettingsCubit>()
+                        .setAttachmentAutoDownloadSettings(
+                          imagesEnabled: state.autoDownloadImages,
+                          videosEnabled: enabled,
+                          documentsEnabled: state.autoDownloadDocuments,
+                          archivesEnabled: state.autoDownloadArchives,
+                        ),
+                  ),
+                  _SettingsSwitchRow(
+                    title: context.l10n.settingsAutoDownloadDocuments,
+                    state: state,
+                    settingId: GlobalSettingId.attachmentAutoDownloadDocuments,
+                    value: state.autoDownloadDocuments,
+                    chats: chatItems,
+                    onChanged: (enabled) => context
+                        .read<SettingsCubit>()
+                        .setAttachmentAutoDownloadSettings(
+                          imagesEnabled: state.autoDownloadImages,
+                          videosEnabled: state.autoDownloadVideos,
+                          documentsEnabled: enabled,
+                          archivesEnabled: state.autoDownloadArchives,
+                        ),
+                  ),
+                  _SettingsSwitchRow(
+                    title: context.l10n.settingsAutoDownloadArchives,
+                    state: state,
+                    settingId: GlobalSettingId.attachmentAutoDownloadArchives,
+                    value: state.autoDownloadArchives,
+                    chats: chatItems,
+                    onChanged: (enabled) => context
+                        .read<SettingsCubit>()
+                        .setAttachmentAutoDownloadSettings(
+                          imagesEnabled: state.autoDownloadImages,
+                          videosEnabled: state.autoDownloadVideos,
+                          documentsEnabled: state.autoDownloadDocuments,
+                          archivesEnabled: enabled,
+                        ),
+                  ),
+                  _SettingsOverrideSummary(
+                    chats: _chatOverridesFor(
+                      ChatSettingId.attachmentAutoDownload,
+                      chatItems,
+                    ),
+                    padding: sectionHeaderPadding,
+                  ),
+                ],
+              ],
+            ),
+            _SettingsSection(
               focusNode: widget.anchors?.emailPreferences,
               label: context.l10n.settingsSectionEmail,
-              dividerIndent: dividerIndent,
-              padding: sectionHeaderPadding,
+              children: [
+                _EmailSenderDisplayNameRow(
+                  settingsState: state,
+                  hasActiveEmailSession: hasActiveEmailSession,
+                  chats: chatItems,
+                ),
+                _SettingsSwitchRow(
+                  title: context.l10n.settingsEmailSendConfirmation,
+                  subtitle:
+                      context.l10n.settingsEmailSendConfirmationDescription,
+                  state: state,
+                  settingId: GlobalSettingId.emailSendConfirmation,
+                  value: state.emailSendConfirmationEnabled,
+                  enabled: emailEnabled,
+                  chats: chatItems,
+                  onChanged: (enabled) => context
+                      .read<SettingsCubit>()
+                      .setEmailSendConfirmation(enabled),
+                ),
+                _SettingsSwitchRow(
+                  title: context.l10n.settingsEmailSendOnEnter,
+                  subtitle: context.l10n.settingsEmailSendOnEnterDescription,
+                  state: state,
+                  settingId: GlobalSettingId.emailSendOnEnter,
+                  value: state.emailSendOnEnter,
+                  enabled: emailEnabled,
+                  chats: chatItems,
+                  onChanged: (enabled) => context
+                      .read<SettingsCubit>()
+                      .setEmailSendOnEnter(enabled),
+                ),
+                _SettingsSwitchRow(
+                  title: context.l10n.settingsEmailReadReceipts,
+                  subtitle: context.l10n.settingsEmailReadReceiptsDescription,
+                  state: state,
+                  settingId: GlobalSettingId.emailReadReceipts,
+                  value: state.emailReadReceipts,
+                  enabled: emailEnabled,
+                  chats: chatItems,
+                  onChanged: (enabled) => context
+                      .read<SettingsCubit>()
+                      .setEmailReadReceipts(enabled),
+                ),
+                _SettingsSwitchRow(
+                  title: context.l10n.settingsAutoLoadEmailImages,
+                  subtitle: context.l10n.settingsAutoLoadEmailImagesDescription,
+                  state: state,
+                  settingId: GlobalSettingId.emailImageAutoload,
+                  value: state.autoLoadEmailImages,
+                  enabled: emailEnabled,
+                  chats: chatItems,
+                  onChanged: (enabled) => context
+                      .read<SettingsCubit>()
+                      .setAutoLoadEmailImages(enabled),
+                ),
+                _SettingsSwitchRow(
+                  title: context.l10n.settingsEmailComposerWatermark,
+                  subtitle:
+                      context.l10n.settingsEmailComposerWatermarkDescription,
+                  state: state,
+                  settingId: GlobalSettingId.emailComposerWatermark,
+                  value: state.emailComposerWatermarkEnabled,
+                  enabled: emailEnabled,
+                  chats: chatItems,
+                  onChanged: (enabled) => context
+                      .read<SettingsCubit>()
+                      .setEmailComposerWatermark(enabled),
+                ),
+              ],
             ),
-            _EmailSenderDisplayNameRow(
-              settingsState: state,
-              hasActiveEmailSession: hasActiveEmailSession,
-              chats: chatItems,
-            ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsEmailSendConfirmation,
-              subtitle: context.l10n.settingsEmailSendConfirmationDescription,
-              state: state,
-              settingId: GlobalSettingId.emailSendConfirmation,
-              value: state.emailSendConfirmationEnabled,
-              enabled: emailEnabled,
-              chats: chatItems,
-              onChanged: (enabled) => context
-                  .read<SettingsCubit>()
-                  .setEmailSendConfirmation(enabled),
-            ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsEmailSendOnEnter,
-              subtitle: context.l10n.settingsEmailSendOnEnterDescription,
-              state: state,
-              settingId: GlobalSettingId.emailSendOnEnter,
-              value: state.emailSendOnEnter,
-              enabled: emailEnabled,
-              chats: chatItems,
-              onChanged: (enabled) =>
-                  context.read<SettingsCubit>().setEmailSendOnEnter(enabled),
-            ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsEmailReadReceipts,
-              subtitle: context.l10n.settingsEmailReadReceiptsDescription,
-              state: state,
-              settingId: GlobalSettingId.emailReadReceipts,
-              value: state.emailReadReceipts,
-              enabled: emailEnabled,
-              chats: chatItems,
-              onChanged: (enabled) =>
-                  context.read<SettingsCubit>().setEmailReadReceipts(enabled),
-            ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsAutoLoadEmailImages,
-              subtitle: context.l10n.settingsAutoLoadEmailImagesDescription,
-              state: state,
-              settingId: GlobalSettingId.emailImageAutoload,
-              value: state.autoLoadEmailImages,
-              enabled: emailEnabled,
-              chats: chatItems,
-              onChanged: (enabled) =>
-                  context.read<SettingsCubit>().setAutoLoadEmailImages(enabled),
-            ),
-            _SettingsSwitchRow(
-              title: context.l10n.settingsEmailComposerWatermark,
-              subtitle: context.l10n.settingsEmailComposerWatermarkDescription,
-              state: state,
-              settingId: GlobalSettingId.emailComposerWatermark,
-              value: state.emailComposerWatermarkEnabled,
-              enabled: emailEnabled,
-              chats: chatItems,
-              onChanged: (enabled) => context
-                  .read<SettingsCubit>()
-                  .setEmailComposerWatermark(enabled),
-            ),
-            _SettingsSectionHeader(
+            _SettingsSection(
               focusNode: widget.anchors?.about,
               label: context.l10n.settingsSectionAbout,
-              dividerIndent: dividerIndent,
-              padding: sectionHeaderPadding,
-            ),
-            _SettingsActionButton(
-              iconData: LucideIcons.info,
-              label: context.l10n.settingsAboutAxichat,
-              onPressed: () => _showAboutAxichatDialog(context),
-            ),
-            if (env.supportsDesktopShortcuts)
-              _SettingsActionButton(
-                iconData: LucideIcons.keyboard,
-                label: context.l10n.accessibilityKeyboardShortcutsTitle,
-                onPressed: () => showAdaptiveBottomSheet<void>(
-                  context: context,
-                  isScrollControlled: true,
-                  surfacePadding: EdgeInsets.zero,
-                  semanticsLabel:
-                      context.l10n.accessibilityKeyboardShortcutsTitle,
-                  builder: (context) =>
-                      _KeyboardNavigationHelp(platform: env.platform),
+              children: [
+                _SettingsActionButton(
+                  iconData: LucideIcons.info,
+                  label: context.l10n.settingsAboutAxichat,
+                  onPressed: () => _showAboutAxichatDialog(context),
                 ),
-              ),
-            _SettingsLinkButton(
-              label: context.l10n.settingsGithubLabel,
-              link: githubUrl,
-              faIconData: FontAwesomeIcons.github,
-              trailing: switch (widget.githubStarCount) {
-                final count? => _GithubStarCount(count: count),
-                null => null,
-              },
+                if (env.supportsDesktopShortcuts)
+                  _SettingsActionButton(
+                    iconData: LucideIcons.keyboard,
+                    label: context.l10n.accessibilityKeyboardShortcutsTitle,
+                    onPressed: () => showAdaptiveBottomSheet<void>(
+                      context: context,
+                      isScrollControlled: true,
+                      surfacePadding: EdgeInsets.zero,
+                      semanticsLabel:
+                          context.l10n.accessibilityKeyboardShortcutsTitle,
+                      builder: (context) =>
+                          _KeyboardNavigationHelp(platform: env.platform),
+                    ),
+                  ),
+                _SettingsLinkButton(
+                  label: context.l10n.settingsGithubLabel,
+                  link: githubUrl,
+                  faIconData: FontAwesomeIcons.github,
+                  trailing: switch (widget.githubStarCount) {
+                    final count? => _GithubStarCount(count: count),
+                    null => null,
+                  },
+                ),
+                _SettingsLinkButton(
+                  label: context.l10n.settingsMastodonLabel,
+                  link: mastodonUrl,
+                  faIconData: FontAwesomeIcons.mastodon,
+                ),
+                if (context.watch<Capability>().canShowDonationRequest)
+                  _SettingsLinkButton(
+                    label: context.l10n.settingsDonateLabel,
+                    link: donateUrl,
+                    faIconData: FontAwesomeIcons.heart,
+                  ),
+                _SettingsLinkButton(
+                  label: context.l10n.settingsWebsiteLabel,
+                  link: websiteUrl,
+                  iconData: LucideIcons.link,
+                ),
+                _SettingsLinkButton(
+                  label: context.l10n.settingsTermsLabel,
+                  link: termsUrl,
+                  iconData: LucideIcons.link,
+                ),
+                _SettingsLinkButton(
+                  label: context.l10n.settingsPrivacyLabel,
+                  link: privacyUrl,
+                  iconData: LucideIcons.link,
+                ),
+                _SettingsLinkButton(
+                  label: context.l10n.settingsLicenseAgpl,
+                  link: licenseUrl,
+                  iconData: LucideIcons.link,
+                ),
+                if (emailEnabled)
+                  _FeedbackAboutAction(
+                    recipientAddress: feedbackEmail,
+                    accountJid: profileJid,
+                  ),
+                SizedBox(height: spacing.l),
+              ],
             ),
-            _SettingsLinkButton(
-              label: context.l10n.settingsMastodonLabel,
-              link: mastodonUrl,
-              faIconData: FontAwesomeIcons.mastodon,
-            ),
-            if (context.watch<Capability>().canShowDonationRequest)
-              _SettingsLinkButton(
-                label: context.l10n.settingsDonateLabel,
-                link: donateUrl,
-                faIconData: FontAwesomeIcons.heart,
-              ),
-            _SettingsLinkButton(
-              label: context.l10n.settingsWebsiteLabel,
-              link: websiteUrl,
-              iconData: LucideIcons.link,
-            ),
-            _SettingsLinkButton(
-              label: context.l10n.settingsTermsLabel,
-              link: termsUrl,
-              iconData: LucideIcons.link,
-            ),
-            _SettingsLinkButton(
-              label: context.l10n.settingsPrivacyLabel,
-              link: privacyUrl,
-              iconData: LucideIcons.link,
-            ),
-            _SettingsLinkButton(
-              label: context.l10n.settingsLicenseAgpl,
-              link: licenseUrl,
-              iconData: LucideIcons.link,
-            ),
-            if (emailEnabled)
-              _FeedbackAboutAction(
-                recipientAddress: feedbackEmail,
-                accountJid: profileJid,
-              ),
-            SizedBox(height: spacing.l),
           ],
         );
       },
@@ -1260,6 +1274,13 @@ class _EmailSenderDisplayNameDialogState
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final saveButton = AxiButton.primary(
+      widthBehavior: context.dialogSubmitWidth,
+      loading: _submission == _EmailSenderDisplayNameSubmission.save,
+      disabledReason: context.settingOfflineReason,
+      onPressed: _submission == null && context.canEditSynced ? _save : null,
+      child: Text(l10n.commonSave),
+    );
     return AxiDialog(
       canPop: _submission == null,
       title: Text(
@@ -1267,19 +1288,13 @@ class _EmailSenderDisplayNameDialogState
         style: context.modalHeaderTextStyle,
       ),
       actions: [
-        AxiButton.primary(
-          widthBehavior: AxiButtonWidth.expand,
-          loading: _submission == _EmailSenderDisplayNameSubmission.save,
-          disabledReason: context.settingOfflineReason,
-          onPressed: _submission == null && context.canEditSynced
-              ? _save
-              : null,
-          child: Text(l10n.commonSave),
-        ),
+        if (context.isMobilePlatform) saveButton,
         AxiModalDismissRegion(
           enabled: _submission == null,
           child: AxiButton.secondary(
-            widthBehavior: AxiButtonWidth.expand,
+            widthBehavior: context.isMobilePlatform
+                ? AxiButtonWidth.expand
+                : AxiButtonWidth.fit,
             onPressed: _submission == null
                 ? () => closeSheetWithKeyboardDismiss(
                     context,
@@ -1290,7 +1305,7 @@ class _EmailSenderDisplayNameDialogState
           ),
         ),
         AxiButton.outline(
-          widthBehavior: AxiButtonWidth.expand,
+          widthBehavior: context.dialogSubmitWidth,
           loading: _submission == _EmailSenderDisplayNameSubmission.reset,
           disabledReason: context.settingOfflineReason,
           onPressed: _submission == null && context.canEditSynced
@@ -1298,6 +1313,7 @@ class _EmailSenderDisplayNameDialogState
               : null,
           child: Text(l10n.settingsEmailSenderDisplayNameReset),
         ),
+        if (!context.isMobilePlatform) saveButton,
       ],
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -2678,27 +2694,36 @@ class _DonationDialogState extends State<_DonationDialog> {
           ),
         ),
         SizedBox(height: context.spacing.m),
-        AxiButton.primary(
-          widthBehavior: AxiButtonWidth.expand,
-          trailing: Icon(
-            LucideIcons.externalLink,
-            size: context.sizing.menuItemIconSize,
+        AxiFormActions(
+          primaryAction: AxiButton.primary(
+            widthBehavior: context.isMobilePlatform
+                ? AxiButtonWidth.expand
+                : AxiButtonWidth.fit,
+            trailing: Icon(
+              LucideIcons.externalLink,
+              size: context.sizing.menuItemIconSize,
+            ),
+            busy: _opening != null,
+            onPressed: _opening == null ? _donate : null,
+            child: Text(context.l10n.settingsDonateLabel),
           ),
-          busy: _opening != null,
-          onPressed: _opening == null ? _donate : null,
-          child: Text(context.l10n.settingsDonateLabel),
-        ),
-        SizedBox(height: context.spacing.s),
-        AxiButton.outline(
-          widthBehavior: AxiButtonWidth.expand,
-          onPressed: () => Navigator.of(context).pop(_DonationAction.donated),
-          child: Text(context.l10n.settingsDonationDonated),
-        ),
-        SizedBox(height: context.spacing.s),
-        AxiButton.secondary(
-          widthBehavior: AxiButtonWidth.expand,
-          onPressed: () => Navigator.of(context).pop(_DonationAction.hide),
-          child: Text(context.l10n.commonHide),
+          children: [
+            AxiButton.outline(
+              widthBehavior: context.isMobilePlatform
+                  ? AxiButtonWidth.expand
+                  : AxiButtonWidth.fit,
+              onPressed: () =>
+                  Navigator.of(context).pop(_DonationAction.donated),
+              child: Text(context.l10n.settingsDonationDonated),
+            ),
+            AxiButton.secondary(
+              widthBehavior: context.isMobilePlatform
+                  ? AxiButtonWidth.expand
+                  : AxiButtonWidth.fit,
+              onPressed: () => Navigator.of(context).pop(_DonationAction.hide),
+              child: Text(context.l10n.commonHide),
+            ),
+          ],
         ),
       ],
     ),
@@ -3092,20 +3117,18 @@ class _GithubStarCount extends StatelessWidget {
   }
 }
 
-class _SettingsSectionHeader extends StatelessWidget {
-  const _SettingsSectionHeader({
+class _SettingsSection extends StatelessWidget {
+  const _SettingsSection({
     this.focusNode,
     required this.label,
     this.showDivider = true,
-    required this.dividerIndent,
-    required this.padding,
+    required this.children,
   });
 
   final FocusNode? focusNode;
   final String label;
   final bool showDivider;
-  final double dividerIndent;
-  final EdgeInsetsGeometry padding;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
@@ -3131,7 +3154,10 @@ class _SettingsSectionHeader extends StatelessWidget {
         ),
       ),
       child: Padding(
-        padding: padding,
+        padding: EdgeInsets.symmetric(
+          horizontal: spacing.m,
+          vertical: spacing.s,
+        ),
         child: AxiSelectionArea(
           child: Text(
             label.toUpperCase(),
@@ -3148,13 +3174,17 @@ class _SettingsSectionHeader extends StatelessWidget {
           ShadSeparator.horizontal(
             color: context.borderSide.color,
             thickness: context.borderSide.width,
-            margin: EdgeInsetsDirectional.only(
-              start: dividerIndent,
-              end: dividerIndent,
-            ),
+            margin: EdgeInsets.zero,
           ),
         ],
         header,
+        SizedBox(
+          width: context.sizing.desktopListMaxWidth,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        ),
       ],
     );
   }

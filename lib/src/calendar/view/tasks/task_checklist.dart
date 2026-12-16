@@ -19,7 +19,6 @@ class TaskChecklist extends StatefulWidget {
     required this.controller,
     this.label,
     this.headerSize = TaskSectionLabelSize.medium,
-    this.showDivider = true,
     this.showHeader = true,
     this.inputVariant = AxiInputVariant.ghost,
     this.enabled = true,
@@ -28,7 +27,6 @@ class TaskChecklist extends StatefulWidget {
   final TaskChecklistController controller;
   final String? label;
   final TaskSectionLabelSize headerSize;
-  final bool showDivider;
   final bool showHeader;
   final AxiInputVariant inputVariant;
   final bool enabled;
@@ -133,7 +131,6 @@ class _TaskChecklistState extends State<TaskChecklist> {
         final Widget content = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (widget.showDivider) const TaskSectionDivider(),
             if (widget.showHeader)
               TaskSectionHeader(
                 title: widget.label ?? context.l10n.calendarChecklistTitle,

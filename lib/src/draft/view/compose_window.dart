@@ -347,19 +347,21 @@ class ComposeWindowOverlayState extends State<ComposeWindowOverlay>
     required double windowPadding,
   }) {
     final spacing = context.spacing;
-    final horizontalInset = windowPadding + spacing.l;
+    final sizing = context.sizing;
+    final bottomControls =
+        kFloatingActionButtonMargin +
+        spacing.xs +
+        sizing.buttonHeightRegular +
+        (EnvScope.of(context).navPlacement == NavPlacement.bottom
+            ? sizing.contentTabHeight + spacing.s
+            : 0);
     final defaultOffset = Offset(
-      math.max(
-        windowPadding + systemInsets.left,
-        viewportSize.width - targetWidth - horizontalInset - systemInsets.right,
-      ),
-      math.max(
-        windowPadding + systemInsets.top,
-        viewportSize.height -
-            targetHeight -
-            windowPadding -
-            systemInsets.bottom,
-      ),
+      viewportSize.width - targetWidth - windowPadding - systemInsets.right,
+      viewportSize.height -
+          targetHeight -
+          windowPadding -
+          systemInsets.bottom -
+          bottomControls,
     );
     return _clampOffset(
       offset: _offset ?? defaultOffset,
@@ -463,10 +465,9 @@ class _ComposeWindowHeader extends StatelessWidget {
     final spacing = context.spacing;
     final sizing = context.sizing;
     final horizontalPadding = spacing.m;
-    final gapSm = spacing.s;
-    final gapMd = spacing.s;
     final detailLabel = title.isEmpty ? l10n.draftNewMessage : title;
-    final minimizeIcon = minimized ? LucideIcons.chevronUp : Icons.minimize;
+    final minimizeLabel = minimized ? l10n.draftRestore : l10n.draftMinimize;
+    final expandLabel = expanded ? l10n.draftExitFullscreen : l10n.draftExpand;
     final expandIcon = expanded ? LucideIcons.minimize2 : LucideIcons.maximize2;
 
     return Container(
@@ -474,120 +475,79 @@ class _ComposeWindowHeader extends StatelessWidget {
       padding: EdgeInsetsDirectional.only(end: horizontalPadding),
       decoration: BoxDecoration(
         color: colors.muted.withValues(alpha: context.motion.tapHoverAlpha),
-        border: Border(
-          bottom: BorderSide(
-            color: colors.border,
-            width: context.borderSide.width,
-          ),
-        ),
+        border: Border(bottom: context.borderSide),
       ),
       child: Row(
         children: [
           Expanded(
             child: TapRegion(
               groupId: AxiPopoverRegion.editorDragGroup,
-              child: GestureDetector(
-                onPanStart: onDragStart,
-                onPanUpdate: onDragUpdate,
-                onPanEnd: onDragEnd,
-                behavior: HitTestBehavior.opaque,
-                child: Row(
-                  children: [
-                    SizedBox(width: horizontalPadding),
-                    Icon(
-                      LucideIcons.pencilLine,
-                      size: sizing.iconButtonIconSize,
-                      color: colors.foreground,
-                    ),
-                    SizedBox(width: gapMd),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            detailLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.textTheme.muted.copyWith(
-                              color: colors.mutedForeground,
-                            ),
-                          ),
-                          if (modifiedAt case final timestamp?)
-                            DraftModifiedTime(
-                              timestamp: timestamp,
-                              compactOnOverflow: true,
-                            ),
-                        ],
+              child: MouseRegion(
+                cursor: SystemMouseCursors.grab,
+                child: GestureDetector(
+                  onPanStart: onDragStart,
+                  onPanUpdate: onDragUpdate,
+                  onPanEnd: onDragEnd,
+                  behavior: HitTestBehavior.opaque,
+                  child: Row(
+                    children: [
+                      SizedBox(width: horizontalPadding),
+                      Icon(
+                        LucideIcons.pencilLine,
+                        size: sizing.iconButtonIconSize,
+                        color: colors.foreground,
                       ),
-                    ),
-                  ],
+                      SizedBox(width: spacing.s),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              detailLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.textTheme.muted.copyWith(
+                                color: colors.mutedForeground,
+                              ),
+                            ),
+                            if (modifiedAt case final timestamp?)
+                              DraftModifiedTime(
+                                timestamp: timestamp,
+                                compactOnOverflow: true,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-          _ComposeHeaderButton(
-            tooltip: minimized ? l10n.draftRestore : l10n.draftMinimize,
-            icon: minimizeIcon,
+          AxiIconButton.ghost(
+            tooltip: minimizeLabel,
+            semanticLabel: minimizeLabel,
+            iconData: minimized ? LucideIcons.chevronUp : LucideIcons.minus,
             onPressed: onMinimize,
             focusNode: minimizeFocusNode,
           ),
           if (!minimized) ...[
-            SizedBox(width: gapSm),
-            _ComposeHeaderButton(
-              tooltip: expanded ? l10n.draftExitFullscreen : l10n.draftExpand,
-              icon: expandIcon,
+            AxiIconButton.ghost(
+              tooltip: expandLabel,
+              semanticLabel: expandLabel,
+              iconData: expandIcon,
               onPressed: onToggleExpanded,
             ),
-            SizedBox(width: gapSm),
-            _ComposeHeaderButton(
+            AxiIconButton.ghost(
               tooltip: l10n.draftCloseComposer,
-              icon: LucideIcons.x,
+              semanticLabel: l10n.draftCloseComposer,
+              iconData: LucideIcons.x,
               onPressed: onClose,
-              destructive: true,
+              color: colors.destructive,
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _ComposeHeaderButton extends StatelessWidget {
-  const _ComposeHeaderButton({
-    required this.tooltip,
-    required this.icon,
-    required this.onPressed,
-    this.destructive = false,
-    this.focusNode,
-  });
-
-  final String tooltip;
-  final IconData icon;
-  final VoidCallback? onPressed;
-  final bool destructive;
-  final FocusNode? focusNode;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colorScheme;
-    final foreground = destructive ? colors.destructive : colors.foreground;
-    final sizing = context.sizing;
-    return AxiTooltip(
-      builder: (_) => Text(tooltip),
-      child: AxiIconButton(
-        iconData: icon,
-        semanticLabel: tooltip,
-        onPressed: onPressed,
-        focusNode: focusNode,
-        color: foreground,
-        backgroundColor: colors.card,
-        borderColor: colors.border,
-        borderWidth: context.borderSide.width,
-        buttonSize: sizing.iconButtonSize,
-        tapTargetSize: sizing.iconButtonTapTarget,
-        iconSize: sizing.iconButtonIconSize,
-        cornerRadius: context.radii.squircle,
       ),
     );
   }

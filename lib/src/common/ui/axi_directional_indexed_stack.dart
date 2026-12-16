@@ -145,7 +145,13 @@ class _AxiDirectionalIndexedStackChild extends StatelessWidget {
               duration: duration,
               curve: curve,
               onEnd: onEnd,
-              child: TickerMode(enabled: visible, child: child),
+              child: TickerMode(
+                enabled: visible,
+                child: TooltipVisibility(
+                  visible: active && TooltipVisibility.of(context),
+                  child: child,
+                ),
+              ),
             ),
           ),
         ),

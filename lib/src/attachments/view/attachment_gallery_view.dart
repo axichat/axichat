@@ -192,7 +192,9 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: sizing.desktopListMaxWidth + spacing.m * 2,
+                maxWidth: context.isMobilePlatform
+                    ? double.infinity
+                    : sizing.desktopListMaxWidth + spacing.m * 2,
               ),
               child: FocusTraversalGroup(
                 child: CustomScrollView(
@@ -391,9 +393,10 @@ class AttachmentGalleryControls extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final searchWidth =
-            constraints.maxWidth >=
-                sizing.desktopPrimaryPaneMinWidth +
-                    sizing.desktopPrimaryPaneMaxWidth
+            !context.isMobilePlatform &&
+                constraints.maxWidth >=
+                    sizing.desktopPrimaryPaneMinWidth +
+                        sizing.desktopPrimaryPaneMaxWidth
             ? sizing.desktopPrimaryPaneMinWidth
             : constraints.maxWidth;
         return Wrap(
@@ -562,7 +565,7 @@ class AttachmentGalleryFilterRow extends StatelessWidget {
     final l10n = context.l10n;
     return Wrap(
       spacing: spacing.s,
-      runSpacing: spacing.s,
+      runSpacing: context.isMobilePlatform ? spacing.m : spacing.s,
       children: [
         AxiDropdown<AttachmentGallerySortOption>(
           value: sortOption,

@@ -74,11 +74,19 @@ class AxiNavigationRail extends StatelessWidget {
   final double maxExpandedWidth;
   final bool showSelection;
 
+  static double itemInset(BuildContext context) =>
+      context.spacing.s +
+      (EnvScope.maybeOf(context)?.isDesktopPlatform == true
+          ? context.spacing.xs
+          : 0);
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
+    final buttonInset = itemInset(context);
+    final railInset = spacing.s * 2 - buttonInset;
     final countWidth = AxiCountBadgeMetrics.resolve(
       context,
       count: 100,
@@ -125,7 +133,7 @@ class AxiNavigationRail extends StatelessWidget {
         : toggleExpandedTooltip ?? context.l10n.homeRailHideMenu;
     final toggle = AxiListButton(
       semanticLabel: toggleLabel,
-      padding: EdgeInsets.symmetric(horizontal: spacing.s),
+      padding: EdgeInsets.symmetric(horizontal: buttonInset),
       leading: AxiRailIcon(
         EnvScope.maybeOf(context)?.isDesktopPlatform != true
             ? LucideIcons.menu
@@ -155,7 +163,7 @@ class AxiNavigationRail extends StatelessWidget {
                 height: sizing.appBarHeight,
                 child: Padding(
                   padding: EdgeInsets.symmetric(
-                    horizontal: spacing.s,
+                    horizontal: railInset,
                     vertical: spacing.xs,
                   ),
                   child: Align(
@@ -181,7 +189,7 @@ class AxiNavigationRail extends StatelessWidget {
                   final destination = destinations[index];
                   final selected = showSelection && index == selectedIndex;
                   return Padding(
-                    padding: EdgeInsets.symmetric(horizontal: spacing.s),
+                    padding: EdgeInsets.symmetric(horizontal: railInset),
                     child: _AxiNavigationRailItem(
                       destination: destination,
                       selected: selected,
@@ -195,7 +203,13 @@ class AxiNavigationRail extends StatelessWidget {
             ),
           ),
           if (footer != null)
-            Padding(padding: EdgeInsets.all(spacing.s), child: footer),
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: railInset,
+                vertical: spacing.s,
+              ),
+              child: footer,
+            ),
         ],
       ),
     );
@@ -225,7 +239,10 @@ class _AxiNavigationRailItem extends StatelessWidget {
       semanticLabel: destination.badgeCount > 0
           ? '${destination.label}, ${destination.badgeCount}'
           : destination.label,
-      padding: EdgeInsets.symmetric(horizontal: spacing.s, vertical: spacing.s),
+      padding: EdgeInsets.symmetric(
+        horizontal: AxiNavigationRail.itemInset(context),
+        vertical: spacing.s,
+      ),
       onPressed: onTap,
       textStyle: context.textTheme.small,
       child: Row(

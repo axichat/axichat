@@ -673,7 +673,7 @@ class _FoldersOverviewPage extends StatelessWidget {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: mobile
               ? EdgeInsets.symmetric(vertical: spacing.s)
-              : EdgeInsets.symmetric(horizontal: spacing.xs),
+              : EdgeInsets.zero,
           children: [
             for (final (index, folder) in folders.indexed) ...[
               if (!mobile &&
@@ -683,10 +683,15 @@ class _FoldersOverviewPage extends StatelessWidget {
                   padding: EdgeInsets.symmetric(vertical: spacing.s),
                   child: const AxiModalEdgeDivider(),
                 ),
-              _FoldersListItem(
-                folder: folder,
-                badgeCount:
-                    folderState.unreadByFolder[folder.collectionId] ?? 0,
+              Padding(
+                padding: mobile
+                    ? EdgeInsets.zero
+                    : EdgeInsets.symmetric(horizontal: spacing.xs),
+                child: _FoldersListItem(
+                  folder: folder,
+                  badgeCount:
+                      folderState.unreadByFolder[folder.collectionId] ?? 0,
+                ),
               ),
               if (mobile) SizedBox(height: spacing.xs),
             ],
@@ -2959,9 +2964,9 @@ class _HomeContentState extends State<_HomeContent> {
                 shortcutFocusNode: shortcutFocusNode,
                 onToggleSearch: () {
                   if (bottomNavIndex?.value == HomeDestination.drafts.index) {
-                    _draftSearchKey.currentState?.toggleFromKeyboard();
+                    _draftSearchKey.currentState?.toggleSearchWithFocus();
                   } else {
-                    _nexusKey.currentState?.toggleSearchFromKeyboard();
+                    _nexusKey.currentState?.toggleSearchWithFocus();
                   }
                 },
                 child: PageStorage(bucket: _scrollStorage, child: scaffold),

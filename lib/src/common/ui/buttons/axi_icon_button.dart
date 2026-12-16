@@ -10,7 +10,16 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-enum AxiIconButtonVariant { primary, secondary, outline, ghost, destructive }
+enum AxiIconButtonVariant {
+  primary,
+  secondary,
+  outline,
+  ghost,
+  destructive;
+
+  static AxiIconButtonVariant toolbar(BuildContext context) =>
+      EnvScope.maybeOf(context)?.isDesktopPlatform == true ? ghost : outline;
+}
 
 class AxiIconButton extends StatefulWidget {
   const AxiIconButton({
@@ -296,6 +305,8 @@ class _AxiIconButtonState extends State<AxiIconButton> {
     return ValueListenableBuilder<Set<WidgetState>>(
       valueListenable: _states,
       builder: (context, states, _) {
+        final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
+        final quiet = desktop && widget.variant == AxiIconButtonVariant.ghost;
         final Color fallbackForeground = widget.selected == true
             ? context.colorScheme.primary
             : switch (widget.variant) {
@@ -319,7 +330,6 @@ class _AxiIconButtonState extends State<AxiIconButton> {
         final Color hoverTint = context.colorScheme.primary.withValues(
           alpha: context.motion.tapHoverAlpha,
         );
-        final Color resolvedBackground = baseBackground;
         final bool enabled =
             (widget.onPressed != null || widget.onLongPress != null) &&
             !widget.loading &&
@@ -367,16 +377,22 @@ class _AxiIconButtonState extends State<AxiIconButton> {
           restingBorder = BorderSide.none;
         }
         final double iconSize = resolvedIconSize;
-        final double buttonSize =
-            EnvScope.maybeOf(context)?.isDesktopPlatform == true
+        final double buttonSize = desktop
             ? math.min(resolvedButtonSize, context.sizing.compactControlSize)
             : resolvedButtonSize;
         final double tapTargetSize = resolvedTapTargetSize;
-        final Color resolvedForeground = pressed
-            ? (widget.pressedColor ?? widget.hoverColor ?? baseForeground)
-            : (emphasized
-                  ? (widget.hoverColor ?? baseForeground)
-                  : baseForeground);
+        final Color resolvedForeground;
+        if (pressed) {
+          resolvedForeground =
+              widget.pressedColor ?? widget.hoverColor ?? baseForeground;
+        } else if (emphasized) {
+          resolvedForeground = widget.hoverColor ?? baseForeground;
+        } else if (quiet && widget.selected != true) {
+          resolvedForeground =
+              widget.color ?? context.colorScheme.mutedForeground;
+        } else {
+          resolvedForeground = baseForeground;
+        }
         final Widget iconWidget = widget.loading
             ? AxiProgressIndicator(
                 color: resolvedForeground,
@@ -392,14 +408,17 @@ class _AxiIconButtonState extends State<AxiIconButton> {
                       color: resolvedForeground,
                     )
                   : IconTheme.merge(
-                      data: IconThemeData(size: iconSize),
+                      data: IconThemeData(
+                        size: iconSize,
+                        color: quiet ? resolvedForeground : null,
+                      ),
                       child: context.actionIconSlot(widget.icon!),
                     ));
-        Color background = resolvedBackground;
-        if (emphasized) {
+        Color background = baseBackground;
+        if (emphasized || (quiet && widget.selected == true)) {
           background =
               widget.hoverBackgroundColor ??
-              Color.alphaBlend(hoverTint, resolvedBackground);
+              Color.alphaBlend(hoverTint, baseBackground);
         }
         if (pressed) {
           background =
@@ -418,13 +437,11 @@ class _AxiIconButtonState extends State<AxiIconButton> {
               : BorderRadius.circular(widget.resolvedCornerRadius!),
           side: focused
               ? context.borderSide.copyWith(
-                  color: focused
-                      ? AppTheme.focusIndicatorColor(
-                          preferred: resolvedForeground,
-                          fill: background,
-                          surfaces: context.colorScheme,
-                        )
-                      : context.colorScheme.foreground,
+                  color: AppTheme.focusIndicatorColor(
+                    preferred: resolvedForeground,
+                    fill: background,
+                    surfaces: context.colorScheme,
+                  ),
                 )
               : restingBorder,
         );

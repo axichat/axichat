@@ -169,13 +169,18 @@ class _ExternalEmailAccountList extends StatelessWidget {
               style: context.textTheme.error,
             ),
           ),
-        AxiButton.primary(
-          leading: Icon(LucideIcons.plus, size: sizing.menuItemIconSize),
-          widthBehavior: AxiButtonWidth.expand,
-          onPressed: management.action == ExternalEmailAccountAction.idle
-              ? onAdd
-              : null,
-          child: Text(context.l10n.commonConnect),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: AxiButton.primary(
+            leading: Icon(LucideIcons.plus, size: sizing.menuItemIconSize),
+            widthBehavior: context.isMobilePlatform
+                ? AxiButtonWidth.expand
+                : AxiButtonWidth.fit,
+            onPressed: management.action == ExternalEmailAccountAction.idle
+                ? onAdd
+                : null,
+            child: Text(context.l10n.commonConnect),
+          ),
         ),
         AxiSelectionArea(
           child: Column(
@@ -572,9 +577,11 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
               ],
             ),
             SizedBox(height: spacing.s),
-            AxiButton.secondary(
-              onPressed: widget.onCancel,
-              child: Text(context.l10n.commonCancel),
+            AxiFormActions(
+              primaryAction: AxiButton.secondary(
+                onPressed: widget.onCancel,
+                child: Text(context.l10n.commonCancel),
+              ),
             ),
           ],
         ),
@@ -778,36 +785,35 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                       style: context.textTheme.error,
                     ),
                   ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: spacing.s,
-                  children: [
-                    AxiButton.primary(
-                      widthBehavior: AxiButtonWidth.expand,
-                      loading:
-                          (action == ExternalEmailAccountAction.connecting ||
-                              action ==
-                                  ExternalEmailAccountAction
-                                      .updatingPassword) &&
-                          actionAddress ==
-                              normalizedAddressValue(_addressController.text),
-                      onPressed:
-                          _busy ||
-                              _addressError(_addressController.text) != null ||
-                              provider == ExternalEmailProvider.microsoft ||
-                              ExternalEmailProvider.isMicrosoftAddress(
-                                _addressController.text,
-                              )
-                          ? null
-                          : _save,
-                      child: Text(
-                        _creatingAccount
-                            ? context.l10n.commonConnect
-                            : context.l10n.commonSave,
-                      ),
+                AxiFormActions(
+                  primaryAction: AxiButton.primary(
+                    widthBehavior: context.dialogSubmitWidth,
+                    loading:
+                        (action == ExternalEmailAccountAction.connecting ||
+                            action ==
+                                ExternalEmailAccountAction.updatingPassword) &&
+                        actionAddress ==
+                            normalizedAddressValue(_addressController.text),
+                    onPressed:
+                        _busy ||
+                            _addressError(_addressController.text) != null ||
+                            provider == ExternalEmailProvider.microsoft ||
+                            ExternalEmailProvider.isMicrosoftAddress(
+                              _addressController.text,
+                            )
+                        ? null
+                        : _save,
+                    child: Text(
+                      _creatingAccount
+                          ? context.l10n.commonConnect
+                          : context.l10n.commonSave,
                     ),
+                  ),
+                  children: [
                     AxiButton.secondary(
-                      widthBehavior: AxiButtonWidth.expand,
+                      widthBehavior: context.isMobilePlatform
+                          ? AxiButtonWidth.expand
+                          : AxiButtonWidth.fit,
                       onPressed: _busy ? null : widget.onCancel,
                       child: Text(context.l10n.commonCancel),
                     ),
@@ -1050,7 +1056,7 @@ class _LinkedEmailSenderNameDialogState
           description: Text(widget.address),
           actions: [
             AxiButton.primary(
-              widthBehavior: AxiButtonWidth.expand,
+              widthBehavior: context.dialogSubmitWidth,
               loading:
                   _readStatus.isReading ||
                   (_submission != null && !recoveryRequired),

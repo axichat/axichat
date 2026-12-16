@@ -48,17 +48,11 @@ class CalendarInvitationStatusField extends StatelessWidget {
     required this.method,
     required this.sequence,
     required this.rawProperties,
-    this.organizer,
-    this.attendees = const <CalendarAttendee>[],
-    this.title,
   });
 
   final CalendarMethod? method;
   final int? sequence;
   final List<CalendarRawProperty> rawProperties;
-  final CalendarOrganizer? organizer;
-  final List<CalendarAttendee> attendees;
-  final String? title;
 
   @override
   Widget build(BuildContext context) {
@@ -69,15 +63,6 @@ class CalendarInvitationStatusField extends StatelessWidget {
     final List<CalendarRequestStatusEntry> entries = _parseRequestStatus(
       rawProperties,
     );
-    final bool showStatus = hasInvitationStatusData(
-      method: effectiveMethod,
-      sequence: sequence,
-      rawProperties: rawProperties,
-    );
-    final bool showParticipants = organizer != null || attendees.isNotEmpty;
-    if (!showStatus && !showParticipants) {
-      return const SizedBox.shrink();
-    }
 
     final TextStyle labelStyle = context.textTheme.label.strong.copyWith(
       color: calendarSubtitleColor,
@@ -87,53 +72,42 @@ class CalendarInvitationStatusField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (showStatus) ...[
-          TaskSectionHeader(title: title ?? l10n.calendarInvitationStatusTitle),
-          SizedBox(height: context.spacing.s),
-          if (effectiveMethod != null)
-            _InvitationDetailRow(
-              label: l10n.calendarInvitationMethodLabel,
-              value: _calendarMethodLabel(l10n, effectiveMethod),
-            ),
-          if (sequence != null) ...[
-            if (effectiveMethod != null) SizedBox(height: context.spacing.xs),
-            _InvitationDetailRow(
-              label: l10n.calendarInvitationSequenceLabel,
-              value: sequence!.toString(),
-            ),
-          ],
-          if (entries.isNotEmpty) ...[
-            SizedBox(height: context.spacing.xs),
-            Text(
-              l10n.calendarInvitationRequestStatusLabel.toUpperCase(),
-              style: labelStyle,
-            ),
-            SizedBox(height: context.spacing.xxs),
-            ...entries.map(
-              (entry) => Padding(
-                padding: EdgeInsets.only(bottom: context.spacing.xxs),
-                child: _RequestStatusTile(entry: entry),
-              ),
-            ),
-          ],
-        ],
-        if (showStatus && showParticipants) ...[
-          SizedBox(height: context.spacing.m),
-          const AxiSheetSectionDivider(),
-          SizedBox(height: context.spacing.m),
-        ],
-        if (showParticipants)
-          _ImportedParticipantsDetails(
-            organizer: organizer,
-            attendees: attendees,
+        TaskSectionHeader(title: l10n.calendarInvitationStatusTitle),
+        SizedBox(height: context.spacing.s),
+        if (effectiveMethod != null)
+          _InvitationDetailRow(
+            label: l10n.calendarInvitationMethodLabel,
+            value: _calendarMethodLabel(l10n, effectiveMethod),
           ),
+        if (sequence != null) ...[
+          if (effectiveMethod != null) SizedBox(height: context.spacing.xs),
+          _InvitationDetailRow(
+            label: l10n.calendarInvitationSequenceLabel,
+            value: sequence!.toString(),
+          ),
+        ],
+        if (entries.isNotEmpty) ...[
+          SizedBox(height: context.spacing.xs),
+          Text(
+            l10n.calendarInvitationRequestStatusLabel.toUpperCase(),
+            style: labelStyle,
+          ),
+          SizedBox(height: context.spacing.xxs),
+          ...entries.map(
+            (entry) => Padding(
+              padding: EdgeInsets.only(bottom: context.spacing.xxs),
+              child: _RequestStatusTile(entry: entry),
+            ),
+          ),
+        ],
       ],
     );
   }
 }
 
-class _ImportedParticipantsDetails extends StatelessWidget {
-  const _ImportedParticipantsDetails({
+class CalendarImportedParticipants extends StatelessWidget {
+  const CalendarImportedParticipants({
+    super.key,
     required this.organizer,
     required this.attendees,
   });

@@ -161,11 +161,13 @@ class _UnregisterFormState extends State<UnregisterForm> {
                   SizedBox(height: spacing.l),
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: spacing.s),
-                    child: AxiButton.destructive(
-                      widthBehavior: AxiButtonWidth.expand,
-                      loading: loading,
-                      onPressed: loading ? null : () => _onPressed(context),
-                      child: Text(context.l10n.profileDeleteAccount),
+                    child: AxiFormActions(
+                      primaryAction: AxiButton.destructive(
+                        widthBehavior: context.dialogSubmitWidth,
+                        loading: loading,
+                        onPressed: loading ? null : () => _onPressed(context),
+                        child: Text(context.l10n.profileDeleteAccount),
+                      ),
                     ),
                   ),
                 ],

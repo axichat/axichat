@@ -167,19 +167,18 @@ class _AddToFolderSheetState extends State<_AddToFolderSheet> {
               previous.collectionActionState != current.collectionActionState,
           builder: (context, chatState) {
             return AxiSheetActions(
-              children: [
-                Expanded(
-                  child: AxiButton.outline(
-                    onPressed:
-                        chatState.collectionActionState
-                            is ChatCollectionActionLoading
-                        ? null
-                        : () => unawaited(_createFolder()),
-                    widthBehavior: AxiButtonWidth.expand,
-                    child: Text(l10n.folderCreateTitle),
-                  ),
-                ),
-              ],
+              primaryAction: AxiButton.outline(
+                onPressed:
+                    chatState.collectionActionState
+                        is ChatCollectionActionLoading
+                    ? null
+                    : () => unawaited(_createFolder()),
+                widthBehavior: context.isMobilePlatform
+                    ? AxiButtonWidth.expand
+                    : AxiButtonWidth.fit,
+                child: Text(l10n.folderCreateTitle),
+              ),
+              children: const [],
             );
           },
         ),
@@ -329,17 +328,14 @@ class _ContactFolderRuleSheetState extends State<_ContactFolderRuleSheet> {
                   address: widget.address,
                 );
             return AxiSheetActions(
-              children: [
-                Expanded(
-                  child: AxiButton.outline(
-                    onPressed: loading
-                        ? null
-                        : () => unawaited(_createFolder()),
-                    widthBehavior: AxiButtonWidth.expand,
-                    child: Text(l10n.folderCreateTitle),
-                  ),
-                ),
-              ],
+              primaryAction: AxiButton.outline(
+                onPressed: loading ? null : () => unawaited(_createFolder()),
+                widthBehavior: context.isMobilePlatform
+                    ? AxiButtonWidth.expand
+                    : AxiButtonWidth.fit,
+                child: Text(l10n.folderCreateTitle),
+              ),
+              children: const [],
             );
           },
         ),
@@ -684,7 +680,7 @@ class _FolderCreateDialogState extends State<_FolderCreateDialog> {
             actionState.action == FoldersActionType.createFolder &&
             actionState.reason == FoldersFailureReason.createFailed;
         return AxiInputDialog(
-          primaryButtonWidth: AxiButtonWidth.expand,
+          primaryButtonWidth: context.dialogSubmitWidth,
           title: Text(l10n.folderCreateTitle),
           maxWidth: context.sizing.authFormMaxWidth,
           callbackText: l10n.folderCreateAction,

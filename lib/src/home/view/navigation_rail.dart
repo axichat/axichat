@@ -93,7 +93,10 @@ double _minimumListWidth(BuildContext context, HomeTab? tab) {
   }
   final l10n = context.l10n;
   final spacing = context.spacing;
-  final iconSize = IconTheme.of(context).size ?? sizing.menuItemIconSize;
+  final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
+  final iconSize = desktop
+      ? sizing.iconButtonIconSize
+      : IconTheme.of(context).size ?? sizing.menuItemIconSize;
   final List<String> labels;
   final double iconsWidth;
   if (tab == HomeTab.contacts) {
@@ -118,7 +121,8 @@ double _minimumListWidth(BuildContext context, HomeTab? tab) {
     iconsWidth =
         sizing.menuItemIconSize + iconSize + sizing.buttonHeightRegular;
   }
-  const size = AxiButtonSize.regular;
+  final size = desktop ? AxiButtonSize.toolbar : AxiButtonSize.regular;
+  final edgeInset = desktop ? spacing.xs * 2 : 0.0;
   final labelsWidth = labels.fold<double>(
     0,
     (width, text) =>
@@ -133,7 +137,8 @@ double _minimumListWidth(BuildContext context, HomeTab? tab) {
   final rowWidth =
       labelsWidth +
       iconsWidth +
-      labels.length * (size.padding(spacing).horizontal + size.gap(spacing)) +
+      labels.length *
+          (size.padding(spacing).horizontal + edgeInset + size.gap(spacing)) +
       spacing.s * 2;
   return math.max(
     sizing.desktopPrimaryPaneMinWidth,
@@ -172,7 +177,10 @@ class _AccessibilityFindActionRailItem extends StatelessWidget {
     final l10n = context.l10n;
     final button = AxiListButton(
       semanticLabel: l10n.accessibilityActionsLabel,
-      padding: EdgeInsets.all(context.spacing.s),
+      padding: EdgeInsets.symmetric(
+        horizontal: AxiNavigationRail.itemInset(context),
+        vertical: context.spacing.s,
+      ),
       leading: AxiRailIcon(LucideIcons.lifeBuoy, collapsed: collapsed),
       onPressed: () => locate<AccessibilityActionBloc>().add(
         const AccessibilityMenuOpened(),
@@ -242,13 +250,14 @@ class _ProfileRailItem extends StatelessWidget {
     final textTheme = context.textTheme;
     return BlocBuilder<ProfileCubit, ProfileState>(
       builder: (context, state) {
+        final inset = AxiNavigationRail.itemInset(context);
         final button = AxiListButton(
           selected: selected,
           semanticLabel: label,
           padding: EdgeInsetsDirectional.fromSTEB(
-            spacing.xs,
+            inset - spacing.xs,
             spacing.s,
-            spacing.s,
+            inset,
             spacing.s,
           ),
           leading: SelfAxiAvatar(size: sizing.buttonHeightSm),

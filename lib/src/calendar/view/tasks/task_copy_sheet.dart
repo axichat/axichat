@@ -85,7 +85,9 @@ class _CalendarTaskCopyDecisionSheetState
       header: header,
       footer: AxiSheetActions(
         primaryAction: AxiButton.primary(
-          widthBehavior: AxiButtonWidth.expand,
+          widthBehavior: context.isMobilePlatform
+              ? AxiButtonWidth.expand
+              : AxiButtonWidth.fit,
           onPressed: _handleConfirmPressed,
           leading: Icon(
             _taskCopyConfirmIcon,

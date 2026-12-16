@@ -729,7 +729,6 @@ class _QuickAddModalContent extends StatelessWidget {
                     child: TaskChecklist(
                       enabled: !isSubmitting,
                       controller: checklistController,
-                      showDivider: false,
                       showHeader: false,
                     ),
                   ),
@@ -1072,24 +1071,23 @@ class _QuickAddActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final bool disabled = isSubmitting || !canSubmit;
+    final mobile = context.isMobilePlatform;
+    final cancel = TaskSecondaryButton(
+      label: l10n.calendarCancel,
+      onPressed: isSubmitting ? null : onCancel,
+      widthBehavior: mobile ? AxiButtonWidth.expand : AxiButtonWidth.fit,
+    );
+    final submit = TaskPrimaryButton(
+      label: l10n.commonAdd,
+      onPressed: disabled ? null : onSubmit,
+      isBusy: isSubmitting,
+      widthBehavior: context.dialogSubmitWidth,
+    );
     return AxiSheetActions(
-      gap: context.spacing.m,
+      gap: mobile ? context.spacing.m : context.spacing.s,
       children: [
-        Expanded(
-          child: TaskSecondaryButton(
-            label: l10n.calendarCancel,
-            onPressed: isSubmitting ? null : onCancel,
-            widthBehavior: AxiButtonWidth.expand,
-          ),
-        ),
-        Expanded(
-          child: TaskPrimaryButton(
-            label: l10n.commonAdd,
-            onPressed: disabled ? null : onSubmit,
-            isBusy: isSubmitting,
-            widthBehavior: AxiButtonWidth.expand,
-          ),
-        ),
+        mobile ? Expanded(child: cancel) : cancel,
+        mobile ? Expanded(child: submit) : submit,
       ],
     );
   }

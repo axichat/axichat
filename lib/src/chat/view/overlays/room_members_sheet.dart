@@ -1525,7 +1525,7 @@ class _NicknameSheetState extends State<_NicknameSheet> {
     final l10n = context.l10n;
     final Widget actions = AxiDialogActions(
       primaryAction: AxiButton.primary(
-        widthBehavior: AxiButtonWidth.expand,
+        widthBehavior: context.dialogSubmitWidth,
         onPressed: _submission == null ? _submit : null,
         loading: _submission != null,
         child: Text(l10n.mucUpdateNickname),

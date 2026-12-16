@@ -78,7 +78,8 @@ class _ChatsFilterButtonState extends State<ChatsFilterButton> {
           final iconSize = sizing.menuItemIconSize;
           Widget trigger;
           if (widget.compact) {
-            trigger = AxiIconButton.outline(
+            trigger = AxiIconButton.raw(
+              variant: AxiIconButtonVariant.toolbar(context),
               iconData: LucideIcons.funnel,
               iconSize: iconSize,
               semanticLabel: tooltip,
@@ -259,7 +260,8 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
                   ],
                 ),
               )
-            : AxiIconButton.outline(
+            : AxiIconButton.raw(
+                variant: AxiIconButtonVariant.toolbar(context),
                 iconData: LucideIcons.atSign,
                 semanticLabel: tooltip,
                 tooltip: tooltip,

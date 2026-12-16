@@ -201,7 +201,7 @@ class ChatCutoutComposer extends StatelessWidget {
                 ShadSeparator.horizontal(
                   thickness: context.borderSide.width,
                   color: context.borderSide.color,
-                  margin: padding.copyWith(top: 0, bottom: 0),
+                  margin: EdgeInsets.zero,
                 ),
               ],
               FocusTraversalOrder(

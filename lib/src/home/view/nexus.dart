@@ -35,8 +35,8 @@ class _NexusState extends State<Nexus> {
       GlobalKey<_HomeSearchPanelState>();
   _HomeDemoPhase _demoPhase = _HomeDemoPhase.idle;
 
-  void toggleSearchFromKeyboard() =>
-      _searchPanelKey.currentState?.toggleFromKeyboard();
+  void toggleSearchWithFocus() =>
+      _searchPanelKey.currentState?.toggleSearchWithFocus();
 
   void _triggerDemoInteractivePhase() {
     if (_demoPhase != _HomeDemoPhase.idle) return;
@@ -233,7 +233,16 @@ class _NexusScaffold extends StatelessWidget {
                   tabs: tabs,
                   active: active,
                 ),
-                Expanded(child: tabViews),
+                Expanded(
+                  child: ListenableBuilder(
+                    listenable: controller,
+                    builder: (context, child) => _HomeListArea(
+                      tab: tabs[controller.index].id,
+                      child: child!,
+                    ),
+                    child: tabViews,
+                  ),
+                ),
                 bottomArea,
               ],
             ),
@@ -337,19 +346,55 @@ class _DraftsDestinationState extends State<DraftsDestination> {
           active: widget.active,
         ),
         Expanded(
-          child:
-              widget.navPlacement == NavPlacement.rail ||
-                  EnvScope.of(context).isDesktopPlatform
-              ? _HomeListPane(tab: widget.tab)
-              : Scaffold(
-                  body: AxiPullToRefresh(
-                    onRefresh: () => _refreshHomeList(context, HomeTab.drafts),
-                    child: widget.tab.body,
+          child: _HomeListArea(
+            tab: widget.tab.id,
+            child:
+                widget.navPlacement == NavPlacement.rail ||
+                    EnvScope.of(context).isDesktopPlatform
+                ? _HomeListPane(tab: widget.tab)
+                : Scaffold(
+                    body: AxiPullToRefresh(
+                      onRefresh: () =>
+                          _refreshHomeList(context, HomeTab.drafts),
+                      child: widget.tab.body,
+                    ),
+                    floatingActionButton: widget.tab.fab,
                   ),
-                  floatingActionButton: widget.tab.fab,
-                ),
+          ),
         ),
       ],
+    ),
+  );
+}
+
+double _homeListInset(BuildContext context, HomeTab? tab, double width) {
+  if (!const {
+        HomeTab.contacts,
+        HomeTab.drafts,
+        HomeTab.spam,
+        HomeTab.unknownSenders,
+      }.contains(tab) ||
+      !EnvScope.of(context).isDesktopPlatform) {
+    return 0;
+  }
+  final sizing = context.sizing;
+  final limit = sizing.desktopPrimaryPaneMinWidth + sizing.desktopListMaxWidth;
+  return math.max(0, (width - limit) / 2);
+}
+
+class _HomeListArea extends StatelessWidget {
+  const _HomeListArea({required this.tab, required this.child});
+
+  final HomeTab? tab;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: _homeListInset(context, tab, constraints.maxWidth),
+      ),
+      child: child,
     ),
   );
 }
@@ -470,7 +515,9 @@ List<AppBarActionItem> _createNexusHeaderActions(
       enabled: searchPresentation.available || searchState.active,
       label: searchState.active ? l10n.chatSearchClose : l10n.commonSearch,
       iconData: LucideIcons.search,
-      onPressed: () => locate<HomeBloc>().add(const HomeSearchToggled()),
+      onPressed: EnvScope.of(context).isDesktopPlatform
+          ? () => Actions.invoke(context, const ToggleSearchIntent())
+          : () => locate<HomeBloc>().add(const HomeSearchToggled()),
     ),
   ];
 }
@@ -508,9 +555,11 @@ class _NexusHeaderBody extends StatelessWidget {
         final filterWidth = showAccountFilter
             ? sizing.iconButtonTapTarget + spacing.xs
             : 0.0;
+        final inset =
+            spacing.m + _homeListInset(context, tab?.id, constraints.maxWidth);
         final toolbarSpace =
             constraints.maxWidth -
-            spacing.m * 2 -
+            inset * 2 -
             spacing.s -
             statusWidth -
             filterWidth;
@@ -551,6 +600,8 @@ class _NexusHeaderBody extends StatelessWidget {
         const status = _TransportStatusChips(showLabels: false);
         return AxiAppBar(
           showTitle: false,
+          startInset: inset,
+          endInset: inset,
           leading: buttonSpace < sizing.iconButtonTapTarget
               ? Column(
                   mainAxisSize: MainAxisSize.min,
@@ -601,6 +652,7 @@ class _TransportStatusChips extends StatelessWidget {
             iconsOnly: !showLabels,
             showTransportLabels:
                 showLabels &&
+                EnvScope.of(context).isDesktopPlatform &&
                 constraints.maxWidth >=
                     context.sizing.desktopPrimaryPaneMinWidth,
             xmppState: connectionState,

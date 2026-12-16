@@ -13,6 +13,7 @@ import 'package:axichat/src/authentication/view/change_password_form.dart';
 import 'package:axichat/src/authentication/view/unregister_form.dart';
 import 'package:axichat/src/attachments/view/attachment_gallery_screen.dart';
 import 'package:axichat/src/common/capability.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
@@ -210,6 +211,33 @@ class _ProfileBodyState extends State<_ProfileBody>
     navigator.pop<void>();
   }
 
+  Future<void> _jumpTo(BuildContext menuContext, FocusNode target) async {
+    final duration = menuContext.reduceOrnamentalMotion
+        ? Duration.zero
+        : baseAnimationDuration;
+    if (_profileRoute != ProfilePage.main) {
+      final route = ModalRoute.of(menuContext);
+      if (route == null || !route.isCurrent) return;
+      _popSubpage();
+      await route.completed;
+      if (!mounted || _profileRoute != ProfilePage.main) return;
+    }
+    final heading = target.context;
+    if (heading == null || !target.canRequestFocus || !heading.mounted) return;
+    target.requestFocus();
+    await Scrollable.ensureVisible(
+      heading,
+      duration: duration,
+      curve: _profileFadeCurve,
+    );
+    if (mounted &&
+        heading.mounted &&
+        target.hasPrimaryFocus &&
+        Scrollable.of(heading).position.extentAfter == 0) {
+      _visibleSection.value = target;
+    }
+  }
+
   void _handlePageRemoved(Page<Object?> page) {
     if (!mounted ||
         _profileRoute == ProfilePage.main ||
@@ -241,137 +269,203 @@ class _ProfileBodyState extends State<_ProfileBody>
         return BlocBuilder<ConnectivityCubit, ConnectivityState>(
           builder: (context, connectivityState) {
             final colors = context.colorScheme;
-            final spacing = context.spacing;
             final sizing = context.sizing;
             final demoOffline = connectivityState.demoOffline;
             final profileSidebarColor = colors.background;
-            final subpage = switch (_profileRoute) {
-              ProfilePage.main => null,
-              ProfilePage.avatar => AvatarEditorScreen(
-                locate: widget.locate,
-                onBack: _popSubpage,
-              ),
-              ProfilePage.blocklist => BlocProvider.value(
-                value: widget.locate<BlocklistCubit>(),
-                child: const BlocklistScreen(),
-              ),
-              ProfilePage.archives => ArchivesScreen(locate: widget.locate),
-              ProfilePage.accountRecovery => const _ProfileFormPage(
-                child: AccountRecoverySettingsPage(active: true),
-              ),
-              ProfilePage.attachments => AttachmentGalleryScreen(
-                locate: widget.locate,
-                onBack: _popSubpage,
-              ),
-              ProfilePage.changePassword => const _ProfileFormPage(
-                child: ChangePasswordForm(),
-              ),
-              ProfilePage.delete => const _ProfileFormPage(
-                child: UnregisterForm(),
-              ),
-              ProfilePage.externalEmailAccounts => ExternalEmailAccountsPage(
-                pageBuilder: (title, body) => _ProfilePageScaffold(
-                  title: title,
-                  onBack: _popSubpage,
-                  demoOffline: demoOffline,
-                  backgroundColor: profileSidebarColor,
-                  body: SafeArea(
-                    top: false,
-                    child: _ProfileFormPage(
-                      padding: EdgeInsets.symmetric(vertical: spacing.l),
-                      child: body,
-                    ),
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final emailEnabled = context
+                    .watch<SettingsCubit>()
+                    .state
+                    .endpointConfig
+                    .smtpEnabled;
+                final l10n = context.l10n;
+                final sections = [
+                  (_settingsAnchors.important, l10n.settingsSectionImportant),
+                  (_settingsAnchors.account, l10n.settingsSectionAccount),
+                  (_settingsAnchors.data, l10n.settingsSectionData),
+                  (_settingsAnchors.appearance, l10n.settingsSectionAppearance),
+                  (
+                    _settingsAnchors.notifications,
+                    l10n.settingsSectionNotifications,
                   ),
-                ),
-              ),
-              ProfilePage.linkedXmppAccounts => LinkedXmppAccountsPage(
-                pageBuilder: (title, body) => _ProfilePageScaffold(
-                  title: title,
-                  onBack: _popSubpage,
-                  demoOffline: demoOffline,
-                  backgroundColor: profileSidebarColor,
-                  body: SafeArea(
-                    top: false,
-                    child: _ProfileFormPage(
-                      padding: EdgeInsets.symmetric(vertical: spacing.l),
-                      child: body,
+                  (_settingsAnchors.security, l10n.settingsSectionSecurity),
+                  (_settingsAnchors.chatPreferences, l10n.settingsSectionChats),
+                  if (emailEnabled)
+                    (
+                      _settingsAnchors.emailPreferences,
+                      l10n.settingsSectionEmail,
                     ),
+                  (_settingsAnchors.about, l10n.settingsSectionAbout),
+                ];
+                final sidebarSpace =
+                    constraints.maxWidth -
+                    sizing.profileWideSettingsMinWidth -
+                    context.borderSide.width;
+                final sidebarWidth =
+                    sidebarSpace < sizing.profileWideSidebarMinWidth
+                    ? null
+                    : sidebarSpace.clamp(
+                        sizing.profileWideSidebarMinWidth,
+                        sizing.profileWideSidebarMaxWidth,
+                      );
+                final splitForm =
+                    EnvScope.maybeOf(context)?.isDesktopPlatform == true &&
+                    constraints.maxWidth >=
+                        sizing.profileWideSidebarMaxWidth +
+                            context.borderSide.width +
+                            sizing.profileCompactMaxWidth &&
+                    switch (_profileRoute) {
+                      ProfilePage.accountRecovery ||
+                      ProfilePage.changePassword ||
+                      ProfilePage.delete ||
+                      ProfilePage.linkedXmppAccounts ||
+                      ProfilePage.externalEmailAccounts => true,
+                      _ => false,
+                    };
+                final card = _ProfileCardSection(
+                  connectivityState: connectivityState,
+                  demoOffline: demoOffline,
+                  isWideLayout: sidebarWidth != null,
+                  locate: widget.locate,
+                  onNavigate: _setRoute,
+                );
+
+                final sidebar = _ProfileSidebar(
+                  card: card,
+                  jumpMenu: _SettingsJumpMenu(
+                    sections: sections,
+                    visibleSection: _visibleSection,
+                    selected: splitForm ? _settingsAnchors.account : null,
+                    onSelected: _jumpTo,
                   ),
-                ),
-              ),
-            };
-            final Widget mainPage = _ProfilePageScaffold(
-              demoOffline: demoOffline,
-              backgroundColor: profileSidebarColor,
-              body: SafeArea(
-                top: false,
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final sidebarSpace =
-                        constraints.maxWidth -
-                        sizing.profileWideSettingsMinWidth -
-                        context.borderSide.width;
-                    return _ProfileMainView(
-                      sidebarWidth:
-                          sidebarSpace < sizing.profileWideSidebarMinWidth
-                          ? null
-                          : sidebarSpace.clamp(
-                              sizing.profileWideSidebarMinWidth,
-                              sizing.profileWideSidebarMaxWidth,
-                            ),
-                      connectivityState: connectivityState,
-                      demoOffline: demoOffline,
-                      applicationVersion: _applicationVersion,
-                      githubStarCount: profileState.githubStarCount,
-                      sidebarColor: profileSidebarColor,
-                      settingsScrollKey: _settingsScrollKey,
-                      settingsAnchors: _settingsAnchors,
-                      settingsScrollController: _settingsScrollController,
-                      visibleSection: _visibleSection,
-                      linkedXmppAccountsAvailable:
-                          widget.linkedXmppAccountsAvailable,
-                      locate: widget.locate,
-                      onNavigate: _setRoute,
-                    );
-                  },
-                ),
-              ),
-            );
-            final Widget? routedSubpage = subpage == null
-                ? null
-                : {
-                    ProfilePage.attachments,
-                    ProfilePage.avatar,
-                    ProfilePage.blocklist,
-                    ProfilePage.archives,
-                    ProfilePage.linkedXmppAccounts,
-                    ProfilePage.externalEmailAccounts,
-                  }.contains(_profileRoute)
-                ? subpage
-                : _ProfilePageScaffold(
+                );
+                final formSidebar = splitForm ? sidebar : null;
+                final subpage = switch (_profileRoute) {
+                  ProfilePage.main => null,
+                  ProfilePage.avatar => AvatarEditorScreen(
+                    locate: widget.locate,
                     onBack: _popSubpage,
-                    demoOffline: demoOffline,
-                    backgroundColor: profileSidebarColor,
-                    body: SafeArea(top: false, child: subpage),
-                  );
-            return NavigatorPopHandler<void>(
-              onPopWithResult: (_) =>
-                  _profileNavigatorKey.currentState?.maybePop(),
-              child: Navigator(
-                key: _profileNavigatorKey,
-                onDidRemovePage: _handlePageRemoved,
-                pages: <Page<void>>[
-                  MaterialPage<void>(
-                    key: const ValueKey<ProfilePage>(ProfilePage.main),
-                    child: mainPage,
                   ),
-                  if (routedSubpage != null)
-                    AxiPage<void>(
-                      key: ValueKey<ProfilePage>(_profileRoute),
-                      child: routedSubpage,
+                  ProfilePage.blocklist => BlocProvider.value(
+                    value: widget.locate<BlocklistCubit>(),
+                    child: const BlocklistScreen(),
+                  ),
+                  ProfilePage.archives => ArchivesScreen(locate: widget.locate),
+                  ProfilePage.accountRecovery => _ProfileFormPage(
+                    sidebar: formSidebar,
+                    child: const AccountRecoverySettingsPage(active: true),
+                  ),
+                  ProfilePage.attachments => AttachmentGalleryScreen(
+                    locate: widget.locate,
+                    onBack: _popSubpage,
+                  ),
+                  ProfilePage.changePassword => _ProfileFormPage(
+                    sidebar: formSidebar,
+                    child: const ChangePasswordForm(),
+                  ),
+                  ProfilePage.delete => _ProfileFormPage(
+                    sidebar: formSidebar,
+                    child: const UnregisterForm(),
+                  ),
+                  ProfilePage.externalEmailAccounts =>
+                    ExternalEmailAccountsPage(
+                      pageBuilder: (title, body) => _ProfilePageScaffold(
+                        title: title,
+                        onBack: _popSubpage,
+                        demoOffline: demoOffline,
+                        backgroundColor: profileSidebarColor,
+                        body: SafeArea(
+                          top: false,
+                          child: _ProfileFormPage(
+                            sidebar: formSidebar,
+                            linkedAccounts: true,
+                            child: body,
+                          ),
+                        ),
+                      ),
                     ),
-                ],
-              ),
+                  ProfilePage.linkedXmppAccounts => LinkedXmppAccountsPage(
+                    pageBuilder: (title, body) => _ProfilePageScaffold(
+                      title: title,
+                      onBack: _popSubpage,
+                      demoOffline: demoOffline,
+                      backgroundColor: profileSidebarColor,
+                      body: SafeArea(
+                        top: false,
+                        child: _ProfileFormPage(
+                          sidebar: formSidebar,
+                          linkedAccounts: true,
+                          child: body,
+                        ),
+                      ),
+                    ),
+                  ),
+                };
+                final Widget mainPage = _ProfilePageScaffold(
+                  demoOffline: demoOffline,
+                  backgroundColor: profileSidebarColor,
+                  body: SafeArea(
+                    top: false,
+                    child: _ProfileColumns(
+                      sidebarWidth: sidebarWidth,
+                      sidebar: splitForm ? null : sidebar,
+                      child: _ProfileMainView(
+                        isWideLayout: sidebarWidth != null,
+                        card: card,
+                        sections: sections,
+                        applicationVersion: _applicationVersion,
+                        githubStarCount: profileState.githubStarCount,
+                        sidebarColor: profileSidebarColor,
+                        settingsScrollKey: _settingsScrollKey,
+                        settingsAnchors: _settingsAnchors,
+                        settingsScrollController: _settingsScrollController,
+                        visibleSection: _visibleSection,
+                        linkedXmppAccountsAvailable:
+                            widget.linkedXmppAccountsAvailable,
+                        locate: widget.locate,
+                        onNavigate: _setRoute,
+                      ),
+                    ),
+                  ),
+                );
+                final Widget? routedSubpage = subpage == null
+                    ? null
+                    : {
+                        ProfilePage.attachments,
+                        ProfilePage.avatar,
+                        ProfilePage.blocklist,
+                        ProfilePage.archives,
+                        ProfilePage.linkedXmppAccounts,
+                        ProfilePage.externalEmailAccounts,
+                      }.contains(_profileRoute)
+                    ? subpage
+                    : _ProfilePageScaffold(
+                        onBack: _popSubpage,
+                        demoOffline: demoOffline,
+                        backgroundColor: profileSidebarColor,
+                        body: SafeArea(top: false, child: subpage),
+                      );
+                return NavigatorPopHandler<void>(
+                  onPopWithResult: (_) =>
+                      _profileNavigatorKey.currentState?.maybePop(),
+                  child: Navigator(
+                    key: _profileNavigatorKey,
+                    onDidRemovePage: _handlePageRemoved,
+                    pages: <Page<void>>[
+                      MaterialPage<void>(
+                        key: const ValueKey<ProfilePage>(ProfilePage.main),
+                        child: mainPage,
+                      ),
+                      if (routedSubpage != null)
+                        AxiPage<void>(
+                          key: ValueKey<ProfilePage>(_profileRoute),
+                          child: routedSubpage,
+                        ),
+                    ],
+                  ),
+                );
+              },
             );
           },
         );
@@ -463,11 +557,71 @@ class _ProfilePageScaffold extends StatelessWidget {
   }
 }
 
+class _ProfileColumns extends StatelessWidget {
+  const _ProfileColumns({
+    required this.sidebarWidth,
+    required this.sidebar,
+    required this.child,
+  });
+
+  final double? sidebarWidth;
+  final Widget? sidebar;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (sidebarWidth != null) ...[
+        SizedBox(width: sidebarWidth, child: sidebar),
+        Container(
+          width: context.borderSide.width,
+          color: context.colorScheme.border,
+        ),
+      ],
+      Expanded(child: child),
+    ],
+  );
+}
+
+class _ProfileSidebar extends StatelessWidget {
+  const _ProfileSidebar({required this.card, required this.jumpMenu});
+
+  final Widget card;
+  final Widget jumpMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    final sidebarPadding = EdgeInsets.all(context.spacing.m);
+    return ColoredBox(
+      color: context.colorScheme.background,
+      child: FocusTraversalGroup(
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: sidebarPadding,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [const UpdateStatusBanner(), card],
+                ),
+              ),
+              const AxiModalEdgeDivider(),
+              Padding(padding: sidebarPadding, child: jumpMenu),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ProfileMainView extends StatelessWidget {
   const _ProfileMainView({
-    required this.sidebarWidth,
-    required this.connectivityState,
-    required this.demoOffline,
+    required this.isWideLayout,
+    required this.card,
+    required this.sections,
     required this.applicationVersion,
     required this.githubStarCount,
     required this.sidebarColor,
@@ -480,9 +634,9 @@ class _ProfileMainView extends StatelessWidget {
     required this.onNavigate,
   });
 
-  final double? sidebarWidth;
-  final ConnectivityState connectivityState;
-  final bool demoOffline;
+  final bool isWideLayout;
+  final Widget card;
+  final List<(FocusNode, String)> sections;
   final String? applicationVersion;
   final int? githubStarCount;
   final Color sidebarColor;
@@ -498,32 +652,6 @@ class _ProfileMainView extends StatelessWidget {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final emailEnabled = context
-        .watch<SettingsCubit>()
-        .state
-        .endpointConfig
-        .smtpEnabled;
-    final l10n = context.l10n;
-    final sections = [
-      (settingsAnchors.important, l10n.settingsSectionImportant),
-      (settingsAnchors.account, l10n.settingsSectionAccount),
-      (settingsAnchors.data, l10n.settingsSectionData),
-      (settingsAnchors.appearance, l10n.settingsSectionAppearance),
-      (settingsAnchors.notifications, l10n.settingsSectionNotifications),
-      (settingsAnchors.security, l10n.settingsSectionSecurity),
-      (settingsAnchors.chatPreferences, l10n.settingsSectionChats),
-      if (emailEnabled)
-        (settingsAnchors.emailPreferences, l10n.settingsSectionEmail),
-      (settingsAnchors.about, l10n.settingsSectionAbout),
-    ];
-    final isWideLayout = sidebarWidth != null;
-    final card = _ProfileCardSection(
-      connectivityState: connectivityState,
-      demoOffline: demoOffline,
-      isWideLayout: isWideLayout,
-      locate: locate,
-      onNavigate: onNavigate,
-    );
     final settings = NotificationListener<Notification>(
       onNotification: (notification) {
         final metrics = switch (notification) {
@@ -571,72 +699,21 @@ class _ProfileMainView extends StatelessWidget {
                 ),
                 SizedBox(height: spacing.s),
               ],
-              Align(
-                alignment: AlignmentDirectional.topStart,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: sizing.desktopListMaxWidth,
-                  ),
-                  child: _SettingsPanel(
-                    isWideLayout: isWideLayout,
-                    applicationVersion: applicationVersion,
-                    githubStarCount: githubStarCount,
-                    anchors: settingsAnchors,
-                    linkedXmppAccountsAvailable: linkedXmppAccountsAvailable,
-                    locate: locate,
-                    onNavigate: onNavigate,
-                  ),
-                ),
+              _SettingsPanel(
+                isWideLayout: isWideLayout,
+                applicationVersion: applicationVersion,
+                githubStarCount: githubStarCount,
+                anchors: settingsAnchors,
+                linkedXmppAccountsAvailable: linkedXmppAccountsAvailable,
+                locate: locate,
+                onNavigate: onNavigate,
               ),
             ],
           ),
         ),
       ),
     );
-    if (!isWideLayout) {
-      return settings;
-    }
-    final sidebarPadding = EdgeInsets.all(spacing.m);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          width: sidebarWidth,
-          child: ColoredBox(
-            color: sidebarColor,
-            child: FocusTraversalGroup(
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: sidebarPadding,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [const UpdateStatusBanner(), card],
-                      ),
-                    ),
-                    const AxiModalEdgeDivider(),
-                    Padding(
-                      padding: sidebarPadding,
-                      child: _SettingsJumpMenu(
-                        sections: sections,
-                        visibleSection: visibleSection,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-        Container(
-          width: context.borderSide.width,
-          color: context.colorScheme.border,
-        ),
-        Expanded(child: settings),
-      ],
-    );
+    return settings;
   }
 
   void _trackSection(
@@ -701,90 +778,77 @@ class _ProfileCardSection extends StatelessWidget {
         final statusFieldMaxWidth = isWideLayout
             ? sizing.profileHeaderWideMaxWidth
             : sizing.profileHeaderCompactMaxWidth;
-        final header = Align(
-          alignment: isWideLayout
-              ? AlignmentDirectional.centerStart
-              : Alignment.center,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: statusFieldMaxWidth),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                _EditableAvatarButton(
-                  onTap: () => onNavigate(ProfilePage.avatar),
-                ),
-                SizedBox(width: spacing.m),
-                Flexible(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Hero(
-                        tag: 'title',
-                        child: Material(
-                          color: Colors.transparent,
+        final header = ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: statusFieldMaxWidth),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              _EditableAvatarButton(
+                onTap: () => onNavigate(ProfilePage.avatar),
+              ),
+              SizedBox(width: spacing.m),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Hero(
+                      tag: 'title',
+                      child: Material(
+                        color: Colors.transparent,
+                        child: Text(
+                          profileState.username,
+                          style: usernameStyle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: spacing.xs),
+                    SelectionArea(
+                      child: AxiTooltip(
+                        builder: (_) => ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: sizing.menuMaxWidth,
+                          ),
                           child: Text(
-                            profileState.username,
-                            style: usernameStyle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            l10n.profileJidDescription,
+                            textAlign: TextAlign.left,
                           ),
                         ),
-                      ),
-                      SizedBox(height: spacing.xs),
-                      SelectionArea(
-                        child: AxiTooltip(
-                          builder: (_) => ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: sizing.menuMaxWidth,
-                            ),
+                        child: Hero(
+                          tag: 'subtitle',
+                          child: Material(
+                            color: Colors.transparent,
                             child: Text(
-                              l10n.profileJidDescription,
-                              textAlign: TextAlign.left,
-                            ),
-                          ),
-                          child: Hero(
-                            tag: 'subtitle',
-                            child: Material(
-                              color: Colors.transparent,
-                              child: Text(
-                                profileState.jid,
-                                style: subtitleStyle,
-                                overflow: TextOverflow.ellipsis,
-                                maxLines: 2,
-                              ),
+                              profileState.jid,
+                              style: subtitleStyle,
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 2,
                             ),
                           ),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         );
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: isWideLayout ? spacing.m : spacing.s * 3,
           children: [
             header,
-            Align(
-              alignment: isWideLayout
-                  ? AlignmentDirectional.centerStart
-                  : Alignment.center,
-              child: ConnectionStatusIndicators(
-                xmppState: connectionState,
-                emailState: _emailStateFor(
-                  connectivityState,
-                  demoOffline: demoOffline,
-                ),
-                emailEnabled: demoOffline
-                    ? true
-                    : connectivityState.emailEnabled,
-                networkUnavailable: connectivityState.isNetworkUnavailable,
-                showTransportLabels: true,
+            ConnectionStatusIndicators(
+              xmppState: connectionState,
+              emailState: _emailStateFor(
+                connectivityState,
+                demoOffline: demoOffline,
               ),
+              emailEnabled: demoOffline ? true : connectivityState.emailEnabled,
+              networkUnavailable: connectivityState.isNetworkUnavailable,
+              showTransportLabels: true,
             ),
           ],
         );
@@ -934,7 +998,6 @@ class _SettingsPanel extends StatelessWidget {
       singlePage: !isWideLayout,
       child: SettingsControls(
         showDivider: !isWideLayout,
-        fullWidthDividers: true,
         anchors: anchors,
         locate: locate,
         onAccountRecovery: () => onNavigate(ProfilePage.accountRecovery),
@@ -960,10 +1023,14 @@ class _SettingsJumpMenu extends StatelessWidget {
   const _SettingsJumpMenu({
     required this.sections,
     required this.visibleSection,
+    required this.selected,
+    required this.onSelected,
   });
 
   final List<(FocusNode, String)> sections;
   final ValueNotifier<FocusNode?> visibleSection;
+  final FocusNode? selected;
+  final void Function(BuildContext, FocusNode) onSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -979,10 +1046,9 @@ class _SettingsJumpMenu extends StatelessWidget {
               children: [
                 for (final (node, label) in sections)
                   AxiListButton(
-                    selected: current == null
-                        ? node == sections.first.$1
-                        : current == node,
-                    onPressed: () => _jumpTo(context, node),
+                    selected:
+                        node == (selected ?? current ?? sections.first.$1),
+                    onPressed: () => onSelected(context, node),
                     child: Text(label, textAlign: TextAlign.end),
                   ),
               ],
@@ -992,51 +1058,46 @@ class _SettingsJumpMenu extends StatelessWidget {
       },
     );
   }
-
-  Future<void> _jumpTo(BuildContext context, FocusNode target) async {
-    final heading = target.context;
-    if (heading == null || !target.canRequestFocus) return;
-    target.requestFocus();
-    await Scrollable.ensureVisible(
-      heading,
-      duration: context.reduceOrnamentalMotion
-          ? Duration.zero
-          : baseAnimationDuration,
-      curve: _profileFadeCurve,
-    );
-    if (context.mounted &&
-        heading.mounted &&
-        target.hasPrimaryFocus &&
-        Scrollable.of(heading).position.extentAfter == 0) {
-      visibleSection.value = target;
-    }
-  }
 }
 
 class _ProfileFormPage extends StatelessWidget {
-  const _ProfileFormPage({required this.child, this.padding});
+  const _ProfileFormPage({
+    required this.child,
+    required this.sidebar,
+    this.linkedAccounts = false,
+  });
+
+  final Widget? sidebar;
 
   final Widget child;
-  final EdgeInsetsGeometry? padding;
+  final bool linkedAccounts;
 
   @override
   Widget build(BuildContext context) {
     final sizing = context.sizing;
     final spacing = context.spacing;
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: sizing.composeWindowExpandedWidth,
-        ),
-        child: SingleChildScrollView(
-          padding:
-              padding ??
-              (EdgeInsets.symmetric(
-                horizontal: spacing.m,
-                vertical: spacing.l,
-              )),
-          child: child,
+    return _ProfileColumns(
+      sidebar: sidebar,
+      sidebarWidth: sidebar == null ? null : sizing.profileWideSidebarMaxWidth,
+      child: Align(
+        alignment: sidebar == null
+            ? Alignment.topCenter
+            : AlignmentDirectional.topStart,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: sidebar == null || linkedAccounts
+                ? sizing.composeWindowExpandedWidth
+                : sizing.authFormMaxWidth + spacing.xs * 2,
+          ),
+          child: SingleChildScrollView(
+            padding: linkedAccounts
+                ? EdgeInsets.symmetric(vertical: spacing.l)
+                : EdgeInsets.symmetric(
+                    horizontal: sidebar == null ? spacing.m : spacing.xs,
+                    vertical: spacing.l,
+                  ),
+            child: child,
+          ),
         ),
       ),
     );

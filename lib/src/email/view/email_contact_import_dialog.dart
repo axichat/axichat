@@ -157,7 +157,7 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
         final EmailContactImportFailureReason? failureReason =
             state is EmailContactImportFailure ? state.reason : null;
         return AxiInputDialog(
-          primaryButtonWidth: AxiButtonWidth.expand,
+          primaryButtonWidth: context.dialogSubmitWidth,
           disabledReason: context.contactOfflineReason,
           title: Text(l10n.emailContactsImportTitle),
           loading: loading,

@@ -502,8 +502,9 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
     final spacing = context.spacing;
     return AxiInputDialog(
       primaryButtonWidth: switch (_step) {
-        _RecoveryStep.method || _RecoveryStep.complete => AxiButtonWidth.expand,
-        _ => context.editorSubmitWidth,
+        _RecoveryStep.method ||
+        _RecoveryStep.complete => context.dialogSubmitWidth,
+        _ => AxiButtonWidth.fitWithProgress,
       },
       title: Text(context.l10n.recoveryTitle),
       loading: _loading,

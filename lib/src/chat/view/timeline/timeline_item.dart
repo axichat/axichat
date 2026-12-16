@@ -62,10 +62,11 @@ class _RelatedChatHistoryShelf extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
+    final inset = EdgeInsets.symmetric(horizontal: spacing.s);
     return Padding(
       padding: EdgeInsets.all(spacing.m),
       child: AxiModalSurface(
-        padding: EdgeInsets.all(spacing.s),
+        padding: EdgeInsets.symmetric(vertical: spacing.s),
         borderColor: _ChatHistoryFocusScope.highlightedOf(context)
             ? context.colorScheme.ring
             : context.borderSide.color,
@@ -73,29 +74,35 @@ class _RelatedChatHistoryShelf extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: spacing.s,
           children: [
-            Row(
-              children: [
-                Icon(
-                  LucideIcons.history,
-                  size: context.sizing.menuItemIconSize,
-                  color: context.colorScheme.mutedForeground,
-                ),
-                SizedBox(width: spacing.s),
-                Expanded(
-                  child: AxiSelectionArea(
-                    child: Text(
-                      context.l10n.chatLinkedRelatedHistory,
-                      style: context.textTheme.fieldLabel,
+            Padding(
+              padding: inset,
+              child: Row(
+                children: [
+                  Icon(
+                    LucideIcons.history,
+                    size: context.sizing.menuItemIconSize,
+                    color: context.colorScheme.mutedForeground,
+                  ),
+                  SizedBox(width: spacing.s),
+                  Expanded(
+                    child: AxiSelectionArea(
+                      child: Text(
+                        context.l10n.chatLinkedRelatedHistory,
+                        style: context.textTheme.fieldLabel,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             for (var index = 0; index < sources.length; index++) ...[
               if (index > 0) const AxiListDivider(),
-              _RelatedChatHistorySource(
-                source: sources[index],
-                peerDisplayName: peerDisplayName,
+              Padding(
+                padding: inset,
+                child: _RelatedChatHistorySource(
+                  source: sources[index],
+                  peerDisplayName: peerDisplayName,
+                ),
               ),
             ],
           ],
@@ -117,6 +124,11 @@ class _RelatedChatHistorySource extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
+    final viewHistory = AxiButton.ghost(
+      onPressed: () =>
+          unawaited(context.read<ChatsCubit>().openChat(jid: source.chatId)),
+      child: Text(context.l10n.chatLinkedViewHistory),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: spacing.xs,
@@ -173,12 +185,10 @@ class _RelatedChatHistorySource extends StatelessWidget {
             peerDisplayName: peerDisplayName,
           ),
         ],
-        AxiButton.ghost(
-          onPressed: () => unawaited(
-            context.read<ChatsCubit>().openChat(jid: source.chatId),
-          ),
-          child: Text(context.l10n.chatLinkedViewHistory),
-        ),
+        if (context.isMobilePlatform)
+          viewHistory
+        else
+          Align(alignment: AlignmentDirectional.centerEnd, child: viewHistory),
       ],
     );
   }

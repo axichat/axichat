@@ -116,7 +116,9 @@ class _ArchivesScreenState extends State<ArchivesScreen> {
                       alignment: Alignment.topCenter,
                       child: ConstrainedBox(
                         constraints: BoxConstraints(
-                          maxWidth: sizing.desktopListMaxWidth,
+                          maxWidth: desktop
+                              ? sizing.desktopListMaxWidth
+                              : double.infinity,
                         ),
                         child: AxiPullToRefresh(
                           enabled: !desktop,

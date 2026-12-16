@@ -202,11 +202,16 @@ class _LinkedXmppAccountList extends StatelessWidget {
                 ),
             ],
           ),
-        AxiButton.primary(
-          leading: Icon(LucideIcons.plus, size: sizing.menuItemIconSize),
-          widthBehavior: AxiButtonWidth.expand,
-          onPressed: state.busy ? null : onAdd,
-          child: Text(context.l10n.linkedXmppAddAccount),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: AxiButton.primary(
+            leading: Icon(LucideIcons.plus, size: sizing.menuItemIconSize),
+            widthBehavior: context.isMobilePlatform
+                ? AxiButtonWidth.expand
+                : AxiButtonWidth.fit,
+            onPressed: state.busy ? null : onAdd,
+            child: Text(context.l10n.linkedXmppAddAccount),
+          ),
         ),
         AxiSelectionArea(
           child: Column(
@@ -649,25 +654,25 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                       style: context.textTheme.error,
                     ),
                   ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: spacing.s,
-                  children: [
-                    AxiButton.primary(
-                      widthBehavior: AxiButtonWidth.expand,
-                      loading: widget.state.operationIsFor(
-                        LinkedXmppAccountOperation.saving,
-                        _operationAccountJid,
-                      ),
-                      onPressed: widget.state.busy ? null : _save,
-                      child: Text(
-                        _creatingAccount
-                            ? context.l10n.commonConnect
-                            : context.l10n.commonSave,
-                      ),
+                AxiFormActions(
+                  primaryAction: AxiButton.primary(
+                    widthBehavior: context.dialogSubmitWidth,
+                    loading: widget.state.operationIsFor(
+                      LinkedXmppAccountOperation.saving,
+                      _operationAccountJid,
                     ),
+                    onPressed: widget.state.busy ? null : _save,
+                    child: Text(
+                      _creatingAccount
+                          ? context.l10n.commonConnect
+                          : context.l10n.commonSave,
+                    ),
+                  ),
+                  children: [
                     AxiButton.secondary(
-                      widthBehavior: AxiButtonWidth.expand,
+                      widthBehavior: context.isMobilePlatform
+                          ? AxiButtonWidth.expand
+                          : AxiButtonWidth.fit,
                       onPressed: widget.state.busy ? null : widget.onCancel,
                       child: Text(context.l10n.commonCancel),
                     ),

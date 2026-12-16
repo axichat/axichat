@@ -548,6 +548,10 @@ class _AxiButtonState extends State<AxiButton> {
           decoration: widget.variant.textDecoration(),
           decorationColor: foreground,
         );
+        final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
+        final defaultIconSize = desktop
+            ? context.sizing.iconButtonIconSize
+            : null;
         final reserveProgress =
             widget.widthBehavior == AxiButtonWidth.fitWithProgress &&
             widget.leading == null;
@@ -559,7 +563,7 @@ class _AxiButtonState extends State<AxiButton> {
           _ when widget.loading => AxiProgressIndicator(
             color: foreground,
             iconSize: leading is Icon
-                ? leading.size ?? IconTheme.of(context).size
+                ? leading.size ?? defaultIconSize ?? IconTheme.of(context).size
                 : null,
           ),
           _ => leading,
@@ -594,11 +598,11 @@ class _AxiButtonState extends State<AxiButton> {
         ];
 
         final compact =
-            EnvScope.maybeOf(context)?.isDesktopPlatform == true &&
-            widget.widthBehavior == AxiButtonWidth.fit &&
+            desktop &&
+            widget.widthBehavior != AxiButtonWidth.expand &&
             widget.size != AxiButtonSize.inline &&
             widget.size != AxiButtonSize.sm;
-        final defaultPadding = (compact ? AxiButtonSize.sm : widget.size)
+        final defaultPadding = (compact ? AxiButtonSize.toolbar : widget.size)
             .padding(context.spacing);
         final padding =
             widget.padding ??
@@ -635,7 +639,7 @@ class _AxiButtonState extends State<AxiButton> {
         );
 
         content = IconTheme.merge(
-          data: IconThemeData(color: foreground),
+          data: IconThemeData(color: foreground, size: defaultIconSize),
           child: DefaultTextStyle(
             style: textStyle,
             textAlign: TextAlign.center,

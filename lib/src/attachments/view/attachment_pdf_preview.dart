@@ -372,11 +372,13 @@ class _PdfPasswordPromptState extends State<_PdfPasswordPrompt> {
           onSubmitted: widget.loading ? null : (_) => _submit(),
         ),
         SizedBox(height: spacing.l),
-        AxiButton.primary(
-          onPressed: widget.loading ? null : _submit,
-          loading: widget.loading,
-          widthBehavior: AxiButtonWidth.expand,
-          child: Text(l10n.attachmentPdfUnlock),
+        AxiFormActions(
+          primaryAction: AxiButton.primary(
+            onPressed: widget.loading ? null : _submit,
+            loading: widget.loading,
+            widthBehavior: context.dialogSubmitWidth,
+            child: Text(l10n.attachmentPdfUnlock),
+          ),
         ),
       ],
     );

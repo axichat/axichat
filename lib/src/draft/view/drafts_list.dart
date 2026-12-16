@@ -670,14 +670,12 @@ class _DraftListTileState extends State<_DraftListTile> {
         : draft.draftUpdatedAt;
     final timestampLabel = context.compactTimestamp(timestamp);
     final env = EnvScope.of(context);
-    final usePopover = !env.usesMobileControls;
-    final inlineActions = usePopover && !env.isDesktopPlatform;
-    final buttonSize = env.isDesktopPlatform
+    final desktop = env.isDesktopPlatform;
+    final buttonSize = desktop
         ? sizing.compactControlSize
         : sizing.iconButtonSize;
     final iconCutoutDepth =
-        (buttonSize / 2 + spacing.xxs) /
-        (env.isDesktopPlatform ? textScaler.scale(1) : 1);
+        (buttonSize / 2 + spacing.xxs) / (desktop ? textScaler.scale(1) : 1);
     final direction = Directionality.of(context);
     final isLtr = direction == TextDirection.ltr;
     final timestampPainter = TextPainter(
@@ -693,11 +691,11 @@ class _DraftListTileState extends State<_DraftListTile> {
     final timestampCutoutWidth =
         timestampSize.width + textScaler.scale(spacing.xs * 2);
     final cutoutScale = textScaler.scale(1);
-    final actionLabel = _actionsExpanded && !usePopover
+    final actionLabel = _actionsExpanded && !desktop
         ? context.l10n.commonClose
         : context.l10n.commonMoreOptions;
     final more = AxiIconButton(
-      iconData: _actionsExpanded && !usePopover
+      iconData: _actionsExpanded && !desktop
           ? LucideIcons.x
           : LucideIcons.ellipsisVertical,
       semanticLabel: actionLabel,
@@ -705,22 +703,20 @@ class _DraftListTileState extends State<_DraftListTile> {
       loading: widget.retrying,
       onPressed: widget.busy || widget.retrying
           ? null
-          : usePopover
+          : desktop
           ? _actionsController.toggle
           : () => setState(() => _actionsExpanded = !_actionsExpanded),
       iconSize: sizing.iconButtonIconSize,
       buttonSize: buttonSize,
-      tapTargetSize: env.isDesktopPlatform
-          ? sizing.iconButtonTapTarget
-          : buttonSize,
+      tapTargetSize: desktop ? sizing.iconButtonTapTarget : buttonSize,
       color: colors.mutedForeground,
-      backgroundColor: inlineActions ? Colors.transparent : colors.card,
-      pressedBackgroundColor: env.isDesktopPlatform ? null : colors.card,
-      borderColor: inlineActions ? Colors.transparent : colors.border,
+      backgroundColor: colors.card,
+      pressedBackgroundColor: desktop ? null : colors.card,
+      borderColor: colors.border,
       borderWidth: context.borderSide.width,
       cornerRadius: context.radii.squircle,
     );
-    final actionButton = usePopover
+    final actionButton = desktop
         ? AxiPopover(
             controller: _actionsController,
             scrollableMenu: true,
@@ -736,137 +732,105 @@ class _DraftListTileState extends State<_DraftListTile> {
       timestamp: timestamp,
       compactLabel: timestampLabel,
     );
-    final trailingInset = inlineActions || widget.actions.isEmpty
+    final trailingInset = widget.actions.isEmpty
         ? spacing.s
         : spacing.s + textScaler.scale(iconCutoutDepth);
+    final heading = Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: context.textTheme.chatTitle,
+    );
+    final preview = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (draft != null) _DraftPreview(draft: draft),
+        if (issue != null) DraftSyncStatus(entry: issue),
+      ],
+    );
+    final tile = AxiListTile(
+      key: draft == null ? ValueKey(issue!.revision) : Key(draft.id.toString()),
+      focusNode: widget.focusNode,
+      skipTraversal: true,
+      busy: widget.busy,
+      onTap: widget.onTap,
+      paintSurface: false,
+      tapBounce: false,
+      contentPadding: EdgeInsetsDirectional.only(
+        start: spacing.s,
+        end: trailingInset,
+        top: desktop ? 0 : spacing.s,
+        bottom: desktop
+            ? timestampCutoutDepth
+            : spacing.s + timestampCutoutDepth,
+      ),
+      titleWidget: desktop
+          ? AxiListSummary(title: heading, subtitle: preview)
+          : heading,
+      minTileHeight: sizing.chatTileMinHeight,
+      minVerticalPadding: spacing.xs,
+      subtitleWidget: desktop ? null : preview,
+    );
+
     return AxiActionContextMenuRegion(
       actions: widget.actions,
       longPressEnabled: false,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final timeBesidePreview =
-              inlineActions &&
-              constraints.maxWidth >=
-                  sizing.desktopPrimaryPaneMinWidth + timestampSize.width;
-          final heading = Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.textTheme.chatTitle,
-          );
-          final preview = Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (draft != null) _DraftPreview(draft: draft),
-              if (issue != null) DraftSyncStatus(entry: issue),
-              if (inlineActions && !timeBesidePreview) modified,
-            ],
-          );
-          final tile = AxiListTile(
-            key: draft == null
-                ? ValueKey(issue!.revision)
-                : Key(draft.id.toString()),
-            focusNode: widget.focusNode,
-            skipTraversal: true,
-            busy: widget.busy,
-            onTap: widget.onTap,
-            paintSurface: inlineActions,
-            surfaceColor: inlineActions ? colors.background : null,
-            surfaceShape: inlineActions
-                ? RoundedSuperellipseBorder(borderRadius: context.radius)
-                : null,
-            actions: inlineActions
-                ? [
-                    if (timeBesidePreview) modified,
-                    if (widget.actions.isNotEmpty) ...[
-                      SizedBox(width: spacing.s),
-                      actionButton,
-                    ],
-                  ]
-                : null,
-            tapBounce: false,
-            contentPadding: EdgeInsetsDirectional.only(
-              start: spacing.s,
-              end: trailingInset,
-              top: usePopover ? 0 : spacing.s,
-              bottom: inlineActions
-                  ? 0
-                  : env.isDesktopPlatform
-                  ? timestampCutoutDepth
-                  : spacing.s + timestampCutoutDepth,
-            ),
-            titleWidget: usePopover
-                ? AxiListSummary(title: heading, subtitle: preview)
-                : heading,
-            minTileHeight: sizing.chatTileMinHeight,
-            minVerticalPadding: spacing.xs,
-            subtitleWidget: usePopover ? null : preview,
-          );
-          if (inlineActions) return tile.withTapBounce();
-          return CutoutSurface(
-            backgroundColor: colors.card,
-            borderColor: context.borderSide.color,
-            shape: SquircleBorder(
+      child: CutoutSurface(
+        backgroundColor: colors.card,
+        borderColor: context.borderSide.color,
+        shape: SquircleBorder(
+          cornerRadius: context.radii.squircle,
+          side: context.borderSide,
+        ),
+        cutouts: [
+          if (widget.actions.isNotEmpty)
+            CutoutSpec(
+              edge: isLtr ? CutoutEdge.right : CutoutEdge.left,
+              alignment: AlignmentDirectional.centerEnd.resolve(direction),
+              depth: iconCutoutDepth,
+              thickness: iconCutoutDepth * 2,
               cornerRadius: context.radii.squircle,
-              side: context.borderSide,
+              child: actionButton,
             ),
-            cutouts: [
-              if (widget.actions.isNotEmpty)
-                CutoutSpec(
-                  edge: isLtr ? CutoutEdge.right : CutoutEdge.left,
-                  alignment: AlignmentDirectional.centerEnd.resolve(direction),
-                  depth: iconCutoutDepth,
-                  thickness: iconCutoutDepth * 2,
-                  cornerRadius: context.radii.squircle,
-                  child: actionButton,
-                ),
-              CutoutSpec(
-                edge: CutoutEdge.bottom,
-                alignment: const AlignmentDirectional(
-                  0.52,
-                  1,
-                ).resolve(direction),
-                minimumRightClearance: env.isDesktopPlatform
-                    ? iconCutoutDepth + spacing.xs
-                    : spacing.xs,
-                depth: timestampCutoutDepth / cutoutScale,
-                thickness: timestampCutoutWidth / cutoutScale,
-                interiorClearance: 0,
-                cornerRadius: context.radii.container - spacing.xxs,
-                child: modified,
-              ),
-            ],
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                tile,
-                AxiAnimatedSize(
-                  duration: context.reduceOrnamentalMotion
-                      ? Duration.zero
-                      : baseAnimationDuration,
-                  curve: Curves.easeInOutCubic,
-                  alignment: AlignmentDirectional.topStart,
-                  child:
-                      !usePopover &&
-                          _actionsExpanded &&
-                          widget.actions.isNotEmpty
-                      ? Padding(
-                          padding: EdgeInsetsDirectional.only(
-                            start: spacing.s,
-                            end: trailingInset,
-                            bottom: spacing.s + timestampCutoutDepth,
-                          ),
-                          child: AxiMenu.inline(actions: widget.actions),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-              ],
+          CutoutSpec(
+            edge: CutoutEdge.bottom,
+            alignment: const AlignmentDirectional(0.52, 1).resolve(direction),
+            minimumRightClearance: desktop
+                ? iconCutoutDepth + spacing.xs
+                : spacing.xs,
+            depth: timestampCutoutDepth / cutoutScale,
+            thickness: timestampCutoutWidth / cutoutScale,
+            interiorClearance: 0,
+            cornerRadius: context.radii.container - spacing.xxs,
+            child: modified,
+          ),
+        ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            tile,
+            AxiAnimatedSize(
+              duration: context.reduceOrnamentalMotion
+                  ? Duration.zero
+                  : baseAnimationDuration,
+              curve: Curves.easeInOutCubic,
+              alignment: AlignmentDirectional.topStart,
+              child: !desktop && _actionsExpanded && widget.actions.isNotEmpty
+                  ? Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        start: spacing.s,
+                        end: trailingInset,
+                        bottom: spacing.s + timestampCutoutDepth,
+                      ),
+                      child: AxiMenu.inline(actions: widget.actions),
+                    )
+                  : const SizedBox.shrink(),
             ),
-          ).withTapBounce();
-        },
-      ),
+          ],
+        ),
+      ).withTapBounce(),
     );
   }
 }

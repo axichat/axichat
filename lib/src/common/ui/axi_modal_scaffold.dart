@@ -9,8 +9,8 @@ import 'package:material_ui/material_ui.dart';
 extension AxiModalPlatform on BuildContext {
   bool get isMobilePlatform => !kIsWeb && materialTheme.platform.isMobile;
 
-  AxiButtonWidth get editorSubmitWidth =>
-      isMobilePlatform ? AxiButtonWidth.fitWithProgress : AxiButtonWidth.expand;
+  AxiButtonWidth get dialogSubmitWidth =>
+      isMobilePlatform ? AxiButtonWidth.expand : AxiButtonWidth.fitWithProgress;
 }
 
 enum AxiModalFooterKeyboardPolicy { alwaysVisible, hideWhenKeyboardOpen }
@@ -464,18 +464,11 @@ class AxiModalActions extends StatelessWidget {
         horizontal: context.spacing.s + context.spacing.xs,
         vertical: context.spacing.s,
       ),
-      child: switch (primaryAction) {
-        null => _AxiModalActionsLayout(
-          gap: gap ?? context.spacing.s,
-          children: children,
-        ),
-        final action => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: gap ?? context.spacing.s,
-          children: [action, ...children],
-        ),
-      },
+      child: AxiFormActions(
+        primaryAction: primaryAction,
+        gap: gap,
+        children: children,
+      ),
     );
     if (!includeTopDivider) {
       return content;
@@ -512,42 +505,61 @@ class AxiModalEdgeDivider extends StatelessWidget {
   }
 }
 
-class _AxiModalActionsLayout extends StatelessWidget {
-  const _AxiModalActionsLayout({required this.children, required this.gap});
+class AxiFormActions extends StatelessWidget {
+  const AxiFormActions({
+    super.key,
+    this.primaryAction,
+    this.children = const [],
+    this.gap,
+  });
 
+  final Widget? primaryAction;
   final List<Widget> children;
-  final double gap;
+  final double? gap;
 
   @override
   Widget build(BuildContext context) {
-    final separator = children.indexWhere((child) => child is Spacer);
-    if (separator > 0 &&
-        separator < children.length - 1 &&
-        separator == children.lastIndexWhere((child) => child is Spacer)) {
-      return AxiSeparatedActions(
-        leading: children.sublist(0, separator),
-        trailing: children.sublist(separator + 1),
-        gap: gap,
+    final spacing = gap ?? context.spacing.s;
+    if (primaryAction case final action? when context.isMobilePlatform) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: spacing,
+        children: [action, ...children],
       );
     }
-    final bool usesFlex = children.any(
+    final actions = [...children, ?primaryAction];
+    final separator = actions.indexWhere((child) => child is Spacer);
+    if (separator > 0 &&
+        separator < actions.length - 1 &&
+        separator == actions.lastIndexWhere((child) => child is Spacer)) {
+      return AxiSeparatedActions(
+        leading: actions.sublist(0, separator),
+        trailing: actions.sublist(separator + 1),
+        gap: spacing,
+      );
+    }
+    final bool usesFlex = actions.any(
       (widget) => widget is Expanded || widget is Flexible || widget is Spacer,
     );
     if (usesFlex) {
       return Row(
         mainAxisSize: MainAxisSize.max,
         children: _withGaps(
-          gap: gap,
-          children: children,
+          gap: spacing,
+          children: actions,
           buildGap: (gap) => SizedBox(width: gap),
         ),
       );
     }
     return Wrap(
       alignment: WrapAlignment.end,
-      spacing: gap,
+      crossAxisAlignment: context.isMobilePlatform
+          ? WrapCrossAlignment.start
+          : WrapCrossAlignment.center,
+      spacing: spacing,
       runSpacing: context.spacing.s,
-      children: children,
+      children: actions,
     );
   }
 }

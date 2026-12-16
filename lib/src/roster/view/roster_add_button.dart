@@ -35,7 +35,7 @@ class RosterAddButton extends StatelessWidget {
           child: StatefulBuilder(
             builder: (context, setState) {
               return AxiInputDialog(
-                primaryButtonWidth: AxiButtonWidth.expand,
+                primaryButtonWidth: context.dialogSubmitWidth,
                 disabledReason: context.contactOfflineReason,
                 title: Text(l10n.rosterAddTitle),
                 callbackText: l10n.rosterAddLabel,

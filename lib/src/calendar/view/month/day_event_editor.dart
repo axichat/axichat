@@ -184,17 +184,12 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
       sequence: sequence,
       rawProperties: rawProperties,
     );
-    final bool showImportedParticipants =
-        icsMeta?.organizer != null || icsMeta?.attendees.isNotEmpty == true;
     final bool showDiagnostics = hasIcsDiagnosticsData(icsMeta);
     final Widget actions = ValueListenableBuilder<TextEditingValue>(
       valueListenable: _titleController,
       builder: (context, value, _) {
         final bool canSubmit = value.text.trim().isNotEmpty;
         final saveButton = TaskPrimaryButton(
-          widthBehavior: context.isMobilePlatform
-              ? AxiButtonWidth.fit
-              : AxiButtonWidth.expand,
           label: widget.editSeries
               ? l10n.calendarDayEventSaveSeries
               : (isEditing ? l10n.commonSave : l10n.commonAdd),
@@ -202,7 +197,6 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
         );
         return AxiSheetActions(
           gap: context.spacing.s,
-          primaryAction: context.isMobilePlatform ? null : saveButton,
           children: [
             if (isEditing)
               TaskDestructiveButton(
@@ -214,7 +208,7 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
                   context,
                 ).pop(const DayEventEditorResult.deleted()),
               ),
-            if (isEditing && context.isMobilePlatform) const Spacer(),
+            if (isEditing) const Spacer(),
             AxiModalDismissRegion(
               child: TaskSecondaryButton(
                 label: context.l10n.commonCancel,
@@ -224,7 +218,7 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
                 ),
               ),
             ),
-            if (context.isMobilePlatform) saveButton,
+            saveButton,
           ],
         );
       },
@@ -364,14 +358,20 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
             AxiSheetSection(
               child: CalendarLinkGeoFields(controller: _metadata),
             ),
-            if (showInvitationStatus || showImportedParticipants)
+            if (showInvitationStatus)
               AxiSheetSection(
                 child: CalendarInvitationStatusField(
                   method: null,
                   sequence: sequence,
                   rawProperties: rawProperties,
-                  organizer: icsMeta?.organizer,
-                  attendees: icsMeta?.attendees ?? const [],
+                ),
+              ),
+            if (icsMeta != null &&
+                (icsMeta.organizer != null || icsMeta.attendees.isNotEmpty))
+              AxiSheetSection(
+                child: CalendarImportedParticipants(
+                  organizer: icsMeta.organizer,
+                  attendees: icsMeta.attendees,
                 ),
               ),
             if (_attachments.isNotEmpty)

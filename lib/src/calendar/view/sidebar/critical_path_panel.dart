@@ -642,11 +642,13 @@ class _FocusedPathTasks extends StatelessWidget {
         ),
         if (onAddTask != null) ...[
           SizedBox(height: context.spacing.xxs),
-          SizedBox(
-            width: double.infinity,
+          Align(
+            alignment: AlignmentDirectional.centerStart,
             child: AxiButton.outline(
               onPressed: onAddTask,
-              widthBehavior: AxiButtonWidth.expand,
+              widthBehavior: context.isMobilePlatform
+                  ? AxiButtonWidth.expand
+                  : AxiButtonWidth.fit,
               leading: Icon(Icons.add, size: context.sizing.menuItemIconSize),
               child: Text(context.l10n.calendarCriticalPathAddTask),
             ),
@@ -869,12 +871,17 @@ class CriticalPathAddButton extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AxiButton.outline(
-          leading: Icon(Icons.route, size: context.sizing.menuItemIconSize),
-          widthBehavior: AxiButtonWidth.expand,
-          constrainChild: true,
-          onPressed: repeating ? null : onAddPath,
-          child: Text(context.l10n.calendarAddToCriticalPath),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: AxiButton.outline(
+            leading: Icon(Icons.route, size: context.sizing.menuItemIconSize),
+            widthBehavior: context.isMobilePlatform
+                ? AxiButtonWidth.expand
+                : AxiButtonWidth.fit,
+            constrainChild: true,
+            onPressed: repeating ? null : onAddPath,
+            child: Text(context.l10n.calendarAddToCriticalPath),
+          ),
         ),
         if (repeating) ...[
           SizedBox(height: context.spacing.s),
@@ -1537,7 +1544,9 @@ Future<String?> promptCriticalPathName({
               ),
               footer: AxiSheetActions(
                 primaryAction: AxiButton.primary(
-                  widthBehavior: AxiButtonWidth.expand,
+                  widthBehavior: context.isMobilePlatform
+                      ? AxiButtonWidth.expand
+                      : AxiButtonWidth.fit,
                   onPressed: () {
                     if (!(formKey.currentState?.validate() ?? false)) {
                       focusNode.requestFocus();

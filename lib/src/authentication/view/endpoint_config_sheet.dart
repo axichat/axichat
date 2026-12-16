@@ -183,9 +183,6 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
     final config = _draftConfig!;
 
     final saveButton = AxiButton.primary(
-      widthBehavior: context.isMobilePlatform
-          ? AxiButtonWidth.fit
-          : AxiButtonWidth.expand,
       busy: _working,
       onPressed: _working ? null : _save,
       child: Text(context.l10n.commonSave),
@@ -199,7 +196,6 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
           onClose: () => Navigator.of(context).maybePop(),
         ),
         footer: AxiSheetActions(
-          primaryAction: context.isMobilePlatform ? null : saveButton,
           children: [
             AxiButton.secondary(
               busy: _working,
@@ -210,7 +206,7 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
                     : context.l10n.authCustomServerReset,
               ),
             ),
-            if (context.isMobilePlatform) saveButton,
+            saveButton,
           ],
         ),
         children: [

@@ -563,8 +563,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       sequence: sequence,
       rawProperties: rawProperties,
     );
-    final bool showImportedParticipants =
-        icsMeta?.organizer != null || icsMeta?.attendees.isNotEmpty == true;
     final bool showDiagnostics = hasIcsDiagnosticsData(icsMeta);
     final bool showOccurrenceScope = widget.task.isOccurrence;
     final actionRow = ValueListenableBuilder<TextEditingValue>(
@@ -688,11 +686,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         ),
       ),
       AxiSheetSection(
-        child: TaskChecklist(
-          controller: _checklistController,
-          enabled: true,
-          showDivider: false,
-        ),
+        child: TaskChecklist(controller: _checklistController, enabled: true),
       ),
       AxiSheetSection(
         child: _EditTaskScheduleSection(
@@ -747,14 +741,20 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       AxiSheetSection(
         child: CalendarLinkGeoFields(controller: _metadata, enabled: true),
       ),
-      if (showInvitationStatus || showImportedParticipants)
+      if (showInvitationStatus)
         AxiSheetSection(
           child: CalendarInvitationStatusField(
             method: method,
             sequence: sequence,
             rawProperties: rawProperties,
-            organizer: icsMeta?.organizer,
-            attendees: icsMeta?.attendees ?? const [],
+          ),
+        ),
+      if (icsMeta != null &&
+          (icsMeta.organizer != null || icsMeta.attendees.isNotEmpty))
+        AxiSheetSection(
+          child: CalendarImportedParticipants(
+            organizer: icsMeta.organizer,
+            attendees: icsMeta.attendees,
           ),
         ),
       if (_attachments.isNotEmpty)
@@ -789,7 +789,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                   parentScrollController: widget.parentScrollController,
                   child: SingleChildScrollView(
                     controller: _contentScrollController,
-                    padding: EdgeInsets.all(context.spacing.m),
+                    padding: EdgeInsets.symmetric(vertical: context.spacing.m),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -799,7 +799,12 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                             const AxiSheetSectionDivider(),
                             SizedBox(height: context.spacing.m),
                           ],
-                          section.child,
+                          AxiSheetBodyItem(
+                            horizontalPadding: EdgeInsets.symmetric(
+                              horizontal: context.spacing.m,
+                            ),
+                            child: section.child,
+                          ),
                         ],
                       ],
                     ),

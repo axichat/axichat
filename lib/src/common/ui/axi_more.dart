@@ -110,21 +110,16 @@ class _AxiMoreState extends State<AxiMore> {
         popover: (context) {
           return AxiMenu(actions: actions);
         },
-        child: widget.ghost
-            ? AxiIconButton.ghost(
-                iconData: LucideIcons.ellipsisVertical,
-                semanticLabel: tooltip,
-                tooltip: tooltip,
-                onPressed: popoverAction,
-                selected: widget.selected || popoverController.isOpen,
-              )
-            : AxiIconButton.outline(
-                iconData: LucideIcons.ellipsisVertical,
-                semanticLabel: tooltip,
-                tooltip: tooltip,
-                onPressed: popoverAction,
-                selected: widget.selected || popoverController.isOpen,
-              ),
+        child: AxiIconButton.raw(
+          variant: widget.ghost
+              ? AxiIconButtonVariant.ghost
+              : AxiIconButtonVariant.toolbar(context),
+          iconData: LucideIcons.ellipsisVertical,
+          semanticLabel: tooltip,
+          tooltip: tooltip,
+          onPressed: popoverAction,
+          selected: widget.selected || popoverController.isOpen,
+        ),
       ),
     );
   }

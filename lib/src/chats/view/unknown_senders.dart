@@ -288,7 +288,9 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
           children: [
             Expanded(
               child: Align(
-                alignment: AlignmentDirectional.centerEnd,
+                alignment: EnvScope.of(context).isDesktopPlatform
+                    ? AlignmentDirectional.centerEnd
+                    : AlignmentDirectional.centerStart,
                 child: AxiButton.ghost(
                   size: AxiButtonSize.regular,
                   padding: EdgeInsets.symmetric(vertical: context.spacing.xs),

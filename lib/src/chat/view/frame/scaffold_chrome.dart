@@ -813,7 +813,8 @@ class _ChatScaffoldAppBar extends StatelessWidget
             ),
       actions: [
         if (canToggleEncryption && chatEntity != null)
-          AxiIconButton.outline(
+          AxiIconButton.raw(
+            variant: AxiIconButtonVariant.toolbar(context),
             iconData: chatEntity!.encryptionProtocol.isOmemo
                 ? LucideIcons.lock
                 : LucideIcons.lockOpen,

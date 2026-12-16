@@ -284,11 +284,15 @@ class _AccountWelcomePageState extends State<AccountWelcomePage> {
                               ),
                             ),
                           ),
-                        AxiButton.primary(
-                          busy: _saving,
-                          widthBehavior: AxiButtonWidth.expand,
-                          onPressed: _saving ? null : _dismiss,
-                          child: Text(l10n.commonDone),
+                        AxiFormActions(
+                          primaryAction: AxiButton.primary(
+                            busy: _saving,
+                            widthBehavior: context.isMobilePlatform
+                                ? AxiButtonWidth.expand
+                                : AxiButtonWidth.fit,
+                            onPressed: _saving ? null : _dismiss,
+                            child: Text(l10n.commonDone),
+                          ),
                         ),
                       ],
                     ),

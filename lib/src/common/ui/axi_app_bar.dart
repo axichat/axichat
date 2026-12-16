@@ -12,6 +12,7 @@ class AxiAppBar extends StatelessWidget {
     this.showTitle = true,
     this.leading,
     this.startInset,
+    this.endInset,
     this.expandHeight = false,
   });
 
@@ -19,6 +20,7 @@ class AxiAppBar extends StatelessWidget {
   final bool showTitle;
   final Widget? leading;
   final double? startInset;
+  final double? endInset;
   final bool expandHeight;
 
   @override
@@ -77,7 +79,7 @@ class AxiAppBar extends StatelessWidget {
         child: Padding(
           padding: EdgeInsetsDirectional.only(
             start: startInset ?? spacing.m,
-            end: spacing.m,
+            end: endInset ?? spacing.m,
           ),
           child: canGrow ? Align(heightFactor: 1, child: content) : content,
         ),

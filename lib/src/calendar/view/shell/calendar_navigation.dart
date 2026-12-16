@@ -208,7 +208,8 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
                 onChanged: _setSortMode,
               ),
               SizedBox(width: context.spacing.xs),
-              AxiIconButton.outline(
+              AxiIconButton.raw(
+                variant: AxiIconButtonVariant.toolbar(context),
                 iconData: allCompletedHidden
                     ? Icons.visibility
                     : Icons.visibility_off,
@@ -315,7 +316,8 @@ class _TaskMeetingsButton extends StatelessWidget {
         return Align(
           alignment: AlignmentDirectional.centerStart,
           child: constraints.maxWidth < labelWidth
-              ? AxiIconButton.outline(
+              ? AxiIconButton.raw(
+                  variant: AxiIconButtonVariant.toolbar(context),
                   iconData: LucideIcons.video,
                   tooltip: l10n.meetingsTitle,
                   semanticLabel: l10n.meetingsTitle,
@@ -408,7 +410,8 @@ class _CalendarTaskSortButtonState extends State<CalendarTaskSortButton> {
       shadows: const <BoxShadow>[],
       popover: (context) => AxiMenu(actions: actions),
       child: widget.iconOnly
-          ? AxiIconButton.outline(
+          ? AxiIconButton.raw(
+              variant: AxiIconButtonVariant.toolbar(context),
               iconData: LucideIcons.arrowDownWideNarrow,
               semanticLabel: l10n.calendarTaskSortTooltip,
               tooltip: l10n.calendarTaskSortTooltip,
@@ -830,7 +833,8 @@ class _CompactNavButton extends StatelessWidget {
         ? context.sizing.menuItemIconSize
         : context.sizing.iconButtonIconSize;
     if (!highlighted) {
-      return AxiIconButton.outline(
+      return AxiIconButton.raw(
+        variant: AxiIconButtonVariant.toolbar(context),
         iconData: icon,
         onPressed: active ? onPressed : onUnavailablePressed,
         semanticLabel: tooltip,
@@ -1043,15 +1047,33 @@ class CalendarViewModeToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final spacing = context.spacing;
-    final shadTheme = ShadTheme.of(context);
     final spec = ResponsiveHelper.specForWidth(availableWidth, spacing);
     final padding = EdgeInsets.symmetric(horizontal: spacing.s);
-    const tabDecoration = ShadDecoration(
+    final desktop = !context.isMobilePlatform;
+    final hoverColor = desktop
+        ? context.colorScheme.primary.withValues(
+            alpha: context.motion.tapHoverAlpha,
+          )
+        : Colors.transparent;
+    final pressedColor = desktop
+        ? context.colorScheme.primary.withValues(
+            alpha: context.motion.tapSplashAlpha,
+          )
+        : Colors.transparent;
+    final tabDecoration = ShadDecoration(
       color: Colors.transparent,
-      border: ShadBorder.none,
+      border: desktop
+          ? ShadBorder(canMerge: false, radius: context.radius)
+          : ShadBorder.none,
       secondaryBorder: ShadBorder.none,
       secondaryFocusedBorder: ShadBorder.none,
-      focusedBorder: ShadBorder.none,
+      focusedBorder: desktop
+          ? ShadBorder.all(
+              width: context.borderSide.width,
+              color: context.colorScheme.primary,
+              radius: context.radius,
+            )
+          : ShadBorder.none,
       errorBorder: ShadBorder.none,
       secondaryErrorBorder: ShadBorder.none,
       disableSecondaryBorder: true,
@@ -1098,8 +1120,8 @@ class CalendarViewModeToggle extends StatelessWidget {
           minHeight: minHeight,
           textStyle: tabStyle,
           decoration: tabDecoration,
-          backgroundColor: Colors.transparent,
-          selectedBackgroundColor: Colors.transparent,
+          hoverColor: hoverColor,
+          pressedColor: pressedColor,
           foregroundColor: context.colorScheme.mutedForeground,
           selectedForegroundColor: context.colorScheme.foreground,
         ),
@@ -1111,11 +1133,13 @@ class CalendarViewModeToggle extends StatelessWidget {
         constraints: BoxConstraints.tightFor(height: minHeight),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: context.colorScheme.card,
-            border: Border.all(
-              color: context.colorScheme.border,
-              width: context.borderSide.width,
-            ),
+            color: desktop ? Colors.transparent : context.colorScheme.card,
+            border: desktop
+                ? null
+                : Border.all(
+                    color: context.colorScheme.border,
+                    width: context.borderSide.width,
+                  ),
             borderRadius: BorderRadius.circular(context.radii.container),
           ),
           child: ClipRRect(
@@ -1149,31 +1173,17 @@ class CalendarViewModeToggle extends StatelessWidget {
                         ),
                       ),
                     ),
-                    ShadTheme(
-                      data: shadTheme.copyWith(
-                        tabsTheme: shadTheme.tabsTheme.copyWith(
-                          tabDecoration: tabDecoration,
-                          tabSelectedDecoration: tabDecoration,
-                          tabBackgroundColor: Colors.transparent,
-                          tabSelectedBackgroundColor: Colors.transparent,
-                          tabHoverBackgroundColor: Colors.transparent,
-                          tabSelectedHoverBackgroundColor: Colors.transparent,
-                          tabShadows: const <BoxShadow>[],
-                          tabSelectedShadows: const <BoxShadow>[],
-                        ),
+                    ShadTabs<CalendarView>(
+                      value: selectedView,
+                      onChanged: onChanged,
+                      tabs: tabs,
+                      padding: EdgeInsets.zero,
+                      gap: 0,
+                      tabsGap: 0,
+                      contentConstraints: const BoxConstraints.tightFor(
+                        height: 0,
                       ),
-                      child: ShadTabs<CalendarView>(
-                        value: selectedView,
-                        onChanged: onChanged,
-                        tabs: tabs,
-                        padding: EdgeInsets.zero,
-                        gap: 0,
-                        tabsGap: 0,
-                        contentConstraints: const BoxConstraints.tightFor(
-                          height: 0,
-                        ),
-                        decoration: tabDecoration,
-                      ),
+                      decoration: tabDecoration,
                     ),
                   ],
                 );
@@ -1194,8 +1204,8 @@ class _CalendarTab extends ShadTab<CalendarView> {
     required double minHeight,
     required TextStyle textStyle,
     required ShadDecoration decoration,
-    required Color backgroundColor,
-    required Color selectedBackgroundColor,
+    required Color hoverColor,
+    required Color pressedColor,
     required Color foregroundColor,
     required Color selectedForegroundColor,
   }) : super(
@@ -1203,11 +1213,11 @@ class _CalendarTab extends ShadTab<CalendarView> {
          flex: 1,
          height: minHeight,
          padding: padding,
-         backgroundColor: backgroundColor,
-         selectedBackgroundColor: selectedBackgroundColor,
-         hoverBackgroundColor: Colors.transparent,
-         selectedHoverBackgroundColor: Colors.transparent,
-         pressedBackgroundColor: Colors.transparent,
+         backgroundColor: Colors.transparent,
+         selectedBackgroundColor: Colors.transparent,
+         hoverBackgroundColor: hoverColor,
+         selectedHoverBackgroundColor: hoverColor,
+         pressedBackgroundColor: pressedColor,
          shadows: const <BoxShadow>[],
          selectedShadows: const <BoxShadow>[],
          foregroundColor: foregroundColor,
@@ -1456,7 +1466,8 @@ class _SearchButton extends StatelessWidget {
     final colors = context.colorScheme;
     final double iconSize = context.sizing.menuItemIconSize;
     if (compact) {
-      return AxiIconButton.outline(
+      return AxiIconButton.raw(
+        variant: AxiIconButtonVariant.toolbar(context),
         semanticLabel: context.l10n.commonSearch,
         tooltip: context.l10n.commonSearch,
         iconData: Icons.search,
@@ -1570,7 +1581,8 @@ class _DateLabelState extends State<_DateLabel>
         : calendarSubtitleColor;
 
     final Widget trigger = hideText
-        ? AxiIconButton.outline(
+        ? AxiIconButton.raw(
+            variant: AxiIconButtonVariant.toolbar(context),
             iconData: Icons.calendar_today_outlined,
             semanticLabel: label,
             tooltip: label,

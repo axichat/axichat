@@ -688,35 +688,39 @@ class _DraftBodyUndoButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final mobile = context.isMobilePlatform;
+    final variant = mobile
+        ? AxiIconButtonVariant.primary
+        : AxiIconButtonVariant.ghost;
     return ValueListenableBuilder<UndoHistoryValue>(
       valueListenable: controller,
       builder: (context, value, _) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AxiIconButton(
+          AxiIconButton.raw(
+            variant: variant,
             iconData: Icons.undo_rounded,
             semanticLabel: context.l10n.draftUndo,
             tooltip: context.l10n.commonShortcutTooltip(
               context.l10n.draftUndo,
               context.l10n.calendarShortcutUndo,
             ),
-            backgroundColor: context.colorScheme.card,
-            borderColor: context.borderSide.color,
+            borderColor: mobile ? context.borderSide.color : null,
             color: enabled && value.canUndo
                 ? context.colorScheme.primary
                 : context.colorScheme.mutedForeground,
             onPressed: enabled && value.canUndo ? controller.undo : null,
           ),
           SizedBox(width: context.spacing.xs),
-          AxiIconButton(
+          AxiIconButton.raw(
+            variant: variant,
             iconData: Icons.redo_rounded,
             semanticLabel: context.l10n.draftRedo,
             tooltip: context.l10n.commonShortcutTooltip(
               context.l10n.draftRedo,
               context.l10n.calendarShortcutRedo,
             ),
-            backgroundColor: context.colorScheme.card,
-            borderColor: context.borderSide.color,
+            borderColor: mobile ? context.borderSide.color : null,
             color: enabled && value.canRedo
                 ? context.colorScheme.primary
                 : context.colorScheme.mutedForeground,
@@ -1074,13 +1078,17 @@ class _DraftSendButton extends StatelessWidget {
         : disabledReason ?? l10n.commonSend;
     return AxiActionContextMenuRegion(
       actions: sending ? const <AxiMenuAction>[] : contextMenuActions,
-      child: _DraftComposerIconButton(
+      child: AxiIconButton(
         tooltip: tooltip,
+        semanticLabel: tooltip,
         disabledReason: sending ? null : disabledReason,
-        icon: LucideIcons.send,
+        iconData: LucideIcons.send,
         onPressed: readyToSend && !sending ? onPressed : null,
         loading: sending,
-        iconColorOverride: iconColor,
+        color: iconColor,
+        borderColor: context.borderSide.color,
+        borderWidth: context.borderSide.width,
+        buttonSize: context.sizing.inputHeight,
       ),
     );
   }
@@ -1197,9 +1205,18 @@ class _DraftAttachmentsSection extends StatelessWidget {
               ),
             ),
             SizedBox(width: context.spacing.xs),
-            _DraftComposerIconButton(
+            AxiIconButton.raw(
+              variant: AxiIconButtonVariant.toolbar(context),
               tooltip: l10n.draftAddAttachment,
-              icon: LucideIcons.paperclip,
+              semanticLabel: l10n.draftAddAttachment,
+              iconData: LucideIcons.paperclip,
+              backgroundColor: context.isMobilePlatform
+                  ? context.colorScheme.card
+                  : null,
+              color: enabled && !loading && !addingAttachment
+                  ? null
+                  : context.colorScheme.mutedForeground,
+              buttonSize: context.sizing.inputHeight,
               loading: addingAttachment,
               onPressed: enabled && !loading && !addingAttachment
                   ? onAddAttachment
@@ -1209,50 +1226,6 @@ class _DraftAttachmentsSection extends StatelessWidget {
         ),
         if (body != null) ...[SizedBox(height: context.spacing.s), body],
       ],
-    );
-  }
-}
-
-class _DraftComposerIconButton extends StatelessWidget {
-  const _DraftComposerIconButton({
-    required this.tooltip,
-    required this.icon,
-    this.onPressed,
-    this.disabledReason,
-    this.loading = false,
-    this.iconColorOverride,
-  });
-
-  final String tooltip;
-  final IconData icon;
-  final VoidCallback? onPressed;
-  final String? disabledReason;
-  final bool loading;
-  final Color? iconColorOverride;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colorScheme;
-    final sizing = context.sizing;
-    final enabled = onPressed != null;
-    final iconColor =
-        iconColorOverride ??
-        (enabled ? colors.foreground : colors.mutedForeground);
-    return AxiIconButton(
-      iconData: icon,
-      tooltip: tooltip,
-      semanticLabel: tooltip,
-      onPressed: onPressed,
-      disabledReason: disabledReason,
-      loading: loading,
-      color: iconColor,
-      backgroundColor: colors.card,
-      borderColor: context.borderSide.color,
-      borderWidth: context.borderSide.width,
-      cornerRadius: context.radii.squircle,
-      buttonSize: sizing.inputHeight,
-      tapTargetSize: sizing.iconButtonTapTarget,
-      iconSize: sizing.iconButtonIconSize,
     );
   }
 }

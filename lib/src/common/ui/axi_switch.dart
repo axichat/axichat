@@ -29,8 +29,8 @@ class AxiSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final platform = EnvScope.of(context).platform;
-    final control = switch (platform) {
+    final env = EnvScope.of(context);
+    Widget control = switch (env.platform) {
       TargetPlatform.iOS => CupertinoSwitch(
         value: value,
         onChanged: enabled ? onChanged : null,
@@ -84,40 +84,32 @@ class AxiSwitch extends StatelessWidget {
         ),
       ),
     };
-    final content = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        control,
-        if (label != null || sublabel != null) ...[
-          SizedBox(width: context.spacing.s),
-          Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (label != null)
-                  DefaultTextStyle(
-                    style: context.textTheme.body,
-                    child: label!,
-                  ),
-                if (label != null && sublabel != null)
-                  SizedBox(height: context.spacing.xs),
-                if (sublabel != null)
-                  DefaultTextStyle(
-                    style: context.textTheme.supporting,
-                    child: sublabel!,
-                  ),
-              ],
-            ),
+    final labels = <Widget>[
+      if (label != null || sublabel != null) ...[
+        SizedBox(width: context.spacing.s),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (label != null)
+                DefaultTextStyle(style: context.textTheme.body, child: label!),
+              if (label != null && sublabel != null)
+                SizedBox(height: context.spacing.xs),
+              if (sublabel != null)
+                DefaultTextStyle(
+                  style: context.textTheme.supporting,
+                  child: sublabel!,
+                ),
+            ],
           ),
-        ],
+        ),
       ],
-    );
-    if (platform == TargetPlatform.iOS) {
-      return MergeSemantics(child: content);
-    }
-    return MergeSemantics(
-      child: Semantics(
+    ];
+    final includeLabels =
+        env.isDesktopPlatform && env.platform != TargetPlatform.iOS;
+    if (env.platform != TargetPlatform.iOS) {
+      control = Semantics(
         toggled: value,
         enabled: enabled && onChanged != null,
         child: AxiButton.ghost(
@@ -126,9 +118,19 @@ class AxiSwitch extends StatelessWidget {
           onPressed: enabled && onChanged != null
               ? () => onChanged!(!value)
               : null,
-          child: content,
+          child: includeLabels
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [control, ...labels],
+                )
+              : control,
         ),
-      ),
+      );
+    }
+    return MergeSemantics(
+      child: includeLabels
+          ? control
+          : Row(mainAxisSize: MainAxisSize.min, children: [control, ...labels]),
     );
   }
 }

@@ -1169,7 +1169,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
     >(
       selector: (state) => state.items,
       builder: (context, items) => AxiInputDialog(
-        primaryButtonWidth: context.editorSubmitWidth,
+        primaryButtonWidth: AxiButtonWidth.fitWithProgress,
         disabledReason: disabledReason ?? inputError,
         title: Text(l10n.rosterAddTitle),
         callbackText: _confirmingSavedName
@@ -2641,7 +2641,7 @@ class _ContactDetailFieldDialogState extends State<_ContactDetailFieldDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return AxiInputDialog(
-      primaryButtonWidth: AxiButtonWidth.expand,
+      primaryButtonWidth: context.dialogSubmitWidth,
       disabledReason: context.contactOfflineReason,
       title: Text(_contactDetailFieldLabel(l10n, widget.kind)),
       canPop: _save == null,

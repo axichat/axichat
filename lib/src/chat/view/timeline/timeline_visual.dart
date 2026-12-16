@@ -1499,7 +1499,7 @@ class _UnreadDivider extends StatelessWidget {
       child: Container(height: borderSide.width, color: colors.destructive),
     );
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: spacing.m, vertical: spacing.s),
+      padding: EdgeInsets.symmetric(vertical: spacing.s),
       child: Row(
         children: [
           line,

@@ -295,6 +295,9 @@ class _AxiListButtonState extends State<AxiListButton> {
               hovered: hoverOrFocus,
               pressed: pressed,
             );
+        final desktop =
+            EnvScope.maybeOf(context)?.isDesktopPlatform ??
+            !context.isMobilePlatform;
         final Color background;
         final Color foreground;
         if (widget.destructiveGhost) {
@@ -310,7 +313,8 @@ class _AxiListButtonState extends State<AxiListButton> {
               ? pressedBackground
               : (hoverOrFocus ? hoverBackground : baseBackground);
           foreground = widget.foregroundColor ?? colors.destructive;
-        } else if (widget.selected == true &&
+        } else if (desktop &&
+            widget.selected == true &&
             widget.variant == AxiButtonVariant.ghost &&
             widget.backgroundColor == null) {
           background = Color.alphaBlend(
@@ -353,7 +357,6 @@ class _AxiListButtonState extends State<AxiListButton> {
           _ => leading,
         };
         final double gap = context.spacing.s;
-        final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
         final padding =
             widget.padding ?? AxiButtonSize.regular.padding(context.spacing);
         final inset = desktop
