@@ -33,7 +33,6 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/update/view/update_prompt.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:axichat/src/xmpp/linked/linked_xmpp_account_service.dart';
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' hide ConnectionState;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -964,7 +963,7 @@ class _SettingsJumpMenu extends StatelessWidget {
   });
 
   final List<(FocusNode, String)> sections;
-  final ValueListenable<FocusNode?> visibleSection;
+  final ValueNotifier<FocusNode?> visibleSection;
 
   @override
   Widget build(BuildContext context) {
@@ -994,18 +993,23 @@ class _SettingsJumpMenu extends StatelessWidget {
     );
   }
 
-  void _jumpTo(BuildContext context, FocusNode target) {
-    if (target.context == null || !target.canRequestFocus) {
-      return;
-    }
-    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
-      target,
-      alignment: 0,
+  Future<void> _jumpTo(BuildContext context, FocusNode target) async {
+    final heading = target.context;
+    if (heading == null || !target.canRequestFocus) return;
+    target.requestFocus();
+    await Scrollable.ensureVisible(
+      heading,
       duration: context.reduceOrnamentalMotion
           ? Duration.zero
           : baseAnimationDuration,
       curve: _profileFadeCurve,
     );
+    if (context.mounted &&
+        heading.mounted &&
+        target.hasPrimaryFocus &&
+        Scrollable.of(heading).position.extentAfter == 0) {
+      visibleSection.value = target;
+    }
   }
 }
 
