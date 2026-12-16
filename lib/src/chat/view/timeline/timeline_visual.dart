@@ -1283,34 +1283,34 @@ class _TypingIndicatorPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final spacing = context.spacing;
-        final avatarStrip = participants.isEmpty
-            ? null
-            : _TypingAvatarStrip(
-                participants: participants,
-                avatarPaths: avatarPaths,
-              );
-        final hasBoundedWidth =
-            constraints.hasBoundedWidth && constraints.maxWidth.isFinite;
-        final maxWidth = hasBoundedWidth ? constraints.maxWidth : null;
-        return ConstrainedBox(
-          constraints: maxWidth == null
-              ? const BoxConstraints()
-              : BoxConstraints(maxWidth: maxWidth),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (avatarStrip != null)
-                Flexible(fit: FlexFit.loose, child: avatarStrip),
-              if (avatarStrip != null) SizedBox(width: spacing.xs),
-              const TypingIndicator(),
+    final spacing = context.spacing;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.colorScheme.card,
+        borderRadius: BorderRadius.circular(context.radii.pill),
+        border: Border.fromBorderSide(context.borderSide),
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: spacing.m,
+          vertical: spacing.s,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (participants.isNotEmpty) ...[
+              Flexible(
+                child: _TypingAvatarStrip(
+                  participants: participants,
+                  avatarPaths: avatarPaths,
+                ),
+              ),
+              SizedBox(width: spacing.xs),
             ],
-          ),
-        );
-      },
+            const TypingIndicator(),
+          ],
+        ),
+      ),
     );
   }
 }
