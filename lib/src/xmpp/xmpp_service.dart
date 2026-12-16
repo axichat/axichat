@@ -3323,6 +3323,7 @@ class XmppService extends XmppBase
       if (_enableStreamManagement) smNegotiator,
       AxiSasl2Negotiator(),
       mox.Bind2Negotiator()..tag = 'axichat',
+      mox.ResourceBindingNegotiator(),
       mox.FASTSaslNegotiator(),
     ];
     await connection.registerFeatureNegotiators(featureNegotiators);
@@ -6462,6 +6463,7 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
     }
 
     var pendingReference = '';
+    final generation = _connectGeneration;
     final incoming = utf8.decoder.bind(socket);
     _socketSubscription = incoming.listen(
       (data) {
@@ -6529,10 +6531,12 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
         if (error is FormatException) _dropSocket(expectClosure: false);
       },
       onDone: () {
-        if (!identical(_socket, socket)) {
+        if (!identical(_socket, socket) ||
+            !_connectInvocationIsCurrent(generation)) {
           return;
         }
         _socketSubscription = null;
+        if (!_expectedClosures.contains(socket)) unawaited(socket.close());
       },
     );
 
