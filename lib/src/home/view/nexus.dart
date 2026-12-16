@@ -430,7 +430,6 @@ List<AppBarActionItem> _createNexusHeaderActions(
   final locate = context.read;
   final shortcut = findActionShortcut(EnvScope.of(context).platform);
   final shortcutText = shortcutLabel(context, shortcut);
-  final homeRefreshLoading = searchState.refreshStatus.isLoading;
   final searchPresentation = _resolveHomeSearchPresentation(
     context,
     tabs: tabs,
@@ -466,17 +465,6 @@ List<AppBarActionItem> _createNexusHeaderActions(
         loading: refreshing,
         onPressed: refreshing ? null : refresh,
       ),
-    AppBarActionItem(
-      key: 'sync-now',
-      menuOnly: true,
-      label: l10n.homeSyncTooltip,
-      iconData: LucideIcons.refreshCcw,
-      loading: homeRefreshLoading,
-      enabled: !homeRefreshLoading,
-      onPressed: homeRefreshLoading
-          ? null
-          : () => locate<HomeBloc>().add(const HomeRefreshRequested()),
-    ),
     AppBarActionItem(
       key: 'search',
       enabled: searchPresentation.available || searchState.active,
