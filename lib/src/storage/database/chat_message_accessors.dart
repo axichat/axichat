@@ -164,11 +164,29 @@ class _PreviewWatch {
         ({bool hasAttachment, ChatMessagePreview preview})
       >{};
 
-  void publish({
-    Map<({String chatId, String stanzaId}), ChatMessagePreview> completed =
-        const {},
-    bool failed = false,
-  }) {
+  final completed = <({String chatId, String stanzaId}), ChatMessagePreview>{};
+  final _sinceUpdate = Stopwatch();
+  static const _updateInterval = Duration(milliseconds: 100);
+
+  void replaceRows(List<Chat> items) {
+    rows = items;
+    completed.clear();
+    _sinceUpdate.stop();
+  }
+
+  void publishBatch() {
+    if (progressive && sources.isNotEmpty) {
+      if (_sinceUpdate.isRunning && _sinceUpdate.elapsed < _updateInterval) {
+        return;
+      }
+      _sinceUpdate
+        ..reset()
+        ..start();
+    }
+    publish();
+  }
+
+  void publish({bool failed = false}) {
     if (completed.isNotEmpty || failed) {
       rows = rows
           .map((row) {
@@ -180,6 +198,7 @@ class _PreviewWatch {
             return row.copyWith(latestMessage: message.resolvedEmail(preview));
           })
           .toList(growable: false);
+      completed.clear();
     }
     if (temporary.isEmpty) {
       output.add(rows);
@@ -217,7 +236,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   void _setPreviewRows(_PreviewWatch watcher, List<Chat> items) {
     final queue = _previewQueue;
     if (queue == null) return;
-    watcher.rows = items;
+    watcher.replaceRows(items);
     final sources = {
       for (final item in items)
         if (item.latestMessage?.pendingSource case final source?)
@@ -328,8 +347,6 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           }
         });
         for (final watcher in queue.toList()) {
-          final completed =
-              <({String chatId, String stanzaId}), ChatMessagePreview>{};
           var showTemporary = false;
           for (final id in validated) {
             if (watcher.sources[id]?.pendingSource?.hasAttachment !=
@@ -349,12 +366,12 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
                   source.needsTemporaryPreview &&
                       result.preview.body.isNotEmpty;
             } else {
-              completed[id] = result.preview;
+              watcher.completed[id] = result.preview;
             }
           }
           if (watcher.sources.isEmpty) queue.remove(watcher);
-          if (completed.isNotEmpty || showTemporary) {
-            watcher.publish(completed: completed);
+          if (watcher.completed.isNotEmpty || showTemporary) {
+            watcher.publishBatch();
           }
         }
         if (queue.remove(owner)) queue.add(owner);
@@ -543,7 +560,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   Stream<List<Chat>> _watchPreviewSources(Selectable<Chat> query) =>
       _chatChanges
           .startWith(const <TableUpdate>{})
-          .asyncMapSample((_) => query.watch().first);
+          .asyncMapSample((_) => query.get());
 
   @override
   Stream<List<Chat>> watchAll({bool includePreviews = true}) {
