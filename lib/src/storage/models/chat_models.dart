@@ -1586,6 +1586,9 @@ class ChatMessagePreview extends Equatable {
     required String? subject,
     required String? body,
     required EmailTextSource? source,
+    String? filename,
+    String? taskTitle,
+    MessageError error = MessageError.none,
   }) {
     final title = _collapse(subject);
     final text = body ?? '';
@@ -1597,13 +1600,27 @@ class ChatMessagePreview extends Equatable {
           : _ChatPreviewKind.text,
       title,
       title.isEmpty ? _collapse(plain) : '',
-      MessageError.none,
-      null,
-      null,
+      error,
+      filename?.trim(),
+      taskTitle?.trim(),
       title.isNotEmpty && plain.isNotEmpty
           ? (subject: subject, body: plain, original: null)
           : null,
       (id: id, hasAttachment: hasAttachment),
+    );
+  }
+
+  ChatMessagePreview resolvedEmail(ChatMessagePreview? prepared) {
+    final text = prepared ?? this;
+    return ChatMessagePreview._(
+      timestamp,
+      text._kind,
+      text.subject,
+      text.body,
+      _error,
+      _filename,
+      _taskTitle,
+      text._searchSource,
     );
   }
 

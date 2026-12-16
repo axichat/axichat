@@ -54,15 +54,42 @@ class RosterInvitesList extends StatelessWidget {
   }
 }
 
-class _RosterInvitesBody extends StatelessWidget {
+class _RosterInvitesBody extends StatefulWidget {
   const _RosterInvitesBody({required this.invites});
 
   final List<Invite> invites;
 
   @override
+  State<_RosterInvitesBody> createState() => _RosterInvitesBodyState();
+}
+
+class _RosterInvitesBodyState extends State<_RosterInvitesBody> {
+  final _scroll = ScrollController();
+  final _focus = AxiCollectionFocusController();
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final invites = widget.invites;
+    final indexes = <Key, int>{
+      for (var index = 0; index < invites.length; index++)
+        ValueKey(invites[index].key): index,
+    };
     return AxiCollectionFocus(
+      controller: _focus,
+      revealItem: (key) => revealAxiCollectionItem(
+        context: context,
+        itemKey: key,
+        collectionController: _focus,
+        scrollController: _scroll,
+      ),
       itemKeys: <Object>[
         for (final invite in invites)
           for (final action in _RequestControl.values) (invite.key, action),
@@ -75,18 +102,20 @@ class _RosterInvitesBody extends StatelessWidget {
                 style: context.textTheme.muted,
               ),
             )
-          : SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final invite in invites)
-                    Padding(
-                      key: ValueKey(invite.key),
-                      padding: EdgeInsets.only(bottom: context.spacing.s),
-                      child: _RosterInviteRow(invite: invite),
-                    ),
-                ],
-              ),
+          : ListView.builder(
+              controller: _scroll,
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              itemCount: invites.length,
+              findChildIndexCallback: (key) => indexes[key],
+              itemBuilder: (context, index) {
+                final invite = invites[index];
+                return Padding(
+                  key: ValueKey(invite.key),
+                  padding: EdgeInsets.only(bottom: context.spacing.s),
+                  child: _RosterInviteRow(invite: invite),
+                );
+              },
             ),
     );
   }

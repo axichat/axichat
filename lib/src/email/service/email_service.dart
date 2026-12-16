@@ -8606,19 +8606,19 @@ class EmailService {
         return;
       }
       final db = await _databaseBuilder();
-      final chats = await db.getDeltaChats(accountId: accountId);
-      for (final chat in chats) {
-        if (isStillRelevant?.call() == false) {
-          return;
-        }
-        try {
-          await db.repairChatSummaryFromMessages(chat.chatId);
-        } on Exception catch (error, stackTrace) {
-          _log.fine(
-            'Email chat summary repair failed for ${chat.chatId}.',
-            error,
-            stackTrace,
-          );
+      await for (final page in db.staleEmailChatIdPages(accountId: accountId)) {
+        if (isStillRelevant?.call() == false) return;
+        for (final chatId in page) {
+          try {
+            await db.repairChatSummaryFromMessages(chatId);
+          } on Exception catch (error, stackTrace) {
+            _log.fine(
+              'Email chat summary repair failed for $chatId.',
+              error,
+              stackTrace,
+            );
+          }
+          if (isStillRelevant?.call() == false) return;
         }
       }
     });

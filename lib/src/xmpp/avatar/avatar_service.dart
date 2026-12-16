@@ -1300,7 +1300,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
       )) {
         return true;
       }
-      final chats = await db.getAllChats();
+      final chats = await db.getAllChats(includePreviews: false);
       return chats.any(
         (chat) =>
             _avatarReferenceRequiresSalt(chat.avatarPath) ||

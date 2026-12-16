@@ -195,6 +195,22 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
         final effectiveFilterId = filters.isEmpty
             ? null
             : (selectedFilterId ?? filters.first.id);
+        final sender = currentTabState.senderForAccount(filterAccount);
+        final recipient = currentTabState.recipientForAccount(filterAccount);
+        final showAddressFilters =
+            (searchSlot == HomeSearchSlot.chats &&
+                (effectiveFilterId == null ||
+                    effectiveFilterId == SearchFilterId.all ||
+                    effectiveFilterId == SearchFilterId.email)) ||
+            searchSlot == HomeSearchSlot.foldersImportant ||
+            searchSlot == HomeSearchSlot.foldersCollection;
+        final searching = context.select(
+          (ChatsCubit cubit) =>
+              active &&
+              searchSlot == HomeSearchSlot.chats &&
+              (!showAddressFilters || (sender == null && recipient == null)) &&
+              cubit.state.searchInProgress,
+        );
         final placeholder =
             searchPresentation.placeholder ??
             (searchPresentation.label == null
@@ -233,6 +249,20 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
                         children: [
                           Expanded(
                             child: SearchInputField(
+                              leading: searchSlot != HomeSearchSlot.chats
+                                  ? null
+                                  : searching
+                                  ? AxiProgressIndicator(
+                                      iconSize:
+                                          context.sizing.inputSuffixIconSize,
+                                      semanticsLabel: l10n.chatSearchInProgress,
+                                    )
+                                  : Icon(
+                                      LucideIcons.search,
+                                      size: context.sizing.inputSuffixIconSize,
+                                      color:
+                                          context.colorScheme.mutedForeground,
+                                    ),
                               autofocus: active && _focusOnOpen,
                               controller: _controller,
                               focusNode: _focusNode,
@@ -266,26 +296,13 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
                           spacing: spacing.s,
                           runSpacing: spacing.s,
                           children: [
-                            if ((searchSlot == HomeSearchSlot.chats &&
-                                    (effectiveFilterId == null ||
-                                        effectiveFilterId ==
-                                            SearchFilterId.all ||
-                                        effectiveFilterId ==
-                                            SearchFilterId.email)) ||
-                                searchSlot == HomeSearchSlot.foldersImportant ||
-                                searchSlot == HomeSearchSlot.foldersCollection)
+                            if (showAddressFilters)
                               for (final bySender in const [true, false])
                                 EmailRecipientFilterButton(
                                   bySender: bySender,
                                   compact: true,
                                   accountJid: filterAccount,
-                                  value: bySender
-                                      ? currentTabState.senderForAccount(
-                                          filterAccount,
-                                        )
-                                      : currentTabState.recipientForAccount(
-                                          filterAccount,
-                                        ),
+                                  value: bySender ? sender : recipient,
                                   onChanged: (recipient) =>
                                       locate<HomeBloc>().add(
                                         HomeSearchRecipientChanged(

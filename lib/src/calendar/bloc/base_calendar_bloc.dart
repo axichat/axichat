@@ -589,6 +589,12 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     }
   }
 
+  CalendarModel _prepareTaskUpdate(CalendarTask task) {
+    final model = state.model;
+    if (!model.tasks.containsKey(task.id)) return model;
+    return model.prepareTaskChanges({task.id: task});
+  }
+
   Future<void> _persistTaskEdits(
     Map<String, CalendarTask> edits,
     Emitter<CalendarState> emit, {
@@ -608,7 +614,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       _validateTaskEdit(previous, entry.value);
       updates[entry.key] = entry.value.copyWith(modifiedAt: now);
     }
-    final model = state.model.replaceTasks(updates);
+    final model = state.model.prepareTaskChanges(updates);
     final selection = selectedTaskIds?.map((id) {
       final target = state.model.resolveTaskTarget(id);
       if (target != null &&
@@ -897,7 +903,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       emit,
       recordHistory: false,
       operation: reversal,
-      onCommitted: () {
+      onCommitted: (_) {
         entry.wasReversed = true;
         for (final pending in [..._undoStack, ..._redoStack]) {
           pending.operation = pending.operation.rebaseAfterReversal(
@@ -1170,7 +1176,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
                   ),
                 ),
               );
-              await emitModel(state.model.updateTask(updated), emit);
+              await emitModel(_prepareTaskUpdate(updated), emit);
               await onTaskUpdated(updated);
             case ReminderKind.dayEvent:
               final dayEvent = state.model.dayEvents[event.itemId];
@@ -1525,18 +1531,15 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       isRead: true,
       modifiedAt: _now(),
     );
-    final CalendarModel updatedModel = state.model
-        .updateTask(readTask)
-        .withLocalModificationTimes(previous: state.model, now: _now());
     await emitModel(
-      updatedModel,
+      _prepareTaskUpdate(readTask),
       emit,
       recordHistory: false,
-      onCommitted: () {
+      onCommitted: (committed) {
         for (final entry in [..._undoStack, ..._redoStack]) {
           entry.operation = entry.operation.acknowledgeTask(
             task,
-            updatedModel.tasks[task.id]!,
+            committed.tasks[task.id]!,
           );
         }
       },
@@ -1591,7 +1594,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
           occurrenceOverrides: overrides,
           modifiedAt: now,
         );
-        final updatedModel = state.model.updateTask(updatedTask);
+        final updatedModel = _prepareTaskUpdate(updatedTask);
         await emitModel(updatedModel, emit, isLoading: false);
 
         await onTaskUpdated(updatedTask);
@@ -1656,7 +1659,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         isCompleted: event.completed,
         modifiedAt: now,
       );
-      final updatedModel = state.model.updateTask(updatedTask);
+      final updatedModel = _prepareTaskUpdate(updatedTask);
       await emitModel(updatedModel, emit, isLoading: false);
 
       await onTaskCompleted(updatedTask);
@@ -1705,9 +1708,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
           ),
         );
 
-        final CalendarModel updatedModel = state.model.updateTask(
-          scheduledTask,
-        );
+        final CalendarModel updatedModel = _prepareTaskUpdate(scheduledTask);
         await emitModel(updatedModel, emit);
 
         await onTaskUpdated(scheduledTask);
@@ -1729,7 +1730,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         task,
         shifted.copyWith(modifiedAt: now),
       );
-      final updatedModel = state.model.updateTask(updatedTask);
+      final updatedModel = _prepareTaskUpdate(updatedTask);
       await emitModel(updatedModel, emit);
 
       await onTaskUpdated(updatedTask);
@@ -1777,7 +1778,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
           modifiedAt: now,
         ),
       );
-      final updatedModel = state.model.updateTask(updatedTask);
+      final updatedModel = _prepareTaskUpdate(updatedTask);
       await emitModel(updatedModel, emit);
 
       await onTaskUpdated(updatedTask);
@@ -1867,7 +1868,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         priority: event.priority == TaskPriority.none ? null : event.priority,
         modifiedAt: _now(),
       );
-      final updatedModel = state.model.updateTask(updatedTask);
+      final updatedModel = _prepareTaskUpdate(updatedTask);
       await emitModel(updatedModel, emit);
 
       await onTaskUpdated(updatedTask);
@@ -1952,7 +1953,10 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
           modifiedAt: now,
         ),
       );
-      final model = state.model.replaceTasks({left.id: left, right.id: right});
+      final model = state.model.prepareTaskChanges({
+        left.id: left,
+        right.id: right,
+      });
       await emitModel(model, emit, selectedTaskIds: state.selectedTaskIds);
       await onTaskUpdated(left);
       await onTaskAdded(right);
@@ -2000,7 +2004,9 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         ),
       );
 
-      final updatedModel = state.model.addTask(newTask);
+      final updatedModel = state.model.prepareTaskChanges({
+        newTask.id: newTask,
+      });
       final selectedIds = state.selectedTaskIds.contains(template.id)
           ? <String>{...state.selectedTaskIds, newTask.id}
           : state.selectedTaskIds;
@@ -3435,7 +3441,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     CalendarModel model,
     Emitter<CalendarState> emit, {
     bool recordHistory = true,
-    VoidCallback? onCommitted,
+    void Function(CalendarModel)? onCommitted,
     CalendarModelOperation? operation,
     DateTime? selectedDate,
     CalendarFailure? error,
@@ -3483,7 +3489,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       if (emit.isDone) {
         throw const CalendarStorageException('Calendar detached.');
       }
-      onCommitted?.call();
+      onCommitted?.call(model);
     }
 
     final sameSelection = setEquals(

@@ -113,9 +113,11 @@ class _EmailRecipientPicker extends StatefulWidget {
 
 class _EmailRecipientPickerState extends State<_EmailRecipientPicker> {
   final _controller = TextEditingController();
+  final _scroll = ScrollController();
 
   @override
   void dispose() {
+    _scroll.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -127,14 +129,11 @@ class _EmailRecipientPickerState extends State<_EmailRecipientPicker> {
     final exactFilter = state.exactFilter;
     final locate = context.read;
     final l10n = context.l10n;
-    return AxiSheetScaffold.scroll(
-      header: AxiSheetHeader(
-        title: Text(
-          widget.bySender ? l10n.chatForwardedFromLabel : l10n.emailRecipientTo,
-        ),
-        onClose: () => Navigator.of(context).maybePop(),
-      ),
+    final spacing = context.spacing;
+    final search = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        SizedBox(height: spacing.xs),
         SearchInputField(
           controller: _controller,
           semanticsLabel: l10n.emailRecipientSearchPlaceholder,
@@ -161,22 +160,51 @@ class _EmailRecipientPickerState extends State<_EmailRecipientPicker> {
                   : l10n.emailRecipientFindExact(exactFilter.address),
             ),
           ),
-        for (final address in addresses)
-          AxiListButton(
-            onPressed: () => Navigator.of(context).pop(
-              EmailRecipientFilter(
-                address: address,
-                accountJid: state.scopeAccountJid,
-              ),
-            ),
-            child: Text(address),
-          ),
         if (addresses.isEmpty && exactFilter == null)
           Text(
             l10n.emailRecipientNoSuggestions,
             style: context.textTheme.muted,
           ),
       ],
+    );
+    return AxiSheetScaffold(
+      header: AxiSheetHeader(
+        title: Text(
+          widget.bySender ? l10n.chatForwardedFromLabel : l10n.emailRecipientTo,
+        ),
+        onClose: () => Navigator.of(context).maybePop(),
+      ),
+      body: Scrollbar(
+        controller: _scroll,
+        thumbVisibility: true,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: spacing.s + spacing.xs),
+          child: CustomScrollView(
+            controller: _scroll,
+            shrinkWrap: true,
+            slivers: [
+              SliverToBoxAdapter(child: search),
+              SliverList.builder(
+                itemCount: addresses.length,
+                itemBuilder: (context, index) {
+                  final address = addresses[index];
+                  return AxiListButton(
+                    key: ValueKey(address),
+                    onPressed: () => Navigator.of(context).pop(
+                      EmailRecipientFilter(
+                        address: address,
+                        accountJid: state.scopeAccountJid,
+                      ),
+                    ),
+                    child: Text(address),
+                  );
+                },
+              ),
+              SliverToBoxAdapter(child: SizedBox(height: spacing.s)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

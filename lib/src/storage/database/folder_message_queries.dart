@@ -3,6 +3,69 @@
 
 part of 'package:axichat/src/storage/database.dart';
 
+const _folderUnreadKeyFunction = 'axi_folder_unread_key';
+
+String? _folderUnreadKey(sqlite.SqliteArguments args) {
+  final [
+    account,
+    peer,
+    group,
+    explicit,
+    hasTimestamp,
+    chatId,
+    stanzaId,
+    originId,
+    sender,
+    realSender,
+    deltaChat,
+    deltaMessage,
+    received,
+    pseudoType,
+    attachment,
+    subject,
+    bodyPrefix,
+  ] = args;
+  if (account is! String ||
+      account.trim().isEmpty ||
+      peer is! String ||
+      peer.trim().isEmpty) {
+    return null;
+  }
+  final message = Message(
+    chatId: chatId as String,
+    stanzaID: stanzaId as String,
+    originID: originId as String?,
+    senderJid: sender as String,
+    senderRealJid: realSender as String?,
+    deltaChatId: deltaChat as int?,
+    deltaMsgId: deltaMessage as int?,
+    received: received == 1,
+    pseudoMessageType: pseudoType == null
+        ? null
+        : PseudoMessageType.values[pseudoType as int],
+    fileMetadataID: attachment as String?,
+    subject: subject as String?,
+    body: bodyPrefix as String?,
+  );
+  if (explicit != 1 &&
+      (hasTimestamp != 1 ||
+          message.collectionReference(isGroupChat: false) == null)) {
+    return null;
+  }
+  if (!message.countsTowardUnread(
+    accountJid: account,
+    peerJid: peer,
+    isGroupChat: !message.isEmailBacked && group == 1,
+    myOccupantJid: null,
+  )) {
+    return null;
+  }
+  final emailGroup = message.emailRfcGroupKey;
+  return emailGroup == null
+      ? jsonEncode(['message', message.chatId, message.stanzaID])
+      : jsonEncode(['email', message.chatId, emailGroup]);
+}
+
 mixin _FolderMessageQueries on _$XmppDrift, _EmailRecipientQueries {
   JoinedSelectStatement<HasResultSet, dynamic> _folderMessageItemsQuery(
     String collectionId, {
@@ -24,13 +87,36 @@ mixin _FolderMessageQueries on _$XmppDrift, _EmailRecipientQueries {
       activeOnly: true,
     );
     final group = chats.type.equals(ChatType.groupChat.index);
+    final bodyPrefix = CustomExpression<String>(
+      'substr(ltrim(messages.body, ${ChatsAccessor._trimCharacters}), '
+      '1, ${multiDeviceSyncBodyPrefix.length})',
+    );
     final visibleRecipient = _recipientMessageVisible(
       unknownSenderPolicy: unknownSenderPolicy,
       ownedSenderAddresses: ownedSenderAddresses,
       requestPlacements: requestPlacements,
     );
+    final count = FunctionCallExpression<String>(_folderUnreadKeyFunction, [
+      chats.accountJid,
+      chats.peerJid,
+      group,
+      explicit,
+      messages.timestamp.isNotNull(),
+      messages.chatId,
+      messages.stanzaID,
+      messages.originID,
+      messages.senderJid,
+      messages.senderRealJid,
+      messages.deltaChatId,
+      messages.deltaMsgId,
+      messages.received,
+      messages.pseudoMessageType,
+      messages.fileMetadataID,
+      messages.subject,
+      bodyPrefix,
+    ]).count(distinct: true);
     final query =
-        select(messages).join([
+        selectOnly(messages).join([
             innerJoin(
               chats,
               chats.chatId.equalsExp(messages.chatId),
@@ -42,13 +128,8 @@ mixin _FolderMessageQueries on _$XmppDrift, _EmailRecipientQueries {
               useColumns: false,
             ),
           ])
-          ..addColumns([
-            collectionId,
-            chats.accountJid,
-            chats.peerJid,
-            group,
-            explicit,
-          ])
+          ..addColumns([collectionId, count])
+          ..groupBy([collectionId])
           ..where(
             messages.displayed.equals(false) &
                 messages.retracted.equals(false) &
@@ -64,40 +145,11 @@ mixin _FolderMessageQueries on _$XmppDrift, _EmailRecipientQueries {
     return query
         .watch()
         .map((rows) {
-          final counts = <String, int>{};
-          final groups = <(String, String, String)>{};
-          for (final row in rows) {
-            final message = row.readTable(messages);
-            final account = row.read(chats.accountJid);
-            final peer = row.read(chats.peerJid);
-            if (account == null ||
-                account.trim().isEmpty ||
-                peer == null ||
-                peer.trim().isEmpty) {
-              continue;
-            }
-            if (row.read(explicit) != true &&
-                (message.timestamp == null ||
-                    message.collectionReference(isGroupChat: false) == null)) {
-              continue;
-            }
-            if (!message.countsTowardUnread(
-              accountJid: account,
-              peerJid: peer,
-              isGroupChat: !message.isEmailBacked && row.read(group) == true,
-              myOccupantJid: null,
-            )) {
-              continue;
-            }
-            final folder = row.read(collectionId)!;
-            final emailGroup = message.emailRfcGroupKey;
-            if (emailGroup != null &&
-                !groups.add((folder, message.chatId, emailGroup))) {
-              continue;
-            }
-            counts.update(folder, (count) => count + 1, ifAbsent: () => 1);
-          }
-          return Map<String, int>.unmodifiable(counts);
+          return Map<String, int>.unmodifiable({
+            for (final row in rows)
+              if (row.read(count)! > 0)
+                row.read(collectionId)!: row.read(count)!,
+          });
         })
         .distinct(mapEquals);
   }

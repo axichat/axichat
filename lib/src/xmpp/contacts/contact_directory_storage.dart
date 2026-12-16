@@ -254,7 +254,7 @@ mixin ContactDirectoryStorage
   Future<void> _removeSavedContact(String peerJid, int operationEpoch) async {
     _requireContactConnection(operationEpoch);
     final chats = await _dbOpReturning<XmppDatabase, List<Chat>>(
-      (db) => db.getAllChats(),
+      (db) => db.getAllChats(includePreviews: false),
     );
     _requireContactConnection(operationEpoch);
     for (final chat in chats) {

@@ -9863,34 +9863,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Stream<List<PinnedMessageAggregate>> _watchPinnedMessagesFromStorage({
     required String normalizedChat,
     required String selfPinnerJid,
-  }) async* {
-    yield* databaseReloadStream
-        .startWith(null)
-        .switchMap((_) async* {
-          try {
-            final stream =
-                await _dbOpReturning<
-                  XmppDatabase,
-                  Stream<List<PinnedMessageAggregate>>
-                >((db) async {
-                  final reset = databaseReloadStream.first;
-                  final watchStream = db.watchPinnedMessageAggregates(
-                    chatId: normalizedChat,
-                    selfPinnerJid: selfPinnerJid,
-                  );
-                  final initial = await db.getPinnedMessageAggregates(
-                    chatId: normalizedChat,
-                    selfPinnerJid: selfPinnerJid,
-                  );
-                  return watchStream.takeUntil(reset).startWith(initial);
-                });
-            yield* stream;
-          } on XmppAbortedException {
-            return;
-          }
-        })
-        .handleError((_, _) {}, test: (error) => error is XmppAbortedException);
-  }
+  }) => createPaginatedStream<PinnedMessageAggregate, XmppDatabase>(
+    watchFunction: (db) async => db.watchPinnedMessageAggregates(
+      chatId: normalizedChat,
+      selfPinnerJid: selfPinnerJid,
+    ),
+    getFunction: (db) => db.getPinnedMessageAggregates(
+      chatId: normalizedChat,
+      selfPinnerJid: selfPinnerJid,
+    ),
+  );
 
   _PinChatSyncSession _pinSyncSession(String chatId) =>
       _pinChatSyncSessions.putIfAbsent(chatId, _PinChatSyncSession.new);
@@ -15050,7 +15032,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return;
     }
     final chats = await _dbOpReturning<XmppDatabase, List<Chat>>(
-      (db) => db.getAllChats(),
+      (db) => db.getAllChats(includePreviews: false),
     );
     for (final chat in chats) {
       if (chat.archived ||

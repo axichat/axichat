@@ -677,6 +677,13 @@ abstract class CalendarModel with _$CalendarModel {
   );
 
   CalendarModel replaceTasks(Map<String, CalendarTask> replacements) {
+    if (replacements.isEmpty) return this;
+    final updated = prepareTaskChanges(replacements);
+    return updated.copyWith(checksum: updated.calculateChecksum());
+  }
+
+  CalendarModel prepareTaskChanges(Map<String, CalendarTask> replacements) {
+    if (replacements.isEmpty) return this;
     for (final task in replacements.values) {
       final previous = tasks[task.id];
       if (task.hasRecurrenceData &&
@@ -687,21 +694,26 @@ abstract class CalendarModel with _$CalendarModel {
         throw _repeatConflict;
       }
     }
-    return restoreTasks(replacements);
+    return _withTasks(replacements);
   }
 
   CalendarModel restoreTasks(Map<String, CalendarTask> replacements) {
-    if (replacements.isEmpty) {
-      return this;
-    }
+    if (replacements.isEmpty) return this;
+    final updated = _withTasks(replacements);
+    return updated.copyWith(checksum: updated.calculateChecksum());
+  }
+
+  CalendarModel _withTasks(Map<String, CalendarTask> replacements) {
     final updatedTasks = {
       ...tasks,
       for (final entry in replacements.entries)
         entry.key: entry.value.withImportedDateReferences(),
     };
-    final now = DateTime.now();
-    final updated = copyWith(tasks: updatedTasks, lastModified: now);
-    return updated.copyWith(checksum: updated.calculateChecksum());
+    return copyWith(
+      tasks: updatedTasks,
+      lastModified: DateTime.now(),
+      checksum: '',
+    );
   }
 
   CalendarModel addDayEvent(DayEvent event) {

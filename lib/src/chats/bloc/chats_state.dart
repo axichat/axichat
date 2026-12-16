@@ -16,6 +16,8 @@ abstract class ChatsState with _$ChatsState {
     @Default(<String>[]) List<String> accountJids,
     @Default('') String searchQuery,
     @Default(false) bool searchActive,
+    @Default(false) bool hasChatDirectory,
+    @Default(false) bool pendingSearchPreviews,
     @Default(false) bool unreadOnly,
     SearchFilterId? searchFilter,
     @Default(SearchSortOrder.newestFirst) SearchSortOrder searchSortOrder,
@@ -46,6 +48,11 @@ abstract class ChatsState with _$ChatsState {
   }) = _ChatsState;
 
   const ChatsState._();
+
+  bool get searchInProgress =>
+      searchActive &&
+      searchQuery.isNotEmpty &&
+      (!hasChatDirectory || pendingSearchPreviews);
 
   int get chatsUnreadCount => unreadCounts.chats;
 

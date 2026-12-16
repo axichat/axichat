@@ -15,6 +15,7 @@ class SearchInputField extends StatelessWidget {
     required this.controller,
     required this.semanticsLabel,
     this.focusNode,
+    this.leading,
     this.placeholder,
     this.textInputAction,
     this.onChanged,
@@ -30,6 +31,7 @@ class SearchInputField extends StatelessWidget {
   final TextEditingController controller;
   final String semanticsLabel;
   final FocusNode? focusNode;
+  final Widget? leading;
   final Widget? placeholder;
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onChanged;
@@ -54,6 +56,7 @@ class SearchInputField extends StatelessWidget {
       controller: controller,
       semanticsLabel: semanticsLabel,
       focusNode: focusNode,
+      leading: leading,
       placeholder: placeholder,
       textInputAction: textInputAction,
       onChanged: onChanged,

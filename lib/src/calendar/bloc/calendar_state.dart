@@ -911,10 +911,11 @@ extension CalendarAlertBadgeModelExtensions on CalendarModel {
       return;
     }
 
-    final Duration maxOffset = _maxReminderOffset(task.effectiveReminders);
+    final reminders = task.effectiveReminders;
+    if (task.deadline == null && !reminders.isEnabled) return;
     final DateTime rangeStart = now.subtract(const Duration(days: 366));
     final DateTime rangeEnd = now
-        .add(maxOffset)
+        .add(reminders.maxOffset)
         .add(const Duration(microseconds: 1));
     for (final CalendarTask candidate in task.occurrencesIntersecting(
       rangeStart,
@@ -978,21 +979,6 @@ extension CalendarAlertBadgeModelExtensions on CalendarModel {
         );
       }
     }
-  }
-
-  Duration _maxReminderOffset(ReminderPreferences reminders) {
-    Duration maxOffset = Duration.zero;
-    for (final Duration offset in reminders.startOffsets) {
-      if (offset > maxOffset) {
-        maxOffset = offset;
-      }
-    }
-    for (final Duration offset in reminders.deadlineOffsets) {
-      if (offset > maxOffset) {
-        maxOffset = offset;
-      }
-    }
-    return maxOffset;
   }
 
   int _compareCalendarAlerts(

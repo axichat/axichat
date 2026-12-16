@@ -229,7 +229,9 @@ class _ChatsListBody extends StatelessWidget {
                     child: AnimatedChatsListView(
                       items: visibleItems,
                       sourceCount: items.length,
-                      emptyLabel: state.unreadOnly
+                      emptyLabel: state.searchInProgress
+                          ? l10n.chatSearchInProgress
+                          : state.unreadOnly
                           ? l10n.chatsUnreadFilteredEmpty
                           : l10n.chatsEmptyList,
                       contactsByRosterKey: contactsByRosterKey,

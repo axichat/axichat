@@ -1473,7 +1473,7 @@ abstract interface class XmppDatabase implements Database {
 
   Stream<List<String>> watchConversationChatIds();
 
-  Future<List<Chat>> getAllChats();
+  Future<List<Chat>> getAllChats({bool includePreviews = true});
   Stream<List<SpamListEntry>> watchSpamEntries();
   Stream<SpamPage> watchSpamPage({int? limit, bool newestFirst = true});
 
@@ -1481,13 +1481,13 @@ abstract interface class XmppDatabase implements Database {
 
   Future<List<Chat>> getChatsByIds(Iterable<String> chatIds);
 
-  Future<List<Chat>> getDeltaChats({int? accountId});
+  Stream<List<String>> staleEmailChatIdPages({int? accountId});
 
   Stream<List<String>> watchRecipientAddressSuggestions({int? limit});
 
   Future<List<String>> getRecipientAddressSuggestions({int? limit});
 
-  Future<Chat?> getChat(String chatId);
+  Future<Chat?> getChat(String chatId, {bool includeListDetails = true});
 
   Future<Chat?> getStoredChat(String chatId);
 
@@ -11950,8 +11950,8 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
       chatsAccessor.watchSpamPage(limit: limit, newestFirst: newestFirst);
 
   @override
-  Future<List<Chat>> getAllChats() {
-    return chatsAccessor.selectAll();
+  Future<List<Chat>> getAllChats({bool includePreviews = true}) {
+    return chatsAccessor.selectAll(includePreviews: includePreviews);
   }
 
   @override
@@ -11979,53 +11979,38 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
   }
 
   @override
-  Future<List<Chat>> getDeltaChats({int? accountId}) {
-    if (accountId == null) {
-      return _mergeDeltaChats();
+  Stream<List<String>> staleEmailChatIdPages({int? accountId}) async* {
+    const pageSize = 128;
+    final mapped = selectOnly(emailChatAccounts)
+      ..addColumns([emailChatAccounts.chatId])
+      ..where(emailChatAccounts.chatId.equalsExp(chats.chatId));
+    if (accountId != null) {
+      mapped.where(emailChatAccounts.deltaAccountId.equals(accountId));
     }
-    return _mergeDeltaChatsForAccount(accountId);
-  }
-
-  Future<List<Chat>> _mergeDeltaChats() async {
-    final resolvedChatIds = <String>{};
-    final legacy = await (select(
-      chats,
-    )..where((tbl) => tbl.deltaChatId.isNotNull())).get();
-    for (final chat in legacy) {
-      resolvedChatIds.add(chat.chatId);
+    final scope =
+        accountId == null || accountId == DeltaAccountDefaults.legacyId
+        ? chats.deltaChatId.isNotNull() | existsQuery(mapped)
+        : existsQuery(mapped);
+    final latest = chatsAccessor._previewMessage.timestamp;
+    String? after;
+    while (true) {
+      final query = selectOnly(chats).join([chatsAccessor._joinPreviewMessage])
+        ..addColumns([chats.chatId, chats.lastChangeTimestamp, latest])
+        ..where(scope)
+        ..orderBy([OrderingTerm.asc(chats.chatId)])
+        ..limit(pageSize);
+      if (after != null) query.where(chats.chatId.isBiggerThanValue(after));
+      final rows = await query.get();
+      if (rows.isEmpty) return;
+      yield [
+        for (final row in rows)
+          if (row.read(latest)?.isAfter(row.read(chats.lastChangeTimestamp)!) ==
+              true)
+            row.read(chats.chatId)!,
+      ];
+      if (rows.length < pageSize) return;
+      after = rows.last.read(chats.chatId)!;
     }
-    final mapped = await (select(chats).join([
-      innerJoin(
-        emailChatAccounts,
-        emailChatAccounts.chatId.equalsExp(chats.chatId),
-      ),
-    ])).get();
-    for (final row in mapped) {
-      resolvedChatIds.add(row.readTable(chats).chatId);
-    }
-    return chatsAccessor.selectForJids(resolvedChatIds.toList(growable: false));
-  }
-
-  Future<List<Chat>> _mergeDeltaChatsForAccount(int accountId) async {
-    final resolvedChatIds = <String>{};
-    if (accountId == DeltaAccountDefaults.legacyId) {
-      final legacy = await (select(
-        chats,
-      )..where((tbl) => tbl.deltaChatId.isNotNull())).get();
-      for (final chat in legacy) {
-        resolvedChatIds.add(chat.chatId);
-      }
-    }
-    final mapped = await (select(chats).join([
-      innerJoin(
-        emailChatAccounts,
-        emailChatAccounts.chatId.equalsExp(chats.chatId),
-      ),
-    ])..where(emailChatAccounts.deltaAccountId.equals(accountId))).get();
-    for (final row in mapped) {
-      resolvedChatIds.add(row.readTable(chats).chatId);
-    }
-    return chatsAccessor.selectForJids(resolvedChatIds.toList(growable: false));
   }
 
   @override
@@ -12102,7 +12087,11 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
   }
 
   @override
-  Future<Chat?> getChat(String chatId) => chatsAccessor.selectOne(chatId);
+  Future<Chat?> getChat(String chatId, {bool includeListDetails = true}) async {
+    if (includeListDetails) return chatsAccessor.selectOne(chatId);
+    final stored = await getStoredChat(chatId);
+    return stored == null ? null : _sessionChat(stored);
+  }
 
   @override
   Future<Chat?> getStoredChat(String chatId) => (select(
@@ -17354,6 +17343,12 @@ String? _trimmedReferenceValue(String? value) {
 const _addressLowerFunction = 'axi_address_lower';
 
 void setupXmppSqlFunctions(sqlite.Database db) {
+  db.createFunction(
+    functionName: _folderUnreadKeyFunction,
+    argumentCount: const sqlite.AllowedArgumentCount(17),
+    deterministic: true,
+    function: _folderUnreadKey,
+  );
   db.createFunction(
     functionName: _addressLowerFunction,
     argumentCount: const sqlite.AllowedArgumentCount(1),

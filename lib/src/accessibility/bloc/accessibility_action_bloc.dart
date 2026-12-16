@@ -99,16 +99,19 @@ class AccessibilityActionBloc
         ..sort((a, b) => b.id.compareTo(a.id));
       _drafts = sortedDrafts;
     }
-    _refreshContacts();
-    final dismissedHighlights = _purgeDismissedHighlights(
-      state.dismissedHighlights,
-    );
+    if (event.chats != null ||
+        event.roster != null ||
+        state.myJid != _chatsService.myJid) {
+      _refreshContacts();
+    }
     final nextState = state.copyWith(
       contacts: _contacts,
       invites: _invites,
       drafts: _drafts,
       myJid: _chatsService.myJid,
-      dismissedHighlights: dismissedHighlights,
+      dismissedHighlights: event.chats != null || event.invites != null
+          ? _purgeDismissedHighlights(state.dismissedHighlights)
+          : state.dismissedHighlights,
     );
     if (nextState != state) {
       emit(nextState);
@@ -160,10 +163,12 @@ class AccessibilityActionBloc
   }
 
   Set<String> _purgeDismissedHighlights(Set<String> dismissedHighlights) {
+    if (dismissedHighlights.isEmpty) return dismissedHighlights;
     final pruned = Set<String>.of(dismissedHighlights);
-    final validInviteIds = _invites.map(
-      (invite) => 'invite-${invite.accountJid}/${invite.jid}',
-    );
+    final validInviteIds = {
+      for (final invite in _invites)
+        'invite-${invite.accountJid}/${invite.jid}',
+    };
     pruned.removeWhere(
       (id) => id.startsWith('invite-') && !validInviteIds.contains(id),
     );
