@@ -758,10 +758,8 @@ class _MeetingDetailsActions extends StatelessWidget {
         : wall?.wallTime ?? now;
     final today = DateUtils.dateOnly(localNow);
     final firstDate =
-        start != null &&
-            !TimeOfDay.fromDateTime(
-              start.value,
-            ).isAfter(TimeOfDay.fromDateTime(localNow))
+        meeting.isAllDay ||
+            MeetingEditorSeed.scheduleAgain(meeting, today, after: now) == null
         ? today.addCalendarDays(1)
         : today;
     var month = DateTime(firstDate.year, firstDate.month);
@@ -796,7 +794,11 @@ class _MeetingDetailsActions extends StatelessWidget {
                   isDateWithinBounds: (date) => !date.isBefore(firstDate),
                   onVisibleMonthChanged: changeMonth,
                   onDaySelected: (date) {
-                    final next = MeetingEditorSeed.scheduleAgain(meeting, date);
+                    final next = MeetingEditorSeed.scheduleAgain(
+                      meeting,
+                      date,
+                      after: DateTime.now(),
+                    );
                     if (next == null) {
                       FeedbackSystem.showError(
                         context,

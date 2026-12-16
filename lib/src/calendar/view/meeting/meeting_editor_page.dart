@@ -77,8 +77,9 @@ class MeetingEditorSeed {
 
   static MeetingEditorSeed? scheduleAgain(
     MeetingDetails details,
-    DateTime date,
-  ) {
+    DateTime date, {
+    DateTime? after,
+  }) {
     if (!details.role.canManage || details.scheduling?.model == null) {
       return null;
     }
@@ -101,14 +102,15 @@ class MeetingEditorSeed {
       previousEnd: previousEnd,
       collection: original.collection,
     );
-    if (shifted == null ||
-        codec.resolveSchedulingRange(
-              start: newStart,
-              end: shifted.end,
-              selectedEndInstant: shifted.selectedEndInstant,
-              collection: original.collection,
-            ) ==
-            null) {
+    if (shifted == null) return null;
+    final range = codec.resolveSchedulingRange(
+      start: newStart,
+      end: shifted.end,
+      selectedEndInstant: shifted.selectedEndInstant,
+      collection: original.collection,
+    );
+    if (range == null ||
+        (!start.isAllDay && after != null && !range.start.isAfter(after))) {
       return null;
     }
     final definitions = original.collection?.timeZones
