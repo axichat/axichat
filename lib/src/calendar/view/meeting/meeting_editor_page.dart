@@ -111,10 +111,10 @@ class MeetingEditorSeed {
     );
     if (range == null) return null;
     if (!start.isAllDay && after != null) {
-      final cutoff = start.isFloating
-          ? after.toLocal().copyWith(isUtc: true)
-          : after;
-      if (!range.start.isAfter(cutoff)) return null;
+      final startInstant = start.isFloating
+          ? const DisplayTimeZone.device().wallTime(range.start)
+          : range.start;
+      if (!startInstant.isAfter(after)) return null;
     }
     final definitions = original.collection?.timeZones
         .where((definition) => definition.tzid == start.tzid)
