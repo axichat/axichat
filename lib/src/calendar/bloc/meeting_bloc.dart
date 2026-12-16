@@ -218,7 +218,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
       }
       considerBoundary(boundary);
       for (final source in meeting.messages) {
-        if (source.method.isReply) continue;
+        if (source.method.isReply || source._hasUnsupportedTimeZone) continue;
         final end = identical(source.scheduling, meeting.scheduling)
             ? boundary
             : meeting.historyBoundaryIn(_displayTimeZone, source: source);

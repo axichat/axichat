@@ -133,20 +133,22 @@ class MeetingCard extends StatelessWidget {
           : sourceMessage == null
           ? context.l10n.meetingUntitledTitle
           : null;
+      final currentRequest =
+          source != null && details.isCurrentIncomingRequest(source);
+      final lifecycle = source == null || currentRequest
+          ? details.lifecycle
+          : source.presentationLifecycle;
       return _CompactMeetingCard(
         footer: messageFooter,
         hasEnded: hasEnded,
         title: compactSourceText?.trim() == title ? null : title,
         lifecycle:
-            sourceMessage != null &&
-                details.isCurrentIncomingRequest(sourceMessage)
-            ? details.lifecycle
-            : sourceMessage?.presentationLifecycle ?? details.lifecycle,
-        responseStatus:
-            sourceMessage != null &&
-                details.isCurrentIncomingRequest(sourceMessage)
-            ? details.responseStatus
-            : null,
+            source != null &&
+                !currentRequest &&
+                lifecycle == MeetingLifecycle.needsAction
+            ? null
+            : lifecycle,
+        responseStatus: currentRequest ? details.responseStatus : null,
         range: start == null
             ? null
             : _meetingRangeLabel(
@@ -169,11 +171,7 @@ class MeetingCard extends StatelessWidget {
             : sourceMeta?.attendeeConferences ?? const [],
         meetingUrl: sourceMessage == null ? meetingUrl : sourceMeta?.url,
         source: sourceMessage,
-        latestLocalReply:
-            sourceMessage != null &&
-                details.isCurrentIncomingRequest(sourceMessage)
-            ? details.latestLocalReply
-            : null,
+        latestLocalReply: currentRequest ? details.latestLocalReply : null,
         hasWarning:
             sourceMessage?.warnings.contains(
               CalendarSchedulingWarning.senderOrganizerMismatch,
@@ -181,7 +179,9 @@ class MeetingCard extends StatelessWidget {
             details.hasSenderIdentityWarning,
         action: action,
         responseRecipient: responseRecipient,
-        responseNotice: responseNotice,
+        responseNotice: source == null || currentRequest
+            ? responseNotice
+            : null,
         canRespond: canRespond,
         onResponse: onResponse,
         onOpen: onOpen,
@@ -1384,7 +1384,7 @@ class _CompactMeetingCard extends StatelessWidget {
 
   final String? title;
   final Widget? footer;
-  final MeetingLifecycle lifecycle;
+  final MeetingLifecycle? lifecycle;
   final bool hasEnded;
   final CalendarParticipantStatus? responseStatus;
   final String? range;
@@ -1451,12 +1451,13 @@ class _CompactMeetingCard extends StatelessWidget {
                 style: context.textTheme.fieldLabel,
               ),
             ),
-          if (!canRespond && lifecycle.showWithSchedule(hasEnded: hasEnded))
+          if (lifecycle case final status?
+              when !canRespond && status.showWithSchedule(hasEnded: hasEnded))
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: Semantics(
                 liveRegion: true,
-                child: MeetingStatusChip(lifecycle: lifecycle),
+                child: MeetingStatusChip(lifecycle: status),
               ),
             ),
           if (location case final place? when place.trim().isNotEmpty)

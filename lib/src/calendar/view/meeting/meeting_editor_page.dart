@@ -109,9 +109,12 @@ class MeetingEditorSeed {
       selectedEndInstant: shifted.selectedEndInstant,
       collection: original.collection,
     );
-    if (range == null ||
-        (!start.isAllDay && after != null && !range.start.isAfter(after))) {
-      return null;
+    if (range == null) return null;
+    if (!start.isAllDay && after != null) {
+      final cutoff = start.isFloating
+          ? after.toLocal().copyWith(isUtc: true)
+          : after;
+      if (!range.start.isAfter(cutoff)) return null;
     }
     final definitions = original.collection?.timeZones
         .where((definition) => definition.tzid == start.tzid)

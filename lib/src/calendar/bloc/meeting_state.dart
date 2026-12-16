@@ -168,6 +168,9 @@ final class MeetingActionState extends Equatable {
 }
 
 extension on MeetingMessage {
+  bool get _hasUnsupportedTimeZone =>
+      warnings.contains(CalendarSchedulingWarning.unsupportedTimeZone);
+
   ({String meeting, String chat, String message, String attachment})
   get _cardKey => (
     meeting: key.value,
@@ -181,6 +184,7 @@ final class _MeetingSources {
   _MeetingSources(List<MeetingDetails> meetings) {
     for (final meeting in meetings) {
       for (final message in meeting.messages) {
+        if (message._hasUnsupportedTimeZone) continue;
         final chatId = message.source.chatId;
         final accountId = message.key.deltaAccountId;
         final messageId = message.sourceMessageId;
