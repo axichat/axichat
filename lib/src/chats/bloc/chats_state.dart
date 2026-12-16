@@ -44,6 +44,7 @@ abstract class ChatsState with _$ChatsState {
     @Default(<String>{}) Set<String> contactActionChatIds,
     @Default(<String>[]) List<String> recipientAddressSuggestions,
     @Default(0) int demoResetRevision,
+    ({int revision, SearchFilterId? filter})? contactRefreshFailure,
     ProviderSpamMoveUpdate? providerSpamMoveUpdate,
   }) = _ChatsState;
 

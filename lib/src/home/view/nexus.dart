@@ -698,6 +698,19 @@ class _NexusTabViews extends StatelessWidget {
     final controller = DefaultTabController.of(context);
     return MultiBlocListener(
       listeners: [
+        BlocListener<ChatsCubit, ChatsState>(
+          listenWhen: (previous, current) =>
+              previous.contactRefreshFailure != current.contactRefreshFailure,
+          listener: (context, state) {
+            final home = context.read<HomeBloc>().state;
+            if (home.activeTab == HomeTab.contacts &&
+                home.stateFor(HomeTab.contacts).filterId ==
+                    state.contactRefreshFailure?.filter &&
+                AxiRouteVisibility.isInteractiveOf(context)) {
+              FeedbackToast.showError(context, context.l10n.chatsRefreshFailed);
+            }
+          },
+        ),
         BlocListener<RosterCubit, RosterState>(
           listenWhen: (previous, current) =>
               previous.actionState != current.actionState,
@@ -821,12 +834,7 @@ Future<void> _refreshHomeList(BuildContext context, HomeTab tab) async {
       DraftRefreshResult.failed => context.l10n.chatsRefreshFailed,
     };
   } else if (tab == HomeTab.folders) {
-    try {
-      await context.read<FoldersCubit>().refreshFolders();
-    } on XmppException {
-      if (!context.mounted) return;
-      message = context.l10n.chatsRefreshFailed;
-    }
+    return context.refreshFolder(overview: true);
   } else {
     if (tab == HomeTab.contacts) {
       context.read<ContactsCubit>().refreshFailedDirectory();
@@ -837,20 +845,9 @@ Future<void> _refreshHomeList(BuildContext context, HomeTab tab) async {
       spam: tab == HomeTab.spam,
     );
     if (!context.mounted || result != ChatListRefreshResult.failed) return;
-    message = context.l10n.chatsRefreshFailed;
+    if (tab != HomeTab.contacts) message = context.l10n.chatsRefreshFailed;
   }
-  if (!context.mounted || message == null) return;
-  final toaster = ShadToaster.maybeOf(context);
-  if (toaster != null) {
-    toaster.show(FeedbackToast.error(message: message));
-    return;
-  }
-  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-    AxiSnackBar(
-      content: Text(message),
-      duration: context.motion.longSnackBarDuration,
-    ),
-  );
+  if (message != null) FeedbackToast.showError(context, message);
 }
 
 ConnectionState _xmppStateForHome(

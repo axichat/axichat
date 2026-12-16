@@ -840,8 +840,11 @@ class _ChatScaffoldAppBar extends StatelessWidget
             builder: (context, searchActive) {
               final l10n = context.l10n;
               final colors = context.colorScheme;
-              final importantCount = context.select<FoldersCubit, int>(
-                (cubit) => cubit.state.items?.length ?? 0,
+              final (importantCount, refreshing) = context.select(
+                (FoldersCubit cubit) => (
+                  cubit.state.items?.length ?? 0,
+                  cubit.state.refreshingItems,
+                ),
               );
               final importantIconColor = owner._chatRoute.isImportant
                   ? colors.primary
@@ -917,10 +920,12 @@ class _ChatScaffoldAppBar extends StatelessWidget
                     key: 'refresh',
                     label: l10n.commonRefresh,
                     iconData: LucideIcons.refreshCw,
-                    loading: owner._importantRefresh != null,
-                    onPressed: owner._importantRefresh == null
-                        ? owner._refreshImportant
-                        : null,
+                    loading: refreshing,
+                    onPressed: refreshing
+                        ? null
+                        : () => context.refreshFolder(
+                            active: () => owner._chatRoute.isImportant,
+                          ),
                   ),
                 AppBarActionItem(
                   key: 'pinned',

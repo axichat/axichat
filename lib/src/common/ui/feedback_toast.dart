@@ -239,6 +239,20 @@ class FeedbackToast extends ShadToast {
     );
   }
 
+  static void showError(BuildContext context, String message) {
+    final toaster = ShadToaster.maybeOf(context);
+    if (toaster != null) {
+      toaster.show(FeedbackToast.error(message: message));
+      return;
+    }
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      AxiSnackBar(
+        content: Text(message),
+        duration: context.motion.longSnackBarDuration,
+      ),
+    );
+  }
+
   static ShadToastVariant _variantForTone(FeedbackTone tone) {
     switch (tone) {
       case FeedbackTone.warning:

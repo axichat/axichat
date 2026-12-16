@@ -112,6 +112,7 @@ import 'package:axichat/src/email/view/email_recipient_search.dart';
 import 'package:axichat/src/email/models/email_account.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/folders/bloc/folders_cubit.dart';
+import 'package:axichat/src/folders/view/folder_messages_list.dart';
 import 'package:axichat/src/folders/view/folder_picker_sheet.dart';
 import 'package:axichat/src/important/view/important_messages_list.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
@@ -1048,27 +1049,6 @@ class _ChatState extends State<_ChatSession> {
   final _chatPageStorage = PageStorageBucket();
 
   var _chatRoute = ChatRouteIndex.main;
-  Future<void>? _importantRefresh;
-
-  Future<void> _refreshImportant() async {
-    if (_importantRefresh != null) return;
-    final task = context.read<FoldersCubit>().refreshItems();
-    setState(() {
-      _importantRefresh = task;
-    });
-    try {
-      await task;
-    } on XmppException {
-      if (mounted && _chatRoute.isImportant) {
-        ShadToaster.maybeOf(
-          context,
-        )?.show(FeedbackToast.error(message: context.l10n.chatsRefreshFailed));
-      }
-    } finally {
-      if (mounted) setState(() => _importantRefresh = null);
-    }
-  }
-
   var _previousChatRoute = ChatRouteIndex.main;
   LocalHistoryEntry? _chatRouteHistoryEntry;
   bool _chatCalendarCanHandleBack = false;

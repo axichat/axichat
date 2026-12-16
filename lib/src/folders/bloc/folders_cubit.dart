@@ -249,13 +249,9 @@ class FoldersCubit extends Cubit<FoldersState> {
 
   int _itemGeneration = 0;
   var _localItemsStatus = RequestStatus.loading;
-  ({
-    FolderHistoryRequest request,
-    Future<bool> future,
-    bool Function()? active,
-  })?
-  _remotePage;
+  ({FolderHistoryRequest request, Future<bool> future})? _remotePage;
   Future<bool>? _itemsRefresh;
+  bool Function()? _refreshActive;
   VoidCallback? _recordPageProgress;
   FolderHistoryRequest? _failedRead;
   String? _remoteSearch;
@@ -319,42 +315,56 @@ class FoldersCubit extends Cubit<FoldersState> {
     if (!_canReadHistory) throw XmppSyncIncompleteException();
   }
 
-  Future<void> refreshItems() async {
+  void _clearRefresh() {
+    _itemsRefresh = null;
+    _refreshActive = null;
+    _recordPageProgress = null;
+  }
+
+  Future<void> refreshItems({bool Function()? active}) async {
     _requireHistoryAccess();
+    _refreshActive = active;
     if (_itemsRefresh case final pending?) {
       await pending;
       return;
     }
     final generation = _itemGeneration;
+    bool current() =>
+        generation == _itemGeneration && _refreshActive?.call() != false;
     final refresh = _xmppService.withFolderHistoryRefresh((recordProgress) {
       _recordPageProgress = recordProgress;
-      return _refreshRecentItems(generation);
+      return _refreshRecentItems(current);
     });
     _itemsRefresh = refresh;
+    emit(state.copyWith(refreshingItems: true));
     try {
       await refresh;
     } finally {
       if (identical(_itemsRefresh, refresh)) {
-        _itemsRefresh = null;
-        _recordPageProgress = null;
+        _clearRefresh();
+        emit(state.copyWith(refreshingItems: false));
       }
     }
   }
 
-  Future<bool> _refreshRecentItems(int generation) async {
-    if (_remotePage case final page?) {
-      if (page.request == FolderHistoryRequest.recent) return page.future;
-      try {
-        await page.future;
-      } on XmppException {
+  Future<bool> _refreshRecentItems(bool Function() current) async {
+    for (var page = _remotePage; page != null; page = _remotePage) {
+      if (page.request == FolderHistoryRequest.recent) {
+        if (await page.future) return current();
+      } else {
+        try {
+          await page.future;
+        } on XmppException {
+        }
       }
-      if (generation != _itemGeneration || page.active?.call() == false) {
-        return false;
-      }
+      if (!current()) return false;
       _requireHistoryAccess();
-      if (_remotePage case final current?) return current.future;
     }
-    return _loadRemoteItems(request: FolderHistoryRequest.recent, manual: true);
+    return _loadRemoteItems(
+      request: FolderHistoryRequest.recent,
+      manual: true,
+      active: current,
+    );
   }
 
   Stream<List<FolderMessageItem>> _watchItems(
@@ -458,7 +468,7 @@ class FoldersCubit extends Cubit<FoldersState> {
     }
 
     final page = read();
-    _remotePage = (request: request, future: page, active: active);
+    _remotePage = (request: request, future: page);
     emit(
       state.copyWith(itemsLoading: _itemsLoading, itemsFailed: _itemsFailed),
     );
@@ -543,8 +553,7 @@ class FoldersCubit extends Cubit<FoldersState> {
     _itemGeneration++;
     if (normalizedQuery != state.query) _remoteSearch = null;
     _remotePage = null;
-    _itemsRefresh = null;
-    _recordPageProgress = null;
+    _clearRefresh();
     _failedRead = null;
     _itemLimit = _itemPageSize;
     emit(
@@ -552,6 +561,7 @@ class FoldersCubit extends Cubit<FoldersState> {
         query: normalizedQuery,
         sortOrder: sortOrder,
         clearItems: true,
+        refreshingItems: false,
         hasMoreItems: false,
         hasMoreLocalItems: false,
         serverHistoryChecked: false,
@@ -692,6 +702,7 @@ class FoldersCubit extends Cubit<FoldersState> {
   @override
   Future<void> close() async {
     _itemGeneration++;
+    _clearRefresh();
     _pagingChanges.removeListener(_pagingChanged);
     await _historyChatSubscription?.cancel();
     await _pagingSupport.cancel();

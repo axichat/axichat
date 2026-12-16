@@ -9,6 +9,7 @@ import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/request_status.dart';
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/folders/bloc/folders_cubit.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -37,35 +38,32 @@ class FolderPullToRefresh extends StatelessWidget {
           (FoldersCubit cubit) =>
               cubit.state.chatId == null || cubit.state.canRefreshItems,
         ),
-    onRefresh: () => _refresh(context),
+    onRefresh: () => context.refreshFolder(overview: overview),
     child: child,
   );
+}
 
-  Future<void> _refresh(BuildContext context) async {
+extension FolderRefresh on BuildContext {
+  Future<void> refreshFolder({
+    bool overview = false,
+    bool Function()? active,
+  }) async {
+    bool current() =>
+        mounted &&
+        AxiRouteVisibility.isInteractiveOf(this) &&
+        active?.call() != false;
     try {
       if (overview) {
-        await context.read<FoldersCubit>().refreshFolders();
+        await read<FoldersCubit>().refreshFolders();
       } else {
-        await context.read<FoldersCubit>().refreshItems();
+        await read<FoldersCubit>().refreshItems(active: current);
       }
     } on XmppException catch (error) {
-      if (!context.mounted) return;
-      final l10n = context.l10n;
+      if (!current()) return;
       final message = error is XmppDisconnectedException
           ? l10n.connectivityStatusNotConnected
           : l10n.chatsRefreshFailed;
-      final feedback = '${l10n.homeTabFolders} · $message';
-      final toaster = ShadToaster.maybeOf(context);
-      if (toaster != null) {
-        toaster.show(FeedbackToast.error(message: feedback));
-        return;
-      }
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        AxiSnackBar(
-          content: Text(feedback),
-          duration: context.motion.longSnackBarDuration,
-        ),
-      );
+      FeedbackToast.showError(this, '${l10n.homeTabFolders} · $message');
     }
   }
 }
@@ -126,20 +124,9 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
             actionState.action != FoldersActionType.removeMembership) {
           return;
         }
-        final toaster = ShadToaster.maybeOf(context);
-        if (toaster != null) {
-          toaster.show(
-            FeedbackToast.error(
-              message: context.l10n.folderRemoveMessageFailed,
-            ),
-          );
-          return;
-        }
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          AxiSnackBar(
-            content: Text(context.l10n.folderRemoveMessageFailed),
-            duration: context.motion.longSnackBarDuration,
-          ),
+        FeedbackToast.showError(
+          context,
+          context.l10n.folderRemoveMessageFailed,
         );
       },
       child: BlocConsumer<FoldersCubit, FoldersState>(

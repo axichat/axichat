@@ -30,7 +30,7 @@ part 'chats_state.dart';
 
 enum ChatOpenResult { opened, cancelled, unavailable }
 
-enum ChatListRefreshResult { refreshed, failed, joined, cancelled }
+enum ChatListRefreshResult { refreshed, failed, cancelled }
 
 enum ChatRouteIndex {
   main,
@@ -277,6 +277,7 @@ class ChatsCubit extends Cubit<ChatsState> {
 
   @override
   Future<void> close() async {
+    _contactRefreshes.clear();
     for (final timer in _exportCleanupTimers) {
       timer.cancel();
     }
@@ -347,7 +348,10 @@ class ChatsCubit extends Cubit<ChatsState> {
 
   final LinkedXmppAccountService? _linkedXmpp;
   final _contactRefreshes =
-      <(String, int, int, String?, SearchFilterId?), Future<bool>>{};
+      <
+        (String, int, String?, SearchFilterId?),
+        ({int? stream, Future<ChatListRefreshResult> result})
+      >{};
 
   Future<ChatListRefreshResult> refreshList({
     SearchFilterId? filter,
@@ -355,11 +359,21 @@ class ChatsCubit extends Cubit<ChatsState> {
     bool spam = false,
   }) async {
     final principal = _xmppService.myJid;
-    if (principal == null) return ChatListRefreshResult.failed;
     final accountJid = spam ? null : state.accountFilterJid;
+    ChatListRefreshResult failure() {
+      if (contacts && state.accountFilterJid == accountJid) {
+        final revision = (state.contactRefreshFailure?.revision ?? 0) + 1;
+        final event = (revision: revision, filter: filter);
+        emit(state.copyWith(contactRefreshFailure: event));
+      }
+      return ChatListRefreshResult.failed;
+    }
+
+    if (principal == null) return failure();
     final includeXmpp = !spam && filter != SearchFilterId.email;
     final includePrincipal =
         includeXmpp && (accountJid == null || accountJid == principal);
+
     Future<bool> refresh() => _refreshSources(
       principal: principal,
       accountJid: accountJid,
@@ -368,34 +382,44 @@ class ChatsCubit extends Cubit<ChatsState> {
       linked: includeXmpp && accountJid != principal ? _linkedXmpp : null,
       email: filter != SearchFilterId.xmpp ? _emailService : null,
     );
-    if (!contacts || !includePrincipal || !_xmppService.protocolActionsReady) {
+    if (!contacts) {
       return await refresh()
           ? ChatListRefreshResult.refreshed
           : ChatListRefreshResult.failed;
     }
     final epoch = _xmppService.lifecycleEpoch;
-    final stream = _xmppService.negotiatedStreamEpoch;
-    final key = (principal, epoch, stream, accountJid, filter);
-    if (_contactRefreshes[key] case final pending?) {
-      await pending;
-      return ChatListRefreshResult.joined;
-    }
-    bool isCurrent() =>
-        _xmppService.myJid == principal &&
+    final key = (principal, epoch, accountJid, filter);
+    final stream = includePrincipal && _xmppService.protocolActionsReady
+        ? _xmppService.negotiatedStreamEpoch
+        : null;
+    final pending = _contactRefreshes[key];
+    if (pending != null && pending.stream == stream) return pending.result;
+
+    late final Future<ChatListRefreshResult> task;
+    bool current() =>
+        _contactRefreshes[key]?.result == task &&
         _xmppService.lifecycleEpoch == epoch &&
-        _xmppService.negotiatedStreamEpoch == stream;
-    final task = _xmppService.withContactRefresh(
-      () async => await refresh() && isCurrent(),
-    );
-    _contactRefreshes[key] = task;
+        _xmppService.myJid == principal;
+
+    Future<ChatListRefreshResult> run() async {
+      final ok = stream != null
+          ? await _xmppService.withContactRefresh(
+              () async =>
+                  await refresh() &&
+                  current() &&
+                  stream == _xmppService.negotiatedStreamEpoch,
+            )
+          : await refresh();
+      if (!current()) return ChatListRefreshResult.cancelled;
+      return ok ? ChatListRefreshResult.refreshed : failure();
+    }
+
+    task = run();
+    _contactRefreshes[key] = (stream: stream, result: task);
     try {
-      final ok = await task;
-      if (!isCurrent()) return ChatListRefreshResult.cancelled;
-      return ok
-          ? ChatListRefreshResult.refreshed
-          : ChatListRefreshResult.failed;
+      return await task;
     } finally {
-      _contactRefreshes.remove(key);
+      if (_contactRefreshes[key]?.result == task) _contactRefreshes.remove(key);
     }
   }
 
@@ -407,36 +431,25 @@ class ChatsCubit extends Cubit<ChatsState> {
     required LinkedXmppAccountService? linked,
     required EmailService? email,
   }) async {
-    final tasks = <Future<bool?>>[];
     try {
-      if (includePrincipal) {
-        if (!_xmppService.protocolActionsReady) {
-          tasks.add(Future.value(false));
-        } else if (contacts) {
-          tasks
-            ..add(_xmppService.requestRoster())
-            ..add(_xmppService.syncContactsSnapshot());
-        } else {
-          tasks.add(
+      final results = await Future.wait<bool?>([
+        if (includePrincipal)
+          if (!_xmppService.protocolActionsReady)
+            Future.value(false)
+          else if (contacts) ...[
+            _xmppService.requestRoster(),
+            _xmppService.syncContactsSnapshot(),
+          ] else
             _xmppService.syncGlobalMamCatchUpForRefresh().then(
               (outcome) =>
                   outcome == MamGlobalSyncOutcome.completed ||
                   outcome == MamGlobalSyncOutcome.skippedResumed,
             ),
-          );
-        }
-      }
-      if (linked != null) {
-        tasks.add(
+        if (linked != null)
           linked.refreshList(accountJid: accountJid, rosterOnly: contacts),
-        );
-      }
-      if (email != null) {
-        tasks.add(_refreshEmailList(email, accountJid, contacts: contacts));
-      }
-      final results = await Future.wait(
-        tasks,
-      ).timeout(const Duration(seconds: 20));
+        if (email != null)
+          _refreshEmailList(email, accountJid, contacts: contacts),
+      ]).timeout(const Duration(seconds: 20));
       return results.contains(true) &&
           !results.contains(false) &&
           _xmppService.myJid == principal;
