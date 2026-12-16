@@ -2429,13 +2429,6 @@ void _configureLogging() {
   if (_foregroundLoggerConfigured) return;
   _foregroundLoggerConfigured = true;
 
-  SafeLogging.setVerboseXmppTraffic(
-    enabled: kDebugMode && !SafeLogging.menuDiagnosticsEnabled,
-  );
-  SafeLogging.setRawXmppTraffic(
-    enabled: kDebugMode && !SafeLogging.menuDiagnosticsEnabled,
-  );
-
   if (SafeLogging.menuDiagnosticsEnabled) {
     Logger.root.level = Level.OFF;
     return;

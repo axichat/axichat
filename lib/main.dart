@@ -211,13 +211,6 @@ void _configureLogging() {
   if (_loggerConfigured) return;
   _loggerConfigured = true;
 
-  SafeLogging.setVerboseXmppTraffic(
-    enabled: kDebugMode && !SafeLogging.menuDiagnosticsEnabled,
-  );
-  SafeLogging.setRawXmppTraffic(
-    enabled: kDebugMode && !SafeLogging.menuDiagnosticsEnabled,
-  );
-
   if (SafeLogging.menuDiagnosticsEnabled) {
     Logger.root
       ..level = Level.FINE

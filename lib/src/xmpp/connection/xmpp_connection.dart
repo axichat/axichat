@@ -290,8 +290,6 @@ class XmppConnection extends mox.XmppConnection {
     switch (T) {
       case == mox.StreamManagementNegotiator:
         return getNegotiatorById(mox.streamManagementNegotiator);
-      case == mox.FASTSaslNegotiator:
-        return getNegotiatorById(mox.saslFASTNegotiator);
       case == mox.Sasl2Negotiator:
         return getNegotiatorById(mox.sasl2Negotiator);
       case == SaslScramNegotiator:
@@ -666,9 +664,6 @@ class XmppConnection extends mox.XmppConnection {
       throw XmppBlockUnconfirmedException();
     }
   }
-
-  void setFastToken(String? value) =>
-      getNegotiator<mox.FASTSaslNegotiator>()?.fastToken = value;
 
   void setUserAgent(mox.UserAgent value) =>
       getNegotiator<mox.Sasl2Negotiator>()?.userAgent = value;

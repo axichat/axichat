@@ -13,7 +13,7 @@ class SafeLogging {
 
   static void traceRefresh(String message) {
     if (refreshDiagnosticsEnabled) {
-      debugPrintSynchronously('AXI_REFRESH $message');
+      debugPrintSynchronously('AXI_REFRESH ${sanitizeMessage(message)}');
     }
   }
 
@@ -22,7 +22,7 @@ class SafeLogging {
 
   static void traceHistory(String message) {
     if (historyDiagnosticsEnabled) {
-      debugPrintSynchronously('AXI_HISTORY_TRACE $message');
+      debugPrintSynchronously('AXI_HISTORY_TRACE ${sanitizeMessage(message)}');
     }
   }
 
@@ -57,24 +57,20 @@ class SafeLogging {
 
   static const int _maxInputLengthForFullSanitize = 1024;
   static const int _xmppTrafficScanLimit = 512;
-  static const int _xmppErrorScanLimit = 2048;
-  static const int _xmppTrafficVerboseMaxLength = 4096;
-  static const int _notFoundIndex = -1;
 
   static const String _xmppTrafficOutPrefix = '==>';
   static const String _xmppTrafficInPrefix = '<==';
   static const String _xmppAvatarDataXmlns = 'urn:xmpp:avatar:data';
   static const String _xmppAvatarMetadataXmlns = 'urn:xmpp:avatar:metadata';
   static const String _xmppMamXmlnsPrefix = 'urn:xmpp:mam';
-  static const String _xmppErrorTypeValue = 'error';
-  static const String _xmppErrorTagStart = '<error';
-  static const String _xmppErrorTagEnd = '</error>';
-  static const String _xmppErrorTagName = 'error';
-  static const String _xmppErrorTextTagName = 'text';
   static const String _calendarSyncTag = 'calendar_sync';
 
   static final RegExp _xmppTrafficFirstTagPattern = RegExp(
-    r'^<\s*([A-Za-z0-9:_-]+)',
+    r'<(iq|message|presence)(?=[\s/>])',
+  );
+  static final RegExp _xmppEmbeddedXmlPattern = RegExp(
+    r'<(?:[\w.-]+:)?(?:auth|authenticate|initial-response|challenge|response|success|failure|token|password|message|presence|iq|body|subject|status|encrypted|slot|header)(?=[\s/>])',
+    caseSensitive: false,
   );
   static final RegExp _xmppStreamManagementAckTrafficPattern = RegExp(
     r'''^(?:==>|<==)\s*<(?:a|r)\b[^>]*\bxmlns\s*=\s*['"]urn:xmpp:sm:\d+['"]''',
@@ -88,34 +84,9 @@ class SafeLogging {
     r'^(Running handler for|Processing ended early for|Lock aquired for)\b',
   );
   static final RegExp _xmppTrafficTypeAttrPattern = RegExp(
-    r'''\btype\s*=\s*['"]([^'"]+)['"]''',
-    caseSensitive: false,
+    r'''\stype\s*=\s*['"](get|set|result|error|chat|groupchat|normal|headline|unavailable|subscribe|subscribed|unsubscribe|unsubscribed|probe)['"]''',
   );
-  static final RegExp _xmppErrorTypeAttrPattern = RegExp(
-    r'''<error\b[^>]*\btype\s*=\s*['"]([^'"]+)['"]''',
-    caseSensitive: false,
-  );
-  static final RegExp _xmppErrorCodeAttrPattern = RegExp(
-    r'''<error\b[^>]*\bcode\s*=\s*['"]([^'"]+)['"]''',
-    caseSensitive: false,
-  );
-  static final RegExp _xmppAnyTagPattern = RegExp(r'<\s*([A-Za-z0-9:_-]+)\b');
 
-  static final RegExp _xmlBodyPattern = RegExp(
-    r'(<body\b[^>]*>).*?(</body>)',
-    caseSensitive: false,
-    dotAll: true,
-  );
-  static final RegExp _xmlSubjectPattern = RegExp(
-    r'(<subject\b[^>]*>).*?(</subject>)',
-    caseSensitive: false,
-    dotAll: true,
-  );
-  static final RegExp _xmlStatusPattern = RegExp(
-    r'(<status\b[^>]*>).*?(</status>)',
-    caseSensitive: false,
-    dotAll: true,
-  );
   static final RegExp _jsonPasswordPattern = RegExp(
     r'("(?:(?:old_|new_)?password|password2|passphrase)"\s*:\s*")[^"]*"',
     caseSensitive: false,
@@ -152,21 +123,6 @@ class SafeLogging {
   static final RegExp _base64SecretPattern = RegExp(
     '[A-Za-z0-9+/=]{$_minSecretLength,}',
   );
-  static const Set<String> _xmppErrorIgnoredTags = <String>{
-    _xmppErrorTagName,
-    _xmppErrorTextTagName,
-  };
-
-  static bool _verboseXmppTraffic = false;
-  static bool _rawXmppTraffic = false;
-
-  static void setVerboseXmppTraffic({required bool enabled}) {
-    _verboseXmppTraffic = enabled;
-  }
-
-  static void setRawXmppTraffic({required bool enabled}) {
-    _rawXmppTraffic = enabled;
-  }
 
   static void debugLog(
     String message, {
@@ -178,10 +134,12 @@ class SafeLogging {
       return;
     }
     developer.log(
-      message,
+      sanitizeMessage(message),
       name: name ?? _debugLogDefaultName,
-      error: error,
-      stackTrace: stackTrace,
+      error: error == null ? null : sanitizeError(error),
+      stackTrace: stackTrace == null
+          ? null
+          : StackTrace.fromString(sanitizeStackTrace(stackTrace)),
     );
   }
 
@@ -251,9 +209,6 @@ class SafeLogging {
     if (record.error != null || record.stackTrace != null) {
       return true;
     }
-    if (record.loggerName == profileTraceLoggerName) {
-      return record.level >= Level.INFO;
-    }
     return record.level >= Level.SEVERE;
   }
 
@@ -295,56 +250,29 @@ class SafeLogging {
   static String sanitizeError(Object? error) =>
       error == null ? '' : _sanitize(error.toString());
 
-  static String sanitizeStackTrace(StackTrace? stackTrace) =>
-      stackTrace == null ? '' : _sanitizeStackTrace(stackTrace.toString());
+  static String sanitizeStackTrace(StackTrace? stackTrace) => stackTrace == null
+      ? ''
+      : _sanitize(stackTrace.toString(), isStackTrace: true);
 
-  static String _sanitizeStackTrace(String input) {
-    if (input.isEmpty) {
-      return input;
-    }
-    return _sanitizeContent(input);
-  }
-
-  static String _sanitize(String input) {
+  static String _sanitize(String input, {bool isStackTrace = false}) {
     if (input.startsWith(_xmppTrafficOutPrefix) ||
         input.startsWith(_xmppTrafficInPrefix)) {
-      if (_rawXmppTraffic) {
-        return input;
-      }
-      return _verboseXmppTraffic
-          ? _sanitizeXmppTraffic(input)
-          : _summarizeXmppTraffic(input);
+      return _summarizeXmppTraffic(input);
     }
 
-    if (input.length > _maxInputLengthForFullSanitize) {
+    if (!isStackTrace && input.length > _maxInputLengthForFullSanitize) {
       return '$redactedSecret (log omitted, ${input.length} chars)';
     }
 
     return _sanitizeContent(input);
   }
 
-  static String _sanitizeXmppTraffic(String input) {
-    final sanitized = _sanitizeContent(input);
-    if (sanitized.length > _xmppTrafficVerboseMaxLength) {
-      return _summarizeXmppTraffic(sanitized);
-    }
-    return sanitized;
-  }
-
   static String _sanitizeContent(String input) {
+    if (input.startsWith('Unhandled nonza received:') ||
+        _xmppEmbeddedXmlPattern.hasMatch(input)) {
+      return redactedSecret;
+    }
     var output = input;
-    output = output.replaceAllMapped(
-      _xmlBodyPattern,
-      (m) => '${m.group(1)}$redactedSecret${m.group(2)}',
-    );
-    output = output.replaceAllMapped(
-      _xmlSubjectPattern,
-      (m) => '${m.group(1)}$redactedSecret${m.group(2)}',
-    );
-    output = output.replaceAllMapped(
-      _xmlStatusPattern,
-      (m) => '${m.group(1)}$redactedSecret${m.group(2)}',
-    );
     output = output.replaceAllMapped(
       _jsonPasswordPattern,
       (m) => '${m.group(1)}$redactedSecret"',
@@ -388,23 +316,23 @@ class SafeLogging {
         ? _xmppTrafficInPrefix
         : _xmppTrafficOutPrefix;
 
-    final stanzaStartIndex = input.indexOf('<');
-    final headerStart = stanzaStartIndex == _notFoundIndex
-        ? 0
-        : stanzaStartIndex;
-    final headerEnd = input.indexOf('>', headerStart);
-    final headerLimit = headerEnd == _notFoundIndex
-        ? (headerStart + 256).clamp(0, totalLength)
-        : (headerEnd + 1).clamp(0, totalLength);
-    final header = input.substring(headerStart, headerLimit);
-
-    final tag = _xmppTrafficFirstTagPattern.firstMatch(header)?.group(1);
-    final type = _xmppTrafficTypeAttrPattern.firstMatch(header)?.group(1);
-
-    final scanLimit = totalLength < _xmppTrafficScanLimit
-        ? totalLength
-        : _xmppTrafficScanLimit;
-    final scannedPrefix = input.substring(0, scanLimit);
+    final scannedPrefix = input.substring(
+      direction.length,
+      totalLength.clamp(direction.length, _xmppTrafficScanLimit),
+    );
+    final start = scannedPrefix.indexOf('<');
+    final stanza = start < 0
+        ? null
+        : _xmppTrafficFirstTagPattern.matchAsPrefix(scannedPrefix, start);
+    if (stanza == null) {
+      return '$direction $redactedSecret';
+    }
+    final end = scannedPrefix.indexOf('>', stanza.end);
+    final type = end < 0
+        ? null
+        : _xmppTrafficTypeAttrPattern
+              .firstMatch(scannedPrefix.substring(stanza.end, end))
+              ?.group(1);
     final flags = <String>[
       if (scannedPrefix.contains(_xmppAvatarDataXmlns)) _xmppAvatarDataXmlns,
       if (scannedPrefix.contains(_xmppAvatarMetadataXmlns))
@@ -412,16 +340,10 @@ class SafeLogging {
       if (scannedPrefix.contains(_xmppMamXmlnsPrefix)) _xmppMamXmlnsPrefix,
       if (scannedPrefix.contains(_calendarSyncTag)) _calendarSyncTag,
     ];
-    final renderedTag = tag == null ? '' : ' <$tag>';
     final renderedType = type == null ? '' : ' type=$type';
     final renderedFlags = flags.isEmpty ? '' : ' flags=${flags.join(',')}';
-    final errorSummary = type == _xmppErrorTypeValue
-        ? _summarizeXmppError(input)
-        : null;
-    final renderedError = errorSummary == null ? '' : ' error=$errorSummary';
-
-    return '$direction ($totalLength chars)$renderedTag$renderedType'
-        '$renderedFlags$renderedError';
+    return '$direction ($totalLength chars) <${stanza.group(1)}>'
+        '$renderedType$renderedFlags';
   }
 
   static String _redactSecretMatch(Match match) {
@@ -436,49 +358,6 @@ class SafeLogging {
     final value = match.group(0);
     if (value == null || value.isEmpty) return redactedSecret;
     return '$redactedSecret(len=${value.length})';
-  }
-
-  static String? _summarizeXmppError(String input) {
-    final errorStart = input.indexOf(_xmppErrorTagStart);
-    if (errorStart == _notFoundIndex) {
-      return _xmppErrorTypeValue;
-    }
-    final errorEnd = input.indexOf(_xmppErrorTagEnd, errorStart);
-    final errorLimit = (errorStart + _xmppErrorScanLimit).clamp(
-      0,
-      input.length,
-    );
-    final segmentEnd = errorEnd == _notFoundIndex
-        ? errorLimit
-        : errorEnd.clamp(0, input.length);
-    final errorSegment = input.substring(errorStart, segmentEnd);
-    final errorType = _xmppErrorTypeAttrPattern
-        .firstMatch(errorSegment)
-        ?.group(1);
-    final errorCode = _xmppErrorCodeAttrPattern
-        .firstMatch(errorSegment)
-        ?.group(1);
-    final errorCondition = _firstXmppErrorCondition(errorSegment);
-    final parts = <String>[
-      if (errorType != null && errorType.isNotEmpty) errorType,
-      if (errorCode != null && errorCode.isNotEmpty) errorCode,
-      if (errorCondition != null && errorCondition.isNotEmpty) errorCondition,
-    ];
-    if (parts.isEmpty) {
-      return _xmppErrorTypeValue;
-    }
-    return parts.join('/');
-  }
-
-  static String? _firstXmppErrorCondition(String input) {
-    for (final match in _xmppAnyTagPattern.allMatches(input)) {
-      final raw = match.group(1);
-      if (raw == null || raw.isEmpty) continue;
-      final normalized = raw.toLowerCase();
-      if (_xmppErrorIgnoredTags.contains(normalized)) continue;
-      return normalized;
-    }
-    return null;
   }
 }
 

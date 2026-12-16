@@ -1393,7 +1393,7 @@ class XmppService extends XmppBase
     _databaseReloadController.add(null);
   }
 
-  final fastTokenStorageKey = XmppStateStore.registerKey('fast_token');
+  final _legacyFastTokenStorageKey = XmppStateStore.registerKey('fast_token');
   final userAgentStorageKey = XmppStateStore.registerKey('user_agent');
   final resourceStorageKey = XmppStateStore.registerKey('resource');
 
@@ -1607,13 +1607,6 @@ class XmppService extends XmppBase
         await _dbOp<XmppStateStore>(
           (ss) => ss.write(key: resourceStorageKey, value: event.resource),
         );
-      })
-      ..registerHandler<mox.NewFASTTokenReceivedEvent>((event) async {
-        _xmppLogger.fine('Saving FAST token.');
-        await _dbOp<XmppStateStore>(
-          (ss) => ss.write(key: fastTokenStorageKey, value: event.token.token),
-        );
-        _xmppLogger.fine('FAST token persisted.');
       })
       ..registerHandler<mox.NonRecoverableErrorEvent>((event) async {
         if (event.error is mox.IncomingStanzaQueueOverflowError) {
@@ -3293,7 +3286,6 @@ class XmppService extends XmppBase
     if (forceFreshAuthentication) {
       await _dbOp<XmppStateStore>((ss) async {
         await ss.delete(key: resourceStorageKey);
-        await ss.delete(key: fastTokenStorageKey);
       }, awaitDatabase: true);
       _ensureConnectionEpoch(epoch);
     }
@@ -3324,7 +3316,6 @@ class XmppService extends XmppBase
       AxiSasl2Negotiator(),
       mox.Bind2Negotiator()..tag = 'axichat',
       mox.ResourceBindingNegotiator(),
-      mox.FASTSaslNegotiator(),
     ];
     await connection.registerFeatureNegotiators(featureNegotiators);
     _ensureConnectionEpoch(epoch);
@@ -3358,20 +3349,19 @@ class XmppService extends XmppBase
     }
     _ensureConnectionEpoch(epoch);
     await _dbOp<XmppStateStore>((ss) async {
-      final String? fastToken = forceFreshAuthentication
-          ? null
-          : ss.read(key: fastTokenStorageKey) as String?;
+      if (ss.read(key: _legacyFastTokenStorageKey) != null) {
+        await ss.delete(key: _legacyFastTokenStorageKey);
+        _ensureConnectionEpoch(epoch);
+      }
       var userAgentId = ss.read(key: userAgentStorageKey) as String?;
       if (userAgentId == null) {
         userAgentId = uuid.v4();
         await ss.write(key: userAgentStorageKey, value: userAgentId);
       }
       _ensureConnectionEpoch(epoch);
-      connection
-        ..setFastToken(fastToken)
-        ..setUserAgent(
-          mox.UserAgent(software: appDisplayName, id: userAgentId),
-        );
+      connection.setUserAgent(
+        mox.UserAgent(software: appDisplayName, id: userAgentId),
+      );
     });
     _ensureConnectionEpoch(epoch);
   }
@@ -4079,7 +4069,7 @@ class XmppService extends XmppBase
       await sm?.clearPersistedState();
     }
     await _dbOp<XmppStateStore>(
-      (ss) => ss.delete(key: fastTokenStorageKey),
+      (ss) => ss.delete(key: _legacyFastTokenStorageKey),
       awaitDatabase: true,
     );
   }
