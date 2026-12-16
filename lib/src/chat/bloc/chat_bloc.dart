@@ -835,7 +835,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   ) async {
     if (_readViewVisible == event.visible) return;
     _readViewVisible = event.visible;
-    if (_readViewVisible) await _syncEmailChatNoticeForActiveChat();
+    if (!_readViewVisible) {
+      _pendingReadStateSyncRequest = null;
+      return;
+    }
+    await _syncEmailChatNoticeForActiveChat();
   }
 
   bool _canMarkEmailChatNoticed() =>
@@ -917,6 +921,18 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return Future<void>.value();
     }
     final previousRequest = _pendingReadStateSyncRequest;
+    var thresholdIds = _readThresholdMessageIds;
+    var exactEmailMessageIds = _readThresholdExactEmailMessageIds;
+    if (_readViewVisible &&
+        previousRequest != null &&
+        previousRequest.chatId == chat.chatId &&
+        previousRequest.allowSend == allowSend &&
+        (chat.defaultTransport.isEmail || chat.type == ChatType.groupChat)) {
+      thresholdIds = previousRequest.thresholdIds.union(thresholdIds);
+      exactEmailMessageIds = previousRequest.exactEmailMessageIds.union(
+        exactEmailMessageIds,
+      );
+    }
     final shouldDeferForUnreadBootstrap =
         _readViewVisible &&
         deferForUnreadBootstrap &&
@@ -925,10 +941,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             previousRequest.deferForUnreadBootstrap);
     _pendingReadStateSyncRequest = (
       chatId: chat.chatId,
-      thresholdIds: _readViewVisible ? _readThresholdMessageIds : const {},
-      exactEmailMessageIds: _readViewVisible
-          ? _readThresholdExactEmailMessageIds
-          : const {},
+      thresholdIds: _readViewVisible ? thresholdIds : const {},
+      exactEmailMessageIds: _readViewVisible ? exactEmailMessageIds : const {},
       allowSend: allowSend,
       syncEmailSeen: syncEmailSeen,
       deferForUnreadBootstrap: shouldDeferForUnreadBootstrap,
