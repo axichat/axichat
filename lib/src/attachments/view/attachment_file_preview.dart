@@ -616,7 +616,8 @@ class AttachmentPreviewDialog extends StatelessWidget {
             ? constraints.maxHeight
             : mediaSize.height;
         final usableWidth = math.max(0.0, availableWidth - spacing.xl);
-        final maxWidth = data.kind == AttachmentPreviewKind.text
+        final maxWidth =
+            !context.isMobilePlatform && data.kind == AttachmentPreviewKind.text
             ? math.min(usableWidth, sizing.desktopListMaxWidth)
             : usableWidth;
         final maxHeight = math.max(0.0, availableHeight - spacing.xl);
@@ -663,54 +664,66 @@ class AttachmentPreviewFrame extends StatelessWidget {
     required this.body,
     required this.closeTooltip,
     required this.actions,
+    this.groupMobileFooter = false,
   });
 
   final Widget metadata;
   final Widget body;
   final String closeTooltip;
   final List<AttachmentPreviewDialogAction> actions;
+  final bool groupMobileFooter;
 
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final sizing = context.sizing;
-    final actionWidth = AttachmentPreviewActionRow.minimumWidth(
-      context,
-      actionCount: actions.length,
-      showClose: true,
+    final background = AttachmentPreviewGhostColors.resolve(context).background;
+    final controls = AttachmentPreviewActionRow(
+      closeTooltip: closeTooltip,
+      actions: actions,
     );
+    if (context.isMobilePlatform) {
+      final footer = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: spacing.s,
+        children: [
+          metadata,
+          Center(child: controls),
+        ],
+      );
+      return SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: spacing.s,
+          children: [
+            body,
+            if (groupMobileFooter)
+              AxiModalSurface(
+                backgroundColor: background,
+                borderColor: Colors.transparent,
+                padding: EdgeInsets.all(spacing.s),
+                child: footer,
+              )
+            else
+              footer,
+          ],
+        ),
+      );
+    }
     return AxiModalSurface(
       borderColor: Colors.transparent,
       backgroundColor: context.colorScheme.background,
       child: AxiPinnedScrollView(
         header: ColoredBox(
-          color: AttachmentPreviewGhostColors.resolve(context).background,
+          color: background,
           child: Padding(
             padding: EdgeInsets.all(spacing.s),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final remaining =
-                    constraints.maxWidth - actionWidth - spacing.m;
-                final inline = remaining >= sizing.desktopPrimaryPaneMinWidth;
-                return Wrap(
-                  spacing: spacing.m,
-                  runSpacing: spacing.s,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    SizedBox(
-                      width: inline ? remaining : constraints.maxWidth,
-                      child: metadata,
-                    ),
-                    SizedBox(
-                      width: inline ? actionWidth : constraints.maxWidth,
-                      child: AttachmentPreviewActionRow(
-                        closeTooltip: closeTooltip,
-                        actions: actions,
-                      ),
-                    ),
-                  ],
-                );
-              },
+            child: OverflowBar(
+              spacing: spacing.m,
+              alignment: MainAxisAlignment.spaceBetween,
+              overflowSpacing: spacing.s,
+              overflowAlignment: OverflowBarAlignment.center,
+              children: [metadata, controls],
             ),
           ),
         ),

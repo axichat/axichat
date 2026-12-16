@@ -2767,13 +2767,16 @@ class _ImageAttachmentPreviewDialog extends StatelessWidget {
         return Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: math.min(
-                maxWidth,
-                math.max(contentWidth, sizing.dialogMaxWidth),
-              ),
+              maxWidth: context.isMobilePlatform
+                  ? maxWidth
+                  : math.min(
+                      maxWidth,
+                      math.max(contentWidth, sizing.dialogMaxWidth),
+                    ),
               maxHeight: maxHeight,
             ),
             child: AttachmentPreviewFrame(
+              groupMobileFooter: true,
               closeTooltip: l10n.commonClose,
               actions: actions,
               metadata: _AttachmentMetadataSummary(
