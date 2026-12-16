@@ -3770,7 +3770,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         ? _renderedEmailIds
         : null;
     if (requestedIds != null && requestedIds.isEmpty) return;
-    final bodies = await _deriveEmailTimelineBodies(
+    final bodies = await EmailTimelineBody.prepare(
       messages,
       fullHtml,
       previous: state.emailTimelineBodies,
@@ -3830,7 +3830,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
 
     late final Future<Map<String, EmailTimelineBody>> preparation;
-    preparation = _deriveEmailTimelineBodies(group, groupHtml, previous: bodies)
+    preparation = EmailTimelineBody.prepare(group, groupHtml, previous: bodies)
         .whenComplete(() {
           if (_pendingUnreadEmailTimelineBodies[groupKey]?.preparation ==
               preparation) {
@@ -3860,39 +3860,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         ))
           entry.key: entry.value,
     };
-  }
-
-  Future<Map<String, EmailTimelineBody>> _deriveEmailTimelineBodies(
-    List<Message> messages,
-    Map<int, String> fullHtml, {
-    required Map<String, EmailTimelineBody> previous,
-    Set<String>? requestedIds,
-  }) async {
-    final bodies = <String, EmailTimelineBody>{};
-    final changed = <Message>[];
-    final changedHtml = <int, String>{};
-    for (final message in messages) {
-      if (!EmailTimelineBody.canProjectSource(message)) continue;
-      final id = message.stanzaID;
-      final deltaId = message.deltaMsgId;
-      final html = fullHtml[deltaId];
-      final cached = previous[id];
-      if (cached != null && cached.canReuseFor(message, html)) {
-        bodies[id] = cached;
-      } else if (requestedIds == null || requestedIds.contains(id)) {
-        changed.add(message);
-        if (deltaId != null && html != null) changedHtml[deltaId] = html;
-      }
-    }
-    if (changed.isNotEmpty) {
-      bodies.addAll(
-        await compute(EmailTimelineBody.deriveAll, (
-          messages: changed,
-          fullHtml: changedHtml,
-        )),
-      );
-    }
-    return bodies;
   }
 
   ChatState _withEmailContentPreparationProjection(ChatState base) {

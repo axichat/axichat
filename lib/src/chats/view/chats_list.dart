@@ -711,10 +711,19 @@ class ChatReviewTile extends StatelessWidget {
             ],
           ),
           subtitle: previewPending || preview != null
-              ? _ReviewSubtitleSlot(
-                  child: preview == null
-                      ? null
-                      : _ChatSubtitlePreview(preview: preview!, maxLines: 2),
+              ? Stack(
+                  children: [
+                    _ReviewSubtitleSlot(
+                      child: preview == null
+                          ? null
+                          : _ChatSubtitlePreview(
+                              preview: preview!,
+                              maxLines: 2,
+                            ),
+                    ),
+                    if (preview == null)
+                      Text('', style: context.textTheme.supporting),
+                  ],
                 )
               : null,
           metadata: AxiAdaptiveRow(

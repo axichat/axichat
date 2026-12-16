@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:axichat/src/chat/models/email_timeline_body.dart';
 import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/storage/models.dart';
@@ -26,7 +27,7 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
   final int resultLimit;
 
   Timer? _debounce;
-  StreamSubscription<List<Message>>? _resultsSubscription;
+  StreamSubscription<ChatSearchState>? _resultsSubscription;
   bool _subjectsLoaded = false;
   int _searchGeneration = 0;
   int _activationGeneration = 0;
@@ -203,6 +204,19 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
         limit: limit ?? resultLimit,
       );
       _resultsSubscription = results
+          .asyncMap((messages) async {
+            final bodies = await EmailTimelineBody.prepareSearch(
+              messages,
+              previous: state.emailTimelineBodies,
+            );
+            return state.copyWith(
+              status: RequestStatus.success,
+              results: messages,
+              emailTimelineBodies: bodies,
+              hasMore: messages.length == (limit ?? resultLimit),
+              error: null,
+            );
+          })
           .handleError(
             (Object error, StackTrace stack) {
               if (generation != _searchGeneration) return;
@@ -216,16 +230,9 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
             test: (error) => error is XmppException || error is SqliteException,
           )
           .listen(
-            (results) {
+            (result) {
               if (generation != _searchGeneration) return;
-              emit(
-                state.copyWith(
-                  status: RequestStatus.success,
-                  results: results,
-                  hasMore: results.length == (limit ?? resultLimit),
-                  error: null,
-                ),
-              );
+              emit(result);
             },
             onDone: () {
               if (generation != _searchGeneration ||

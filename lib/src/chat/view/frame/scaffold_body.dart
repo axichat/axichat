@@ -575,7 +575,12 @@ class _ChatScaffoldBody extends StatelessWidget {
             : buildMainChatTimelineItems(
                 searchFiltering: searchFiltering,
                 displayTimeZone: context.displayTimeZone,
-                emailTimelineBodies: state.emailTimelineBodies,
+                emailTimelineBodies: searchFiltering
+                    ? context.watch<ChatSearchCubit>().state.timelineBodiesFor(
+                        state.emailTimelineBodies,
+                        state.emailFullHtmlByDeltaId,
+                      )
+                    : state.emailTimelineBodies,
                 messages: filteredItems,
                 loadingMessages: loadingMessages,
                 unreadBoundaryMessageId: state.unreadBoundaryMessageId,

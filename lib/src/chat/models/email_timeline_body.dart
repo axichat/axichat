@@ -7,6 +7,7 @@ import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/synthetic_reply.dart';
 import 'package:axichat/src/email/util/synthetic_forward_html.dart';
 import 'package:axichat/src/storage/models.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:html/dom.dart' as dom;
 
 enum EmailHtmlAvailability {
@@ -29,6 +30,7 @@ final class EmailTimelineBody {
     required this.originalHtmlDerivation,
     required this.originalHtmlAvailability,
     required this.rfcBody,
+    required bool rfcBodyTimedOut,
     required this.originalText,
     required this.expandedText,
     required this.text,
@@ -38,13 +40,15 @@ final class EmailTimelineBody {
     required this.quotedPreparedHtml,
     required this.quotedTextHtml,
     required String? sourceFullHtml,
-  }) : _sourceFullHtml = sourceFullHtml;
+  }) : _sourceFullHtml = sourceFullHtml,
+       _rfcBodyTimedOut = rfcBodyTimedOut;
 
   final Message source;
   final String? sourceHtml;
   final EmailHtmlDerivation? originalHtmlDerivation;
   final EmailHtmlAvailability originalHtmlAvailability;
   final ({String text, bool complete}) rfcBody;
+  final bool _rfcBodyTimedOut;
   final String originalText;
   final String expandedText;
   final String text;
@@ -190,7 +194,61 @@ final class EmailTimelineBody {
   }
 
   bool canReuseFor(Message message, String? fullHtml) =>
-      rfcBody.complete && matchesSource(message, fullHtml);
+      !_rfcBodyTimedOut && matchesSource(message, fullHtml);
+
+  static Iterable<Message> _searchHtmlParts(List<Message> messages) sync* {
+    final groups = <String>{};
+    final multipart = <String>{};
+    for (final message in messages) {
+      final key = rfcEmailGroupKey(message);
+      if (key != null && !groups.add(key)) multipart.add(key);
+    }
+    if (multipart.isEmpty) return;
+    for (final message in messages) {
+      if (message.htmlBody != null &&
+          multipart.contains(rfcEmailGroupKey(message))) {
+        yield message;
+      }
+    }
+  }
+
+  static Future<Map<String, EmailTimelineBody>> prepareSearch(
+    List<Message> messages, {
+    Map<String, EmailTimelineBody> previous = const {},
+  }) => prepare(_searchHtmlParts(messages), const {}, previous: previous);
+
+  static Future<Map<String, EmailTimelineBody>> prepare(
+    Iterable<Message> messages,
+    Map<int, String> fullHtml, {
+    required Map<String, EmailTimelineBody> previous,
+    Set<String>? requestedIds,
+  }) async {
+    final bodies = <String, EmailTimelineBody>{};
+    final changed = <Message>[];
+    final changedHtml = <int, String>{};
+    for (final message in messages) {
+      if (!EmailTimelineBody.canProjectSource(message)) continue;
+      final id = message.stanzaID;
+      final deltaId = message.deltaMsgId;
+      final html = fullHtml[deltaId];
+      final cached = previous[id];
+      if (cached != null && cached.canReuseFor(message, html)) {
+        bodies[id] = cached;
+      } else if (requestedIds == null || requestedIds.contains(id)) {
+        changed.add(message);
+        if (deltaId != null && html != null) changedHtml[deltaId] = html;
+      }
+    }
+    if (changed.isNotEmpty) {
+      bodies.addAll(
+        await compute(EmailTimelineBody.deriveAll, (
+          messages: changed,
+          fullHtml: changedHtml,
+        )),
+      );
+    }
+    return bodies;
+  }
 
   static Map<String, EmailTimelineBody> deriveAll(
     ({List<Message> messages, Map<int, String> fullHtml}) input, {
@@ -205,14 +263,27 @@ final class EmailTimelineBody {
         result[message.stanzaID] = cached;
         continue;
       }
-      final html = resolvedEmailHtmlBodyForMessage(
-        message: message,
-        emailFullHtmlByDeltaId: input.fullHtml,
+      final comparison = HtmlContentCodec.forStorage(() {
+        final html = resolvedEmailHtmlBodyForMessage(
+          message: message,
+          emailFullHtmlByDeltaId: input.fullHtml,
+        );
+        return (
+          html: html,
+          body: canTranslate(message.body, html)
+              ? deriveRfcEmailBodyText(message: message, resolvedHtmlBody: html)
+              : null,
+        );
+      });
+      final (:html, :body) = comparison.preview;
+      if (body == null) continue;
+      result[message.stanzaID] = _derive(
+        message,
+        html,
+        fullHtml,
+        rfcBody: body,
+        rfcBodyTimedOut: comparison.timedOut,
       );
-      if (!canTranslate(message.body, html)) {
-        continue;
-      }
-      result[message.stanzaID] = _derive(message, html, fullHtml);
     }
     return Map<String, EmailTimelineBody>.unmodifiable(result);
   }
@@ -220,8 +291,10 @@ final class EmailTimelineBody {
   static EmailTimelineBody _derive(
     Message message,
     String? sourceHtml,
-    String? sourceFullHtml,
-  ) {
+    String? sourceFullHtml, {
+    required ({String text, bool complete}) rfcBody,
+    required bool rfcBodyTimedOut,
+  }) {
     var hasRichForward = false;
     final prepared = sourceHtml == null
         ? null
@@ -278,10 +351,8 @@ final class EmailTimelineBody {
       originalHtmlDerivation: originalHtmlDerivation,
       originalHtmlAvailability: EmailHtmlAvailability.inspect(message.htmlBody),
       sourceFullHtml: sourceFullHtml,
-      rfcBody: deriveRfcEmailBodyText(
-        message: message,
-        resolvedHtmlBody: sourceHtml,
-      ),
+      rfcBody: rfcBody,
+      rfcBodyTimedOut: rfcBodyTimedOut,
       originalText: original,
       expandedText: display.expanded,
       text: display.collapsed,
