@@ -7454,6 +7454,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             (!isGroupChat &&
                 !isServerThread &&
                 !event.isCarbon &&
+                storedMessage?.displayed == false &&
                 !message.isFromAccount(accountJid)))) {
       _messageStream.add(message);
     }
