@@ -20,6 +20,13 @@ class XmppClientNegotiator extends mox.ClientToServerNegotiator {
     if (_rejected) return;
     if (event is XMPPStreamElement) {
       final node = event.node;
+      final tls = negotiators[mox.startTlsNegotiator];
+      if (node.tag == 'failure' &&
+          node.xmlns == mox.startTlsXmlns &&
+          tls is XmppStartTlsNegotiator &&
+          tls._needsUpgrade) {
+        return super.negotiate(event);
+      }
       if (node.tag == 'success' ||
           node.tag == 'challenge' ||
           node.tag == 'failure') {
@@ -73,9 +80,11 @@ class XmppClientNegotiator extends mox.ClientToServerNegotiator {
 }
 
 class XmppStartTlsNegotiator extends mox.StartTlsNegotiator {
+  bool get _needsUpgrade => !attributes.getSocket().isSecure();
+
   @override
   bool matchesFeature(List<mox.XMLNode> features) =>
-      !attributes.getSocket().isSecure() && super.matchesFeature(features);
+      _needsUpgrade && super.matchesFeature(features);
 }
 
 class XmppTlsRequirementNegotiator extends mox.XmppFeatureNegotiatorBase {
@@ -135,6 +144,8 @@ mox.JID? _sessionJid(String raw, mox.JID account) {
   }
   final jid = parseJid(raw);
   if (jid == null ||
+      jid.domain != jid.domain.trim() ||
+      jid.domain.endsWith('.') ||
       validatedAccountAddress(jid.toBare().toString()) == null ||
       !sameBareAddress(jid.toBare().toString(), account.toBare().toString())) {
     return null;
@@ -193,6 +204,36 @@ final class XmppResourceNegotiator extends mox.ResourceBindingNegotiator {
         (sender.isBare() || sender.resource == jid.resource);
   }
 
+  bool _temporaryBindError(mox.XMLNode iq) {
+    final error = iq.children.lastOrNull;
+    if (error == null ||
+        error.tag != 'error' ||
+        (error.xmlns != null && error.xmlns != mox.stanzaXmlns) ||
+        error.attributes['type'] != 'wait') {
+      return false;
+    }
+    final condition = error.children
+        .where(
+          (node) => node.xmlns == mox.fullStanzaXmlns && node.tag != 'text',
+        )
+        .singleOrNull;
+    if (condition == null) return false;
+    if (iq.children.length == 1) return true;
+    final echo = iq.children.first;
+    if (iq.children.length != 2 ||
+        echo.tag != 'bind' ||
+        echo.xmlns != mox.bindXmlns) {
+      return false;
+    }
+    if (resource == null)
+      return echo.children.isEmpty && echo.innerText().isEmpty;
+    final requested = echo.children.singleOrNull;
+    return requested != null &&
+        requested.tag == 'resource' &&
+        (requested.xmlns == null || requested.xmlns == mox.bindXmlns) &&
+        requested.innerText() == resource;
+  }
+
   mox.JID? _readIdentity(mox.XMLNode? node, String namespace) {
     final expected = _expected;
     if (expected == null ||
@@ -244,14 +285,24 @@ final class XmppResourceNegotiator extends mox.ResourceBindingNegotiator {
       return const moxlib.Result(mox.NegotiatorState.ready);
     }
 
+    final expected = _expected;
+    if (expected == null ||
+        !attributes.isAuthenticated() ||
+        !_current ||
+        nonza.tag != 'iq' ||
+        (nonza.xmlns != null && nonza.xmlns != mox.stanzaXmlns) ||
+        nonza.attributes['id'] != requestId) {
+      return moxlib.Result(_XmppSessionIdentityError());
+    }
+    if (nonza.attributes['type'] == 'error' &&
+        _validBindSender(nonza.attributes['from'], expected) &&
+        _temporaryBindError(nonza)) {
+      return moxlib.Result(mox.ResourceBindingFailedError());
+    }
     final bind = nonza.children.singleOrNull;
     final identity = bind?.children.singleOrNull;
     final jid = _readIdentity(identity, mox.bindXmlns);
-    if (!attributes.isAuthenticated() ||
-        nonza.tag != 'iq' ||
-        (nonza.xmlns != null && nonza.xmlns != mox.stanzaXmlns) ||
-        nonza.attributes['type'] != 'result' ||
-        nonza.attributes['id'] != requestId ||
+    if (nonza.attributes['type'] != 'result' ||
         bind?.tag != 'bind' ||
         bind?.xmlns != mox.bindXmlns ||
         identity?.tag != 'jid' ||
@@ -310,6 +361,10 @@ enum _Sasl2Phase {
 }
 
 final class AxiSasl2Negotiator extends mox.Sasl2Negotiator {
+  AxiSasl2Negotiator({this.retryTemporaryAuthFailure = false});
+
+  final bool retryTemporaryAuthFailure;
+
   _Sasl2Phase _phase = _Sasl2Phase.initial;
   bool _requestedBind = false;
   bool get _authenticating =>
@@ -376,13 +431,25 @@ final class AxiSasl2Negotiator extends mox.Sasl2Negotiator {
               _phase == _Sasl2Phase.challengeAnswered)) {
         return moxlib.Result(_XmppSessionIdentityError());
       }
-      final step = _makeSaslFailuresNonRecoverable(
-        await super.negotiate(nonza),
-      );
+      final step = await super.negotiate(nonza);
+      if (retryTemporaryAuthFailure &&
+          nonza.tag == 'failure' &&
+          step.isType<mox.SaslUnspecifiedError>()) {
+        final condition = nonza.children
+            .where(
+              (child) =>
+                  child.tag != 'text' &&
+                  (child.xmlns == null ||
+                      child.xmlns == mox.saslXmlns ||
+                      child.xmlns == mox.sasl2Xmlns),
+            )
+            .singleOrNull;
+        if (condition?.tag == 'temporary-auth-failure') return step;
+      }
       if (nonza.tag == 'challenge' && step.isType<mox.NegotiatorState>()) {
         _phase = _Sasl2Phase.challengeAnswered;
       }
-      return step;
+      return _makeSaslFailuresNonRecoverable(step);
     }
 
     if (plain?.pickedForSasl2 != true &&
@@ -539,8 +606,13 @@ final class XmppStreamManagementNegotiator
     if (result.isType<mox.NegotiatorError>()) {
       return result.get<mox.NegotiatorError>();
     }
-    if (isResumed) _binding._bound = previous;
-    if (_binding._confirmed && !isResumed) state = mox.NegotiatorState.done;
+    if (isResumed) {
+      _binding._bound = previous;
+    } else if (_binding._confirmed) {
+      state = mox.NegotiatorState.done;
+    } else if (resumeFailed && _requestedId != null) {
+      state = mox.NegotiatorState.ready;
+    }
     _requestedId = null;
     return null;
   }
