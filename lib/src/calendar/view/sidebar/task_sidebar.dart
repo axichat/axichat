@@ -6637,6 +6637,7 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
           final layoutTheme = CalendarLayoutTheme.fromContext(context);
           final spacing = context.spacing;
           return AxiPopover(
+            groupId: isActive ? AxiPopoverRegion.editorDragGroup : null,
             controller: controller,
             layoutDelegate: (anchor) => TaskPopoverLayoutDelegate(
               anchor: anchor,

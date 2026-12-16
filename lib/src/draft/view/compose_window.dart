@@ -469,75 +469,85 @@ class _ComposeWindowHeader extends StatelessWidget {
     final minimizeIcon = minimized ? LucideIcons.chevronUp : Icons.minimize;
     final expandIcon = expanded ? LucideIcons.minimize2 : LucideIcons.maximize2;
 
-    return GestureDetector(
-      onPanStart: onDragStart,
-      onPanUpdate: onDragUpdate,
-      onPanEnd: onDragEnd,
-      behavior: HitTestBehavior.translucent,
-      child: Container(
-        height: height,
-        padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-        decoration: BoxDecoration(
-          color: colors.muted.withValues(alpha: context.motion.tapHoverAlpha),
-          border: Border(
-            bottom: BorderSide(
-              color: colors.border,
-              width: context.borderSide.width,
-            ),
+    return Container(
+      height: height,
+      padding: EdgeInsetsDirectional.only(end: horizontalPadding),
+      decoration: BoxDecoration(
+        color: colors.muted.withValues(alpha: context.motion.tapHoverAlpha),
+        border: Border(
+          bottom: BorderSide(
+            color: colors.border,
+            width: context.borderSide.width,
           ),
         ),
-        child: Row(
-          children: [
-            Icon(
-              LucideIcons.pencilLine,
-              size: sizing.iconButtonIconSize,
-              color: colors.foreground,
-            ),
-            SizedBox(width: gapMd),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    detailLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.textTheme.muted.copyWith(
-                      color: colors.mutedForeground,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: TapRegion(
+              groupId: AxiPopoverRegion.editorDragGroup,
+              child: GestureDetector(
+                onPanStart: onDragStart,
+                onPanUpdate: onDragUpdate,
+                onPanEnd: onDragEnd,
+                behavior: HitTestBehavior.opaque,
+                child: Row(
+                  children: [
+                    SizedBox(width: horizontalPadding),
+                    Icon(
+                      LucideIcons.pencilLine,
+                      size: sizing.iconButtonIconSize,
+                      color: colors.foreground,
                     ),
-                  ),
-                  if (modifiedAt case final timestamp?)
-                    DraftModifiedTime(
-                      timestamp: timestamp,
-                      compactOnOverflow: true,
+                    SizedBox(width: gapMd),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            detailLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.textTheme.muted.copyWith(
+                              color: colors.mutedForeground,
+                            ),
+                          ),
+                          if (modifiedAt case final timestamp?)
+                            DraftModifiedTime(
+                              timestamp: timestamp,
+                              compactOnOverflow: true,
+                            ),
+                        ],
+                      ),
                     ),
-                ],
+                  ],
+                ),
               ),
             ),
+          ),
+          _ComposeHeaderButton(
+            tooltip: minimized ? l10n.draftRestore : l10n.draftMinimize,
+            icon: minimizeIcon,
+            onPressed: onMinimize,
+            focusNode: minimizeFocusNode,
+          ),
+          if (!minimized) ...[
+            SizedBox(width: gapSm),
             _ComposeHeaderButton(
-              tooltip: minimized ? l10n.draftRestore : l10n.draftMinimize,
-              icon: minimizeIcon,
-              onPressed: onMinimize,
-              focusNode: minimizeFocusNode,
+              tooltip: expanded ? l10n.draftExitFullscreen : l10n.draftExpand,
+              icon: expandIcon,
+              onPressed: onToggleExpanded,
             ),
-            if (!minimized) ...[
-              SizedBox(width: gapSm),
-              _ComposeHeaderButton(
-                tooltip: expanded ? l10n.draftExitFullscreen : l10n.draftExpand,
-                icon: expandIcon,
-                onPressed: onToggleExpanded,
-              ),
-              SizedBox(width: gapSm),
-              _ComposeHeaderButton(
-                tooltip: l10n.draftCloseComposer,
-                icon: LucideIcons.x,
-                onPressed: onClose,
-                destructive: true,
-              ),
-            ],
+            SizedBox(width: gapSm),
+            _ComposeHeaderButton(
+              tooltip: l10n.draftCloseComposer,
+              icon: LucideIcons.x,
+              onPressed: onClose,
+              destructive: true,
+            ),
           ],
-        ),
+        ],
       ),
     );
   }

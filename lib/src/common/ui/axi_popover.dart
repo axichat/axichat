@@ -230,6 +230,8 @@ class AxiPopoverController extends ShadPopoverController {
 }
 
 final class AxiPopoverRegion extends StatelessWidget {
+  static final Object editorDragGroup = Object();
+
   const AxiPopoverRegion({
     super.key,
     required this.child,

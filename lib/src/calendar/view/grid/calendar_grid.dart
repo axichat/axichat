@@ -3502,7 +3502,7 @@ class _CalendarTaskPopoverOverlay<T extends BaseCalendarBloc>
         );
       },
       child: AxiPopoverRegion(
-        groupIds: [controller],
+        groupIds: [controller, AxiPopoverRegion.editorDragGroup],
         onTapOutside: (_) => unawaited(onCloseRequested()),
         child: Material(
           color: Colors.transparent,
