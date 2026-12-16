@@ -489,7 +489,11 @@ final class AxiSasl2Negotiator extends mox.Sasl2Negotiator {
       if (nonza.firstTag('authorization-identifier') == null) {
         attributes.setResource(jid.resource);
       }
-      await binding._acceptNewBinding(jid);
+      if (sm is XmppStreamManagementNegotiator && sm._requestedId != null) {
+        binding._bound = jid;
+      } else {
+        await binding._acceptNewBinding(jid);
+      }
     }
     if (sm is XmppStreamManagementNegotiator) {
       final error = await sm._finishInline(nonza);
@@ -592,7 +596,8 @@ final class XmppStreamManagementNegotiator
 
   Future<mox.NegotiatorError?> _finishInline(mox.XMLNode response) async {
     if (_requestedId == null && !_inlineEnable) return null;
-    if (_binding._confirmed &&
+    if (_requestedId == null &&
+        _binding._confirmed &&
         (!_inlineEnable ||
             response
                     .firstTag('bound', xmlns: mox.bind2Xmlns)
@@ -610,7 +615,15 @@ final class XmppStreamManagementNegotiator
       _binding._bound = previous;
     } else if (_binding._confirmed) {
       state = mox.NegotiatorState.done;
-    } else if (resumeFailed && _requestedId != null) {
+    } else if (resumeFailed &&
+        _requestedId != null &&
+        response
+                .firstTag('failed', xmlns: mox.smXmlns)
+                ?.firstTag(
+                  'feature-not-implemented',
+                  xmlns: mox.fullStanzaXmlns,
+                ) ==
+            null) {
       state = mox.NegotiatorState.ready;
     }
     _requestedId = null;

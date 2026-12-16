@@ -200,8 +200,9 @@ final class _LinkedXmppSession {
   static Future<void> configureLogin(
     XmppConnection connection,
     LinkedXmppAccount account,
-    String password,
-  ) async {
+    String password, {
+    bool retryTemporaryAuthFailure = false,
+  }) async {
     connection.connectionSettings = XmppConnectionSettings(
       jid: mox.JID.fromString(account.accountJid),
       password: password,
@@ -222,7 +223,7 @@ final class _LinkedXmppSession {
       mox.SaslScramNegotiator(20, '', '', mox.ScramHashType.sha256),
       mox.SaslScramNegotiator(10, '', '', mox.ScramHashType.sha1),
       mox.SaslPlainNegotiator(),
-      AxiSasl2Negotiator(retryTemporaryAuthFailure: true),
+      AxiSasl2Negotiator(retryTemporaryAuthFailure: retryTemporaryAuthFailure),
       mox.Bind2Negotiator()..tag = 'axichat-linked',
       XmppStreamManagementNegotiator(),
       XmppResourceNegotiator(resource: XmppService.generateResource()),
@@ -234,7 +235,12 @@ final class _LinkedXmppSession {
     XmppConnection? unownedConnection = connection;
     try {
       _throwIfStopped();
-      await configureLogin(connection, account, password);
+      await configureLogin(
+        connection,
+        account,
+        password,
+        retryTemporaryAuthFailure: true,
+      );
       _throwIfStopped();
 
       final encryptionManagers =
