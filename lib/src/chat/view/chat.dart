@@ -10242,16 +10242,27 @@ class _ChatState extends State<_ChatSession> {
     }
   }
 
+  String? _groupedInvitationText(Message message) {
+    final index = _timelineItemIndexById[message.stanzaID];
+    if (index == null) return null;
+    final item = _cachedTimelineItems[index];
+    if (item is! ChatTimelineMessageItem ||
+        item.messageModel.chatId != message.chatId) {
+      return null;
+    }
+    return item.groupedInvitationText;
+  }
+
   Future<void> _shareMessage({
     required String fallbackText,
     required Message model,
   }) async {
     await _runShareAction(() async {
       final l10n = context.l10n;
-      final content = plainTextForMessage(
-        fallbackText: fallbackText,
-        model: model,
-      ).trim();
+      final content =
+          (_groupedInvitationText(model) ??
+                  plainTextForMessage(fallbackText: fallbackText, model: model))
+              .trim();
       if (content.isEmpty) {
         _showSnackbar(l10n.chatShareNoText);
         return;
@@ -10273,7 +10284,8 @@ class _ChatState extends State<_ChatSession> {
     final successMessage = context.l10n.chatCopySuccessMessage;
     final copiedText = subjectOnly
         ? model.displaySubject ?? ''
-        : plainTextForMessage(fallbackText: fallbackText, model: model);
+        : _groupedInvitationText(model) ??
+              plainTextForMessage(fallbackText: fallbackText, model: model);
     if (copiedText.isEmpty) return;
     final operation = Clipboard.setData(ClipboardData(text: copiedText));
     setState(() {
@@ -10402,10 +10414,15 @@ class _ChatState extends State<_ChatSession> {
     return fallbackText.trim();
   }
 
-  String joinedMessageText(List<Message> messages) {
+  String joinedMessageText(
+    List<Message> messages, {
+    bool includeInvitationBody = false,
+  }) {
     final buffer = StringBuffer();
     for (final message in messages) {
-      final text = displayTextForMessage(message);
+      final text = includeInvitationBody
+          ? _groupedInvitationText(message) ?? displayTextForMessage(message)
+          : displayTextForMessage(message);
       if (text.isEmpty) continue;
       if (buffer.isNotEmpty) buffer.write('\n\n');
       buffer.write(text);
@@ -10425,7 +10442,7 @@ class _ChatState extends State<_ChatSession> {
 
   Future<void> _copySelectedMessages(List<Message> messages) async {
     final l10n = context.l10n;
-    final joined = joinedMessageText(messages);
+    final joined = joinedMessageText(messages, includeInvitationBody: true);
     if (joined.isEmpty) {
       _showSnackbar(l10n.chatCopyNoText);
       return;
@@ -10440,7 +10457,10 @@ class _ChatState extends State<_ChatSession> {
   Future<void> _shareSelectedMessages(List<Message> messages) async {
     await _runShareAction(() async {
       final l10n = context.l10n;
-      final joined = joinedMessageText(messages).trim();
+      final joined = joinedMessageText(
+        messages,
+        includeInvitationBody: true,
+      ).trim();
       if (joined.isEmpty) {
         _showSnackbar(l10n.chatShareSelectedNoText);
         return;

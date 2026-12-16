@@ -5,6 +5,7 @@ import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
 import 'package:axichat/src/calendar/models/calendar_fragment.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/chat/models/email_timeline_body.dart';
+import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
@@ -227,6 +228,18 @@ final class ChatTimelineMessageItem extends ChatTimelineItem {
   final List<ChatTimelineEmailBodyBlock> emailBodyBlocks;
   final EmailTimelineBody? emailDisplayBody;
   final ChatTimelineMeetingEmail? meetingEmail;
+
+  String? get groupedInvitationText {
+    if (meetingEmail == null || emailBodyBlocks.isEmpty || retracted) {
+      return null;
+    }
+    final body = emailBodyBlocks
+        .map((block) => block.plainText.trim())
+        .where((text) => text.isNotEmpty)
+        .join('\n\n');
+    if (body.isEmpty) return null;
+    return ChatSubjectCodec.readableText(subject: subjectLabel, body: body);
+  }
 
   bool get canRetry =>
       isSelf &&
