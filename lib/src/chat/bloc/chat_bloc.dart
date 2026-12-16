@@ -12028,6 +12028,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         );
         return _acceptEmailSubmission(messageId, emit);
       }
+    } on XmppException {
+      rethrow;
     } on FileSystemException {
       rethrow;
     } on EmailServiceStoppingException {
