@@ -11955,16 +11955,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final sendSession = await service.beginComposerSend(
       ExistingSendConversation(chat.chatId),
     );
-    final resolvedBody = message.plainText;
-    final normalizedHtml = message.normalizedHtmlBody;
-    final hasBody = resolvedBody.trim().isNotEmpty;
-    final attachments = await _attachmentsForMessage(message);
-    final hasAttachment = attachments.isNotEmpty;
-    if (!hasBody && !hasAttachment && message.subject?.isNotEmpty != true) {
-      return false;
-    }
-    ShareContext? shareContext = state.shareContexts[message.stanzaID];
-    shareContext ??= await service.shareContextForMessage(message);
+    final shareContext =
+        state.shareContexts[message.stanzaID] ??
+        await service.shareContextForMessage(message);
     try {
       final resent = await service.resendMessages(
         sendSession: sendSession,
@@ -11975,7 +11968,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         return true;
       }
       if (message.deltaMsgId == null) return false;
-      if (hasAttachment) {
+      final attachments = await _attachmentsForMessage(
+        message,
+        requireAll: true,
+      );
+      final resolvedBody = message.plainText;
+      final normalizedHtml = message.normalizedHtmlBody;
+      final hasBody = resolvedBody.trim().isNotEmpty;
+      if (attachments.isNotEmpty) {
         final caption = hasBody ? resolvedBody : null;
         final bool shouldBundle =
             attachments.length >= _emailAttachmentBundleMinimumCount;
@@ -12028,6 +12028,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         );
         return _acceptEmailSubmission(messageId, emit);
       }
+    } on FileSystemException {
+      rethrow;
+    } on EmailServiceStoppingException {
+      rethrow;
     } on EmailServiceExternalSendingUnavailableException {
       rethrow;
     } on EmailProvisioningAccountUnavailableException {

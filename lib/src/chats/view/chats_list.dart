@@ -30,12 +30,10 @@ import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
-import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/routes.dart';
 import 'package:axichat/src/home/view/home_screen.dart' show HomeDetailScope;
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart'
@@ -53,23 +51,11 @@ class ChatsList extends StatelessWidget {
     final bool isDesktopPlatform =
         EnvScope.maybeOf(context)?.isDesktopPlatform ?? false;
     return BlocBuilder<HomeBloc, HomeState>(
-      builder: (context, searchState) {
-        return BlocBuilder<RosterCubit, RosterState>(
-          builder: (context, rosterState) {
-            final rosterItems =
-                rosterState.items ??
-                (context.watch<RosterCubit>()[RosterCubit.itemsCacheKey]
-                    as List<RosterItem>?) ??
-                const <RosterItem>[];
-            return _ChatsListSync(
-              strings: context.l10n,
-              searchState: searchState,
-              rosterItems: rosterItems,
-              isDesktopPlatform: isDesktopPlatform,
-            );
-          },
-        );
-      },
+      builder: (context, searchState) => _ChatsListSync(
+        strings: context.l10n,
+        searchState: searchState,
+        isDesktopPlatform: isDesktopPlatform,
+      ),
     );
   }
 }
@@ -78,13 +64,11 @@ class _ChatsListSync extends StatefulWidget {
   const _ChatsListSync({
     required this.strings,
     required this.searchState,
-    required this.rosterItems,
     required this.isDesktopPlatform,
   });
 
   final AppLocalizations strings;
   final HomeState searchState;
-  final List<RosterItem> rosterItems;
   final bool isDesktopPlatform;
 
   @override
@@ -96,7 +80,6 @@ class _ChatsListSyncState extends State<_ChatsListSync> {
   void initState() {
     super.initState();
     _syncSearch();
-    _syncRoster();
   }
 
   @override
@@ -105,9 +88,6 @@ class _ChatsListSyncState extends State<_ChatsListSync> {
     if (oldWidget.searchState != widget.searchState ||
         oldWidget.strings.localeName != widget.strings.localeName) {
       _syncSearch();
-    }
-    if (!listEquals(oldWidget.rosterItems, widget.rosterItems)) {
-      _syncRoster();
     }
   }
 
@@ -121,11 +101,6 @@ class _ChatsListSyncState extends State<_ChatsListSync> {
       filterId: tabState.filterId,
       sortOrder: tabState.sort,
     );
-  }
-
-  void _syncRoster() {
-    final rosterContacts = widget.rosterItems.map((item) => item.jid).toSet();
-    context.read<ChatsCubit>().updateRosterContacts(rosterContacts);
   }
 
   @override

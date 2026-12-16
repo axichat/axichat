@@ -215,7 +215,6 @@ class ChatsCubit extends Cubit<ChatsState> {
     final items = cached ?? const <Chat>[];
     final derived = _deriveChatViews(
       items: items,
-      rosterContacts: const <String>{},
       contactFolderRules: const <String, String>{},
       search: null,
       unreadOnly: false,
@@ -229,7 +228,6 @@ class ChatsCubit extends Cubit<ChatsState> {
       items: items,
       creationStatus: RequestStatus.none,
       searchFilter: SearchFilterId.all,
-      rosterContacts: const <String>{},
       contactFolderRules: const <String, String>{},
       visibleItems: derived.visibleItems,
       pendingSearchPreviews: derived.pendingSearchPreviews,
@@ -584,7 +582,6 @@ class ChatsCubit extends Cubit<ChatsState> {
     }
     final derived = _deriveChatViews(
       items: state.items ?? const <Chat>[],
-      rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
       search: _search,
       searchFilter: state.searchFilter,
@@ -640,7 +637,6 @@ class ChatsCubit extends Cubit<ChatsState> {
     final derived = _deriveChatViews(
       accountFilterJid: state.accountFilterJid,
       items: state.items ?? const <Chat>[],
-      rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
       search: _search,
       unreadOnly: state.unreadOnly,
@@ -672,7 +668,6 @@ class ChatsCubit extends Cubit<ChatsState> {
     final derived = _deriveChatViews(
       accountFilterJid: state.accountFilterJid,
       items: state.items ?? const <Chat>[],
-      rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
       search: _search,
       unreadOnly: unreadOnly,
@@ -944,32 +939,6 @@ class ChatsCubit extends Cubit<ChatsState> {
     placement: placement,
   );
 
-  void updateRosterContacts(Set<String> contacts) {
-    if (setEquals(state.rosterContacts, contacts)) {
-      return;
-    }
-    final derived = _deriveChatViews(
-      accountFilterJid: state.accountFilterJid,
-      items: state.items ?? const <Chat>[],
-      rosterContacts: contacts,
-      contactFolderRules: state.contactFolderRules,
-      search: _search,
-      unreadOnly: state.unreadOnly,
-      searchFilter: state.searchFilter,
-      searchSortOrder: state.searchSortOrder,
-      selectedJids: state.selectedJids,
-    );
-    emit(
-      state.copyWith(
-        rosterContacts: contacts,
-        visibleItems: derived.visibleItems,
-        pendingSearchPreviews: derived.pendingSearchPreviews,
-        archivedItems: derived.archivedItems,
-        selectedChats: derived.selectedChats,
-      ),
-    );
-  }
-
   void _updateContactFolderRules(Map<String, String> rules) {
     if (mapEquals(state.contactFolderRules, rules)) {
       return;
@@ -977,7 +946,6 @@ class ChatsCubit extends Cubit<ChatsState> {
     final derived = _deriveChatViews(
       accountFilterJid: state.accountFilterJid,
       items: state.items ?? const <Chat>[],
-      rosterContacts: state.rosterContacts,
       contactFolderRules: rules,
       search: _search,
       unreadOnly: state.unreadOnly,
@@ -998,7 +966,6 @@ class ChatsCubit extends Cubit<ChatsState> {
 
   static _ChatViewResults _deriveChatViews({
     required List<Chat> items,
-    required Set<String> rosterContacts,
     required Map<String, String> contactFolderRules,
     required _ChatSearch? search,
     required bool unreadOnly,
@@ -1014,12 +981,11 @@ class ChatsCubit extends Cubit<ChatsState> {
       return switch (searchFilter ?? SearchFilterId.all) {
         SearchFilterId.contacts =>
           !chat.hidden &&
-              (chat.isAxiImServerAnnouncementThread ||
-                  rosterContacts.contains(chat.chatId)),
+              (chat.isAxiImServerAnnouncementThread || chat.savedContact),
         SearchFilterId.nonContacts =>
           !chat.hidden &&
               !chat.isAxiImServerAnnouncementThread &&
-              !rosterContacts.contains(chat.chatId),
+              !chat.savedContact,
         SearchFilterId.xmpp => !chat.hidden && chat.transport.isXmpp,
         SearchFilterId.email => !chat.hidden && chat.transport.isEmail,
         SearchFilterId.contactFolderImportant =>
@@ -1129,7 +1095,6 @@ class ChatsCubit extends Cubit<ChatsState> {
     final derived = _deriveChatViews(
       accountFilterJid: state.accountFilterJid,
       items: items,
-      rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
       search: _search,
       unreadOnly: state.unreadOnly,

@@ -1316,7 +1316,7 @@ class XmppService extends XmppBase
     Iterable<Chat> chats,
   ) sync* {
     for (final chat in chats) {
-      if (chat.archived || chat.isDetachedArchive || chat.accountJid == null) {
+      if (chat.isDetachedArchive || chat.accountJid == null) {
         continue;
       }
       final addressKeys = <String>{?normalizedAddressKey(chat.peerJid)};
