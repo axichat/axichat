@@ -350,23 +350,13 @@ final class AccountMamQueryGate extends mox.XmppManagerBase {
         !sameBareAddress(recipient, accountAddress)) {
       return false;
     }
-    final sender = stanza.from?.trim();
-    if (room != null) {
-      return sender != null &&
-          mox.JID.isValidJID(sender) &&
-          parseJid(sender)?.isBare() == true &&
-          sameBareAddress(sender, room.toBare().toString());
+    final sender = stanza.from;
+    if (sender == null) return room == null;
+    if (sender != sender.trim() || validatedRosterAddress(sender) == null) {
+      return false;
     }
-    if (sender == null ||
-        sender.isEmpty ||
-        sameBareAddress(sender, accountAddress)) {
-      return true;
-    }
-    final senderJid = parseJid(sender);
-    final account = parseJid(accountAddress);
-    return senderJid != null &&
-        account != null &&
-        senderJid.local.isEmpty &&
-        senderJid.domain.toLowerCase() == account.domain.toLowerCase();
+    if (room != null) return sameBareAddress(sender, room.toBare().toString());
+    return sameBareAddress(sender, accountAddress) ||
+        sameBareAddress(sender, addressDomainPart(accountAddress));
   }
 }
