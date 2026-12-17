@@ -40,6 +40,7 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
     final l10n = context.l10n;
     final spacing = context.spacing;
     final sizing = context.sizing;
+    final actionGap = AxiButton.groupSpacing(context);
     final count = widget.selectedChats.length;
     final allFavorited = widget.selectedChats.every((chat) => chat.favorited);
     final allArchived = widget.selectedChats.every((chat) => chat.archived);
@@ -60,8 +61,8 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
           ),
           SizedBox(height: spacing.s),
           Wrap(
-            spacing: spacing.s,
-            runSpacing: spacing.s,
+            spacing: actionGap,
+            runSpacing: actionGap,
             alignment: WrapAlignment.center,
             children: [
               ContextActionButton(

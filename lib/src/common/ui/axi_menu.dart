@@ -8,6 +8,7 @@ import 'package:axichat/src/common/ui/axi_action_icons.dart';
 import 'package:axichat/src/common/ui/axi_adaptive_sheet.dart';
 import 'package:axichat/src/common/ui/axi_collection_focus.dart';
 import 'package:axichat/src/common/ui/axi_motion.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/common/ui/axi_progress_indicator.dart';
 import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
@@ -248,6 +249,7 @@ class _AxiMenuState extends State<AxiMenu> {
         ),
       ],
     ];
+    final actionGap = AxiButton.groupSpacing(context);
     final menu = AxiCollectionFocus(
       controller: _focusController,
       autofocus: autofocus,
@@ -265,8 +267,8 @@ class _AxiMenuState extends State<AxiMenu> {
       child: widget.isInline
           ? Wrap(
               alignment: widget.inlineAlignment,
-              spacing: context.spacing.s,
-              runSpacing: context.spacing.s,
+              spacing: actionGap,
+              runSpacing: actionGap,
               children: items,
             )
           : ScrollConfiguration(
