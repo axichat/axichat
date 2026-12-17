@@ -169,10 +169,19 @@ final class LinkedXmppBlockingManager extends mox.BlockingManager {
   Future<mox.XMLNode> _request(mox.Stanza iq) =>
       _sendBlockIq(getAttributes().sendStanza, iq);
 
+  Future<bool> _canSendAfterReplay(int epoch) async {
+    if (epoch != streamEpoch()) return false;
+    final stream = getAttributes().getManagerById<mox.StreamManagementManager>(
+      mox.smManager,
+    );
+    if (stream != null && !await stream.waitForReplay()) return false;
+    return epoch == streamEpoch();
+  }
+
   Future<void> refresh() {
     final epoch = streamEpoch();
     return _operations.run(() async {
-      if (epoch == null || epoch != streamEpoch()) return;
+      if (epoch == null || !await _canSendAfterReplay(epoch)) return;
       if (!ready && !await isSupported().timeout(_deadline)) {
         if (epoch == streamEpoch() && _unsupportedEpoch != epoch) {
           _unsupportedEpoch = epoch;
@@ -364,14 +373,19 @@ final class LinkedXmppBlockingManager extends mox.BlockingManager {
         operationName: 'LinkedXmppBlockingManager.refresh',
       );
     }
-    await getAttributes().sendStanza(
-      mox.StanzaDetails(
-        mox.Stanza.iq(type: 'result', id: iq.id, to: iq.from),
-        awaitable: false,
-        shouldEncrypt: false,
-        bypassQueue: true,
-      ),
-    );
+    if (epoch != null) {
+      fireAndForget(() async {
+        if (!await _canSendAfterReplay(epoch)) return;
+        await getAttributes().sendStanza(
+          mox.StanzaDetails(
+            mox.Stanza.iq(type: 'result', id: iq.id, to: iq.from),
+            awaitable: false,
+            shouldEncrypt: false,
+            bypassQueue: true,
+          ),
+        );
+      }, operationName: 'LinkedXmppBlockingManager.acknowledgePush');
+    }
     return state..done = true;
   }
 }

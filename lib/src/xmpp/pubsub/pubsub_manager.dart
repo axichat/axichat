@@ -210,7 +210,17 @@ class PubSubManager extends mox.PubSubManager {
 
   @override
   Future<void> onXmppEvent(mox.XmppEvent event) async {
-    if (event is mox.StreamNegotiationsDoneEvent ||
+    if (event is mox.StanzaSendingCancelledEvent) {
+      final stanza = event.data.stanza;
+      final pending = _controlReplies[stanza.id];
+      if (stanza.tag == 'iq' &&
+          (stanza.type == 'get' || stanza.type == 'set') &&
+          pending != null &&
+          stanza.to == pending.host &&
+          !pending.response.isCompleted) {
+        pending.response.complete(null);
+      }
+    } else if (event is mox.StreamNegotiationsDoneEvent ||
         (event is mox.ConnectionStateChangedEvent &&
             event.state != mox.XmppConnectionState.connected)) {
       _cancelControlReplies();
