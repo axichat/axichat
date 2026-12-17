@@ -684,6 +684,7 @@ class _AxiButtonState extends State<AxiButton> {
           );
         }
         Widget button = ShadGestureDetector(
+          supportedDevices: enabled ? null : const {},
           excludeFromSemantics: true,
           cursor: enabled
               ? (buttonTheme.cursor ?? SystemMouseCursors.click)
@@ -696,12 +697,7 @@ class _AxiButtonState extends State<AxiButton> {
           onHoverChange: enabled
               ? (value) => _updateState(WidgetState.hovered, value)
               : null,
-          onTap: enabled
-              ? onTap
-              : () => context.showDisabledActionFeedback(
-                  reason: widget.disabledReason,
-                  busy: widget.busy || widget.loading,
-                ),
+          onTap: onTap,
           onLongPress: onLongPress,
           onTapDown: enabled
               ? (details) {

@@ -125,6 +125,7 @@ class _AxiPlainHeaderButtonState extends State<AxiPlainHeaderButton> {
               )
             : null,
         child: ShadGestureDetector(
+          supportedDevices: enabled ? null : const {},
           excludeFromSemantics: true,
           cursor: enabled
               ? SystemMouseCursors.click
@@ -132,7 +133,7 @@ class _AxiPlainHeaderButtonState extends State<AxiPlainHeaderButton> {
           hoverStrategies: ShadTheme.of(context).hoverStrategies,
           behavior: HitTestBehavior.opaque,
           onHoverChange: enabled ? _setHovered : null,
-          onTap: enabled ? onTap : () => context.showDisabledActionFeedback(),
+          onTap: onTap,
           onLongPress: onLongPress,
           onTapDown: enabled ? (_) => _setPressed(true) : null,
           onTapUp: enabled ? (_) => _setPressed(false) : null,

@@ -3,7 +3,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
-class AxiAnimatedSize extends StatelessWidget {
+class AxiAnimatedSize extends StatefulWidget {
   const AxiAnimatedSize({
     super.key,
     required this.duration,
@@ -24,20 +24,32 @@ class AxiAnimatedSize extends StatelessWidget {
   final VoidCallback? onEnd;
 
   @override
+  State<AxiAnimatedSize> createState() => _AxiAnimatedSizeState();
+}
+
+class _AxiAnimatedSizeState extends State<AxiAnimatedSize> {
+  final GlobalKey _childKey = GlobalKey();
+
+  @override
   Widget build(BuildContext context) {
+    final child = KeyedSubtree(
+      key: _childKey,
+      child: widget.child ?? const SizedBox.shrink(),
+    );
     final bool isInstant =
-        duration == Duration.zero &&
-        (reverseDuration == null || reverseDuration == Duration.zero);
+        widget.duration == Duration.zero &&
+        (widget.reverseDuration == null ||
+            widget.reverseDuration == Duration.zero);
     if (isInstant) {
-      return child ?? const SizedBox.shrink();
+      return child;
     }
     return AnimatedSize(
-      duration: duration,
-      reverseDuration: reverseDuration,
-      curve: curve,
-      alignment: alignment,
-      clipBehavior: clipBehavior,
-      onEnd: onEnd,
+      duration: widget.duration,
+      reverseDuration: widget.reverseDuration,
+      curve: widget.curve,
+      alignment: widget.alignment,
+      clipBehavior: widget.clipBehavior,
+      onEnd: widget.onEnd,
       child: child,
     );
   }

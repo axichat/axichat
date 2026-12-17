@@ -14,7 +14,6 @@ import 'package:axichat/src/common/ui/axi_progress_indicator.dart';
 import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
 import 'package:axichat/src/common/ui/context_action_button.dart';
 import 'package:axichat/src/common/ui/ui_design.dart';
-import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -487,18 +486,14 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
             widget.action.enabled &&
             widget.action.onPressed != null &&
             !widget.action.loading;
-        final VoidCallback onPressed = enabled
-            ? () {
-                if (widget.action.dismissOnPressed) {
-                  AxiMenuDismissScope.maybeOf(context)?.dismiss();
-                  FocusManager.instance.applyFocusChangesIfNeeded();
-                }
-                widget.action.onPressed?.call();
-              }
-            : () => context.showDisabledActionFeedback(
-                reason: widget.action.disabledReason,
-                busy: widget.action.loading,
-              );
+        void onPressed() {
+          if (widget.action.dismissOnPressed) {
+            AxiMenuDismissScope.maybeOf(context)?.dismiss();
+            FocusManager.instance.applyFocusChangesIfNeeded();
+          }
+          widget.action.onPressed?.call();
+        }
+
         final bool hovered = states.contains(WidgetState.hovered);
         final bool pressed = states.contains(WidgetState.pressed);
         final bool focused = states.contains(WidgetState.focused);
@@ -662,72 +657,47 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
                 : BorderSide.none,
           ),
           clipBehavior: Clip.antiAlias,
-          child: ShadFocusable(
-            focusNode: focusNode,
-            canRequestFocus:
-                enabled ||
-                widget.action.disabledReason != null ||
-                (widget.action.loading &&
-                    (focusNode.hasFocus ||
-                        focusNode.enclosingScope?.focusedChild == focusNode)),
-            autofocus: enabled && widget.autofocus,
-            onKeyEvent: (node, event) {
-              if ((event is! KeyDownEvent && event is! KeyRepeatEvent) ||
-                  (event.logicalKey != LogicalKeyboardKey.enter &&
-                      event.logicalKey != LogicalKeyboardKey.numpadEnter &&
-                      event.logicalKey != LogicalKeyboardKey.space)) {
-                return KeyEventResult.ignored;
-              }
-              if (event is KeyDownEvent) onPressed.call();
-              return KeyEventResult.handled;
-            },
-            onFocusChange: (value) => _updateState(WidgetState.focused, value),
-            builder: (context, focused, child) =>
-                child ?? const SizedBox.shrink(),
-            child: ShadGestureDetector(
-              excludeFromSemantics: true,
-              cursor: enabled
-                  ? SystemMouseCursors.click
-                  : SystemMouseCursors.forbidden,
-              behavior: HitTestBehavior.opaque,
-              hoverStrategies: ShadTheme.of(context).hoverStrategies,
-              onHoverChange: enabled
-                  ? (value) => _updateState(WidgetState.hovered, value)
-                  : null,
-              onTap: onPressed,
-              onTapDown: enabled
-                  ? (details) {
-                      _updateState(WidgetState.pressed, true);
-                      _bounceController.handleTapDown(details);
-                    }
-                  : null,
-              onTapUp: enabled
-                  ? (details) {
-                      _updateState(WidgetState.pressed, false);
-                      _bounceController.handleTapUp(details);
-                    }
-                  : null,
-              onTapCancel: enabled
-                  ? () {
-                      _updateState(WidgetState.pressed, false);
-                      _bounceController.handleTapCancel();
-                    }
-                  : null,
-              child: content,
-            ),
+          child: ShadGestureDetector(
+            supportedDevices: enabled ? null : const {},
+            excludeFromSemantics: true,
+            cursor: enabled
+                ? SystemMouseCursors.click
+                : SystemMouseCursors.forbidden,
+            behavior: HitTestBehavior.opaque,
+            hoverStrategies: ShadTheme.of(context).hoverStrategies,
+            onHoverChange: enabled
+                ? (value) => _updateState(WidgetState.hovered, value)
+                : null,
+            onTap: enabled ? onPressed : null,
+            onTapDown: enabled
+                ? (details) {
+                    _updateState(WidgetState.pressed, true);
+                    _bounceController.handleTapDown(details);
+                  }
+                : null,
+            onTapUp: enabled
+                ? (details) {
+                    _updateState(WidgetState.pressed, false);
+                    _bounceController.handleTapUp(details);
+                  }
+                : null,
+            onTapCancel: enabled
+                ? () {
+                    _updateState(WidgetState.pressed, false);
+                    _bounceController.handleTapCancel();
+                  }
+                : null,
+            child: content,
           ),
         );
-
-        if (!widget.action.loading) {
-          content = AxiTapBounce(
-            enabled: enabled,
-            controller: _bounceController,
-            scale: context.motion.buttonBounceScale,
-            pressDuration: pressDuration,
-            releaseDuration: releaseDuration,
-            child: content,
-          );
-        }
+        content = AxiTapBounce(
+          enabled: enabled,
+          controller: _bounceController,
+          scale: context.motion.buttonBounceScale,
+          pressDuration: pressDuration,
+          releaseDuration: releaseDuration,
+          child: content,
+        );
 
         content = Opacity(
           opacity: enabled || !widget.action.dimWhenDisabled
@@ -736,18 +706,18 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
           child: content,
         );
 
-        return Semantics(
-          button: widget.action.toggled == null,
+        return AxiButtonInteraction(
+          focusNode: focusNode,
+          autofocus: enabled && widget.autofocus,
+          onFocusChange: (value) => _updateState(WidgetState.focused, value),
           enabled: enabled,
+          busy: false,
+          loading: widget.action.loading,
           selected: widget.action.selected,
           toggled: widget.action.toggled,
-          label: widget.action.label,
-          hint: !enabled ? widget.action.disabledReason : null,
-          value: widget.action.loading
-              ? context.l10n.accessibilityLoadingLabel
-              : null,
-          onTap: onPressed,
-          child: content,
+          disabledReason: widget.action.disabledReason,
+          onPressed: onPressed,
+          child: Semantics(label: widget.action.label, child: content),
         );
       },
     );

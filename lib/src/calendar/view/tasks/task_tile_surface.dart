@@ -269,12 +269,11 @@ class _TaskTileSurfaceState extends State<TaskTileSurface> {
                 shape: decoratedShape,
                 clipBehavior: Clip.antiAlias,
                 child: ShadGestureDetector(
+                  supportedDevices: enabled ? null : const {},
                   excludeFromSemantics: true,
                   cursor: effectiveCursor,
                   onHoverChange: enabled ? _setHovered : null,
-                  onTap: enabled
-                      ? widget.onTap
-                      : () => context.showDisabledActionFeedback(busy: busy),
+                  onTap: enabled ? widget.onTap : null,
                   onLongPress: enabled ? widget.onLongPress : null,
                   onTapDown: enabled
                       ? (details) {

@@ -35,6 +35,7 @@ class AxiButtonInteraction extends StatefulWidget {
     this.disabledReason,
     this.semanticLink,
     this.checked,
+    this.toggled,
     this.mixed,
     this.inMutuallyExclusiveGroup,
     this.secondaryShortcuts = true,
@@ -55,6 +56,7 @@ class AxiButtonInteraction extends StatefulWidget {
   final String? disabledReason;
   final Uri? semanticLink;
   final bool? checked;
+  final bool? toggled;
   final bool? mixed;
   final bool? inMutuallyExclusiveGroup;
   final bool secondaryShortcuts;
@@ -93,12 +95,17 @@ class _AxiButtonInteractionState extends State<AxiButtonInteraction> {
     super.dispose();
   }
 
+  void _showDisabledFeedback() {
+    if (_enabled) return;
+    context.showDisabledActionFeedback(
+      reason: widget.disabledReason,
+      busy: _busy,
+    );
+  }
+
   void _activate() {
     if (!_enabled) {
-      context.showDisabledActionFeedback(
-        reason: widget.disabledReason,
-        busy: _busy,
-      );
+      _showDisabledFeedback();
       return;
     }
     final onPressed = widget.onPressed;
@@ -204,8 +211,10 @@ class _AxiButtonInteractionState extends State<AxiButtonInteraction> {
           button:
               widget.semanticLink == null &&
               widget.checked == null &&
+              widget.toggled == null &&
               widget.mixed != true,
           checked: widget.checked,
+          toggled: widget.toggled,
           mixed: widget.mixed,
           inMutuallyExclusiveGroup: widget.inMutuallyExclusiveGroup,
           link: widget.semanticLink != null,
@@ -240,16 +249,18 @@ class _AxiButtonInteractionState extends State<AxiButtonInteraction> {
             onFocusChange: _handleFocusChange,
             onKeyEvent: _handleKeyEvent,
             builder: (context, focused, child) => child!,
-            child: ShadGestureDetector(
+            child: MouseRegion(
               cursor: _enabled
                   ? MouseCursor.defer
                   : SystemMouseCursors.forbidden,
-              excludeFromSemantics: true,
-              behavior: HitTestBehavior.opaque,
-              onTap: !_enabled ? _activate : null,
-              child: ExcludeSemantics(
-                excluding: widget.semanticLabel != null,
-                child: SelectionContainer.disabled(child: widget.child),
+              child: GestureDetector(
+                excludeFromSemantics: true,
+                behavior: HitTestBehavior.opaque,
+                onTap: _showDisabledFeedback,
+                child: ExcludeSemantics(
+                  excluding: widget.semanticLabel != null,
+                  child: SelectionContainer.disabled(child: widget.child),
+                ),
               ),
             ),
           ),

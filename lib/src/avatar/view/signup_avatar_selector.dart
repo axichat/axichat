@@ -95,6 +95,7 @@ class _SignupAvatarSelectorState extends State<SignupAvatarSelector> {
             );
           },
           child: ShadGestureDetector(
+            supportedDevices: !widget.processing ? null : const {},
             cursor: widget.processing
                 ? SystemMouseCursors.forbidden
                 : SystemMouseCursors.click,
@@ -103,9 +104,7 @@ class _SignupAvatarSelectorState extends State<SignupAvatarSelector> {
               () =>
                   _hoverState = value ? _HoverState.hovered : _HoverState.idle,
             ),
-            onTap: widget.processing
-                ? () => context.showDisabledActionFeedback(busy: true)
-                : widget.onTap,
+            onTap: widget.processing ? null : widget.onTap,
             excludeFromSemantics: true,
             onTapDown: (_) => setState(() => _hoverState = _HoverState.hovered),
             onTapUp: (_) => setState(() => _hoverState = _HoverState.idle),

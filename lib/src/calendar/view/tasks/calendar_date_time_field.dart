@@ -704,13 +704,12 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
           shape: decoratedShape,
           clipBehavior: Clip.antiAlias,
           child: ShadGestureDetector(
+            supportedDevices: enabled ? null : const {},
             cursor: enabled
                 ? SystemMouseCursors.click
                 : SystemMouseCursors.forbidden,
             excludeFromSemantics: true,
-            onTap: enabled
-                ? () => _toggleOverlay(context)
-                : () => context.showDisabledActionFeedback(),
+            onTap: enabled ? () => _toggleOverlay(context) : null,
             child: AnimatedContainer(
               duration: calendarSlotHoverAnimationDuration,
               padding: EdgeInsets.symmetric(

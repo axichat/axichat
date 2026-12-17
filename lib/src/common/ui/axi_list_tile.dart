@@ -384,6 +384,7 @@ class _AxiListTileState extends State<AxiListTile> {
       child = Listener(
         onPointerCancel: (_) => _setPressed(false),
         child: ShadGestureDetector(
+          supportedDevices: _enabled ? null : const {},
           cursor: _enabled
               ? SystemMouseCursors.click
               : SystemMouseCursors.forbidden,
@@ -401,9 +402,7 @@ class _AxiListTileState extends State<AxiListTile> {
           onLongPressEnd: _enabled && widget.onLongPress != null
               ? (_) => _setPressed(false)
               : null,
-          onTap: _enabled
-              ? widget.onTap
-              : () => context.showDisabledActionFeedback(busy: widget.busy),
+          onTap: _enabled ? widget.onTap : null,
           onLongPress: _enabled ? widget.onLongPress : null,
           child: child,
         ),

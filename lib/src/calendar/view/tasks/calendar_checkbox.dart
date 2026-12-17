@@ -75,15 +75,14 @@ class _CalendarCheckboxState extends State<CalendarCheckbox> {
       onFocusChange: (focused) => setState(() => _focused = focused),
       onPressed: isEnabled ? _toggle : null,
       child: ShadGestureDetector(
+        supportedDevices: isEnabled ? null : const {},
         excludeFromSemantics: true,
         behavior: HitTestBehavior.opaque,
         cursor: isEnabled
             ? SystemMouseCursors.click
             : SystemMouseCursors.forbidden,
         hoverStrategies: ShadTheme.of(context).hoverStrategies,
-        onTap: isEnabled
-            ? _toggle
-            : () => context.showDisabledActionFeedback(busy: widget.busy),
+        onTap: isEnabled ? _toggle : null,
         child: AxiTapBounce(
           enabled: isEnabled,
           child: Material(

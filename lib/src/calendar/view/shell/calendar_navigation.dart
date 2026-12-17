@@ -1408,6 +1408,7 @@ class _SegmentedToggleItemState extends State<_SegmentedToggleItem> {
             shape: shape,
             clipBehavior: Clip.antiAlias,
             child: ShadGestureDetector(
+              supportedDevices: enabled ? null : const {},
               cursor: enabled
                   ? SystemMouseCursors.click
                   : SystemMouseCursors.basic,

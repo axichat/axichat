@@ -67,6 +67,7 @@ class PriorityCheckboxTile extends StatelessWidget {
               shape: decoratedShape,
               clipBehavior: Clip.antiAlias,
               child: ShadGestureDetector(
+                supportedDevices: isEnabled ? null : const {},
                 cursor: isEnabled
                     ? SystemMouseCursors.click
                     : SystemMouseCursors.basic,

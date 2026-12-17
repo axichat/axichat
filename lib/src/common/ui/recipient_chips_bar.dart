@@ -2611,6 +2611,7 @@ class _SquircleChipButtonState extends State<_SquircleChipButton> {
       shadowColor: widget.shadowColor,
       clipBehavior: Clip.antiAlias,
       child: ShadGestureDetector(
+        supportedDevices: enabled ? null : const {},
         excludeFromSemantics: true,
         cursor: enabled
             ? SystemMouseCursors.click
@@ -2618,11 +2619,7 @@ class _SquircleChipButtonState extends State<_SquircleChipButton> {
         behavior: HitTestBehavior.opaque,
         hoverStrategies: ShadTheme.of(context).hoverStrategies,
         onHoverChange: enabled ? _setHovered : null,
-        onTap: enabled
-            ? onTap
-            : () => context.showDisabledActionFeedback(
-                reason: widget.disabledReason,
-              ),
+        onTap: onTap,
         onTapDown: enabled
             ? (details) {
                 _setPressed(true);
@@ -2668,25 +2665,24 @@ class _SquircleChipButtonState extends State<_SquircleChipButton> {
       ),
     );
 
-    if (enabled) {
-      child = AxiTapBounce(
-        controller: _bounceController,
-        scale: context.motion.buttonCompactBounceScale,
-        pressDuration: Duration(
-          milliseconds:
-              (baseAnimationDuration.inMilliseconds *
-                      context.motion.buttonPressDurationFactor)
-                  .round(),
-        ),
-        releaseDuration: Duration(
-          milliseconds:
-              (baseAnimationDuration.inMilliseconds *
-                      context.motion.buttonReleaseDurationFactor)
-                  .round(),
-        ),
-        child: child,
-      );
-    }
+    child = AxiTapBounce(
+      enabled: enabled,
+      controller: _bounceController,
+      scale: context.motion.buttonCompactBounceScale,
+      pressDuration: Duration(
+        milliseconds:
+            (baseAnimationDuration.inMilliseconds *
+                    context.motion.buttonPressDurationFactor)
+                .round(),
+      ),
+      releaseDuration: Duration(
+        milliseconds:
+            (baseAnimationDuration.inMilliseconds *
+                    context.motion.buttonReleaseDurationFactor)
+                .round(),
+      ),
+      child: child,
+    );
 
     return Semantics(
       label: widget.semanticLabel,

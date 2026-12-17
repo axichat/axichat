@@ -1490,14 +1490,13 @@ class _AttachmentPreviewTapTargetState
         onPressed: widget.onTap,
         onLongPress: widget.onLongPress,
         child: ShadGestureDetector(
+          supportedDevices: enabled ? null : const {},
           cursor: enabled
               ? SystemMouseCursors.click
               : SystemMouseCursors.forbidden,
           behavior: HitTestBehavior.opaque,
           hoverStrategies: ShadTheme.of(context).hoverStrategies,
-          onTap: enabled
-              ? widget.onTap
-              : () => context.showDisabledActionFeedback(busy: widget.busy),
+          onTap: enabled ? widget.onTap : null,
           onLongPress: enabled ? widget.onLongPress : null,
           onTapDown: enabled ? _bounceController.handleTapDown : null,
           onTapUp: enabled ? _bounceController.handleTapUp : null,

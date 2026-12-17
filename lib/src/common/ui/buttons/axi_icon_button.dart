@@ -451,6 +451,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
           width: tapTargetSize,
           height: tapTargetSize,
           child: ShadGestureDetector(
+            supportedDevices: enabled ? null : const {},
             excludeFromSemantics: true,
             cursor: enabled
                 ? SystemMouseCursors.click
@@ -458,12 +459,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
             behavior: HitTestBehavior.opaque,
             hoverStrategies: ShadTheme.of(context).hoverStrategies,
             onHoverChange: (value) => _updateState(WidgetState.hovered, value),
-            onTap: enabled
-                ? onTap
-                : () => context.showDisabledActionFeedback(
-                    reason: widget.disabledReason,
-                    busy: widget.busy || widget.loading,
-                  ),
+            onTap: onTap,
             onLongPress: onLongPress,
             onTapDown: enabled
                 ? (details) {

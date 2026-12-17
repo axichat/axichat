@@ -417,6 +417,7 @@ class _AxiDropdownTrigger extends StatelessWidget {
           builder: (context, focused, child) =>
               child ?? const SizedBox.shrink(),
           child: ShadGestureDetector(
+            supportedDevices: enabled ? null : const {},
             excludeFromSemantics: true,
             cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
             behavior: HitTestBehavior.opaque,
