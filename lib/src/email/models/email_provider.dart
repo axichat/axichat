@@ -83,7 +83,7 @@ enum ExternalEmailProvider {
       );
 
   String validateAddress(String address) {
-    final normalized = emailDeliveryAddress(address);
+    final normalized = normalizedAddressValue(address);
     if (normalized == null || !normalized.isValidEmailAddress) {
       throw ExternalEmailAccountFailure.invalidAddress;
     }

@@ -3,6 +3,9 @@
 
 part of 'package:axichat/src/xmpp/xmpp_service.dart';
 
+final class StaleScramCredentialError extends mox.SaslCredentialsExpiredError
+    implements Exception {}
+
 final class InvalidScramChallengeError extends mox.SaslScramError
     implements Exception {
   @override
@@ -162,6 +165,8 @@ class AxiScramNegotiator extends mox.SaslScramNegotiator {
     }
     try {
       return await super.negotiate(nonza);
+    } on StaleScramCredentialError catch (error) {
+      return moxlib.Result(error);
     } on InvalidScramChallengeError catch (error) {
       return moxlib.Result(error);
     }
@@ -253,10 +258,10 @@ final class SaslScramNegotiator extends AxiScramNegotiator {
       final legacy = !saved.contains(':');
       if (legacy) {
         if (_legacyBinding != null && _legacyBinding != binding) {
-          throw InvalidScramChallengeError();
+          throw StaleScramCredentialError();
         }
       } else if (!saved.startsWith(prefix)) {
-        throw InvalidScramChallengeError();
+        throw StaleScramCredentialError();
       }
       final key = legacy ? saved : saved.substring(prefix.length);
       if (key.length != _encodedKeyLength) throw InvalidScramChallengeError();

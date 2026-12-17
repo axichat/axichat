@@ -399,6 +399,8 @@ final class AxiSasl2Negotiator extends mox.Sasl2Negotiator {
       late final moxlib.Result<mox.NegotiatorState, mox.NegotiatorError> step;
       try {
         step = await super.negotiate(nonza);
+      } on StaleScramCredentialError catch (error) {
+        return moxlib.Result(error);
       } on InvalidScramChallengeError catch (error) {
         return moxlib.Result(error);
       }

@@ -12440,66 +12440,46 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
       transport,
     );
     final normalizedPeerJid = _requiredDirectChatAddress(peerJid, transport);
-    final deliveryAddress = transport.isEmail
-        ? emailDeliveryAddress(peerJid)
-        : null;
-    final senderAddress = transport.isEmail
-        ? emailDeliveryAddress(accountJid)
-        : null;
     return transaction(() async {
       if (transport.isXmpp) {
         await _markDirectChatsXmppCapable([
           normalizedPeerJid,
         ], accountJid: normalizedAccountJid);
       }
-      final stored = await chatsAccessor.selectAccountChat(
+      final existing = await chatsAccessor.selectAccountChat(
         includeListDetails: includeListDetails,
         accountJid: normalizedAccountJid,
         peerJid: normalizedPeerJid,
       );
-      final existing = switch (stored) {
-        Chat() => stored,
-        null => await _adoptLegacyPrincipalDirectChat(
-          accountJid: normalizedAccountJid,
-          peerJid: normalizedPeerJid,
-          transport: transport,
-          includeListDetails: includeListDetails,
-        ),
-      };
       if (existing != null) {
         if (existing.type != ChatType.chat || existing.isDetachedArchive) {
           throw const ChatIdentityConflict();
         }
-        if (transport.isEmail &&
-            existing.isEmailBacked &&
-            ((existing.emailAddress != null &&
-                    !sameEmailDeliveryAddress(
-                      existing.emailAddress,
-                      deliveryAddress,
-                    )) ||
-                (existing.emailFromAddress != null &&
-                    !sameEmailDeliveryAddress(
-                      existing.emailFromAddress,
-                      senderAddress,
-                    )))) {
-          throw const ChatIdentityConflict();
-        }
         if (transport.isEmail && !existing.isEmailBacked) {
           final updated = existing.copyWith(
-            emailAddress: deliveryAddress,
-            emailFromAddress: senderAddress,
+            emailAddress: normalizedPeerJid,
+            emailFromAddress: normalizedAccountJid,
           );
           await (update(
             chats,
-          )..where((tbl) => tbl.chatId.equals(updated.chatId))).write(
+          )..where((tbl) => tbl.chatId.equals(existing.chatId))).write(
             ChatsCompanion(
-              emailAddress: Value(deliveryAddress),
-              emailFromAddress: Value(senderAddress),
+              emailAddress: Value(normalizedPeerJid),
+              emailFromAddress: Value(normalizedAccountJid),
             ),
           );
           return _sessionChat(updated);
         }
         return _sessionChat(existing);
+      }
+      final adopted = await _adoptLegacyPrincipalDirectChat(
+        accountJid: normalizedAccountJid,
+        peerJid: normalizedPeerJid,
+        transport: transport,
+        includeListDetails: includeListDetails,
+      );
+      if (adopted != null) {
+        return _sessionChat(adopted);
       }
 
       final chat = Chat(
@@ -12523,8 +12503,8 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
         contactJid: normalizedPeerJid,
         accountJid: normalizedAccountJid,
         peerJid: normalizedPeerJid,
-        emailAddress: deliveryAddress,
-        emailFromAddress: senderAddress,
+        emailAddress: transport.isEmail ? normalizedPeerJid : null,
+        emailFromAddress: transport.isEmail ? normalizedAccountJid : null,
       );
       if (await getStoredChat(chat.chatId) != null) {
         throw const ChatIdentityConflict();
@@ -12980,8 +12960,8 @@ WHERE jid = ?
     changed += await _collapseDuplicateDeltaMessagesAcrossAccounts(
       affectedChatIds,
     );
-    changed += await _normalizeMessageRowsForSingleContext(affectedChatIds);
     changed += await _normalizeMessageCollectionMembershipsForSingleContext();
+    changed += await _normalizeMessageRowsForSingleContext(affectedChatIds);
     changed += await _normalizeMessageCopiesForSingleContext();
     changed += await _normalizeEmailChatAccountsForSingleContext();
     changed += await _normalizeEmailTrustedContactKeysForSingleContext();
@@ -13591,6 +13571,19 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
             ))
             .get();
     for (final row in rows) {
+      final accountId = row.deltaAccountId;
+      final message =
+          accountId != null && accountId > DeltaAccountDefaults.legacyId
+          ? await getMessageByDeltaId(
+              row.deltaMsgId!,
+              deltaAccountId: accountId,
+              chatId: row.chatId,
+            )
+          : null;
+      if (message == null || !_membershipReferencesMessage(row, message)) {
+        await _clearCollectionMembershipHandles(row);
+        continue;
+      }
       await (update(messageCollectionMemberships)..where(
             (tbl) =>
                 tbl.collectionId.equals(row.collectionId) &

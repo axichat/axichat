@@ -2871,7 +2871,7 @@ final class _EmailDeltaWorkerServer {
       if (_logoutCancellation != null ||
           grant is! Map ||
           grant['mailbox'] is! String ||
-          !sameEmailDeliveryAddress(
+          !sameNormalizedAddressValue(
             grant['mailbox'] as String,
             _transport.selfJidForAccount(accountId),
           )) {
