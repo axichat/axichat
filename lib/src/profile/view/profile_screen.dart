@@ -337,6 +337,7 @@ class _ProfileBodyState extends State<_ProfileBody>
                 );
 
                 final sidebar = _ProfileSidebar(
+                  pageInset: pageInset,
                   card: card,
                   jumpMenu: _SettingsJumpMenu(
                     sections: sections,
@@ -416,9 +417,12 @@ class _ProfileBodyState extends State<_ProfileBody>
                   body: SafeArea(
                     top: false,
                     child: _ProfileColumns(
-                      sidebarWidth: sidebarWidth,
+                      sidebarWidth: sidebarWidth == null
+                          ? null
+                          : sidebarWidth + pageInset,
                       sidebar: splitForm ? null : sidebar,
                       child: _ProfileMainView(
+                        pageInset: pageInset,
                         isWideLayout: sidebarWidth != null,
                         card: card,
                         sections: sections,
@@ -574,10 +578,7 @@ class _ProfilePageScaffold extends StatelessWidget {
             ),
         ],
       ),
-      body: Padding(
-        padding: EdgeInsets.symmetric(horizontal: pageInset),
-        child: body,
-      ),
+      body: body,
     );
   }
 }
@@ -610,7 +611,13 @@ class _ProfileColumns extends StatelessWidget {
 }
 
 class _ProfileSidebar extends StatelessWidget {
-  const _ProfileSidebar({required this.card, required this.jumpMenu});
+  const _ProfileSidebar({
+    required this.card,
+    required this.jumpMenu,
+    required this.pageInset,
+  });
+
+  final double pageInset;
 
   final Widget card;
   final Widget jumpMenu;
@@ -622,6 +629,7 @@ class _ProfileSidebar extends StatelessWidget {
       color: context.colorScheme.background,
       child: FocusTraversalGroup(
         child: SingleChildScrollView(
+          padding: EdgeInsetsDirectional.only(start: pageInset),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -643,7 +651,9 @@ class _ProfileSidebar extends StatelessWidget {
 }
 
 class _ProfileMainView extends StatelessWidget {
+  final double pageInset;
   const _ProfileMainView({
+    required this.pageInset,
     required this.isWideLayout,
     required this.card,
     required this.sections,
@@ -693,7 +703,11 @@ class _ProfileMainView extends StatelessWidget {
         key: settingsScrollKey,
         controller: settingsScrollController,
         padding: isWideLayout
-            ? EdgeInsets.symmetric(vertical: spacing.m)
+            ? EdgeInsetsDirectional.only(
+                top: spacing.m,
+                bottom: spacing.m,
+                end: pageInset,
+              )
             : EdgeInsets.zero,
         child: FocusTraversalGroup(
           child: Column(
@@ -1092,7 +1106,7 @@ class _ProfileFormPage extends StatelessWidget {
     this.linkedAccounts = false,
   });
 
-  final Widget? sidebar;
+  final _ProfileSidebar? sidebar;
 
   final Widget child;
   final bool linkedAccounts;
@@ -1103,25 +1117,30 @@ class _ProfileFormPage extends StatelessWidget {
     final spacing = context.spacing;
     return _ProfileColumns(
       sidebar: sidebar,
-      sidebarWidth: sidebar == null ? null : sizing.profileWideSidebarMaxWidth,
-      child: Align(
-        alignment: sidebar == null
-            ? Alignment.topCenter
-            : AlignmentDirectional.topStart,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: sidebar == null || linkedAccounts
-                ? sizing.composeWindowExpandedWidth
-                : sizing.authFormMaxWidth + spacing.xs * 2,
-          ),
-          child: SingleChildScrollView(
-            padding: linkedAccounts
-                ? EdgeInsets.symmetric(vertical: spacing.l)
-                : EdgeInsets.symmetric(
-                    horizontal: sidebar == null ? spacing.m : spacing.xs,
-                    vertical: spacing.l,
-                  ),
-            child: child,
+      sidebarWidth: sidebar == null
+          ? null
+          : sizing.profileWideSidebarMaxWidth + sidebar!.pageInset,
+      child: SingleChildScrollView(
+        padding: EdgeInsetsDirectional.only(end: sidebar?.pageInset ?? 0),
+        child: Align(
+          alignment: sidebar == null
+              ? Alignment.topCenter
+              : AlignmentDirectional.topStart,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: sidebar == null || linkedAccounts
+                  ? sizing.composeWindowExpandedWidth
+                  : sizing.authFormMaxWidth + spacing.xs * 2,
+            ),
+            child: Padding(
+              padding: linkedAccounts
+                  ? EdgeInsets.symmetric(vertical: spacing.l)
+                  : EdgeInsets.symmetric(
+                      horizontal: sidebar == null ? spacing.m : spacing.xs,
+                      vertical: spacing.l,
+                    ),
+              child: child,
+            ),
           ),
         ),
       ),

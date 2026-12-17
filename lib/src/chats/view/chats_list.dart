@@ -1163,7 +1163,7 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
               key: const PageStorageKey('chats-scroll'),
               controller: _scrollController,
               physics: widget.scrollPhysics,
-              slivers: slivers,
+              slivers: AxiListInset.slivers(context, slivers),
             ),
           ),
         ),

@@ -99,6 +99,37 @@ RenderObject? _laidOutItem(BuildContext context) {
   return renderObject;
 }
 
+class AxiListInset extends InheritedWidget {
+  const AxiListInset({
+    super.key,
+    required this.horizontal,
+    required super.child,
+  });
+
+  final double horizontal;
+
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AxiListInset>()?.horizontal ??
+      0;
+
+  @override
+  bool updateShouldNotify(AxiListInset oldWidget) =>
+      horizontal != oldWidget.horizontal;
+
+  static List<Widget> slivers(BuildContext context, List<Widget> children) {
+    final inset = context.dependOnInheritedWidgetOfExactType<AxiListInset>();
+    if (inset == null) return children;
+    return [
+      for (final child in children)
+        SliverPadding(
+          key: child.key,
+          padding: EdgeInsets.symmetric(horizontal: inset.horizontal),
+          sliver: child,
+        ),
+    ];
+  }
+}
+
 class AxiCollectionListView extends StatefulWidget {
   const AxiCollectionListView({
     super.key,
@@ -227,7 +258,7 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView> {
           key: widget.scrollStorageKey,
           controller: _scrollController,
           physics: widget.physics,
-          slivers: [
+          slivers: AxiListInset.slivers(context, [
             ...widget.leadingSlivers,
             if (widget.header != null)
               SliverToBoxAdapter(
@@ -241,7 +272,7 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView> {
             ),
             if (widget.footer case final footer?)
               SliverToBoxAdapter(child: footer),
-          ],
+          ]),
         ),
       ),
     );

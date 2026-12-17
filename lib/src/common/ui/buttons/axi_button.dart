@@ -582,7 +582,7 @@ class _AxiButtonState extends State<AxiButton> {
         final gap = compact ? context.spacing.xs : size.gap(context.spacing);
         final double iconGap = widget.child == null ? 0 : gap;
         final List<Widget> rowChildren = <Widget>[
-          if (leading == null)
+          if (leading == null && widget.trailing == null)
             ButtonSpinnerSlot(
               isVisible: widget.loading,
               spinner: AxiProgressIndicator(color: foreground),
@@ -604,7 +604,16 @@ class _AxiButtonState extends State<AxiButton> {
             key: const ValueKey('axi-button-trailing-icon-slot'),
             alignment: AlignmentDirectional.centerEnd,
             padding: EdgeInsetsDirectional.only(start: iconGap),
-            child: widget.trailing,
+            child: widget.loading && leading == null && widget.trailing != null
+                ? IndexedStack(
+                    index: 1,
+                    alignment: Alignment.center,
+                    children: [
+                      widget.trailing!,
+                      AxiProgressIndicator(color: foreground),
+                    ],
+                  )
+                : widget.trailing,
           ),
         ];
 

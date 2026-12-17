@@ -31,7 +31,7 @@ class _MessageRequestsHeader extends StatelessWidget {
     if (env?.navPlacement == NavPlacement.rail) {
       return Padding(
         padding: EdgeInsets.symmetric(
-          horizontal: spacing.m,
+          horizontal: AxiListInset.of(context) + spacing.m,
           vertical: spacing.s,
         ),
         child: summary,

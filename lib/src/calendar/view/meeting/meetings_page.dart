@@ -621,27 +621,20 @@ class MeetingDetailsPage extends StatelessWidget {
         if (selectedMeeting == null) {
           return _MeetingUnavailable(embedded: embedded);
         }
-        final Widget content = ListView(
-          padding: EdgeInsets.all(context.spacing.m),
-          children: [
-            MeetingActionCard(
-              meetingDetails: selectedMeeting,
-              detailsActions:
-                  selectedMeeting.canEdit || selectedMeeting.canCancel
-                  ? _MeetingDetailsActions(
-                      key: ValueKey(selectedMeeting.key.value),
-                      meeting: selectedMeeting,
-                    )
-                  : null,
-              sourceAction:
-                  openedFromChat || selectedMeeting.requestSource != null
-                  ? _MeetingSourceAction(
-                      source: selectedMeeting.requestSource,
-                      openedFromChat: openedFromChat,
-                    )
-                  : null,
-            ),
-          ],
+        final card = MeetingActionCard(
+          meetingDetails: selectedMeeting,
+          detailsActions: selectedMeeting.canEdit || selectedMeeting.canCancel
+              ? _MeetingDetailsActions(
+                  key: ValueKey(selectedMeeting.key.value),
+                  meeting: selectedMeeting,
+                )
+              : null,
+          sourceAction: openedFromChat || selectedMeeting.requestSource != null
+              ? _MeetingSourceAction(
+                  source: selectedMeeting.requestSource,
+                  openedFromChat: openedFromChat,
+                )
+              : null,
         );
         final body = LayoutBuilder(
           builder: (context, constraints) {
@@ -659,9 +652,12 @@ class MeetingDetailsPage extends StatelessWidget {
                       : () => Navigator.of(context).maybePop(),
                 ),
                 Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: inset),
-                    child: content,
+                  child: ListView(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: inset + context.spacing.m,
+                      vertical: context.spacing.m,
+                    ),
+                    children: [card],
                   ),
                 ),
               ],

@@ -673,7 +673,7 @@ class _FoldersOverviewPage extends StatelessWidget {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: mobile
               ? EdgeInsets.symmetric(vertical: spacing.s)
-              : EdgeInsets.zero,
+              : EdgeInsets.symmetric(horizontal: AxiListInset.of(context)),
           children: [
             for (final (index, folder) in folders.indexed) ...[
               if (!mobile &&
@@ -880,7 +880,7 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
               ),
               if (!env.usesMobileControls) const AxiModalEdgeDivider(),
             ],
-            Expanded(child: _HomeListArea(child: content)),
+            Expanded(child: _HomeListViewport(child: content)),
           ],
         ),
       ),

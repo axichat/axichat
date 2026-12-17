@@ -6865,7 +6865,7 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
             key: const ValueKey('calendar-main-add-task-button'),
             loading: widget.loading,
             onPressed: canAdd ? _submitFromButton : null,
-            trailing: widget.loading ? null : const TaskEnterKeyIndicator(),
+            trailing: const TaskEnterKeyIndicator(),
             child: Text(l10n.commonAdd),
           ),
         );

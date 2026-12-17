@@ -112,14 +112,14 @@ class _ArchivesScreenState extends State<ArchivesScreen> {
                         color: context.colorScheme.foreground,
                       ),
                     )
-                  : Align(
-                      alignment: Alignment.topCenter,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: desktop
-                              ? sizing.desktopListMaxWidth
-                              : double.infinity,
-                        ),
+                  : LayoutBuilder(
+                      builder: (context, constraints) => AxiListInset(
+                        horizontal: desktop
+                            ? ((constraints.maxWidth -
+                                          sizing.desktopListMaxWidth) /
+                                      2)
+                                  .clamp(0.0, double.infinity)
+                            : 0,
                         child: AxiPullToRefresh(
                           enabled: !desktop,
                           onRefresh: _refresh,

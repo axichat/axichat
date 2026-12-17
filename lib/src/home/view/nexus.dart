@@ -233,7 +233,7 @@ class _NexusScaffold extends StatelessWidget {
                   tabs: tabs,
                   active: active,
                 ),
-                Expanded(child: _HomeListArea(child: tabViews)),
+                Expanded(child: _HomeListViewport(child: tabViews)),
                 bottomArea,
               ],
             ),
@@ -337,7 +337,7 @@ class _DraftsDestinationState extends State<DraftsDestination> {
           active: widget.active,
         ),
         Expanded(
-          child: _HomeListArea(
+          child: _HomeListViewport(
             child:
                 widget.navPlacement == NavPlacement.rail ||
                     EnvScope.of(context).isDesktopPlatform
@@ -361,6 +361,20 @@ double _homeListInset(BuildContext context, double width) =>
     EnvScope.of(context).isDesktopPlatform
     ? context.sizing.desktopColumnInset(width)
     : 0;
+
+class _HomeListViewport extends StatelessWidget {
+  const _HomeListViewport({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => AxiListInset(
+      horizontal: _homeListInset(context, constraints.maxWidth),
+      child: child,
+    ),
+  );
+}
 
 class _HomeListArea extends StatelessWidget {
   const _HomeListArea({required this.child});
@@ -677,7 +691,7 @@ class _HomeListPane extends StatelessWidget {
             )
           : tab.body,
       bottomNavigationBar: tab.id == HomeTab.folders
-          ? const _FoldersActions()
+          ? const _HomeListArea(child: _FoldersActions())
           : reserveActions
           ? Padding(
               padding: EdgeInsets.all(context.spacing.m),
@@ -690,7 +704,10 @@ class _HomeListPane extends StatelessWidget {
       floatingActionButton: floatingActionButton == null || reserveActions
           ? null
           : Padding(
-              padding: EdgeInsets.only(bottom: context.spacing.xs),
+              padding: EdgeInsetsDirectional.only(
+                end: AxiListInset.of(context),
+                bottom: context.spacing.xs,
+              ),
               child: floatingActionButton,
             ),
     );

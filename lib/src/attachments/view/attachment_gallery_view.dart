@@ -188,15 +188,15 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
             for (var index = 0; index < itemKeys.length; index++)
               ValueKey(itemKeys[index]): index,
           };
-          return Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: context.isMobilePlatform
-                    ? double.infinity
-                    : sizing.desktopListMaxWidth + spacing.m * 2,
-              ),
-              child: FocusTraversalGroup(
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final side = context.isMobilePlatform
+                  ? spacing.m
+                  : math.max(
+                      spacing.m,
+                      (constraints.maxWidth - sizing.desktopListMaxWidth) / 2,
+                    );
+              return FocusTraversalGroup(
                 child: CustomScrollView(
                   controller: _galleryScroll,
                   slivers: [
@@ -204,9 +204,9 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
                       SliverToBoxAdapter(
                         child: Padding(
                           padding: EdgeInsets.fromLTRB(
-                            spacing.m,
+                            side,
                             spacing.s,
-                            spacing.m,
+                            side,
                             0,
                           ),
                           child: AttachmentGalleryControls(
@@ -249,7 +249,7 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
                     if (!showControls && includesEmail)
                       SliverToBoxAdapter(
                         child: Padding(
-                          padding: EdgeInsets.symmetric(horizontal: spacing.m),
+                          padding: EdgeInsets.symmetric(horizontal: side),
                           child: const _GalleryEmailHistoryHint(),
                         ),
                       ),
@@ -297,9 +297,9 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
                             )
                           : SliverPadding(
                               padding: EdgeInsets.fromLTRB(
-                                spacing.m,
+                                side,
                                 0,
-                                spacing.m,
+                                side,
                                 spacing.m,
                               ),
                               sliver: SliverLayoutBuilder(
@@ -349,8 +349,8 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
                     ),
                   ],
                 ),
-              ),
-            ),
+              );
+            },
           );
         },
       ),
