@@ -1126,6 +1126,9 @@ class _DraftAttachmentsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final attachmentCount = loading ? loadingCount : attachments.length;
+    final addAttachment = enabled && !loading && !addingAttachment
+        ? onAddAttachment
+        : null;
 
     List<AxiMenuAction> defaultMenuActions(PendingAttachment pending) {
       return <AxiMenuAction>[
@@ -1213,14 +1216,12 @@ class _DraftAttachmentsSection extends StatelessWidget {
               backgroundColor: context.isMobilePlatform
                   ? context.colorScheme.card
                   : null,
-              color: enabled && !loading && !addingAttachment
+              color: addAttachment != null
                   ? context.colorScheme.foreground
                   : context.colorScheme.mutedForeground,
               buttonSize: context.sizing.inputHeight,
               loading: addingAttachment,
-              onPressed: enabled && !loading && !addingAttachment
-                  ? onAddAttachment
-                  : null,
+              onPressed: addAttachment,
             ),
           ],
         ),

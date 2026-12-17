@@ -6913,8 +6913,8 @@ class AppLocalizationsFr extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '# sélectionnés',
-      one: '# sélectionné',
+      other: '$count sélectionnés',
+      one: '$count sélectionné',
     );
     return '$_temp0';
   }

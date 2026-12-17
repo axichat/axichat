@@ -6895,8 +6895,8 @@ class AppLocalizationsDe extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '# ausgewählt',
-      one: '# ausgewählt',
+      other: '$count ausgewählt',
+      one: '$count ausgewählt',
     );
     return '$_temp0';
   }

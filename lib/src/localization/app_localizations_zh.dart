@@ -6429,8 +6429,8 @@ class AppLocalizationsZh extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '# 个',
-      one: '# 个',
+      other: '$count 个',
+      one: '$count 个',
     );
     return '已选择 $_temp0';
   }
@@ -16950,8 +16950,8 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '# 個',
-      one: '# 個',
+      other: '$count 個',
+      one: '$count 個',
     );
     return '已選取 $_temp0';
   }

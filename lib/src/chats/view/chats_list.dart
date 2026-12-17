@@ -1347,8 +1347,10 @@ class _ChatListTileState extends State<ChatListTile>
         ? motion.tapHoverAlpha
         : motion.tapSplashAlpha;
     final selectionOverlay = colors.primary.withValues(alpha: overlayAlpha);
-    final selected = isSelected || (isOpen && env?.usesMobileControls == false);
-    final selectedBackground = selected
+    final highlighted =
+        isSelected || (isOpen && env?.usesMobileControls == false);
+    final selected = selectionActive ? isSelected : highlighted;
+    final selectedBackground = highlighted
         ? Color.alphaBlend(selectionOverlay, colors.card)
         : colors.card;
     final surfaceBorderColor =

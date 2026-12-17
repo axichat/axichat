@@ -2556,7 +2556,7 @@
     }
   },
   "commonClearSelection": "Auswahl löschen",
-  "commonSelectedCount": "{count, plural, one {# ausgewählt} other {# ausgewählt}}",
+  "commonSelectedCount": "{count, plural, one {{count} ausgewählt} other {{count} ausgewählt}}",
   "@commonSelectedCount": {
     "placeholders": {
       "count": {}

@@ -2843,7 +2843,7 @@
     }
   },
   "commonClearSelection": "Clear selection",
-  "commonSelectedCount": "{count, plural, one {# selected} other {# selected}}",
+  "commonSelectedCount": "{count, plural, one {{count} selected} other {{count} selected}}",
   "@commonSelectedCount": {
     "placeholders": {
       "count": {}

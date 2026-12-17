@@ -2554,7 +2554,7 @@
     }
   },
   "commonClearSelection": "清除選取",
-  "commonSelectedCount": "已選取 {count, plural, one {# 個} other {# 個}}",
+  "commonSelectedCount": "已選取 {count, plural, one {{count} 個} other {{count} 個}}",
   "@commonSelectedCount": {
     "placeholders": {
       "count": {}

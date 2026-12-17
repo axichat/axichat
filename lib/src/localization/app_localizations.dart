@@ -11698,7 +11698,7 @@ abstract class AppLocalizations {
   /// No description provided for @commonSelectedCount.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, one {# selected} other {# selected}}'**
+  /// **'{count, plural, one {{count} selected} other {{count} selected}}'**
   String commonSelectedCount(num count);
 
   /// No description provided for @profileDeviceFingerprint.

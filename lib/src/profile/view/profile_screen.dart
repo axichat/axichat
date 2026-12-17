@@ -510,9 +510,7 @@ class _ProfilePageScaffold extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        titleSpacing: pageInset > 0 && onBack == null
-            ? pageInset + spacing.m
-            : null,
+        titleSpacing: pageInset > 0 && onBack == null ? spacing.m : null,
         actionsPadding: pageInset > 0
             ? EdgeInsetsDirectional.only(end: pageInset)
             : null,
@@ -539,10 +537,15 @@ class _ProfilePageScaffold extends StatelessWidget {
                   ),
                 ),
               ),
-        title: AxiSelectionArea(
-          child: Text(
-            title ?? context.l10n.settingsButtonLabel,
-            style: context.pageTitleTextStyle,
+        title: Padding(
+          padding: EdgeInsetsDirectional.only(
+            start: onBack == null ? pageInset : 0,
+          ),
+          child: AxiSelectionArea(
+            child: Text(
+              title ?? context.l10n.settingsButtonLabel,
+              style: context.pageTitleTextStyle,
+            ),
           ),
         ),
         centerTitle: false,
