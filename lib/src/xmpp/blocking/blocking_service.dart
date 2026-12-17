@@ -192,27 +192,48 @@ final class LinkedXmppBlockingManager extends mox.BlockingManager {
     return stream.waitForReplay();
   }
 
-  Future<void> refresh() {
+  bool _isCurrentStream(int epoch, mox.StreamNegotiationsDoneEvent? event) =>
+      identical(event, _negotiatedStream) &&
+      isCurrentConnection() &&
+      epoch == streamEpoch();
+
+  Future<void> bootstrap(mox.StreamNegotiationsDoneEvent negotiation) async {
     final epoch = streamEpoch();
-    return _operations.run(() async {
-      if (epoch == null || epoch != streamEpoch()) return;
-      if (!await _waitForReplay().timeout(_deadline) ||
-          epoch != streamEpoch()) {
-        return;
-      }
-      if (!ready && !await isSupported().timeout(_deadline)) {
-        if (epoch == streamEpoch() && _unsupportedEpoch != epoch) {
-          _unsupportedEpoch = epoch;
-          onAvailabilityChanged();
-        }
-        return;
-      }
-      if (epoch != streamEpoch()) return;
-      await _refreshSnapshot(epoch);
+    if (epoch == null || !_isCurrentStream(epoch, negotiation)) return;
+    if (!await _waitForReplay()) return;
+    await _operations.run(() async {
+      if (hasResolvedSupport) return;
+      await _refresh(epoch, negotiation);
     });
   }
 
+  Future<void> refresh() {
+    final epoch = streamEpoch();
+    final negotiation = _negotiatedStream;
+    return _operations.run(() async {
+      if (epoch == null || !_isCurrentStream(epoch, negotiation)) return;
+      if (!await _waitForReplay().timeout(_deadline)) return;
+      await _refresh(epoch, negotiation);
+    });
+  }
+
+  Future<void> _refresh(
+    int epoch,
+    mox.StreamNegotiationsDoneEvent? negotiation,
+  ) async {
+    if (!_isCurrentStream(epoch, negotiation)) return;
+    if (!ready && !await isSupported().timeout(_deadline)) {
+      if (_isCurrentStream(epoch, negotiation) && _unsupportedEpoch != epoch) {
+        _unsupportedEpoch = epoch;
+        onAvailabilityChanged();
+      }
+      return;
+    }
+    if (_isCurrentStream(epoch, negotiation)) await _refreshSnapshot(epoch);
+  }
+
   Future<void> _refreshSnapshot(int epoch) async {
+    final negotiation = _negotiatedStream;
     final previous = _jids;
     final response = await _request(
       mox.Stanza.iq(
@@ -223,7 +244,9 @@ final class LinkedXmppBlockingManager extends mox.BlockingManager {
     final list = response.firstTag('blocklist', xmlns: _blockingXmlns);
     final jids = list == null ? null : _blockItems(list);
     if (jids == null) throw XmppBlocklistException();
-    if (epoch != streamEpoch() || !identical(previous, _jids)) return;
+    if (!_isCurrentStream(epoch, negotiation) || !identical(previous, _jids)) {
+      return;
+    }
     final becameReady = !ready;
     _jids = jids;
     _readyEpoch = epoch;
@@ -231,7 +254,9 @@ final class LinkedXmppBlockingManager extends mox.BlockingManager {
     try {
       await _saveSnapshot(epoch);
     } finally {
-      if (becameReady && ready) onAvailabilityChanged();
+      if (becameReady && ready && _isCurrentStream(epoch, negotiation)) {
+        onAvailabilityChanged();
+      }
     }
   }
 

@@ -625,7 +625,7 @@ final class _LinkedXmppSession {
     );
     if (blocking != null) {
       fireAndForget(
-        blocking.refresh,
+        () => blocking.bootstrap(negotiation),
         operationName: 'LinkedXmppSession.blocklistBootstrap',
       );
     }
