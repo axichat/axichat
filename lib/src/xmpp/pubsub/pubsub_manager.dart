@@ -176,9 +176,7 @@ class PubSubManager extends mox.PubSubManager {
     final stream = getAttributes().getManagerById<mox.StreamManagementManager>(
       mox.smManager,
     );
-    // ignore: invalid_use_of_visible_for_testing_member
-    return stream?.getUnackedStanzas().values.any((entry) {
-          final stanza = entry.stanza;
+    return stream?.hasPendingStanza((stanza) {
           if (stanza.tag != 'iq' ||
               stanza.type != 'set' ||
               stanza.to != host.toString()) {

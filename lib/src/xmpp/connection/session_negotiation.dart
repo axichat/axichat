@@ -613,7 +613,7 @@ final class XmppStreamManagementNegotiator
     }
     if (isResumed) {
       _binding._bound = previous;
-    } else if (_binding._confirmed) {
+    } else if (_binding._confirmed && _inlineEnable) {
       state = mox.NegotiatorState.done;
     } else if (resumeFailed &&
         _requestedId != null &&
