@@ -17956,8 +17956,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     )) {
       return true;
     }
-    if (event.type != _messageTypeGroupchat ||
-        !_isArchivedOrOfflineMessage(event)) {
+    if (event.type != _messageTypeGroupchat || !event.isFromMAM) {
       return false;
     }
     final targetMucStanzaId = targetId.trim();

@@ -1244,7 +1244,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     )) {
       return true;
     }
-    if (!_isArchivedOrOfflineMessage(event)) {
+    if (!event.isFromMAM) {
       return false;
     }
     await _restorePersistedRoomMembers(roomJid);
@@ -1320,7 +1320,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       );
     }
     if (mutation.scope == PinMessageMutationScope.all ||
-        !_isArchivedOrOfflineMessage(mutation.event)) {
+        !mutation.event.isFromMAM) {
       return mutation;
     }
     final selfPinnerJid = _selfPinnerJid();
@@ -1356,7 +1356,8 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         mutation: mutation,
       );
     }
-    if (mutation.scope == PinMessageMutationScope.all) {
+    if (mutation.scope == PinMessageMutationScope.all ||
+        mutation.event.isFromMAM) {
       return true;
     }
     final roomState = roomStateFor(chatId);
@@ -1366,21 +1367,13 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         roomState: roomState,
       );
       if (occupant != null) {
-        final canOwnPin =
-            occupant.role.isParticipant ||
+        return occupant.role.isParticipant ||
             occupant.role.canManagePins ||
             occupant.affiliation.isMember ||
             occupant.affiliation.canManagePins;
-        if (canOwnPin || _isArchivedOrOfflineMessage(mutation.event)) {
-          return true;
-        }
-        return false;
       }
     }
-    if (_isSelfPinMutation(mutation.event)) {
-      return true;
-    }
-    return _isArchivedOrOfflineMessage(mutation.event);
+    return _isSelfPinMutation(mutation.event);
   }
 
   Occupant? _mucOccupantForSender(
@@ -1534,7 +1527,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     if (event.type != _messageTypeGroupchat) {
       return true;
     }
-    if (_isArchivedOrOfflineMessage(event)) {
+    if (event.isFromMAM) {
       return true;
     }
     final roomJid = event.from.toBare().toString();
