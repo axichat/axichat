@@ -6869,6 +6869,11 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
             child: Text(l10n.commonAdd),
           ),
         );
+        final cancelButton = AxiButton.outline(
+          key: const ValueKey('calendar-main-cancel-task-button'),
+          onPressed: widget.onCancel,
+          child: Text(l10n.commonCancel),
+        );
         return SliverLayoutBuilder(
           builder: (context, constraints) {
             final inline =
@@ -6929,24 +6934,34 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
                 ),
                 if (!inline)
                   PinnedHeaderSliver(
-                    child: TaskFormActionsRow(
-                      padding: padding,
-                      backgroundColor: calendarContainerColor,
-                      children: [
-                        if (widget.advanced) ...[
-                          AxiButton.outline(
-                            key: const ValueKey(
-                              'calendar-main-cancel-task-button',
+                    child: EnvScope.maybeOf(context)?.isDesktopPlatform == true
+                        ? ColoredBox(
+                            color: calendarContainerColor,
+                            child: Padding(
+                              padding: padding,
+                              child: AxiFormActions(
+                                children: [
+                                  if (widget.advanced) cancelButton,
+                                  submitButton,
+                                ],
+                              ),
                             ),
-                            onPressed: widget.onCancel,
-                            child: Text(l10n.commonCancel),
+                          )
+                        : TaskFormActionsRow(
+                            padding: padding,
+                            backgroundColor: calendarContainerColor,
+                            children: [
+                              if (widget.advanced) ...[
+                                cancelButton,
+                                const Spacer(),
+                                submitButton,
+                              ] else
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: submitButton,
+                                ),
+                            ],
                           ),
-                          const Spacer(),
-                          submitButton,
-                        ] else
-                          SizedBox(width: double.infinity, child: submitButton),
-                      ],
-                    ),
                   ),
                 SliverToBoxAdapter(child: details),
               ],

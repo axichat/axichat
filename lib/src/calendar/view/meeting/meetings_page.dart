@@ -20,6 +20,7 @@ import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/home/view/home_screen.dart' show HomeShell;
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -642,17 +643,30 @@ class MeetingDetailsPage extends StatelessWidget {
             ),
           ],
         );
-        final body = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _MeetingDetailsHeader(
-              meeting: selectedMeeting,
-              onBack: embedded
-                  ? onBack
-                  : () => Navigator.of(context).maybePop(),
-            ),
-            Expanded(child: content),
-          ],
+        final body = LayoutBuilder(
+          builder: (context, constraints) {
+            final inset = EnvScope.maybeOf(context)?.isDesktopPlatform == true
+                ? context.sizing.desktopColumnInset(constraints.maxWidth)
+                : 0.0;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _MeetingDetailsHeader(
+                  inset: inset,
+                  meeting: selectedMeeting,
+                  onBack: embedded
+                      ? onBack
+                      : () => Navigator.of(context).maybePop(),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: inset),
+                    child: content,
+                  ),
+                ),
+              ],
+            );
+          },
         );
         if (embedded) return body;
         return Scaffold(
@@ -948,7 +962,13 @@ class _MeetingUnavailable extends StatelessWidget {
 }
 
 class _MeetingDetailsHeader extends StatelessWidget {
-  const _MeetingDetailsHeader({required this.meeting, required this.onBack});
+  const _MeetingDetailsHeader({
+    required this.meeting,
+    required this.onBack,
+    required this.inset,
+  });
+
+  final double inset;
 
   final MeetingDetails meeting;
   final VoidCallback? onBack;
@@ -961,9 +981,9 @@ class _MeetingDetailsHeader extends StatelessWidget {
         : meetingTitle;
     return Container(
       padding: EdgeInsetsDirectional.fromSTEB(
-        onBack != null ? context.spacing.s : context.spacing.m,
+        inset + (onBack != null ? context.spacing.s : context.spacing.m),
         context.spacing.s,
-        context.spacing.m,
+        inset + context.spacing.m,
         context.spacing.s,
       ),
       decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
