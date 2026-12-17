@@ -2694,22 +2694,41 @@ final class DraftReplicaValue implements Insertable<DraftReplicaValue> {
       for (final recipient in document.authoritativeRecipients)
         recipient.forLegacyImport(principalAccountJid: principalAccountJid),
     ]);
-    final actorId = const Uuid().v5(
+    String actorFor(Map<String, dynamic> content) => const Uuid().v5(
       Namespace.url.value,
       jsonEncode(<String, Object>{
         'protocol': 'urn:axi:drafts/replica/v1/import',
         'draftId': metadata.id,
         'sourceId': metadata.sourceId,
         'updatedAt': metadata.updatedAt.toIso8601String(),
-        'document': importedDocument.toJson(),
+        'document': content,
       }),
     );
+
+    final content = importedDocument.toJson();
+    final actorId = actorFor(content);
+    for (final key in const [
+      DraftDocument._bodyKey,
+      DraftDocument._subjectKey,
+    ]) {
+      final text = content[key] as String?;
+      if (text == null) continue;
+      final trimmed = text.trim();
+      if (trimmed.isEmpty) {
+        content.remove(key);
+      } else {
+        content[key] = trimmed;
+      }
+    }
+    final wireActorId = actorFor(content);
     return DraftReplicaValue(
       itemId: itemIdFor(draftSyncId: metadata.id, actorId: actorId),
       draftSyncId: metadata.id,
       actorId: actorId,
       counter: 1,
-      causalContext: const DraftCausalContext.empty(),
+      causalContext: wireActorId == actorId
+          ? const DraftCausalContext.empty()
+          : DraftCausalContext({wireActorId: 1}),
       kind: DraftReplicaKind.content,
       createdAt: metadata.updatedAt,
       document: importedDocument,
