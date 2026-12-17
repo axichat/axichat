@@ -174,6 +174,7 @@ part 'presence/presence_service.dart';
 part 'roster/roster_service.dart';
 
 part 'connection/xmpp_connection.dart';
+part 'connection/scram.dart';
 part 'connection/session_negotiation.dart';
 part 'connection/xmpp_endpoint_resolver.dart';
 part 'connection/outbound_xml_sanitizer_manager.dart';
@@ -1398,6 +1399,9 @@ class XmppService extends XmppBase
   }
 
   final _legacyFastTokenStorageKey = XmppStateStore.registerKey('fast_token');
+  final _legacyScramBindingKey = XmppStateStore.registerKey(
+    'legacy_scram_binding',
+  );
   final userAgentStorageKey = XmppStateStore.registerKey('user_agent');
   final resourceStorageKey = XmppStateStore.registerKey('resource');
 
@@ -3304,6 +3308,10 @@ class XmppService extends XmppBase
     );
     _ensureConnectionEpoch(epoch);
     _restoreMucServiceHost(storedMucServiceHost);
+    final legacyBinding = await _dbOpReturning<XmppStateStore, Object?>(
+      (ss) => ss.read(key: _legacyScramBindingKey),
+    );
+    _ensureConnectionEpoch(epoch);
     final smNegotiator = XmppStreamManagementNegotiator();
     if (storedResource != null && storedResource.isNotEmpty) {
       smNegotiator.resource = storedResource;
@@ -3314,7 +3322,19 @@ class XmppService extends XmppBase
       mox.CSINegotiator(),
       mox.RosterFeatureNegotiator(),
       mox.PresenceNegotiator(),
-      SaslScramNegotiator(),
+      SaslScramNegotiator(
+        legacyBinding: legacyBinding,
+        saveLegacyBinding: (binding) async {
+          if (epoch != _lifecycleEpoch) return false;
+          try {
+            return await _dbOpReturning<XmppStateStore, bool>(
+              (ss) => ss.write(key: _legacyScramBindingKey, value: binding),
+            );
+          } on XmppException {
+            return false;
+          }
+        },
+      ),
       mox.CarbonsNegotiator(),
       if (_enableStreamManagement) smNegotiator,
       AxiSasl2Negotiator(),

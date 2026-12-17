@@ -317,42 +317,6 @@ final class XmppResourceNegotiator extends mox.ResourceBindingNegotiator {
   }
 }
 
-class SaslScramNegotiator extends mox.SaslScramNegotiator {
-  SaslScramNegotiator() : super(10, '', '', mox.ScramHashType.sha512);
-
-  @override
-  bool matchesFeature(List<mox.XMLNode> features) {
-    if (!super.matchesFeature(features)) {
-      return false;
-    }
-    return attributes.getSocket().isSecure();
-  }
-
-  String? get saltedPassword =>
-      _saltedPassword != null ? base64Encode(_saltedPassword!) : null;
-  List<int>? _saltedPassword;
-
-  @override
-  Future<List<int>> calculateSaltedPassword(String salt, int iterations) async {
-    final settings =
-        attributes.getConnectionSettings() as XmppConnectionSettings;
-    final salted = settings.passwordPreHashed
-        ? base64Decode(settings.password)
-        : await super.calculateSaltedPassword(salt, iterations);
-    if (identical(settings, attributes.getConnectionSettings())) {
-      _saltedPassword = salted;
-    }
-    return salted;
-  }
-
-  @override
-  Future<moxlib.Result<mox.NegotiatorState, mox.NegotiatorError>> negotiate(
-    mox.XMLNode nonza,
-  ) async {
-    return _makeSaslFailuresNonRecoverable(await super.negotiate(nonza));
-  }
-}
-
 enum _Sasl2Phase {
   initial,
   authenticating,
@@ -427,11 +391,17 @@ final class AxiSasl2Negotiator extends mox.Sasl2Negotiator {
     );
     if (nonza.tag != 'success') {
       if (nonza.tag == 'challenge' &&
-          (plain?.pickedForSasl2 == true ||
+          (nonza.children.isNotEmpty ||
+              plain?.pickedForSasl2 == true ||
               _phase == _Sasl2Phase.challengeAnswered)) {
         return moxlib.Result(_XmppSessionIdentityError());
       }
-      final step = await super.negotiate(nonza);
+      late final moxlib.Result<mox.NegotiatorState, mox.NegotiatorError> step;
+      try {
+        step = await super.negotiate(nonza);
+      } on InvalidScramChallengeError catch (error) {
+        return moxlib.Result(error);
+      }
       if (retryTemporaryAuthFailure &&
           nonza.tag == 'failure' &&
           step.isType<mox.SaslUnspecifiedError>()) {
@@ -475,6 +445,26 @@ final class AxiSasl2Negotiator extends mox.Sasl2Negotiator {
     };
     if (!valid) return moxlib.Result(_XmppSessionIdentityError());
 
+    if (plain?.pickedForSasl2 != true) {
+      final scram =
+          const [
+                mox.saslScramSha512Negotiator,
+                mox.saslScramSha256Negotiator,
+                mox.saslScramSha1Negotiator,
+              ]
+              .map((id) => attributes.getNegotiatorById(id))
+              .whereType<AxiScramNegotiator>()
+              .where((item) => item.pickedForSasl2)
+              .singleOrNull;
+      if (scram == null)
+        return moxlib.Result(mox.InvalidServerSignatureError());
+      final error = await scram._verifyServer(
+        nonza.findTags('additional-data').singleOrNull,
+        mox.sasl2Xmlns,
+      );
+      if (error != null) return moxlib.Result(error);
+      scram.state = mox.NegotiatorState.done;
+    }
     final result = _makeSaslFailuresNonRecoverable(
       await super.negotiate(nonza),
     );

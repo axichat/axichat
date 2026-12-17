@@ -297,7 +297,10 @@ class XmppConnection extends mox.XmppConnection {
       case == mox.Sasl2Negotiator:
         return getNegotiatorById(mox.sasl2Negotiator);
       case == SaslScramNegotiator:
-        return getNegotiatorById(mox.saslScramSha512Negotiator);
+        final scram = getNegotiatorById<mox.XmppFeatureNegotiatorBase>(
+          mox.saslScramSha512Negotiator,
+        );
+        return scram is T ? scram : null;
       default:
         return null;
     }

@@ -219,9 +219,9 @@ final class _LinkedXmppSession {
     await connection.registerFeatureNegotiators(<mox.XmppFeatureNegotiatorBase>[
       XmppTlsRequirementNegotiator(),
       XmppStartTlsNegotiator(),
-      mox.SaslScramNegotiator(30, '', '', mox.ScramHashType.sha512),
-      mox.SaslScramNegotiator(20, '', '', mox.ScramHashType.sha256),
-      mox.SaslScramNegotiator(10, '', '', mox.ScramHashType.sha1),
+      AxiScramNegotiator(30, mox.ScramHashType.sha512),
+      AxiScramNegotiator(20, mox.ScramHashType.sha256),
+      AxiScramNegotiator(10, mox.ScramHashType.sha1),
       mox.SaslPlainNegotiator(),
       AxiSasl2Negotiator(retryTemporaryAuthFailure: retryTemporaryAuthFailure),
       mox.Bind2Negotiator()..tag = 'axichat-linked',
