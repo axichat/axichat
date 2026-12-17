@@ -471,25 +471,24 @@ class _AxiListButtonState extends State<AxiListButton> {
           child: desktop ? Padding(padding: inset, child: content) : content,
         );
 
-        if (enabled) {
-          button = AxiTapBounce(
-            controller: _bounceController,
-            scale: context.motion.buttonBounceScale,
-            pressDuration: Duration(
-              milliseconds:
-                  (baseAnimationDuration.inMilliseconds *
-                          context.motion.buttonPressDurationFactor)
-                      .round(),
-            ),
-            releaseDuration: Duration(
-              milliseconds:
-                  (baseAnimationDuration.inMilliseconds *
-                          context.motion.buttonReleaseDurationFactor)
-                      .round(),
-            ),
-            child: button,
-          );
-        }
+        button = AxiTapBounce(
+          enabled: enabled,
+          controller: _bounceController,
+          scale: context.motion.buttonBounceScale,
+          pressDuration: Duration(
+            milliseconds:
+                (baseAnimationDuration.inMilliseconds *
+                        context.motion.buttonPressDurationFactor)
+                    .round(),
+          ),
+          releaseDuration: Duration(
+            milliseconds:
+                (baseAnimationDuration.inMilliseconds *
+                        context.motion.buttonReleaseDurationFactor)
+                    .round(),
+          ),
+          child: button,
+        );
 
         button = Opacity(
           opacity: enabled || focused || !widget.dimWhenDisabled

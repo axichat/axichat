@@ -510,31 +510,30 @@ class _AxiIconButtonState extends State<AxiIconButton> {
           ),
         );
 
-        if (enabled) {
-          final double compactSizeThreshold = context.sizing.iconButtonSize;
-          final Duration pressDuration = Duration(
-            milliseconds:
-                (baseAnimationDuration.inMilliseconds *
-                        context.motion.iconButtonPressDurationFactor)
-                    .round(),
-          );
-          final Duration releaseDuration = Duration(
-            milliseconds:
-                (baseAnimationDuration.inMilliseconds *
-                        context.motion.iconButtonReleaseDurationFactor)
-                    .round(),
-          );
-          tappable = AxiTapBounce(
-            controller: _bounceController,
-            scale: buttonSize < compactSizeThreshold
-                ? context.motion.iconButtonCompactBounceScale
-                : context.motion.iconButtonBounceScale,
-            hoverScale: context.motion.iconButtonHoverScale,
-            pressDuration: pressDuration,
-            releaseDuration: releaseDuration,
-            child: tappable,
-          );
-        }
+        final double compactSizeThreshold = context.sizing.iconButtonSize;
+        final Duration pressDuration = Duration(
+          milliseconds:
+              (baseAnimationDuration.inMilliseconds *
+                      context.motion.iconButtonPressDurationFactor)
+                  .round(),
+        );
+        final Duration releaseDuration = Duration(
+          milliseconds:
+              (baseAnimationDuration.inMilliseconds *
+                      context.motion.iconButtonReleaseDurationFactor)
+                  .round(),
+        );
+        tappable = AxiTapBounce(
+          enabled: enabled,
+          controller: _bounceController,
+          scale: buttonSize < compactSizeThreshold
+              ? context.motion.iconButtonCompactBounceScale
+              : context.motion.iconButtonBounceScale,
+          hoverScale: context.motion.iconButtonHoverScale,
+          pressDuration: pressDuration,
+          releaseDuration: releaseDuration,
+          child: tappable,
+        );
 
         if (widget.tooltip != null) {
           tappable = AxiTooltip(

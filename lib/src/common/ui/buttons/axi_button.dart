@@ -736,29 +736,28 @@ class _AxiButtonState extends State<AxiButton> {
           child: content,
         );
 
-        if (enabled) {
-          final Duration pressDuration = Duration(
-            milliseconds:
-                (baseAnimationDuration.inMilliseconds *
-                        context.motion.buttonPressDurationFactor)
-                    .round(),
-          );
-          final Duration releaseDuration = Duration(
-            milliseconds:
-                (baseAnimationDuration.inMilliseconds *
-                        context.motion.buttonReleaseDurationFactor)
-                    .round(),
-          );
-          button = AxiTapBounce(
-            controller: _bounceController,
-            scale: widget.size == AxiButtonSize.sm
-                ? context.motion.buttonCompactBounceScale
-                : context.motion.buttonBounceScale,
-            pressDuration: pressDuration,
-            releaseDuration: releaseDuration,
-            child: button,
-          );
-        }
+        final Duration pressDuration = Duration(
+          milliseconds:
+              (baseAnimationDuration.inMilliseconds *
+                      context.motion.buttonPressDurationFactor)
+                  .round(),
+        );
+        final Duration releaseDuration = Duration(
+          milliseconds:
+              (baseAnimationDuration.inMilliseconds *
+                      context.motion.buttonReleaseDurationFactor)
+                  .round(),
+        );
+        button = AxiTapBounce(
+          enabled: enabled,
+          controller: _bounceController,
+          scale: widget.size == AxiButtonSize.sm
+              ? context.motion.buttonCompactBounceScale
+              : context.motion.buttonBounceScale,
+          pressDuration: pressDuration,
+          releaseDuration: releaseDuration,
+          child: button,
+        );
 
         button = Opacity(
           opacity: enabled || focused
