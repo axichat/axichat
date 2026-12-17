@@ -2447,10 +2447,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     final context = session.context;
     final resolvedAccountId = session.accountId;
     final coreSubject = subjectForDeltaCore(subject);
-    final beforeSubmit = _beforeSubmission(
-      resolvedAccountId,
-      authorizeSubmission,
-    );
+    final beforeSubmit = _beforeSubmission(session, authorizeSubmission);
     Future<int> send() => context.sendText(
       chatId: chatId,
       message: body,
@@ -2582,10 +2579,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     );
     final String? sanitizedMimeType =
         trustedMimeType ?? sanitizeEmailMimeType(attachment.mimeType);
-    final beforeSubmit = _beforeSubmission(
-      resolvedAccountId,
-      authorizeSubmission,
-    );
+    final beforeSubmit = _beforeSubmission(session, authorizeSubmission);
     Future<int> send() => context.sendFileMessage(
       chatId: chatId,
       viewType: _viewTypeFor(attachment),
@@ -2663,6 +2657,15 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       accountId: session.accountId,
     );
     final chatId = await context.createChatByContactId(contactId);
+    final remote = await context.getChat(chatId);
+    if (remote == null ||
+        remote.id != chatId ||
+        remote.type != DeltaChatType.single ||
+        !sameEmailDeliveryAddress(remote.contactAddress, trimmedAddress)) {
+      throw const DeltaStateException(
+        'Email recipient did not match the requested address.',
+      );
+    }
     if (!_persistEvents) {
       return chatId;
     }
@@ -2751,13 +2754,38 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   }
 
   Future<void> Function()? _beforeSubmission(
-    int accountId,
+    _DeltaAccountSession session,
     Future<HostedSendingGrant?> Function(int accountId)? authorize,
   ) {
     if (authorize == null) return null;
+    final accountId = session.accountId;
+    final expected = _selfJidForAccount(accountId);
     return () async {
       final grant = await authorize(accountId);
-      if (grant == null || !grant.allowsSubmissionAt(DateTime.timestamp())) {
+      bool current() =>
+          _logoutCancellation == null &&
+          _disposal == null &&
+          identical(_accountSessions[accountId], session) &&
+          sameEmailDeliveryAddress(expected, _selfJidForAccount(accountId));
+      if (grant == null || !current()) {
+        throw const EmailServiceExternalSendingUnavailableException();
+      }
+      final context = session.context;
+      final String? address;
+      final String? configured;
+      try {
+        address = await context.getConfig(_deltaConfigKeyAddress);
+        configured = await context.getConfig('configured_addr');
+      } on DeltaSafeException {
+        throw const EmailServiceExternalSendingUnavailableException();
+      }
+      if (!current() ||
+          !context.isConfigured ||
+          !sameEmailDeliveryAddress(expected, address) ||
+          (configured != null &&
+              configured.isNotEmpty &&
+              !sameEmailDeliveryAddress(expected, configured)) ||
+          !grant.allowsSubmissionAt(DateTime.timestamp())) {
         throw const EmailServiceExternalSendingUnavailableException();
       }
     };
@@ -2830,11 +2858,16 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     required int accountId,
   }) {
     final accountSender = _selfJidForAccount(accountId);
-    final normalizedAccountSender = normalizedAddressValue(accountSender);
-    final chatAccountJid = normalizedAddressValue(chat.accountJid);
+    final normalizedAccountSender = emailDeliveryAddress(accountSender);
+    final chatAccountJid = emailDeliveryAddress(chat.accountJid);
     if (normalizedAccountSender == null ||
         normalizedAccountSender.isDeltaPlaceholderJid ||
         chatAccountJid == null ||
+        (chat.emailFromAddress != null &&
+            !sameEmailDeliveryAddress(
+              chat.emailFromAddress,
+              normalizedAccountSender,
+            )) ||
         !sameNormalizedAddressValue(chatAccountJid, normalizedAccountSender)) {
       throw StateError('Email chat account identity is unavailable.');
     }
@@ -2863,10 +2896,10 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       throw StateError('Transport not initialized');
     }
     final remote = await resolvedContext.getChat(chatId);
-    final accountJid = normalizedAddressValue(
+    final accountJid = emailDeliveryAddress(
       _selfJidForAccount(resolvedAccountId),
     );
-    final peerJid = normalizedAddressValue(remote?.contactAddress);
+    final peerJid = emailDeliveryAddress(remote?.contactAddress);
     if (accountJid == null || accountJid.isDeltaPlaceholderJid) {
       throw StateError('Delta account has no validated sender address.');
     }
@@ -3368,7 +3401,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     if (session == null) return false;
     return session.context.resendMessages(
       messageIds,
-      beforeSubmit: _beforeSubmission(session.accountId, authorizeSubmission),
+      beforeSubmit: _beforeSubmission(session, authorizeSubmission),
     );
   }
 

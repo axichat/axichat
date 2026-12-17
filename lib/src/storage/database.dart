@@ -12440,46 +12440,66 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
       transport,
     );
     final normalizedPeerJid = _requiredDirectChatAddress(peerJid, transport);
+    final deliveryAddress = transport.isEmail
+        ? emailDeliveryAddress(peerJid)
+        : null;
+    final senderAddress = transport.isEmail
+        ? emailDeliveryAddress(accountJid)
+        : null;
     return transaction(() async {
       if (transport.isXmpp) {
         await _markDirectChatsXmppCapable([
           normalizedPeerJid,
         ], accountJid: normalizedAccountJid);
       }
-      final existing = await chatsAccessor.selectAccountChat(
+      final stored = await chatsAccessor.selectAccountChat(
         includeListDetails: includeListDetails,
         accountJid: normalizedAccountJid,
         peerJid: normalizedPeerJid,
       );
+      final existing = switch (stored) {
+        Chat() => stored,
+        null => await _adoptLegacyPrincipalDirectChat(
+          accountJid: normalizedAccountJid,
+          peerJid: normalizedPeerJid,
+          transport: transport,
+          includeListDetails: includeListDetails,
+        ),
+      };
       if (existing != null) {
         if (existing.type != ChatType.chat || existing.isDetachedArchive) {
           throw const ChatIdentityConflict();
         }
+        if (transport.isEmail &&
+            existing.isEmailBacked &&
+            ((existing.emailAddress != null &&
+                    !sameEmailDeliveryAddress(
+                      existing.emailAddress,
+                      deliveryAddress,
+                    )) ||
+                (existing.emailFromAddress != null &&
+                    !sameEmailDeliveryAddress(
+                      existing.emailFromAddress,
+                      senderAddress,
+                    )))) {
+          throw const ChatIdentityConflict();
+        }
         if (transport.isEmail && !existing.isEmailBacked) {
           final updated = existing.copyWith(
-            emailAddress: normalizedPeerJid,
-            emailFromAddress: normalizedAccountJid,
+            emailAddress: deliveryAddress,
+            emailFromAddress: senderAddress,
           );
           await (update(
             chats,
-          )..where((tbl) => tbl.chatId.equals(existing.chatId))).write(
+          )..where((tbl) => tbl.chatId.equals(updated.chatId))).write(
             ChatsCompanion(
-              emailAddress: Value(normalizedPeerJid),
-              emailFromAddress: Value(normalizedAccountJid),
+              emailAddress: Value(deliveryAddress),
+              emailFromAddress: Value(senderAddress),
             ),
           );
           return _sessionChat(updated);
         }
         return _sessionChat(existing);
-      }
-      final adopted = await _adoptLegacyPrincipalDirectChat(
-        accountJid: normalizedAccountJid,
-        peerJid: normalizedPeerJid,
-        transport: transport,
-        includeListDetails: includeListDetails,
-      );
-      if (adopted != null) {
-        return _sessionChat(adopted);
       }
 
       final chat = Chat(
@@ -12503,8 +12523,8 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
         contactJid: normalizedPeerJid,
         accountJid: normalizedAccountJid,
         peerJid: normalizedPeerJid,
-        emailAddress: transport.isEmail ? normalizedPeerJid : null,
-        emailFromAddress: transport.isEmail ? normalizedAccountJid : null,
+        emailAddress: deliveryAddress,
+        emailFromAddress: senderAddress,
       );
       if (await getStoredChat(chat.chatId) != null) {
         throw const ChatIdentityConflict();
@@ -14076,14 +14096,20 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     )..where((tbl) => tbl.deltaMsgId.isNotNull())).get();
     var repaired = 0;
     for (final entry in entries) {
+      final reference = entry.messageReferenceId.trim();
+      final accountId = entry.deltaAccountId;
+      if (accountId == null ||
+          accountId <= DeltaAccountDefaults.legacyId ||
+          isDerivedEmailMessageKey(reference) ||
+          isDeltaGeneratedMessageId(reference)) {
+        continue;
+      }
       final matching = await getMessageByDeltaId(
         entry.deltaMsgId!,
-        deltaAccountId: entry.deltaAccountId,
+        deltaAccountId: accountId,
         chatId: entry.chatId,
       );
-      if (matching != null &&
-          (_membershipReferencesMessage(entry, matching) ||
-              _membershipIsNonWireEmailReference(entry, matching))) {
+      if (matching != null && _membershipReferencesMessage(entry, matching)) {
         await _normalizeEmailMembershipIdentity(
           entry: entry,
           message: matching,
@@ -14094,16 +14120,6 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       repaired++;
     }
     return repaired;
-  }
-
-  bool _membershipIsNonWireEmailReference(
-    MessageCollectionMembershipEntry entry,
-    Message message,
-  ) {
-    final reference = entry.messageReferenceId.trim();
-    return message.isEmailBacked &&
-        (isDerivedEmailMessageKey(reference) ||
-            isDeltaGeneratedMessageId(reference));
   }
 
   bool _membershipReferencesMessage(
@@ -14374,17 +14390,11 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   Future<Message?> _emailMessageForNonWireMembership(
     MessageCollectionMembershipEntry entry,
   ) async {
-    final deltaMsgId = entry.deltaMsgId;
-    if (deltaMsgId != null) {
-      final matching = await getMessageByDeltaId(
-        deltaMsgId,
-        deltaAccountId: entry.deltaAccountId ?? DeltaAccountDefaults.legacyId,
-        chatId: entry.chatId,
-      );
-      if (matching?.isEmailBacked == true) {
-        return matching;
-      }
+    final accountId = entry.deltaAccountId;
+    if (accountId == null || accountId <= DeltaAccountDefaults.legacyId) {
+      return null;
     }
+    final deltaMsgId = entry.deltaMsgId;
     final rawReferences = <String>{
       entry.messageReferenceId.trim(),
       ?entry.messageStanzaId?.trim(),
@@ -14406,6 +14416,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       ..where(
         (tbl) =>
             tbl.chatId.equals(entry.chatId) &
+            tbl.deltaAccountId.equals(accountId) &
             tbl.deltaMsgId.isNotNull() &
             (tbl.stanzaID.isIn(references) |
                 tbl.originID.isIn(references) |
@@ -14421,6 +14432,11 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       return null;
     }
     final matching = matches.single;
+    if ((deltaMsgId != null && matching.deltaMsgId != deltaMsgId) ||
+        (entry.messageStanzaId != null &&
+            entry.messageStanzaId != matching.stanzaID)) {
+      return null;
+    }
     return matching.isEmailBacked ? matching : null;
   }
 
@@ -14430,9 +14446,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   }) async {
     var repaired = false;
     final deltaMsgId = message.deltaMsgId;
-    if (deltaMsgId != null &&
-        (entry.deltaMsgId != deltaMsgId ||
-            entry.deltaAccountId != message.deltaAccountId)) {
+    if (deltaMsgId != null && entry.deltaMsgId == null) {
       await (update(messageCollectionMemberships)..where(
             (tbl) =>
                 tbl.collectionId.equals(entry.collectionId) &
@@ -14441,7 +14455,6 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
           ))
           .write(
             MessageCollectionMembershipsCompanion(
-              deltaAccountId: Value(message.deltaAccountId),
               deltaMsgId: Value(deltaMsgId),
             ),
           );

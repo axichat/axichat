@@ -6,6 +6,7 @@ import 'dart:isolate';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
@@ -1134,7 +1135,10 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
             !identical(_submissionAuthorizers[requestId], authorize)) {
           return null;
         }
-        return {'expiresAt': grant.expiresAt?.millisecondsSinceEpoch};
+        return {
+          'expiresAt': grant.expiresAt?.millisecondsSinceEpoch,
+          'mailbox': selfJidForAccount(accountId),
+        };
       });
       peer.registerMethod(_emailDeltaRpcEventMethod, _handleWorkerEvent);
       peer.registerMethod(_emailDeltaRpcShutdownProgressMethod, (params) {
@@ -2864,7 +2868,15 @@ final class _EmailDeltaWorkerServer {
       } on StateError {
         return null;
       }
-      if (_logoutCancellation != null) return null;
+      if (_logoutCancellation != null ||
+          grant is! Map ||
+          grant['mailbox'] is! String ||
+          !sameEmailDeliveryAddress(
+            grant['mailbox'] as String,
+            _transport.selfJidForAccount(accountId),
+          )) {
+        return null;
+      }
       return switch (grant) {
         {'expiresAt': null} => const HostedSendingGrant.untilDenied(),
         {'expiresAt': final int deadline} => HostedSendingGrant.expiring(

@@ -651,8 +651,10 @@ final class EmailSubmissionSession {
     required this.epoch,
     required this.transport,
     String? senderAddress,
+    int? senderAccountId,
     HostedSendingGrant? grant,
   }) : _senderAddress = senderAddress,
+       _senderAccountId = senderAccountId,
        _grant = grant;
 
   final String? principal;
@@ -660,6 +662,7 @@ final class EmailSubmissionSession {
   final int? epoch;
   final EmailDeltaRuntime transport;
   final String? _senderAddress;
+  final int? _senderAccountId;
   final HostedSendingGrant? _grant;
 }
 
@@ -3077,7 +3080,7 @@ class EmailService {
   }) {
     final generation = _credentialSession.generation;
     return _runExternalAccountManagement((operation) async {
-      final normalizedAddress = normalizedAddressValue(address);
+      final normalizedAddress = emailDeliveryAddress(address);
       if (normalizedAddress == null || !normalizedAddress.isValidEmailAddress) {
         throw ExternalEmailAccountFailure.invalidAddress;
       }
@@ -3240,7 +3243,7 @@ class EmailService {
   }) {
     final generation = _credentialSession.generation;
     return _runExternalAccountManagement((operation) async {
-      final normalizedAddress = normalizedAddressValue(address);
+      final normalizedAddress = emailDeliveryAddress(address);
       if (normalizedAddress == null || !normalizedAddress.isValidEmailAddress) {
         throw ExternalEmailAccountFailure.invalidAddress;
       }
@@ -3392,7 +3395,7 @@ class EmailService {
   }) {
     final generation = _credentialSession.generation;
     return _runExternalAccountManagement((operation) async {
-      final normalizedAddress = normalizedAddressValue(address);
+      final normalizedAddress = emailDeliveryAddress(address);
       if (normalizedAddress == null || !normalizedAddress.isValidEmailAddress) {
         throw ExternalEmailAccountFailure.invalidAddress;
       }
@@ -3432,7 +3435,7 @@ class EmailService {
     final generation = _credentialSession.generation;
     return _runExternalAccountManagement((operation) async {
       await _ensureExternalAccountManagementReady(generation: generation);
-      final normalizedAddress = normalizedAddressValue(address);
+      final normalizedAddress = emailDeliveryAddress(address);
       if (normalizedAddress == null) {
         throw ExternalEmailAccountFailure.invalidAddress;
       }
@@ -3807,7 +3810,7 @@ class EmailService {
   }
 
   String _requiredPrincipalAddress() {
-    final address = normalizedAddressValue(_activeAccount?.address);
+    final address = emailDeliveryAddress(_activeAccount?.address);
     if (address == null || address.isDeltaPlaceholderJid) {
       throw ExternalEmailAccountFailure.unavailable;
     }
@@ -4571,23 +4574,23 @@ class EmailService {
 
     var address = await _credentialStore.read(key: addressKey);
     var password = await _credentialStore.read(key: passwordKey);
-    final normalizedOverrideAddress = normalizedAddressValue(addressOverride);
-    final selectedAddress = normalizedAddressValue(jid);
+    final normalizedOverrideAddress = emailDeliveryAddress(addressOverride);
+    final selectedAddress = emailDeliveryAddress(jid);
     if (selectedAddress == null) {
       throw const EmailProvisioningMissingAddressException();
     }
     if (addressOverride != null &&
         (normalizedOverrideAddress == null ||
-            !sameNormalizedAddressValue(
+            !sameEmailDeliveryAddress(
               normalizedOverrideAddress,
               selectedAddress,
             ))) {
       throw const EmailProvisioningAccountUnavailableException();
     }
-    final storedAddress = normalizedAddressValue(address);
+    final storedAddress = emailDeliveryAddress(address);
     if (address != null &&
         (storedAddress == null ||
-            !sameNormalizedAddressValue(storedAddress, selectedAddress))) {
+            !sameEmailDeliveryAddress(storedAddress, selectedAddress))) {
       throw const EmailProvisioningAccountUnavailableException();
     }
     var credentialsMutated = false;
@@ -4912,7 +4915,7 @@ class EmailService {
     required String address,
     required bool createIfMissing,
   }) async {
-    final normalizedAddress = normalizedAddressValue(address);
+    final normalizedAddress = emailDeliveryAddress(address);
     if (normalizedAddress == null) {
       throw const EmailProvisioningMissingAddressException();
     }
@@ -4924,29 +4927,12 @@ class EmailService {
     for (final accountId in existingAccountIds) {
       try {
         await _transport.ensureAccountSession(accountId);
-        final cachedAddress = normalizedAddressValue(
-          _transport.selfJidForAccount(accountId),
-        );
-        final configuredAddress = normalizedAddressValue(
-          await _transport.getCoreConfig(
-            _deltaAccountAddressConfigKey,
-            accountId: accountId,
-          ),
-        );
-        if (cachedAddress != null &&
-            configuredAddress != null &&
-            !sameNormalizedAddressValue(cachedAddress, configuredAddress)) {
-          throw StateError('Delta account address sources disagree.');
-        }
-        String? accountAddress;
-        if (configuredAddress != null) {
-          accountAddress = configuredAddress;
-        } else if (cachedAddress != null &&
-            !cachedAddress.isDeltaPlaceholderJid) {
-          accountAddress = cachedAddress;
-        }
-        if (accountAddress != null &&
-            sameNormalizedAddressValue(accountAddress, normalizedAddress)) {
+        final accountAddress = await _nativeMailboxAddress(accountId);
+        if (accountAddress == null) continue;
+        if (sameNormalizedAddressValue(accountAddress, normalizedAddress)) {
+          if (accountAddress != normalizedAddress) {
+            throw const EmailProvisioningAccountUnavailableException();
+          }
           matchingAccountIds.add(accountId);
         }
       } on DeltaSafeException catch (error, stackTrace) {
@@ -4997,7 +4983,7 @@ class EmailService {
     final seen = <int>{};
     final ids = <int>[];
     for (final accountId in accountIds) {
-      if (accountId == DeltaAccountDefaults.legacyId) {
+      if (accountId <= DeltaAccountDefaults.legacyId) {
         continue;
       }
       if (seen.add(accountId)) {
@@ -6223,14 +6209,14 @@ class EmailService {
     required Chat chat,
     required int accountId,
   }) {
-    final accountJid = normalizedAddressValue(chat.accountJid);
-    final accountSender = normalizedAddressValue(
+    final accountJid = _senderForChat(chat);
+    final accountSender = emailDeliveryAddress(
       _transport.selfJidForAccount(accountId),
     );
     if (accountJid == null ||
         accountSender == null ||
         accountSender.isDeltaPlaceholderJid ||
-        !sameNormalizedAddressValue(accountJid, accountSender)) {
+        !sameEmailDeliveryAddress(accountJid, accountSender)) {
       throw StateError('Email sender identity is unavailable.');
     }
     return accountJid;
@@ -6274,13 +6260,13 @@ class EmailService {
     final String? address;
     switch (source) {
       case ChosenSendAccount(:final accountJid):
-        address = normalizedAddressValue(accountJid);
+        address = emailDeliveryAddress(accountJid);
       case ExistingSendConversation(:final chatId):
         final db = await _databaseBuilder();
         final chat = await db.getChat(chatId);
         address = chat == null || chat.isDetachedArchive
             ? null
-            : normalizedAddressValue(chat.accountJid);
+            : _senderForChat(chat);
     }
     if (address == null) {
       throw const EmailProvisioningAccountUnavailableException();
@@ -6301,15 +6287,14 @@ class EmailService {
             EmailSendingAvailability.available) {
       throw const EmailProvisioningAccountUnavailableException();
     }
-    if (session._senderAddress case final approvedSender?) {
-      if (!sameNormalizedAddressValue(approvedSender, senderAddress)) {
-        throw const EmailProvisioningAccountUnavailableException();
-      }
-      return session;
+    if (session._senderAddress != null &&
+        !sameEmailDeliveryAddress(session._senderAddress, senderAddress)) {
+      throw const EmailProvisioningAccountUnavailableException();
     }
     final principal = _requiredPrincipalAddress();
     HostedSendingGrant? grant;
-    if (HostedAccountService.isHostedAccount(principal) &&
+    if (session._senderAddress == null &&
+        HostedAccountService.isHostedAccount(principal) &&
         !sameNormalizedAddressValue(principal, senderAddress)) {
       grant = await _hostedAccountService?.externalSendingGrantFor(principal);
       _requireCurrentSubmissionSession(session);
@@ -6317,39 +6302,59 @@ class EmailService {
         throw const EmailServiceExternalSendingUnavailableException();
       }
     }
+    final binding = await _accountBindingForAddress(senderAddress);
+    if (binding.deltaAccountId != principalDeltaAccountId &&
+        await session.transport.getCoreConfig(
+              ExternalEmailProvider.pendingLinkConfigKey,
+              accountId: binding.deltaAccountId,
+            ) ==
+            '1') {
+      throw const EmailProvisioningAccountUnavailableException();
+    }
+    _requireCurrentSubmissionSession(session);
+    if (session._senderAddress != null) {
+      if (binding.deltaAccountId != session._senderAccountId) {
+        throw const EmailProvisioningAccountUnavailableException();
+      }
+      return session;
+    }
     return EmailSubmissionSession._(
       principal: session.principal,
       generation: session.generation,
       epoch: session.epoch,
       transport: session.transport,
-      senderAddress: senderAddress,
+      senderAddress: binding.address,
+      senderAccountId: binding.deltaAccountId,
       grant: grant,
     );
   }
 
-  Future<HostedSendingGrant?> Function(int)? _externalSubmissionAuthorizer({
+  Future<HostedSendingGrant?> Function(int) _submissionAuthorizer({
     required EmailSubmissionSession session,
     required String principalAddress,
     required String senderAddress,
     required int accountId,
   }) {
-    if (!HostedAccountService.isHostedAccount(principalAddress) ||
-        sameNormalizedAddressValue(principalAddress, senderAddress)) {
-      return null;
-    }
+    final external = !sameEmailDeliveryAddress(principalAddress, senderAddress);
     return (nativeAccountId) async {
       final principal = session.principal;
-      if (principal == null ||
-          !sameNormalizedAddressValue(principal, principalAddress) ||
+      if ((external &&
+              !sameNormalizedAddressValue(principal, principalAddress)) ||
+          session._senderAccountId != accountId ||
+          !sameEmailDeliveryAddress(session._senderAddress, senderAddress) ||
+          principalDeltaAccountId == null ||
+          (external
+              ? principalDeltaAccountId == accountId
+              : principalDeltaAccountId != accountId) ||
           !_isCurrentSubmissionSession(session) ||
           !hasActiveSession ||
           !_acceptsRuntimeWork ||
           nativeAccountId != accountId ||
-          !sameNormalizedAddressValue(
+          !sameEmailDeliveryAddress(
             _activeAccount?.address,
             principalAddress,
           ) ||
-          !sameNormalizedAddressValue(
+          !sameEmailDeliveryAddress(
             session.transport.selfJidForAccount(accountId),
             senderAddress,
           ) ||
@@ -6360,7 +6365,10 @@ class EmailService {
               EmailSendingAvailability.available) {
         return null;
       }
-      return session._grant;
+      if (external && HostedAccountService.isHostedAccount(principalAddress)) {
+        return session._grant;
+      }
+      return const HostedSendingGrant.untilDenied();
     };
   }
 
@@ -6387,15 +6395,16 @@ class EmailService {
     final operationEpoch = session.epoch;
     final transport = session.transport;
     final principalAddress = _requiredPrincipalAddress();
-    final senderAccountJid = MessageTransport.email.addressKey(chat.accountJid);
+    final senderAccountJid = _senderForChat(chat);
     if (senderAccountJid == null ||
-        !sameNormalizedAddressValue(session._senderAddress, senderAccountJid)) {
+        session._senderAccountId != accountId ||
+        !sameEmailDeliveryAddress(session._senderAddress, senderAccountJid)) {
       return const EmailSubmissionNotSubmitted(
         EmailServiceExternalSendingUnavailableException(),
       );
     }
     final result = await send(
-      _externalSubmissionAuthorizer(
+      _submissionAuthorizer(
         session: session,
         principalAddress: principalAddress,
         senderAddress: senderAccountJid,
@@ -6729,7 +6738,7 @@ class EmailService {
     return _sendEmailText(
       submissionSession: await _approveSubmission(
         submissionSession,
-        targetChat.accountJid,
+        _senderForChat(targetChat),
       ),
       targetChat: targetChat,
       body: body,
@@ -6890,7 +6899,7 @@ class EmailService {
     return _sendEmailAttachment(
       submissionSession: await _approveSubmission(
         submissionSession,
-        targetChat.accountJid,
+        _senderForChat(targetChat),
       ),
       targetChat: targetChat,
       effectiveAttachment: effectiveAttachment,
@@ -7189,13 +7198,16 @@ class EmailService {
           );
         }
         final resolvedBinding = await _bindEmailChat(entry.chatId);
-        if (!sameNormalizedAddressValue(
+        if (sendSession == null && !canSendFromAddress(sendingAccountAddress)) {
+          throw const EmailServiceExternalSendingUnavailableException();
+        }
+        if (!sameEmailDeliveryAddress(
               resolvedBinding.account.address,
               sendingAccountAddress,
             ) ||
-            !sameNormalizedAddressValue(
-              resolvedBinding.chat.peerJid,
-              entry.peerJid,
+            !sameEmailDeliveryAddress(
+              _recipientAddressForChat(resolvedBinding.chat),
+              _recipientAddressForChat(entry),
             ) ||
             submissionGeneration != _credentialSession.generation ||
             !_isCurrentSubmissionSession(submissionSession)) {
@@ -7854,8 +7866,8 @@ class EmailService {
       displayName: displayName,
       provisional: true,
     );
-    if (!sameNormalizedAddressValue(chat.accountJid, accountAddress) ||
-        !sameNormalizedAddressValue(chat.peerJid, address)) {
+    if (!sameEmailDeliveryAddress(_senderForChat(chat), accountAddress) ||
+        !sameEmailDeliveryAddress(_recipientAddressForChat(chat), address)) {
       throw const EmailProvisioningAccountUnavailableException();
     }
     _requireCurrentSubmissionSession(submissionSession);
@@ -13213,8 +13225,18 @@ class EmailService {
     final targetsByChatJid = <String, List<_ResolvedFanOutTarget>>{};
     final unresolved = <_ResolvedFanOutTarget>[];
     final pending = <ComposerRecipientKey, EmailRecipientIntent>{};
+    final spellings = <String, String>{};
     for (final target in targets) {
-      pending.putIfAbsent(target.recipientKey, () => target);
+      final address = emailDeliveryAddress(target.address);
+      if (address == null ||
+          spellings.putIfAbsent(address.toLowerCase(), () => address) !=
+              address ||
+          !sameEmailDeliveryAddress(
+            pending.putIfAbsent(target.recipientKey, () => target).address,
+            address,
+          )) {
+        throw const EmailServiceMissingRecipientMetadataException();
+      }
     }
     final entries = pending.entries.toList(growable: false);
     final chatsByKey = <ComposerRecipientKey, Chat?>{};
@@ -13260,19 +13282,21 @@ class EmailService {
     required String accountAddress,
   }) async {
     final sourceChatId = target.sourceChatId?.trim();
-    final normalizedTarget = normalizedAddressValue(target.address);
+    final normalizedTarget = emailDeliveryAddress(target.address);
     if (sourceChatId != null && sourceChatId.isNotEmpty) {
       if (normalizedTarget == null) {
         return null;
       }
       final db = await _databaseBuilder();
       final stored = await db.getChat(sourceChatId);
-      final storedPeerJid = normalizedAddressValue(stored?.peerJid);
+      final storedPeerJid = stored == null
+          ? null
+          : _recipientAddressForChat(stored);
       if (stored == null ||
           stored.type != ChatType.chat ||
           storedPeerJid == null ||
-          !sameNormalizedAddressValue(stored.accountJid, accountAddress) ||
-          !sameNormalizedAddressValue(storedPeerJid, normalizedTarget)) {
+          !sameEmailDeliveryAddress(_senderForChat(stored), accountAddress) ||
+          storedPeerJid != normalizedTarget) {
         return null;
       }
       return _storedEmailOutboundChat(chatId: stored.chatId);
@@ -13283,8 +13307,8 @@ class EmailService {
       displayName: target.displayName,
       provisional: true,
     );
-    if (!sameNormalizedAddressValue(chat.accountJid, accountAddress) ||
-        !sameNormalizedAddressValue(chat.peerJid, normalizedTarget)) {
+    if (!sameEmailDeliveryAddress(_senderForChat(chat), accountAddress) ||
+        _recipientAddressForChat(chat) != normalizedTarget) {
       return null;
     }
     return chat;
@@ -13568,9 +13592,20 @@ class EmailService {
     }
   }
 
+  String? _chatDeliveryAddress(String? identity, String? spelling) {
+    final address = emailDeliveryAddress(identity);
+    if (address == null || address.isDeltaPlaceholderJid) return null;
+    if (spelling == null) return address;
+    final delivery = emailDeliveryAddress(spelling);
+    return sameNormalizedAddressValue(address, delivery) ? delivery : null;
+  }
+
+  String? _senderForChat(Chat chat) =>
+      _chatDeliveryAddress(chat.accountJid, chat.emailFromAddress);
+
   String _recipientAddressForChat(Chat chat) {
-    final peerJid = normalizedAddressValue(chat.peerJid);
-    if (peerJid == null || peerJid.isDeltaPlaceholderJid) {
+    final peerJid = _chatDeliveryAddress(chat.peerJid, chat.emailAddress);
+    if (peerJid == null) {
       throw const EmailServiceMissingRecipientMetadataException();
     }
     return peerJid;
@@ -13851,15 +13886,14 @@ class EmailService {
     required int deltaChatId,
     required String emailAddress,
   }) async {
-    final accountJid = normalizedAddressValue(chat.accountJid);
-    final peerJid = normalizedAddressValue(chat.peerJid);
+    final accountJid = _senderForChat(chat);
+    final peerJid = _recipientAddressForChat(chat);
     if (accountJid == null ||
-        peerJid == null ||
-        !sameNormalizedAddressValue(peerJid, emailAddress)) {
+        !sameEmailDeliveryAddress(peerJid, emailAddress)) {
       throw StateError('Email chat identity changed during Delta binding.');
     }
     final account = await _validatedDeltaAccountAddress(deltaAccountId);
-    if (!sameNormalizedAddressValue(accountJid, account)) {
+    if (!sameEmailDeliveryAddress(accountJid, account)) {
       throw StateError('Delta account does not own the email chat.');
     }
     if (chat.deltaChatId == deltaChatId &&
@@ -13884,7 +13918,7 @@ class EmailService {
     required String address,
     required int deltaAccountId,
   }) async {
-    final normalizedAddress = normalizedAddressValue(address);
+    final normalizedAddress = emailDeliveryAddress(address);
     if (normalizedAddress == null || normalizedAddress.isDeltaPlaceholderJid) {
       throw const EmailProvisioningMissingAddressException();
     }
@@ -13914,7 +13948,7 @@ class EmailService {
     } else {
       address = await _credentialStore.read(key: _addressKeyForScope(scope));
     }
-    final normalizedAddress = normalizedAddressValue(address);
+    final normalizedAddress = emailDeliveryAddress(address);
     if (normalizedAddress == null) {
       throw const EmailProvisioningMissingAddressException();
     }
@@ -13928,7 +13962,7 @@ class EmailService {
   }
 
   Future<_EmailAccountBinding> _accountBindingForChat(Chat chat) async {
-    final accountJid = normalizedAddressValue(chat.accountJid);
+    final accountJid = _senderForChat(chat);
     final peerJid = normalizedAddressValue(chat.peerJid);
     if (accountJid == null || peerJid == null || chat.type != ChatType.chat) {
       throw const EmailProvisioningAccountUnavailableException();
@@ -13938,22 +13972,25 @@ class EmailService {
   }
 
   Future<_EmailAccountBinding> _accountBindingForAddress(String address) async {
-    final normalizedAddress = normalizedAddressValue(address);
+    final normalizedAddress = emailDeliveryAddress(address);
     if (normalizedAddress == null) {
       throw const EmailProvisioningMissingAddressException();
     }
-    final principalAddress = normalizedAddressValue(_activeAccount?.address);
+    final principalAddress = emailDeliveryAddress(_activeAccount?.address);
     final principalAccountId = principalDeltaAccountId;
     if (principalAddress != null &&
         sameNormalizedAddressValue(normalizedAddress, principalAddress)) {
-      if (principalAccountId == null) {
+      if (principalAccountId == null ||
+          principalAccountId <= DeltaAccountDefaults.legacyId ||
+          normalizedAddress != principalAddress ||
+          !(await _transport.accountIds()).contains(principalAccountId)) {
         throw const EmailProvisioningAccountUnavailableException();
       }
       final configuredAddress = await _validatedDeltaAccountAddress(
         principalAccountId,
       );
-      if (!sameNormalizedAddressValue(configuredAddress, principalAddress)) {
-        throw StateError('Principal Delta account identity changed.');
+      if (configuredAddress != principalAddress) {
+        throw const EmailProvisioningAccountUnavailableException();
       }
       return _EmailAccountBinding(
         address: configuredAddress,
@@ -13967,7 +14004,7 @@ class EmailService {
       if (accountId == principalAccountId) {
         continue;
       }
-      final String accountAddress;
+      String? accountAddress;
       try {
         if ((await _transport.getCoreConfig(
               ExternalEmailProvider.correctedLinkConfigKey,
@@ -13976,17 +14013,33 @@ class EmailService {
             true) {
           continue;
         }
-        accountAddress = await _validatedDeltaAccountAddress(accountId);
+        await _guardDeltaOperation(
+          operation: 'open exact email account',
+          body: () => _transport.ensureAccountSession(accountId),
+        );
+        accountAddress = await _nativeMailboxAddress(accountId);
       } on EmailProvisioningException {
-        continue;
+        accountAddress = null;
       } on DeltaChatException {
-        continue;
+        accountAddress = null;
       } on EmailDeltaWorkerRuntimeException {
-        continue;
+        accountAddress = null;
       } on DeltaSafeException {
+        accountAddress = null;
+      }
+      if (accountAddress == null) {
+        if (sameNormalizedAddressValue(
+          _transport.selfJidForAccount(accountId),
+          normalizedAddress,
+        )) {
+          throw const EmailProvisioningAccountUnavailableException();
+        }
         continue;
       }
       if (sameNormalizedAddressValue(accountAddress, normalizedAddress)) {
+        if (accountAddress != normalizedAddress) {
+          throw const EmailProvisioningAccountUnavailableException();
+        }
         matches.add(
           _EmailAccountBinding(
             address: accountAddress,
@@ -13998,6 +14051,10 @@ class EmailService {
     if (matches.length != 1) {
       throw const EmailProvisioningAccountUnavailableException();
     }
+    await _hydrateAccountAddress(
+      address: matches.single.address,
+      deltaAccountId: matches.single.deltaAccountId,
+    );
     return matches.single;
   }
 
@@ -14009,32 +14066,42 @@ class EmailService {
     return _readOpenAccountAddress(accountId);
   }
 
+  Future<String?> _nativeMailboxAddress(int accountId) async {
+    if (accountId <= DeltaAccountDefaults.legacyId) {
+      throw const EmailProvisioningAccountUnavailableException();
+    }
+    final transport = _transport;
+    final generation = _credentialSession.generation;
+    final cachedAddress = transport.selfJidForAccount(accountId);
+    final raw = await transport.getCoreConfig(
+      _deltaAccountAddressConfigKey,
+      accountId: accountId,
+    );
+    final configuredAddress = emailDeliveryAddress(raw);
+    if (generation != _credentialSession.generation ||
+        !identical(transport, _transport) ||
+        (cachedAddress != null &&
+            !cachedAddress.isDeltaPlaceholderJid &&
+            !sameEmailDeliveryAddress(cachedAddress, configuredAddress))) {
+      throw const EmailProvisioningAccountUnavailableException();
+    }
+    if (raw == null || raw.trim().isEmpty) return null;
+    if (configuredAddress == null || configuredAddress.isDeltaPlaceholderJid) {
+      throw const EmailProvisioningMissingAddressException();
+    }
+    return configuredAddress;
+  }
+
   Future<String> _readOpenAccountAddress(int accountId) async {
-    final cachedAddress = normalizedAddressValue(
-      _transport.selfJidForAccount(accountId),
+    final configuredAddress = await _nativeMailboxAddress(accountId);
+    if (configuredAddress == null) {
+      throw const EmailProvisioningMissingAddressException();
+    }
+    await _hydrateAccountAddress(
+      address: configuredAddress,
+      deltaAccountId: accountId,
     );
-    final configuredAddress = normalizedAddressValue(
-      await _transport.getCoreConfig(
-        _deltaAccountAddressConfigKey,
-        accountId: accountId,
-      ),
-    );
-    if (cachedAddress != null &&
-        configuredAddress != null &&
-        !sameNormalizedAddressValue(cachedAddress, configuredAddress)) {
-      throw StateError('Delta account address sources disagree.');
-    }
-    if (configuredAddress != null) {
-      await _hydrateAccountAddress(
-        address: configuredAddress,
-        deltaAccountId: accountId,
-      );
-      return configuredAddress;
-    }
-    if (cachedAddress != null && !cachedAddress.isDeltaPlaceholderJid) {
-      return cachedAddress;
-    }
-    throw const EmailProvisioningMissingAddressException();
+    return configuredAddress;
   }
 
   EmailOutgoingEncryptionMode _outgoingEncryptionModeForAccount(
@@ -14611,13 +14678,13 @@ class EmailService {
       }
       return null;
     }
-    final accountJid = normalizedAddressValue(resolvedChat.accountJid);
-    final peerJid = normalizedAddressValue(resolvedChat.peerJid);
-    if (accountJid == null || peerJid == null) {
+    final accountJid = _senderForChat(resolvedChat);
+    final peerJid = _recipientAddressForChat(resolvedChat);
+    if (accountJid == null) {
       throw const EmailServiceMissingRecipientMetadataException();
     }
     final accountAddress = await _validatedDeltaAccountAddress(deltaAccountId);
-    if (!sameNormalizedAddressValue(accountJid, accountAddress)) {
+    if (!sameEmailDeliveryAddress(accountJid, accountAddress)) {
       throw const EmailProvisioningAccountUnavailableException();
     }
     final existingDeltaChatIds = await _trackAppDatabaseOperation(() async {
@@ -14769,7 +14836,7 @@ class EmailService {
       remote.id == chatId &&
       remote.type == DeltaChatType.single &&
       peerAddress != null &&
-      sameNormalizedAddressValue(remote.contactAddress, peerAddress);
+      sameEmailDeliveryAddress(remote.contactAddress, peerAddress);
 
   Future<DeltaChat?> _encryptedSendableDeltaChat({
     required int chatId,
@@ -17968,7 +18035,7 @@ class EmailService {
     }
     final submissionSession = await _approveSubmission(
       session,
-      chat.accountJid,
+      _senderForChat(chat),
     );
     if (messages.isEmpty) return false;
     final account = await _accountBindingForChat(chat);
@@ -18019,7 +18086,7 @@ class EmailService {
     final sent = await _transport.resendMessages(
       messageIds.toList(growable: false),
       accountId: account.deltaAccountId,
-      authorizeSubmission: _externalSubmissionAuthorizer(
+      authorizeSubmission: _submissionAuthorizer(
         session: submissionSession,
         principalAddress: principalAddress,
         senderAddress: account.address,

@@ -240,6 +240,17 @@ String? validatedEmailAddress(String? raw) {
   }
 }
 
+String? emailDeliveryAddress(String? raw) {
+  final parts = addressAutocompleteParts(validatedEmailAddress(raw));
+  if (parts == null) return null;
+  return '${parts.localPart}@${parts.domainPart.toLowerCase()}';
+}
+
+bool sameEmailDeliveryAddress(String? left, String? right) {
+  final address = emailDeliveryAddress(left);
+  return address != null && address == emailDeliveryAddress(right);
+}
+
 String _emailDomainToAscii(String domain) {
   if (domain.startsWith('[') || InternetAddress.tryParse(domain) != null) {
     return xmppDomainToAscii(domain);
