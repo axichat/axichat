@@ -4927,7 +4927,10 @@ class EmailService {
     for (final accountId in existingAccountIds) {
       try {
         await _transport.ensureAccountSession(accountId);
-        final accountAddress = await _nativeMailboxAddress(accountId);
+        final accountAddress = await _nativeMailboxAddress(
+          accountId,
+          requestedAddress: normalizedAddress,
+        );
         if (accountAddress == null &&
             sameNormalizedAddressValue(
               _transport.selfJidForAccount(accountId),
@@ -14011,7 +14014,10 @@ class EmailService {
           operation: 'open exact email account',
           body: () => _transport.ensureAccountSession(accountId),
         );
-        accountAddress = await _nativeMailboxAddress(accountId);
+        accountAddress = await _nativeMailboxAddress(
+          accountId,
+          requestedAddress: normalizedAddress,
+        );
       } on EmailProvisioningAccountUnavailableException {
         rethrow;
       } on EmailProvisioningException {
@@ -14059,7 +14065,10 @@ class EmailService {
     return _readOpenAccountAddress(accountId);
   }
 
-  Future<String?> _nativeMailboxAddress(int accountId) async {
+  Future<String?> _nativeMailboxAddress(
+    int accountId, {
+    String? requestedAddress,
+  }) async {
     if (accountId <= DeltaAccountDefaults.legacyId) {
       throw const EmailProvisioningAccountUnavailableException();
     }
@@ -14074,16 +14083,22 @@ class EmailService {
       validatedEmailAddress(raw),
     );
     if (generation != _credentialSession.generation ||
-        !identical(transport, _transport) ||
-        (configuredAddress != null &&
-            cachedAddress != null &&
-            !cachedAddress.isDeltaPlaceholderJid &&
-            !sameNormalizedAddressValue(cachedAddress, configuredAddress))) {
+        !identical(transport, _transport)) {
       throw const EmailProvisioningAccountUnavailableException();
     }
     if (raw == null || raw.trim().isEmpty) return null;
     if (configuredAddress == null || configuredAddress.isDeltaPlaceholderJid) {
       throw const EmailProvisioningMissingAddressException();
+    }
+    if (cachedAddress != null &&
+        !cachedAddress.isDeltaPlaceholderJid &&
+        !sameNormalizedAddressValue(cachedAddress, configuredAddress)) {
+      if (requestedAddress != null &&
+          requestedAddress != configuredAddress &&
+          !sameNormalizedAddressValue(requestedAddress, cachedAddress)) {
+        return null;
+      }
+      throw const EmailProvisioningAccountUnavailableException();
     }
     return configuredAddress;
   }

@@ -13572,15 +13572,26 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
             .get();
     for (final row in rows) {
       final accountId = row.deltaAccountId;
-      final message =
-          accountId != null && accountId > DeltaAccountDefaults.legacyId
-          ? await getMessageByDeltaId(
-              row.deltaMsgId!,
-              deltaAccountId: accountId,
-              chatId: row.chatId,
-            )
-          : null;
-      if (message == null || !_membershipReferencesMessage(row, message)) {
+      final reference = row.messageReferenceId.trim();
+      final nonWire =
+          isDerivedEmailMessageKey(reference) ||
+          isDeltaGeneratedMessageId(reference);
+      final bool verified;
+      if (nonWire) {
+        verified = await _emailMessageForNonWireMembership(row) != null;
+      } else if (accountId != null &&
+          accountId > DeltaAccountDefaults.legacyId) {
+        final message = await getMessageByDeltaId(
+          row.deltaMsgId!,
+          deltaAccountId: accountId,
+          chatId: row.chatId,
+        );
+        verified =
+            message != null && _membershipReferencesMessage(row, message);
+      } else {
+        verified = false;
+      }
+      if (!verified) {
         await _clearCollectionMembershipHandles(row);
         continue;
       }
@@ -13591,8 +13602,11 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
                 tbl.messageReferenceId.equals(row.messageReferenceId),
           ))
           .write(
-            const MessageCollectionMembershipsCompanion(
-              deltaAccountId: Value(DeltaAccountDefaults.singleContextId),
+            MessageCollectionMembershipsCompanion(
+              deltaAccountId: const Value(DeltaAccountDefaults.singleContextId),
+              messageStanzaId: nonWire
+                  ? const Value(null)
+                  : const Value.absent(),
             ),
           );
     }
@@ -14439,7 +14453,12 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   }) async {
     var repaired = false;
     final deltaMsgId = message.deltaMsgId;
-    if (deltaMsgId != null && entry.deltaMsgId == null) {
+    final keepStanza =
+        entry.deltaAccountId != DeltaAccountDefaults.singleContextId &&
+        genuineEmailMessageId(message.originID) == null;
+    if (deltaMsgId != null &&
+        (entry.deltaMsgId == null ||
+            (keepStanza && entry.messageStanzaId == null))) {
       await (update(messageCollectionMemberships)..where(
             (tbl) =>
                 tbl.collectionId.equals(entry.collectionId) &
@@ -14449,10 +14468,14 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
           .write(
             MessageCollectionMembershipsCompanion(
               deltaMsgId: Value(deltaMsgId),
+              messageStanzaId: keepStanza
+                  ? Value(message.stanzaID)
+                  : const Value.absent(),
             ),
           );
       repaired = true;
     }
+    if (keepStanza) return repaired;
     return await _normalizeEmailMembershipIdentity(
           entry: entry,
           message: message,
