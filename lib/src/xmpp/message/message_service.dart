@@ -7925,15 +7925,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return chat?.chatId;
   }
 
-  bool _isInboundMessageMutationAuthorized(mox.MessageEvent event) {
+  bool _isInboundMessageMutationAuthorized(
+    mox.MessageEvent event, {
+    PinMessageMutationScope? pinScope,
+  }) {
     if (event.type != _messageTypeGroupchat) {
       return true;
     }
     return event.isFromMAM;
-  }
-
-  bool _isInboundPinMutationAuthorized(mox.MessageEvent event) {
-    return _isInboundMessageMutationAuthorized(event);
   }
 
   bool _isSelfMutationEvent(mox.MessageEvent event) {
@@ -8086,22 +8085,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
     return pins.any((pin) => pin.messageReferenceId == messageReferenceId);
   });
-
-  Future<bool> _isInboundPinSenderAuthorized({
-    required String chatId,
-    required ChatType chatType,
-    required _PendingInboundPinMutation mutation,
-  }) async {
-    if (mutation.scope == PinMessageMutationScope.all) {
-      return true;
-    }
-    if (chatType == ChatType.groupChat) {
-      return false;
-    }
-    final chat = await _loadPinChat(chatId);
-    return sameNormalizedAddressValue(mutation.pinnerJid, chat?.peerJid) ||
-        sameNormalizedAddressValue(mutation.pinnerJid, myJid);
-  }
 
   void _updateUnsupportedArchiveChats(Set<String> chatIds) {}
 
@@ -17949,7 +17932,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required mox.MessageEvent event,
     required String targetId,
     required String? actorRealJid,
+    required String? delayedOccupantId,
   }) {
+    if (delayedOccupantId != null) {
+      return message.trimmedMucStanzaId == targetId &&
+          message.senderJid == event.from.toString() &&
+          message.occupantID == delayedOccupantId &&
+          !message.conflictsWithRoomAuthor(realJid: actorRealJid);
+    }
     if (message.authorizedForMutation(
       from: event.from,
       actorRealJid: actorRealJid,
@@ -18086,6 +18076,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
 
     final isPrincipalAccount = sameBareAddress(accountJid, myJid);
+    final delayedOccupantId = _delayedRoomOccupantId(event);
+    if (delayedOccupantId != null) {
+      if (!isPrincipalAccount) {
+        return _InboundMutationDisposition.permanentlyRejected;
+      }
+      final features = await _roomAuthorFeatures(
+        event.from.toBare().toString(),
+      );
+      if (features == null || !features.contains(mox.occupantIdXmlns)) {
+        return _InboundMutationDisposition.permanentlyRejected;
+      }
+    }
     final actorRealJid = _senderRealJidForInboundMessageEvent(
       event,
       chatType: event.type == _messageTypeGroupchat
@@ -18118,6 +18120,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               event: event,
               targetId: correction.id,
               actorRealJid: actorRealJid,
+              delayedOccupantId: delayedOccupantId,
             )) {
               return isPrincipalAccount
                   ? _InboundMutationDisposition.unresolved
@@ -18166,6 +18169,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 event: event,
                 targetId: correction.id,
                 actorRealJid: actorRealJid,
+                delayedOccupantId: delayedOccupantId,
               )) {
                 continue;
               }
@@ -18264,7 +18268,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return message.copyWith(acked: true);
   }
 
-  Future<List<String>?> _roomRetractionFeatures(String roomJid) async => null;
+  String? _delayedRoomOccupantId(mox.MessageEvent event) => null;
+
+  Future<List<String>?> _roomAuthorFeatures(String roomJid) async => null;
 
   bool _isCurrentRoomSelfOccupant(mox.JID from) => false;
 
@@ -18286,9 +18292,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return _RetractionTarget.wrongAuthor;
     }
     if (nonAnonymous) {
-      return original.senderJid == from.toString()
-          ? _RetractionTarget.authorized
-          : _RetractionTarget.wrongAuthor;
+      if (original.senderJid != from.toString()) {
+        return _RetractionTarget.wrongAuthor;
+      }
+      if (occupantId == null) return _RetractionTarget.authorized;
     }
     return occupantId != null &&
             occupantId.isNotEmpty &&
@@ -18484,9 +18491,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final result = await persist(null);
     if (result != null) return result;
     if (accountJid != myJid) return false;
-    final features = await _roomRetractionFeatures(
-      event.from.toBare().toString(),
-    );
+    final features = await _roomAuthorFeatures(event.from.toBare().toString());
     if (features == null) return false;
     return await persist(features) == true;
   }
@@ -18501,7 +18506,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (normalizeWireMessageReferenceValue(retraction.id) == null) {
       return _InboundMutationDisposition.permanentlyRejected;
     }
-    if (!_isInboundMessageMutationAuthorized(event)) {
+    final requiresOccupantId = !_isInboundMessageMutationAuthorized(event);
+    if (requiresOccupantId && _delayedRoomOccupantId(event) == null) {
       _log.warning(_mucMutationRejectedLog);
       return _InboundMutationDisposition.permanentlyRejected;
     }
@@ -18523,11 +18529,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             evidence?.valid == false)) {
       return _InboundMutationDisposition.permanentlyRejected;
     }
-    final epoch = lifecycleEpoch;
     final features = isRoom
-        ? await _roomRetractionFeatures(event.from.toBare().toString())
+        ? await _roomAuthorFeatures(event.from.toBare().toString())
         : null;
-    if (epoch != lifecycleEpoch) throw XmppAbortedException();
     final request = _retractionEvidence(
       chatId: chatId,
       referenceId: retraction.id,
@@ -18538,6 +18542,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       room: isRoom,
       features: features,
     );
+    if (requiresOccupantId &&
+        (request.awaitsRoomDiscovery ||
+            request.occupantId == null ||
+            request.legacyOrigin)) {
+      return _InboundMutationDisposition.permanentlyRejected;
+    }
     return _dbOpReturning<XmppDatabase, _InboundMutationDisposition>(
       (db) => db.transaction(
         () => _storeRetraction(
@@ -18601,7 +18611,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     for (final entry in byRoom.entries) {
       if (_bootstrapRunAborted(epoch) || !protocolActionsReady) return;
-      final features = await _roomRetractionFeatures(entry.key);
+      final features = await _roomAuthorFeatures(entry.key);
       if (features == null) continue;
       for (final raw in entry.value) {
         if (_bootstrapRunAborted(epoch) || !protocolActionsReady) return;
@@ -18690,7 +18700,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (mutation == null) {
       return false;
     }
-    if (!_isInboundPinMutationAuthorized(event)) {
+    if (!_isInboundMessageMutationAuthorized(event, pinScope: mutation.scope)) {
       _log.warning(_mucMutationRejectedLog);
       return true;
     }
@@ -18728,6 +18738,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       isArchived: _isArchivedOrOfflineMessage(event),
     );
     if (pinnerIdentity == null || pinnerIdentity.pinnerJid.trim().isEmpty) {
+      return true;
+    }
+    if (!isGroupChat &&
+        !sameNormalizedAddressValue(pinnerIdentity.pinnerJid, chat.peerJid) &&
+        !sameNormalizedAddressValue(pinnerIdentity.pinnerJid, accountJid)) {
       return true;
     }
     if (mutation.scope == PinMessageMutationScope.all) {
@@ -18780,13 +18795,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             message: message,
             mutation: pendingMutation,
           );
-    if (!await _isInboundPinSenderAuthorized(
-      chatId: normalizedChat,
-      chatType: chatType,
-      mutation: resolvedMutation,
-    )) {
-      return true;
-    }
     await _applyInboundPinMutation(
       chatId: normalizedChat,
       mutation: resolvedMutation,
@@ -18867,13 +18875,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         message: message,
         mutation: mutation,
       );
-      if (!await _isInboundPinSenderAuthorized(
-        chatId: message.chatId,
-        chatType: mutation.chatType,
-        mutation: resolvedMutation,
-      )) {
-        continue;
-      }
       await _applyInboundPinMutation(
         chatId: message.chatId,
         mutation: resolvedMutation,

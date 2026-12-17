@@ -1108,8 +1108,10 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   }
 
   @override
-  Future<List<String>?> _roomRetractionFeatures(String roomJid) async {
+  Future<List<String>?> _roomAuthorFeatures(String roomJid) async {
+    final epoch = lifecycleEpoch;
     final query = await _fetchRoomDiscoQuery(roomJid, requireRoomSender: true);
+    if (epoch != lifecycleEpoch) throw XmppAbortedException();
     if (query == null) return null;
     final features = [
       for (final child in query.findTags('feature'))
@@ -1127,19 +1129,38 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   }
 
   @override
-  bool _isInboundMessageMutationAuthorized(mox.MessageEvent event) {
+  bool _isInboundMessageMutationAuthorized(
+    mox.MessageEvent event, {
+    PinMessageMutationScope? pinScope,
+  }) {
     if (event.type != _messageTypeGroupchat) {
       return super._isInboundMessageMutationAuthorized(event);
     }
-    return _isGroupChatMutationAuthorized(event);
+    if (event.isFromMAM) return true;
+    final room = event.from.toBare().toString();
+    if (hasLeftRoom(room)) return false;
+    final occupant = roomStateFor(
+      room,
+    )?.occupantForSenderJid(event.from.toString());
+    if (occupant == null || !occupant.isPresent) return false;
+    if (pinScope != PinMessageMutationScope.own) return true;
+    return occupant.role.isParticipant ||
+        occupant.role.canManagePins ||
+        occupant.affiliation.isMember ||
+        occupant.affiliation.canManagePins;
   }
 
   @override
-  bool _isInboundPinMutationAuthorized(mox.MessageEvent event) {
-    if (event.type != _messageTypeGroupchat) {
-      return super._isInboundPinMutationAuthorized(event);
+  String? _delayedRoomOccupantId(mox.MessageEvent event) {
+    if (event.type != _messageTypeGroupchat ||
+        event.isFromMAM ||
+        event.get<mox.DelayedDeliveryData>() == null ||
+        event.from.resource.isEmpty ||
+        hasLeftRoom(event.from.toBare().toString())) {
+      return null;
     }
-    return _isGroupChatPinMutationAuthorized(event);
+    final occupant = event.get<RoomOccupantIdData>();
+    return occupant?.valid == true ? occupant?.id : null;
   }
 
   @override
@@ -1343,46 +1364,6 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     );
   }
 
-  @override
-  Future<bool> _isInboundPinSenderAuthorized({
-    required String chatId,
-    required ChatType chatType,
-    required _PendingInboundPinMutation mutation,
-  }) async {
-    if (chatType != ChatType.groupChat) {
-      return await super._isInboundPinSenderAuthorized(
-        chatId: chatId,
-        chatType: chatType,
-        mutation: mutation,
-      );
-    }
-    if (mutation.scope == PinMessageMutationScope.all ||
-        mutation.event.isFromMAM) {
-      return true;
-    }
-    final roomState = roomStateFor(chatId);
-    if (roomState != null) {
-      final occupant = _mucOccupantForSender(
-        mutation.event,
-        roomState: roomState,
-      );
-      if (occupant != null) {
-        return occupant.role.isParticipant ||
-            occupant.role.canManagePins ||
-            occupant.affiliation.isMember ||
-            occupant.affiliation.canManagePins;
-      }
-    }
-    return _isSelfPinMutation(mutation.event);
-  }
-
-  Occupant? _mucOccupantForSender(
-    mox.MessageEvent event, {
-    required RoomState roomState,
-  }) {
-    return roomState.occupantForSenderJid(event.from.toString());
-  }
-
   bool _mucPinClearAllSenderCanManagePins({
     required String senderJid,
     required RoomState? roomState,
@@ -1521,32 +1502,6 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       return null;
     }
     return sameNormalizedAddressValue(realJid, accountJid) ? accountJid : null;
-  }
-
-  bool _isGroupChatMutationAuthorized(mox.MessageEvent event) {
-    if (event.type != _messageTypeGroupchat) {
-      return true;
-    }
-    if (event.isFromMAM) {
-      return true;
-    }
-    final roomJid = event.from.toBare().toString();
-    if (hasLeftRoom(roomJid)) {
-      return false;
-    }
-    final RoomState? roomState = roomStateFor(roomJid);
-    if (roomState == null) {
-      return false;
-    }
-    final Occupant? occupant = _mucOccupantForSender(
-      event,
-      roomState: roomState,
-    );
-    return occupant?.isPresent ?? false;
-  }
-
-  bool _isGroupChatPinMutationAuthorized(mox.MessageEvent event) {
-    return _isGroupChatMutationAuthorized(event);
   }
 
   bool _isSelfPinMutation(mox.MessageEvent event) {
