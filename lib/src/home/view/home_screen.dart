@@ -858,11 +858,17 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (env.isDesktopPlatform)
-              AxiAppBar(
-                showTitle: false,
-                expandHeight: true,
-                startInset: spacing.s,
-                leading: header,
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final inset = _homeListInset(context, constraints.maxWidth);
+                  return AxiAppBar(
+                    showTitle: false,
+                    expandHeight: true,
+                    startInset: inset + spacing.s,
+                    endInset: inset + spacing.m,
+                    leading: header,
+                  );
+                },
               )
             else ...[
               Padding(
@@ -874,7 +880,7 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
               ),
               if (!env.usesMobileControls) const AxiModalEdgeDivider(),
             ],
-            Expanded(child: content),
+            Expanded(child: _HomeListArea(child: content)),
           ],
         ),
       ),

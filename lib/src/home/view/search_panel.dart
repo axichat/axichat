@@ -239,7 +239,6 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
                     border: Border(bottom: context.borderSide),
                   ),
                   child: _HomeListArea(
-                    tab: tab,
                     child: Padding(
                       padding: EdgeInsets.symmetric(
                         horizontal: spacing.m,

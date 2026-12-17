@@ -233,16 +233,7 @@ class _NexusScaffold extends StatelessWidget {
                   tabs: tabs,
                   active: active,
                 ),
-                Expanded(
-                  child: ListenableBuilder(
-                    listenable: controller,
-                    builder: (context, child) => _HomeListArea(
-                      tab: tabs[controller.index].id,
-                      child: child!,
-                    ),
-                    child: tabViews,
-                  ),
-                ),
+                Expanded(child: _HomeListArea(child: tabViews)),
                 bottomArea,
               ],
             ),
@@ -347,7 +338,6 @@ class _DraftsDestinationState extends State<DraftsDestination> {
         ),
         Expanded(
           child: _HomeListArea(
-            tab: widget.tab.id,
             child:
                 widget.navPlacement == NavPlacement.rail ||
                     EnvScope.of(context).isDesktopPlatform
@@ -367,30 +357,21 @@ class _DraftsDestinationState extends State<DraftsDestination> {
   );
 }
 
-double _homeListInset(BuildContext context, HomeTab? tab, double width) {
-  if (!const {
-        HomeTab.contacts,
-        HomeTab.drafts,
-        HomeTab.spam,
-        HomeTab.unknownSenders,
-      }.contains(tab) ||
-      !EnvScope.of(context).isDesktopPlatform) {
-    return 0;
-  }
-  return context.sizing.desktopColumnInset(width);
-}
+double _homeListInset(BuildContext context, double width) =>
+    EnvScope.of(context).isDesktopPlatform
+    ? context.sizing.desktopColumnInset(width)
+    : 0;
 
 class _HomeListArea extends StatelessWidget {
-  const _HomeListArea({required this.tab, required this.child});
+  const _HomeListArea({required this.child});
 
-  final HomeTab? tab;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) => Padding(
       padding: EdgeInsets.symmetric(
-        horizontal: _homeListInset(context, tab, constraints.maxWidth),
+        horizontal: _homeListInset(context, constraints.maxWidth),
       ),
       child: child,
     ),
@@ -553,8 +534,7 @@ class _NexusHeaderBody extends StatelessWidget {
         final filterWidth = showAccountFilter
             ? sizing.iconButtonTapTarget + spacing.xs
             : 0.0;
-        final inset =
-            spacing.m + _homeListInset(context, tab?.id, constraints.maxWidth);
+        final inset = spacing.m + _homeListInset(context, constraints.maxWidth);
         final toolbarSpace =
             constraints.maxWidth -
             inset * 2 -
@@ -852,7 +832,9 @@ class _NexusBottomArea extends StatelessWidget {
     if (selectedChats.isEmpty) {
       return const SizedBox.shrink();
     }
-    return ChatSelectionActionBar(selectedChats: selectedChats);
+    return _HomeListArea(
+      child: ChatSelectionActionBar(selectedChats: selectedChats),
+    );
   }
 }
 
