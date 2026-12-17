@@ -251,14 +251,14 @@ final class _LinkedXmppSession {
           const <mox.XmppManagerBase>[];
       _throwIfStopped();
       final presenceManager = _LinkedXmppPresenceManager();
-      bool isCurrentRosterStream() =>
+      bool isCurrentConnection() =>
           _phase != _LinkedXmppSessionPhase.stopped &&
           identical(_connection, connection) &&
           messageService.myJid == principalJid;
       _rosterState = LinkedXmppRosterStateManager(
         accountJid: account.accountJid,
         database: database,
-        isCurrent: isCurrentRosterStream,
+        isCurrent: isCurrentConnection,
       );
       await connection.registerManagers(<mox.XmppManagerBase>[
         _mamIngestionBarrier,
@@ -266,10 +266,10 @@ final class _LinkedXmppSession {
           mox.Identity(category: 'client', type: 'pc'),
         ]),
         XmppKeepAliveManager(),
-        XmppRosterManager(_rosterState, isCurrent: isCurrentRosterStream),
+        XmppRosterManager(_rosterState, isCurrent: isCurrentConnection),
         LinkedXmppBlockingManager(
-          streamEpoch: () =>
-              outboundConnection != null && messageService.myJid == principalJid
+          isCurrentConnection: isCurrentConnection,
+          streamEpoch: () => outboundConnection != null && isCurrentConnection()
               ? _negotiatedStreamEpoch
               : null,
           save: (jids) =>
