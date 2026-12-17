@@ -49,12 +49,12 @@ dependencies:
     git:
       url: https://gitlab.com/axichat/moxxmpp.git
       path: packages/moxxmpp
-      ref: v0.6.9
+      ref: v0.6.10
   moxxmpp_socket_tcp:
     git:
       url: https://gitlab.com/axichat/moxxmpp.git
       path: packages/moxxmpp_socket_tcp
-      ref: v0.6.9
+      ref: v0.6.10
   moxlib:
     git:
       url: https://gitlab.com/axichat/moxlib.git
