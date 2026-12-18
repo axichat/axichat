@@ -9974,6 +9974,14 @@ class AppLocalizationsDe extends AppLocalizations {
       'Verbunden; OMEMO nicht verfügbar';
 
   @override
+  String get linkedAccountCheckInternet =>
+      'Prüfe deine Internetverbindung und versuche es erneut.';
+
+  @override
+  String get linkedAccountReconnectPassword =>
+      'Gib dein Passwort ein, um die Verbindung wiederherzustellen.';
+
+  @override
   String get linkedXmppStatusConnectionFailed => 'Verbindung fehlgeschlagen';
 
   @override
@@ -10816,7 +10824,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get emailSetupTimeout =>
-      'Zeitüberschreitung beim Verbindungsversuch. Prüfe deine Einstellungen und versuche es erneut.';
+      'Zeitüberschreitung beim Verbindungsversuch. Prüfe deine Internetverbindung und die Servereinstellungen und versuche es erneut.';
 
   @override
   String get emailSetupCertificateError =>

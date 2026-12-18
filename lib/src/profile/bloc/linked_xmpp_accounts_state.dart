@@ -16,6 +16,7 @@ final class LinkedXmppAccountsState {
     required this.principalJid,
     required this.passwordPersistenceAvailable,
     this.accounts = const <LinkedXmppAccount>[],
+    this.connectionFailures = const <String, LinkedXmppAccountFailure>{},
     this.statuses = const <String, LinkedXmppAccountStatus>{},
     this.passwordPersistences = const <String, LinkedXmppPasswordPersistence>{},
     this.archiveDiscoveryPhases = const <String, LinkedXmppMamSyncPhase>{},
@@ -30,6 +31,7 @@ final class LinkedXmppAccountsState {
   final bool passwordPersistenceAvailable;
   final List<LinkedXmppAccount> accounts;
   final Map<String, LinkedXmppAccountStatus> statuses;
+  final Map<String, LinkedXmppAccountFailure> connectionFailures;
   final Map<String, LinkedXmppPasswordPersistence> passwordPersistences;
   final Map<String, LinkedXmppMamSyncPhase> archiveDiscoveryPhases;
   final LinkedXmppAccountOperation operation;
@@ -58,6 +60,7 @@ final class LinkedXmppAccountsState {
   LinkedXmppAccountsState copyWith({
     List<LinkedXmppAccount>? accounts,
     Map<String, LinkedXmppAccountStatus>? statuses,
+    Map<String, LinkedXmppAccountFailure>? connectionFailures,
     Map<String, LinkedXmppPasswordPersistence>? passwordPersistences,
     Map<String, LinkedXmppMamSyncPhase>? archiveDiscoveryPhases,
     LinkedXmppAccountOperation? operation,
@@ -71,6 +74,7 @@ final class LinkedXmppAccountsState {
     principalJid: principalJid,
     passwordPersistenceAvailable: passwordPersistenceAvailable,
     accounts: List<LinkedXmppAccount>.unmodifiable(accounts ?? this.accounts),
+    connectionFailures: connectionFailures ?? this.connectionFailures,
     statuses: Map<String, LinkedXmppAccountStatus>.unmodifiable(
       statuses ?? this.statuses,
     ),

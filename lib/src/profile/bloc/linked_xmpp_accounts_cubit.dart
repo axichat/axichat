@@ -24,8 +24,13 @@ class LinkedXmppAccountsCubit extends Cubit<LinkedXmppAccountsState> {
     _accountsSubscription = service
         .watchAccounts(principalJid)
         .listen((accounts) => emit(state.copyWith(accounts: accounts)));
-    _statusSubscription = service.statusStream.listen(
-      (statuses) => emit(state.copyWith(statuses: statuses)),
+    _statusSubscription = service.connectionStream.listen(
+      (snapshot) => emit(
+        state.copyWith(
+          statuses: snapshot.statuses,
+          connectionFailures: snapshot.failures,
+        ),
+      ),
     );
     _passwordPersistenceSubscription = service.passwordPersistenceStream.listen(
       (passwordPersistences) =>
@@ -39,7 +44,7 @@ class LinkedXmppAccountsCubit extends Cubit<LinkedXmppAccountsState> {
 
   final LinkedXmppAccountService _service;
   late final StreamSubscription<List<LinkedXmppAccount>> _accountsSubscription;
-  late final StreamSubscription<Map<String, LinkedXmppAccountStatus>>
+  late final StreamSubscription<LinkedXmppConnectionSnapshot>
   _statusSubscription;
   late final StreamSubscription<Map<String, LinkedXmppPasswordPersistence>>
   _passwordPersistenceSubscription;

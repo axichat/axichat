@@ -1424,7 +1424,8 @@ class EmailService {
       StreamController<ExternalEmailAccountsSnapshot>.broadcast(sync: true);
   ExternalEmailAccountsSnapshot _externalAccounts =
       ExternalEmailAccountsSnapshot.empty;
-  final Set<String> _externalAccountsRequiringAuthentication = <String>{};
+  final Map<String, ExternalEmailAccountFailure>
+  _externalAuthenticationFailures = {};
   final Map<String, ExternalEmailAccountFailure> _externalAccountFailures = {};
   final AsyncQueue _externalAccountQueue = AsyncQueue();
   _ExternalEmailAccountOperation? _externalAccountOperation;
@@ -3192,7 +3193,8 @@ class EmailService {
           throw ExternalEmailAccountFailure.unavailable;
         }
         committed = true;
-        _externalAccountsRequiringAuthentication.remove(normalizedAddress);
+        _externalAuthenticationFailures.remove(normalizedAddress);
+        _externalAccountFailures.remove(normalizedAddress);
         await _refreshStartupChatlistSnapshot(accountId: accountId);
         _scheduleExistingHistoryImportForAccount(
           accountId,
@@ -3290,7 +3292,8 @@ class EmailService {
         )) {
           return;
         }
-        _externalAccountsRequiringAuthentication.remove(binding.address);
+        _externalAuthenticationFailures.remove(binding.address);
+        _externalAccountFailures.remove(binding.address);
         final journal = await _readExistingHistoryImportJournal(
           scope: scope,
           accountId: binding.deltaAccountId,
@@ -3478,7 +3481,8 @@ class EmailService {
             binding.deltaAccountId,
           );
 
-          _externalAccountsRequiringAuthentication.remove(binding.address);
+          _externalAuthenticationFailures.remove(binding.address);
+          _externalAccountFailures.remove(binding.address);
         }, generation: generation);
       } on FileSystemException {
         throw ExternalEmailAccountFailure.unavailable;
@@ -3834,7 +3838,14 @@ class EmailService {
             DeltaAuthenticationOutcome.rejected) {
       return ExternalEmailAccountFailure.authentication;
     }
-    final text = error.message.toLowerCase();
+    return _externalConnectionFailure(error.message);
+  }
+
+  ExternalEmailAccountFailure _externalConnectionFailure(
+    String message, {
+    DeltaChatErrorCode? code,
+  }) {
+    final text = message.toLowerCase();
     if (text.contains('certificate') ||
         text.contains('unknown issuer') ||
         text.contains('tls handshake')) {
@@ -3849,7 +3860,8 @@ class EmailService {
     if (text.contains('timed out') || text.contains('timeout')) {
       return ExternalEmailAccountFailure.timeout;
     }
-    if (text.contains('dns') ||
+    if (code == DeltaChatErrorCode.network ||
+        text.contains('dns') ||
         text.contains('could not resolve') ||
         text.contains('failed to lookup') ||
         text.contains('name or service not known') ||
@@ -3931,7 +3943,7 @@ class EmailService {
 
   Future<void> _refreshExternalAccountsSnapshot() async {
     if (_databasePrefix == null || _databasePassphrase == null) {
-      _externalAccountsRequiringAuthentication.clear();
+      _externalAuthenticationFailures.clear();
       _externalAccounts = ExternalEmailAccountsSnapshot.empty;
       _publishExternalAccounts();
       return;
@@ -4048,9 +4060,15 @@ class EmailService {
         verifiedAddresses..removeAll(retired),
       );
     }
-    _externalAccountsRequiringAuthentication
-      ..addAll(requiringAuthentication)
-      ..removeAll(retired);
+    for (final address in requiringAuthentication) {
+      _externalAuthenticationFailures.putIfAbsent(
+        address,
+        () => ExternalEmailAccountFailure.missingPassword,
+      );
+    }
+    _externalAuthenticationFailures.removeWhere(
+      (address, _) => retired.contains(address),
+    );
     _externalAccountFailures.removeWhere(
       (address, _) => !coreAddresses.contains(address),
     );
@@ -4066,8 +4084,10 @@ class EmailService {
               (address) => ExternalEmailAccountSummary(
                 address: address,
                 settings: settingsByAddress[address]!,
-                status:
-                    _externalAccountsRequiringAuthentication.contains(address)
+                connectionFailure:
+                    _externalAuthenticationFailures[address] ??
+                    _externalAccountFailures[address],
+                status: _externalAuthenticationFailures.containsKey(address)
                     ? ExternalEmailAccountStatus.authenticationRequired
                     : statusByAddress[address]!,
               ),
@@ -5734,7 +5754,7 @@ class EmailService {
     _authenticatedNativeSessions.clear();
     _authenticationAttempts.clear();
     _externalAccounts = ExternalEmailAccountsSnapshot.empty;
-    _externalAccountsRequiringAuthentication.clear();
+    _externalAuthenticationFailures.clear();
     _externalAccountFailures.clear();
     _publishExternalAccounts();
   }
@@ -11644,7 +11664,8 @@ class EmailService {
           ),
         );
       } else {
-        _externalAccountsRequiringAuthentication.add(address);
+        _externalAuthenticationFailures[address] =
+            ExternalEmailAccountFailure.authentication;
         await _refreshExternalAccountsSnapshot();
       }
     }
@@ -11767,8 +11788,10 @@ class EmailService {
     final accountAddress = await _validatedDeltaAccountAddress(deltaAccountId);
     final principalAddress = _requiredPrincipalAddress();
     if (!sameNormalizedAddressValue(accountAddress, principalAddress)) {
-      _externalAccountFailures[accountAddress] =
-          ExternalEmailAccountFailure.configuration;
+      _externalAccountFailures[accountAddress] = _externalConnectionFailure(
+        exception.message,
+        code: exception.code,
+      );
       await _refreshExternalAccountsSnapshot();
       return;
     }

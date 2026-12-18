@@ -34,6 +34,17 @@ enum LinkedXmppAccountStatus {
   error,
 }
 
+final class LinkedXmppConnectionSnapshot {
+  LinkedXmppConnectionSnapshot(
+    Map<String, LinkedXmppAccountStatus> statuses,
+    Map<String, LinkedXmppAccountFailure> failures,
+  ) : statuses = Map.unmodifiable(statuses),
+      failures = Map.unmodifiable(failures);
+
+  final Map<String, LinkedXmppAccountStatus> statuses;
+  final Map<String, LinkedXmppAccountFailure> failures;
+}
+
 enum LinkedXmppPasswordPersistence {
   remembered,
   sessionOnly,
@@ -139,17 +150,15 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
       >{};
   final Map<String, LinkedXmppAccountStatus> _statuses =
       <String, LinkedXmppAccountStatus>{};
+  final Map<String, LinkedXmppAccountFailure> _connectionFailures = {};
   final Map<String, LinkedXmppPasswordPersistence> _passwordPersistences =
       <String, LinkedXmppPasswordPersistence>{};
   final Map<String, LinkedXmppMamSyncPhase> _archiveDiscoveryPhases =
       <String, LinkedXmppMamSyncPhase>{};
   final Map<String, _LinkedXmppHistorySession> _historySessions =
       <String, _LinkedXmppHistorySession>{};
-  final StreamController<Map<String, LinkedXmppAccountStatus>>
-  _statusController =
-      StreamController<Map<String, LinkedXmppAccountStatus>>.broadcast(
-        sync: true,
-      );
+  final _statusController =
+      StreamController<LinkedXmppConnectionSnapshot>.broadcast(sync: true);
   final StreamController<Map<String, LinkedXmppPasswordPersistence>>
   _passwordPersistenceController =
       StreamController<Map<String, LinkedXmppPasswordPersistence>>.broadcast(
@@ -172,9 +181,13 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
       Map<String, LinkedXmppAccountStatus>.unmodifiable(_statuses);
 
   Stream<Map<String, LinkedXmppAccountStatus>> get statusStream =>
+      connectionStream.map((snapshot) => snapshot.statuses);
+
+  Stream<LinkedXmppConnectionSnapshot> get connectionStream =>
       _replayingStateStream(
         source: _statusController.stream,
-        snapshot: () => statuses,
+        snapshot: () =>
+            LinkedXmppConnectionSnapshot(_statuses, _connectionFailures),
       );
 
   @override
@@ -743,7 +756,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
       ]).timeout(_LinkedXmppSession._connectTimeout);
       if (result.isType<mox.XmppError>()) {
         final error = result.get<mox.XmppError>();
-        throw LinkedXmppAccountException(_verificationFailure(error), error);
+        throw LinkedXmppAccountException(_connectionFailure(error), error);
       }
       if (!result.get<bool>()) {
         throw const LinkedXmppAccountException(
@@ -776,12 +789,12 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
     _ensureActivePrincipal(account.principalJid);
   }
 
-  LinkedXmppAccountFailure _verificationFailure(mox.XmppError error) {
+  static LinkedXmppAccountFailure _connectionFailure(mox.XmppError error) {
     if (_LinkedXmppSession._isAuthenticationError(error)) {
       return LinkedXmppAccountFailure.authentication;
     }
     if (error is mox.NegotiatorReturnedError) {
-      return _verificationFailure(error.error);
+      return _connectionFailure(error.error);
     }
     if (error is mox.TimeoutError) return LinkedXmppAccountFailure.timeout;
     if (error is mox.StartTLSFailedError ||
@@ -1352,7 +1365,11 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
           error.wrapped,
           stackTrace,
         );
-        _setStatus(account.accountJid, LinkedXmppAccountStatus.error);
+        _setStatus(
+          account.accountJid,
+          LinkedXmppAccountStatus.error,
+          failure: error.reason,
+        );
         continue;
       }
       if (password == null) {
@@ -1366,7 +1383,11 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
       );
       if (authenticationRejected) {
         await _stopSessionLocked(account.accountJid);
-        _setStatus(account.accountJid, LinkedXmppAccountStatus.needsPassword);
+        _setStatus(
+          account.accountJid,
+          LinkedXmppAccountStatus.needsPassword,
+          failure: LinkedXmppAccountFailure.authentication,
+        );
         continue;
       }
       if (!_foreground) {
@@ -1399,6 +1420,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
     final statusCount = _statuses.length;
     _statuses.removeWhere((accountJid, _) => !accountJids.contains(accountJid));
     if (_statuses.length != statusCount) {
+      _connectionFailures.removeWhere((jid, _) => !accountJids.contains(jid));
       _emitStatuses();
     }
     final passwordPersistenceCount = _passwordPersistences.length;
@@ -1422,7 +1444,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
     LinkedXmppAccount account,
     _LinkedXmppSession session,
   ) async {
-    var terminalStatus = LinkedXmppAccountStatus.error;
+    LinkedXmppAccountFailure? failure;
     try {
       await session.start();
     } on LinkedXmppAccountException catch (error, stackTrace) {
@@ -1436,8 +1458,8 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
           portOverride: account.portOverride,
           endpointSecurity: account.endpointSecurity,
         );
-        terminalStatus = LinkedXmppAccountStatus.needsPassword;
       }
+      failure = error.reason;
       _log.warning(
         'Linked XMPP account session failed (${error.reason.name}).',
         error.wrapped,
@@ -1447,7 +1469,13 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
       if (identical(_sessions[account.accountJid], session)) {
         _sessions.remove(account.accountJid);
         _discardHistorySessionsForAccount(account.accountJid);
-        _setStatus(account.accountJid, terminalStatus);
+        _setStatus(
+          account.accountJid,
+          failure == LinkedXmppAccountFailure.authentication
+              ? LinkedXmppAccountStatus.needsPassword
+              : LinkedXmppAccountStatus.error,
+          failure: failure,
+        );
         await session.close();
       }
     }
@@ -1540,6 +1568,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
       _historySessions.clear();
       _rejectedAuthenticationConfigurations.clear();
       _statuses.clear();
+      _connectionFailures.clear();
       _archiveDiscoveryPhases.clear();
       _principalJid = null;
       if (clearSessionPasswords) {
@@ -1707,9 +1736,19 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
     return LinkedXmppPasswordPersistence.unavailable;
   }
 
-  void _setStatus(String accountJid, LinkedXmppAccountStatus status) {
-    if (_statuses[accountJid] == status) {
+  void _setStatus(
+    String accountJid,
+    LinkedXmppAccountStatus status, {
+    LinkedXmppAccountFailure? failure,
+  }) {
+    if (_statuses[accountJid] == status &&
+        _connectionFailures[accountJid] == failure) {
       return;
+    }
+    if (failure == null) {
+      _connectionFailures.remove(accountJid);
+    } else {
+      _connectionFailures[accountJid] = failure;
     }
     _statuses[accountJid] = status;
     _emitStatuses();
@@ -1719,7 +1758,9 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
     if (_lifecycle == _LinkedXmppAccountLifecycle.closed) {
       return;
     }
-    _statusController.add(statuses);
+    _statusController.add(
+      LinkedXmppConnectionSnapshot(_statuses, _connectionFailures),
+    );
     _principalService.notifyLinkedBlockingAvailability();
   }
 
@@ -1751,13 +1792,13 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
     _archiveDiscoveryPhaseController.add(archiveDiscoveryPhases);
   }
 
-  Stream<Map<String, T>> _replayingStateStream<T>({
-    required Stream<Map<String, T>> source,
-    required Map<String, T> Function() snapshot,
+  Stream<T> _replayingStateStream<T>({
+    required Stream<T> source,
+    required T Function() snapshot,
   }) {
-    late final StreamController<Map<String, T>> controller;
-    StreamSubscription<Map<String, T>>? subscription;
-    controller = StreamController<Map<String, T>>(
+    late final StreamController<T> controller;
+    StreamSubscription<T>? subscription;
+    controller = StreamController<T>(
       sync: true,
       onListen: () {
         subscription = source.listen(

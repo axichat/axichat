@@ -16755,6 +16755,18 @@ abstract class AppLocalizations {
   /// **'Connected; OMEMO unavailable'**
   String get linkedXmppStatusEncryptionUnavailable;
 
+  /// No description provided for @linkedAccountCheckInternet.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your internet connection and try again.'**
+  String get linkedAccountCheckInternet;
+
+  /// No description provided for @linkedAccountReconnectPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your password to reconnect.'**
+  String get linkedAccountReconnectPassword;
+
   /// No description provided for @linkedXmppStatusConnectionFailed.
   ///
   /// In en, this message translates to:
@@ -18181,7 +18193,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailSetupTimeout.
   ///
   /// In en, this message translates to:
-  /// **'The connection attempt timed out. Check your settings and try again.'**
+  /// **'The connection timed out. Check your internet connection and server settings, then try again.'**
   String get emailSetupTimeout;
 
   /// No description provided for @emailSetupCertificateError.

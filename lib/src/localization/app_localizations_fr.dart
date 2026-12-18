@@ -10003,6 +10003,14 @@ class AppLocalizationsFr extends AppLocalizations {
       'Connecté ; OMEMO indisponible';
 
   @override
+  String get linkedAccountCheckInternet =>
+      'Vérifiez votre connexion Internet et réessayez.';
+
+  @override
+  String get linkedAccountReconnectPassword =>
+      'Saisissez votre mot de passe pour vous reconnecter.';
+
+  @override
   String get linkedXmppStatusConnectionFailed => 'Échec de la connexion';
 
   @override
@@ -10847,7 +10855,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get emailSetupTimeout =>
-      'Le délai de connexion a expiré. Vérifiez les paramètres et réessayez.';
+      'Le délai de connexion a expiré. Vérifiez votre connexion Internet et les paramètres du serveur, puis réessayez.';
 
   @override
   String get emailSetupCertificateError =>

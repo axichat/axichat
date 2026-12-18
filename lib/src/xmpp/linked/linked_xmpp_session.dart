@@ -341,10 +341,7 @@ final class _LinkedXmppSession {
         }
       } on TimeoutException catch (error, stackTrace) {
         Error.throwWithStackTrace(
-          LinkedXmppAccountException(
-            LinkedXmppAccountFailure.connection,
-            error,
-          ),
+          LinkedXmppAccountException(LinkedXmppAccountFailure.timeout, error),
           stackTrace,
         );
       }
@@ -473,9 +470,7 @@ final class _LinkedXmppSession {
       }
       if (event is mox.NonRecoverableErrorEvent) {
         throw LinkedXmppAccountException(
-          _isAuthenticationError(event.error)
-              ? LinkedXmppAccountFailure.authentication
-              : LinkedXmppAccountFailure.connection,
+          LinkedXmppAccountService._connectionFailure(event.error),
           event.error,
         );
       }

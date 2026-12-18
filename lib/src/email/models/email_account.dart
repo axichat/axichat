@@ -49,12 +49,30 @@ final class ExternalEmailAccountSummary extends Equatable {
   const ExternalEmailAccountSummary({
     required this.address,
     required this.status,
+    this.connectionFailure,
     this.settings = const ExternalEmailSettings.unconfigured(),
   });
 
   final String address;
   final ExternalEmailAccountStatus status;
+  final ExternalEmailAccountFailure? connectionFailure;
   final ExternalEmailSettings settings;
+
+  String? connectionGuidance(AppLocalizations l10n) => switch (status) {
+    ExternalEmailAccountStatus.offline => l10n.linkedAccountCheckInternet,
+    ExternalEmailAccountStatus.error => switch (connectionFailure) {
+      null ||
+      ExternalEmailAccountFailure.network => l10n.linkedAccountCheckInternet,
+      final failure => failure.resolve(l10n),
+    },
+    ExternalEmailAccountStatus.authenticationRequired =>
+      connectionFailure == ExternalEmailAccountFailure.authentication
+          ? l10n.externalEmailAccountAuthenticationFailed
+          : l10n.linkedAccountReconnectPassword,
+    ExternalEmailAccountStatus.configured ||
+    ExternalEmailAccountStatus.connecting ||
+    ExternalEmailAccountStatus.connected => null,
+  };
 
   String? connectionMessage(AppLocalizations l10n) {
     return switch (status) {
@@ -78,7 +96,12 @@ final class ExternalEmailAccountSummary extends Equatable {
   }
 
   @override
-  List<Object?> get props => <Object?>[address, status, settings];
+  List<Object?> get props => <Object?>[
+    address,
+    status,
+    settings,
+    connectionFailure,
+  ];
 }
 
 final class ExternalEmailAccountsSnapshot extends Equatable {

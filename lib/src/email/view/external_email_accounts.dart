@@ -212,6 +212,7 @@ class _ExternalEmailAccountStatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return AxiStatusChip(
       label: status.label(context.l10n),
+      maxLines: null,
       tone: switch (status) {
         ExternalEmailAccountStatus.connected => AxiStatusChipTone.success,
         ExternalEmailAccountStatus.authenticationRequired =>
@@ -663,7 +664,14 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                       autofillHints: const <String>[AutofillHints.username],
                     ),
                   ),
-                  if (_canCorrectAddress && widget.account != null)
+                  if (widget.account case final account? when !_creatingAccount)
+                    AxiAccountConnectionDetails(
+                      status: _ExternalEmailAccountStatusChip(
+                        status: account.status,
+                      ),
+                      guidance: account.connectionGuidance(context.l10n),
+                    ),
+                  if (_creatingAccount && widget.account != null)
                     Text(
                       context.l10n.historyCorrectAccountAddress,
                       style: context.textTheme.muted,
@@ -877,7 +885,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
             padding: EdgeInsets.symmetric(horizontal: spacing.m),
             child: Align(
               alignment: Alignment.centerRight,
-              child: AxiButton.destructive(
+              child: AxiButton.destructiveGhost(
                 loading:
                     action == ExternalEmailAccountAction.removing &&
                     actionAddress == account.address,

@@ -9249,6 +9249,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get linkedXmppStatusEncryptionUnavailable => '已连接；OMEMO 不可用';
 
   @override
+  String get linkedAccountCheckInternet => '请检查互联网连接后重试。';
+
+  @override
+  String get linkedAccountReconnectPassword => '请输入密码以重新连接。';
+
+  @override
   String get linkedXmppStatusConnectionFailed => '连接失败';
 
   @override
@@ -10038,7 +10044,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailSetupNetworkError => '无法连接邮件服务器。请检查网络和服务器设置后重试。';
 
   @override
-  String get emailSetupTimeout => '连接尝试超时。请检查设置后重试。';
+  String get emailSetupTimeout => '连接超时。请检查互联网连接和服务器设置后重试。';
 
   @override
   String get emailSetupCertificateError => '无法验证服务器的安全连接。请向服务商确认服务器名称及证书。';
@@ -19770,6 +19776,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get linkedXmppStatusEncryptionUnavailable => '已連線；OMEMO 無法使用';
 
   @override
+  String get linkedAccountCheckInternet => '請檢查互聯網連線後再試。';
+
+  @override
+  String get linkedAccountReconnectPassword => '請輸入密碼以重新連線。';
+
+  @override
   String get linkedXmppStatusConnectionFailed => '連線失敗';
 
   @override
@@ -20559,7 +20571,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailSetupNetworkError => '無法連接郵件伺服器。請檢查網絡及伺服器設定後重試。';
 
   @override
-  String get emailSetupTimeout => '連線嘗試逾時。請檢查設定後重試。';
+  String get emailSetupTimeout => '連線逾時。請檢查互聯網連線及伺服器設定後再試。';
 
   @override
   String get emailSetupCertificateError => '無法驗證伺服器的安全連線。請向供應商確認伺服器名稱及憑證。';

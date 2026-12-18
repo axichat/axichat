@@ -9786,6 +9786,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Connected; OMEMO unavailable';
 
   @override
+  String get linkedAccountCheckInternet =>
+      'Check your internet connection and try again.';
+
+  @override
+  String get linkedAccountReconnectPassword =>
+      'Enter your password to reconnect.';
+
+  @override
   String get linkedXmppStatusConnectionFailed => 'Connection failed';
 
   @override
@@ -10618,7 +10626,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emailSetupTimeout =>
-      'The connection attempt timed out. Check your settings and try again.';
+      'The connection timed out. Check your internet connection and server settings, then try again.';
 
   @override
   String get emailSetupCertificateError =>

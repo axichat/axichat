@@ -70,16 +70,41 @@ class AxiAccountStatusLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final spacing = context.spacing;
-    return OverflowBar(
-      alignment: MainAxisAlignment.spaceBetween,
-      spacing: spacing.s,
-      overflowSpacing: spacing.xs,
-      overflowAlignment: OverflowBarAlignment.start,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: context.spacing.xs,
       children: [
         Text(address, style: context.textTheme.accountLabel),
         status,
       ],
+    );
+  }
+}
+
+class AxiAccountConnectionDetails extends StatelessWidget {
+  const AxiAccountConnectionDetails({
+    super.key,
+    required this.status,
+    required this.guidance,
+  });
+
+  final Widget status;
+  final String? guidance;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: context.spacing.xs,
+        children: [
+          status,
+          if (guidance case final message?)
+            Text(message, style: context.textTheme.supporting),
+        ],
+      ),
     );
   }
 }

@@ -539,6 +539,19 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                     preferredDomains: linkedAccountDomains,
                   ),
                 ),
+                if (widget.account case final account?)
+                  AxiAccountConnectionDetails(
+                    status: _LinkedXmppStatusChip(status: widget.status),
+                    guidance:
+                        widget.state.failedOperation ==
+                                LinkedXmppAccountOperation.changingEnabled &&
+                            _failure != null
+                        ? _failure!.label(context.l10n)
+                        : widget.status?.guidance(
+                            context.l10n,
+                            widget.state.connectionFailures[account.accountJid],
+                          ),
+                  ),
                 _LinkedXmppFieldLabel(
                   label: context.l10n.authPassword,
                   child: PasswordInput(
@@ -730,45 +743,28 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                 horizontal: spacing.m,
                 vertical: spacing.s,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: spacing.xs,
+              child: OverflowBar(
+                alignment: MainAxisAlignment.spaceBetween,
+                overflowAlignment: OverflowBarAlignment.start,
+                spacing: spacing.s,
+                overflowSpacing: spacing.s,
                 children: [
-                  OverflowBar(
-                    alignment: MainAxisAlignment.spaceBetween,
-                    overflowAlignment: OverflowBarAlignment.start,
-                    spacing: spacing.s,
-                    overflowSpacing: spacing.s,
-                    children: [
-                      _LinkedXmppEnableControl(
-                        enabled: account.enabled,
-                        pending: widget.state.operationIsFor(
-                          LinkedXmppAccountOperation.changingEnabled,
-                          account.accountJid,
-                        ),
-                        onChanged: widget.state.busy ? null : _setEnabled,
-                      ),
-                      AxiButton.destructive(
-                        loading: widget.state.operationIsFor(
-                          LinkedXmppAccountOperation.removing,
-                          account.accountJid,
-                        ),
-                        onPressed: widget.state.busy ? null : _remove,
-                        child: Text(context.l10n.commonRemove),
-                      ),
-                    ],
-                  ),
-                  _LinkedXmppStatusChip(status: widget.status),
-                  if (_failure case final error?
-                      when widget.state.failedOperation ==
-                          LinkedXmppAccountOperation.changingEnabled)
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        error.label(context.l10n),
-                        style: context.textTheme.error,
-                      ),
+                  _LinkedXmppEnableControl(
+                    enabled: account.enabled,
+                    pending: widget.state.operationIsFor(
+                      LinkedXmppAccountOperation.changingEnabled,
+                      account.accountJid,
                     ),
+                    onChanged: widget.state.busy ? null : _setEnabled,
+                  ),
+                  AxiButton.destructiveGhost(
+                    loading: widget.state.operationIsFor(
+                      LinkedXmppAccountOperation.removing,
+                      account.accountJid,
+                    ),
+                    onPressed: widget.state.busy ? null : _remove,
+                    child: Text(context.l10n.commonRemove),
+                  ),
                 ],
               ),
             ),
@@ -851,6 +847,20 @@ extension LinkedXmppAccountStatusPresentation on LinkedXmppAccountStatus {
       l10n.linkedXmppStatusEncryptionUnavailable,
     LinkedXmppAccountStatus.error => l10n.linkedXmppStatusConnectionFailed,
   };
+
+  String? guidance(AppLocalizations l10n, LinkedXmppAccountFailure? failure) =>
+      switch (this) {
+        LinkedXmppAccountStatus.needsPassword =>
+          failure == LinkedXmppAccountFailure.authentication
+              ? l10n.linkedXmppCredentialsRejected
+              : l10n.linkedAccountReconnectPassword,
+        LinkedXmppAccountStatus.error => switch (failure) {
+          null || LinkedXmppAccountFailure.connection =>
+            l10n.linkedAccountCheckInternet,
+          _ => failure.label(l10n),
+        },
+        _ => null,
+      };
 
   AxiStatusChipTone get tone => switch (this) {
     LinkedXmppAccountStatus.connected => AxiStatusChipTone.success,
