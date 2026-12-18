@@ -861,10 +861,6 @@ String? _autocryptPublicKeyFromHeaders(
   if (headers == null || headers.trim().isEmpty) {
     return null;
   }
-  final expected = normalizedAddressValue(expectedAddress);
-  if (expected == null || expected.isEmpty) {
-    return null;
-  }
   final unfolded = <String>[];
   String? current;
   for (final rawLine
@@ -881,7 +877,9 @@ String? _autocryptPublicKeyFromHeaders(
   if (current != null) {
     unfolded.add(current);
   }
-  for (final line in unfolded.reversed) {
+  Uint8List? keyBytes;
+  for (final line in unfolded) {
+    if (line.isEmpty) break;
     final separatorIndex = line.indexOf(':');
     if (separatorIndex <= 0) {
       continue;
@@ -889,45 +887,59 @@ String? _autocryptPublicKeyFromHeaders(
     if (line.substring(0, separatorIndex).trim().toLowerCase() != 'autocrypt') {
       continue;
     }
-    final attributes = <String, String>{};
-    for (final part in line.substring(separatorIndex + 1).split(';')) {
-      final valueSeparatorIndex = part.indexOf('=');
-      if (valueSeparatorIndex <= 0) {
-        continue;
-      }
-      final name = part.substring(0, valueSeparatorIndex).trim().toLowerCase();
-      var value = part.substring(valueSeparatorIndex + 1).trim();
-      if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
-        value = value.substring(1, value.length - 1).replaceAll(r'\"', '"');
-      }
-      attributes[name] = value;
-    }
-    if (normalizedAddressValue(attributes['addr'] ?? '') != expected) {
-      continue;
-    }
-    final keydata = attributes['keydata']?.replaceAll(RegExp(r'\s+'), '');
-    if (keydata == null || keydata.isEmpty) {
-      continue;
-    }
-    final Uint8List keyBytes;
-    try {
-      keyBytes = base64.decode(keydata);
-    } on FormatException {
-      continue;
-    }
-    final encoded = base64.encode(keyBytes);
-    final wrapped = <String>[];
-    for (var index = 0; index < encoded.length; index += 64) {
-      final end = index + 64 > encoded.length ? encoded.length : index + 64;
-      wrapped.add(encoded.substring(index, end));
-    }
-    final checksum = _openPgpArmorChecksum(keyBytes);
-    return '-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n'
-        '${wrapped.join('\n')}\n'
-        '=$checksum\n'
-        '-----END PGP PUBLIC KEY BLOCK-----\n';
+    final candidate = _autocryptKeyData(
+      line.substring(separatorIndex + 1),
+      expectedAddress,
+    );
+    if (candidate == null) continue;
+    if (keyBytes != null) return null;
+    keyBytes = candidate;
   }
-  return null;
+  if (keyBytes == null) return null;
+  final encoded = base64.encode(keyBytes);
+  final wrapped = <String>[];
+  for (var index = 0; index < encoded.length; index += 64) {
+    wrapped.add(encoded.substring(index, min(index + 64, encoded.length)));
+  }
+  final checksum = _openPgpArmorChecksum(keyBytes);
+  return '-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n'
+      '${wrapped.join('\n')}\n'
+      '=$checksum\n'
+      '-----END PGP PUBLIC KEY BLOCK-----\n';
+}
+
+Uint8List? _autocryptKeyData(String header, String expectedAddress) {
+  final attributes = <String, String>{};
+  for (final part in header.split(';')) {
+    if (part.trim().isEmpty) continue;
+    if (attributes.containsKey('keydata')) return null;
+    final separator = part.indexOf('=');
+    final name = (separator < 0 ? part : part.substring(0, separator))
+        .trim()
+        .toLowerCase();
+    if (attributes.containsKey(name)) return null;
+    if (!name.startsWith('_') &&
+        (separator <= 0 ||
+            !const {'addr', 'prefer-encrypt', 'keydata'}.contains(name))) {
+      return null;
+    }
+    var value = part.substring(separator + 1).trim();
+    if (value.startsWith('"')) {
+      if (value.length < 2 || !value.endsWith('"')) return null;
+      value = value.substring(1, value.length - 1).replaceAll(r'\"', '"');
+    }
+    attributes[name] = value;
+  }
+  if (normalizedAddressValue(attributes['addr']) != expectedAddress) {
+    return null;
+  }
+  final keydata = attributes['keydata']?.replaceAll(RegExp(r'\s+'), '');
+  if (keydata == null || keydata.isEmpty) return null;
+  try {
+    return base64.decode(keydata);
+  } on FormatException {
+    return null;
+  }
 }
 
 String _openPgpArmorChecksum(Uint8List bytes) {
@@ -3344,16 +3356,36 @@ class DeltaEventConsumer {
             true) {
       return;
     }
-    final contactAddress = normalizedAddressValue(chat.peerJid);
-    if (contactAddress == null || contactAddress.isEmpty) {
+    final contactAddress = normalizedAddressValue(
+      validatedEmailAddress(chat.peerJid),
+    );
+    if (contactAddress == null) {
       return;
     }
-    final headers = await _core.getMessageMimeHeaders(msg.id);
-    final publicKey = _autocryptPublicKeyFromHeaders(
-      headers,
-      expectedAddress: contactAddress,
-    );
-    if (publicKey == null) {
+    final String? publicKey;
+    try {
+      final headers = await _core
+          .getMessageMimeHeaders(msg.id)
+          .timeout(const Duration(seconds: 15));
+      publicKey = _autocryptPublicKeyFromHeaders(
+        headers,
+        expectedAddress: contactAddress,
+      );
+      if (publicKey == null) return;
+      final recipients = await _core
+          .getMessageOriginalRecipients(msg.id)
+          .timeout(const Duration(seconds: 15));
+      if (!sameNormalizedAddressValue(recipients?.from, contactAddress) ||
+          selfAddress != normalizedAddressValue(_selfJidProvider?.call())) {
+        return;
+      }
+    } on EmailDeltaWorkerRuntimeException {
+      return;
+    } on DeltaSafeException {
+      return;
+    } on TimeoutException {
+      return;
+    } on FormatException {
       return;
     }
     final learnedKey = '$_deltaAccountId:$contactAddress:$publicKey';
