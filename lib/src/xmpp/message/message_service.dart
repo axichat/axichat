@@ -7067,6 +7067,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (peerJid == null) {
       return LinkedXmppIngestionOutcome.protocolOnly;
     }
+    final isGroupChat = event.type == _messageTypeGroupchat;
+    final chatType = isGroupChat ? ChatType.groupChat : ChatType.chat;
+    final retract = event.get<mox.MessageRetractionData>();
+    final retraction = retract == null
+        ? null
+        : (
+            id: retract.id,
+            realJid: _senderRealJidForInboundMessageEvent(
+              event,
+              chatType: chatType,
+            ),
+            requiresOccupantId: !_isInboundMessageMutationAuthorized(event),
+          );
     final pin = isPrincipalAccount ? _prepareInboundPin(event, peerJid) : null;
     if (await _isBlockedInboundSender(event, accountJid)) {
       return LinkedXmppIngestionOutcome.protocolOnly;
@@ -7103,9 +7116,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       accountJid: accountJid,
       peerJid: peerJid,
       event: event,
-      chatType: event.type == _messageTypeGroupchat
-          ? ChatType.groupChat
-          : ChatType.chat,
+      chatType: chatType,
     );
     if (chat == null) {
       if (isPrincipalAccount) await _acknowledgeMessage(event);
@@ -7140,13 +7151,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       };
     }
 
-    final isGroupChat = event.type == _messageTypeGroupchat;
-    final chatType = isGroupChat ? ChatType.groupChat : ChatType.chat;
     if (normalizeWireMessageReferenceValue(event.id) == null) {
       final outcome = await _handleInboundConversationControls(
         event,
         accountJid: accountJid,
         chat: chat,
+        retraction: retraction,
         pin: pin,
         archiveEpoch: archiveEpoch,
       );
@@ -7322,6 +7332,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       event,
       accountJid: accountJid,
       chat: chat,
+      retraction: retraction,
       pin: pin,
       archiveEpoch: archiveEpoch,
     );
@@ -7473,6 +7484,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     mox.MessageEvent event, {
     required String accountJid,
     required Chat chat,
+    required ({String id, String? realJid, bool requiresOccupantId})?
+    retraction,
     required _PendingInboundPinMutation? pin,
     required int? archiveEpoch,
   }) async {
@@ -7496,6 +7509,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       event,
       accountJid: accountJid,
       chatId: chatId,
+      retraction: retraction,
     );
     if (retractionDisposition.consumesEvent) {
       return switch (retractionDisposition) {
@@ -18491,24 +18505,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     mox.MessageEvent event, {
     required String accountJid,
     required String chatId,
+    required ({String id, String? realJid, bool requiresOccupantId})?
+    retraction,
   }) async {
-    final retraction = event.extensions.get<mox.MessageRetractionData>();
     if (retraction == null) return _InboundMutationDisposition.notMutation;
     if (normalizeWireMessageReferenceValue(retraction.id) == null) {
       return _InboundMutationDisposition.permanentlyRejected;
     }
-    final requiresOccupantId = !_isInboundMessageMutationAuthorized(event);
-    if (requiresOccupantId && _delayedRoomOccupantId(event) == null) {
+    if (retraction.requiresOccupantId &&
+        _delayedRoomOccupantId(event) == null) {
       _log.warning(_mucMutationRejectedLog);
       return _InboundMutationDisposition.permanentlyRejected;
     }
 
-    final actorRealJid = _senderRealJidForInboundMessageEvent(
-      event,
-      chatType: event.type == _messageTypeGroupchat
-          ? ChatType.groupChat
-          : ChatType.chat,
-    );
     final isRoom = event.type == _messageTypeGroupchat;
     final sender = isRoom
         ? event.from.toString()
@@ -18527,13 +18536,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       chatId: chatId,
       referenceId: retraction.id,
       sender: sender,
-      realJid: actorRealJid,
+      realJid: retraction.realJid,
       wireOccupant: evidence?.id,
       legacyWire: event.get<LegacyOriginRetraction>() != null,
       room: isRoom,
       features: features,
     );
-    if (requiresOccupantId &&
+    if (retraction.requiresOccupantId &&
         (request.awaitsRoomDiscovery ||
             request.occupantId == null ||
             request.legacyOrigin)) {
