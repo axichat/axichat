@@ -1143,7 +1143,10 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       room,
     )?.occupantForSenderJid(event.from.toString());
     if (occupant == null || !occupant.isPresent) return false;
-    if (pinScope != PinMessageMutationScope.own) return true;
+    if (pinScope == null) return true;
+    if (pinScope == PinMessageMutationScope.all) {
+      return occupant.role.canManagePins || occupant.affiliation.canManagePins;
+    }
     return occupant.role.isParticipant ||
         occupant.role.canManagePins ||
         occupant.affiliation.isMember ||
