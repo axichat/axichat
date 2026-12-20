@@ -595,22 +595,26 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
   Future<void> _saveAvailableReminderPreferences(
     Emitter<MeetingState> emit,
   ) async {
-    final pending = Map<String, ReminderPreferences>.from(
-      state.pendingReminderPreferences,
-    );
-    final edits = <MeetingReminderPreferencesChanged>[];
-    for (final entry in state.pendingReminderPreferences.entries) {
-      if (state.meetingForKey(entry.key) == null) continue;
-      pending.remove(entry.key);
-      edits.add(
-        MeetingReminderPreferencesChanged(
-          meetingKey: entry.key,
-          reminders: entry.value,
-        ),
-      );
+    final pending = state.pendingReminderPreferences;
+    if (pending.isEmpty) return;
+    final remaining = Map<String, ReminderPreferences>.of(pending);
+    for (final meeting in state.allMeetings) {
+      remaining.remove(meeting.key.value);
+      if (remaining.isEmpty) break;
     }
-    if (edits.isEmpty) return;
-    emit(state.copyWith(pendingReminderPreferences: Map.unmodifiable(pending)));
+    if (remaining.length == pending.length) return;
+
+    final edits = [
+      for (final entry in pending.entries)
+        if (!remaining.containsKey(entry.key))
+          MeetingReminderPreferencesChanged(
+            meetingKey: entry.key,
+            reminders: entry.value,
+          ),
+    ];
+    emit(
+      state.copyWith(pendingReminderPreferences: Map.unmodifiable(remaining)),
+    );
     await Future.wait([
       for (final edit in edits) _saveReminderPreferences(edit, emit),
     ]);

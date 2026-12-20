@@ -17,8 +17,9 @@ class DemoCalendar {
   static CalendarModel franklin({required DateTime anchor}) {
     final weekStart = _startOfWeek(anchor);
 
+    final week = _scheduledWeekTasks(weekStart);
     final tasks = <CalendarTask>[
-      ..._scheduledWeekTasks(weekStart),
+      ...week.tasks,
       ..._unscheduledTasks(),
       ..._reminderTasks(weekStart),
     ];
@@ -33,9 +34,7 @@ class DemoCalendar {
       model = model.addDayEvent(event);
     }
 
-    model = _attachCriticalPaths(model);
-
-    return model;
+    return _attachCriticalPath(model, week.pathTaskIds);
   }
 }
 
@@ -110,7 +109,9 @@ DateTime _atWeekdayTime(
   return DateTime(day.year, day.month, day.day, hour, minute);
 }
 
-List<CalendarTask> _scheduledWeekTasks(DateTime weekStart) {
+({List<CalendarTask> tasks, List<String> pathTaskIds}) _scheduledWeekTasks(
+  DateTime weekStart,
+) {
   const printingHouse = 'Market Street Studio Hub';
   const postOffice = 'Philadelphia Shipping Office';
   const workshop = 'Workshop';
@@ -123,31 +124,31 @@ List<CalendarTask> _scheduledWeekTasks(DateTime weekStart) {
     startOffsets: <Duration>[_demoReminderLeadShort, _demoReminderLeadMedium],
   );
 
-  final tasks = <CalendarTask>[];
+  final pathTaskIds = <String>[];
+  CalendarTask publishingStep(CalendarTask task) {
+    pathTaskIds.add(task.id);
+    return task;
+  }
 
-  tasks
-    ..add(
-      _scheduledTask(
-        title: 'Rise & plan the day (priorities)',
-        scheduledTime: _atWeekdayTime(weekStart, 0, hour: 5, minute: 10),
-        duration: const Duration(minutes: 25),
-        priority: TaskPriority.important,
-        reminders: startReminder,
-        checklist: const <TaskChecklistItem>[
-          TaskChecklistItem(id: 'virtue', label: 'Select focus for the day'),
-          TaskChecklistItem(id: 'top3', label: 'Write top 3 intentions'),
-        ],
-      ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Breakfast & reading',
-        scheduledTime: _atWeekdayTime(weekStart, 0, hour: 6, minute: 0),
-        duration: const Duration(minutes: 45),
-        location: 'Home',
-      ),
-    )
-    ..add(
+  final tasks = <CalendarTask>[
+    _scheduledTask(
+      title: 'Rise & plan the day (priorities)',
+      scheduledTime: _atWeekdayTime(weekStart, 0, hour: 5, minute: 10),
+      duration: const Duration(minutes: 25),
+      priority: TaskPriority.important,
+      reminders: startReminder,
+      checklist: const <TaskChecklistItem>[
+        TaskChecklistItem(id: 'virtue', label: 'Select focus for the day'),
+        TaskChecklistItem(id: 'top3', label: 'Write top 3 intentions'),
+      ],
+    ),
+    _scheduledTask(
+      title: 'Breakfast & reading',
+      scheduledTime: _atWeekdayTime(weekStart, 0, hour: 6, minute: 0),
+      duration: const Duration(minutes: 45),
+      location: 'Home',
+    ),
+    publishingStep(
       _scheduledTask(
         title: 'Morning inbox & followups',
         scheduledTime: _atWeekdayTime(weekStart, 0, hour: 8, minute: 5),
@@ -161,8 +162,8 @@ List<CalendarTask> _scheduledWeekTasks(DateTime weekStart) {
           TaskChecklistItem(id: 'plan', label: "Set today's priorities"),
         ],
       ),
-    )
-    ..add(
+    ),
+    publishingStep(
       _scheduledTask(
         title: 'Publishing block: newsletter edits & revisions',
         scheduledTime: _atWeekdayTime(weekStart, 0, hour: 9, minute: 30),
@@ -175,257 +176,203 @@ List<CalendarTask> _scheduledWeekTasks(DateTime weekStart) {
           TaskChecklistItem(id: 'proof', label: 'Review & correct'),
         ],
       ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Coffee break',
-        scheduledTime: _atWeekdayTime(weekStart, 0, hour: 10, minute: 55),
-        duration: const Duration(minutes: 15),
-        location: printingHouse,
-      ).copyWith(isCompleted: true),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Walk to store (fresh supplies)',
-        scheduledTime: _atWeekdayTime(weekStart, 0, hour: 12, minute: 10),
-        duration: const Duration(minutes: 35),
-        location: 'Market',
+    ),
+    _scheduledTask(
+      title: 'Coffee break',
+      scheduledTime: _atWeekdayTime(weekStart, 0, hour: 10, minute: 55),
+      duration: const Duration(minutes: 15),
+      location: printingHouse,
+    ).copyWith(isCompleted: true),
+    _scheduledTask(
+      title: 'Walk to store (fresh supplies)',
+      scheduledTime: _atWeekdayTime(weekStart, 0, hour: 12, minute: 10),
+      duration: const Duration(minutes: 35),
+      location: 'Market',
+    ),
+    _scheduledTask(
+      title: 'Shipments & deliveries',
+      scheduledTime: _atWeekdayTime(weekStart, 0, hour: 13, minute: 20),
+      duration: const Duration(minutes: 50),
+      location: postOffice,
+      priority: TaskPriority.urgent,
+    ),
+    _scheduledTask(
+      title: 'Prototypes & notes (hardware)',
+      scheduledTime: _atWeekdayTime(weekStart, 0, hour: 15, minute: 5),
+      duration: const Duration(minutes: 80),
+      location: workshop,
+    ),
+    _scheduledTask(
+      title: 'Evening messages (friends & clients)',
+      scheduledTime: _atWeekdayTime(weekStart, 0, hour: 19, minute: 10),
+      duration: const Duration(minutes: 60),
+      location: 'Home',
+    ),
+    _scheduledTask(
+      title: 'Reflection & journal',
+      scheduledTime: _atWeekdayTime(weekStart, 0, hour: 21, minute: 40),
+      duration: const Duration(minutes: 20),
+      location: 'Home',
+    ),
+    _scheduledTask(
+      title: 'Early workshop: tools & prep',
+      scheduledTime: _atWeekdayTime(
+        weekStart,
+        tuesdayOffset,
+        hour: 7,
+        minute: 0,
       ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Shipments & deliveries',
-        scheduledTime: _atWeekdayTime(weekStart, 0, hour: 13, minute: 20),
-        duration: const Duration(minutes: 50),
-        location: postOffice,
-        priority: TaskPriority.urgent,
+      duration: const Duration(minutes: 55),
+      location: workshop,
+    ),
+    _scheduledTask(
+      title: 'Appointments & check-ins',
+      scheduledTime: _atWeekdayTime(
+        weekStart,
+        tuesdayOffset,
+        hour: 8,
+        minute: 40,
       ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Prototypes & notes (hardware)',
-        scheduledTime: _atWeekdayTime(weekStart, 0, hour: 15, minute: 5),
-        duration: const Duration(minutes: 80),
-        location: workshop,
+      duration: const Duration(minutes: 50),
+      location: printingHouse,
+    ),
+    _scheduledTask(
+      title: 'Committee meeting: product improvements',
+      scheduledTime: _atWeekdayTime(
+        weekStart,
+        tuesdayOffset,
+        hour: 9,
+        minute: 30,
       ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Evening messages (friends & clients)',
-        scheduledTime: _atWeekdayTime(weekStart, 0, hour: 19, minute: 10),
-        duration: const Duration(minutes: 60),
-        location: 'Home',
+      duration: const Duration(minutes: 90),
+      location: 'Main Office',
+      priority: TaskPriority.urgent,
+    ),
+    _scheduledTask(
+      title: 'Client request: campaign brochure',
+      scheduledTime: _atWeekdayTime(
+        weekStart,
+        tuesdayOffset,
+        hour: 10,
+        minute: 0,
       ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Reflection & journal',
-        scheduledTime: _atWeekdayTime(weekStart, 0, hour: 21, minute: 40),
-        duration: const Duration(minutes: 20),
-        location: 'Home',
+      duration: const Duration(minutes: 45),
+      location: printingHouse,
+      priority: TaskPriority.urgent,
+    ),
+    _scheduledTask(
+      title: 'Publishing block: layout pass & proofs',
+      scheduledTime: _atWeekdayTime(
+        weekStart,
+        tuesdayOffset,
+        hour: 11,
+        minute: 15,
       ),
-    );
-
-  tasks
-    ..add(
-      _scheduledTask(
-        title: 'Early workshop: tools & prep',
-        scheduledTime: _atWeekdayTime(
-          weekStart,
-          tuesdayOffset,
-          hour: 7,
-          minute: 0,
-        ),
-        duration: const Duration(minutes: 55),
-        location: workshop,
+      duration: const Duration(minutes: 105),
+      location: printingHouse,
+      priority: TaskPriority.important,
+    ),
+    _scheduledTask(
+      title: 'Teammates: instruction & review',
+      scheduledTime: _atWeekdayTime(
+        weekStart,
+        tuesdayOffset,
+        hour: 14,
+        minute: 0,
       ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Appointments & check-ins',
-        scheduledTime: _atWeekdayTime(
-          weekStart,
-          tuesdayOffset,
-          hour: 8,
-          minute: 40,
-        ),
-        duration: const Duration(minutes: 50),
-        location: printingHouse,
+      duration: const Duration(minutes: 70),
+      location: workshop,
+      priority: TaskPriority.important,
+    ),
+    _scheduledTask(
+      title: 'Research block: acquire new references',
+      scheduledTime: _atWeekdayTime(
+        weekStart,
+        tuesdayOffset,
+        hour: 15,
+        minute: 10,
       ),
-    )
-    ..addAll(<CalendarTask>[
-      _scheduledTask(
-        title: 'Committee meeting: product improvements',
-        scheduledTime: _atWeekdayTime(
-          weekStart,
-          tuesdayOffset,
-          hour: 9,
-          minute: 30,
-        ),
-        duration: const Duration(minutes: 90),
-        location: 'Main Office',
-        priority: TaskPriority.urgent,
+      duration: const Duration(minutes: 60),
+      location: 'Research Team Room',
+      priority: TaskPriority.important,
+    ),
+    _scheduledTask(
+      title: 'Dinner with friends',
+      scheduledTime: _atWeekdayTime(
+        weekStart,
+        tuesdayOffset,
+        hour: 18,
+        minute: 30,
       ),
-      _scheduledTask(
-        title: 'Client request: campaign brochure',
-        scheduledTime: _atWeekdayTime(
-          weekStart,
-          tuesdayOffset,
-          hour: 10,
-          minute: 0,
-        ),
-        duration: const Duration(minutes: 45),
-        location: printingHouse,
-        priority: TaskPriority.urgent,
-      ),
-    ])
-    ..add(
-      _scheduledTask(
-        title: 'Publishing block: layout pass & proofs',
-        scheduledTime: _atWeekdayTime(
-          weekStart,
-          tuesdayOffset,
-          hour: 11,
-          minute: 15,
-        ),
-        duration: const Duration(minutes: 105),
-        location: printingHouse,
-        priority: TaskPriority.important,
-      ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Teammates: instruction & review',
-        scheduledTime: _atWeekdayTime(
-          weekStart,
-          tuesdayOffset,
-          hour: 14,
-          minute: 0,
-        ),
-        duration: const Duration(minutes: 70),
-        location: workshop,
-        priority: TaskPriority.important,
-      ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Research block: acquire new references',
-        scheduledTime: _atWeekdayTime(
-          weekStart,
-          tuesdayOffset,
-          hour: 15,
-          minute: 10,
-        ),
-        duration: const Duration(minutes: 60),
-        location: 'Research Team Room',
-        priority: TaskPriority.important,
-      ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Dinner with friends',
-        scheduledTime: _atWeekdayTime(
-          weekStart,
-          tuesdayOffset,
-          hour: 18,
-          minute: 30,
-        ),
-        duration: const Duration(minutes: 90),
-        location: 'Cafe',
-      ),
-    );
-
-  tasks
-    ..add(
-      _scheduledTask(
-        title: 'Swim / exercise',
-        scheduledTime: _atWeekdayTime(weekStart, 2, hour: 5, minute: 45),
-        duration: const Duration(minutes: 40),
-        location: 'Gym',
-      ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Billing, invoices, and receipts',
-        scheduledTime: _atWeekdayTime(weekStart, 2, hour: 9, minute: 5),
-        duration: const Duration(minutes: 80),
-        location: printingHouse,
-        priority: TaskPriority.important,
-      ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Research block: acquire new references',
-        scheduledTime: _atWeekdayTime(weekStart, 2, hour: 13, minute: 10),
-        duration: const Duration(minutes: 65),
-        location: 'Research Team Room',
-        priority: TaskPriority.important,
-      ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Writing block (editorial)',
-        scheduledTime: _atWeekdayTime(weekStart, 2, hour: 15, minute: 30),
-        duration: const Duration(minutes: 75),
-        location: printingHouse,
-      ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Family time',
-        scheduledTime: _atWeekdayTime(weekStart, 2, hour: 20, minute: 0),
-        duration: const Duration(minutes: 75),
-        location: 'Home',
-      ),
-    );
-
-  tasks
-    ..add(
-      _scheduledTask(
-        title: 'Shipping desk: routes & complaints',
-        scheduledTime: _atWeekdayTime(weekStart, 3, hour: 7, minute: 50),
-        duration: const Duration(minutes: 55),
-        location: postOffice,
-        priority: TaskPriority.urgent,
-      ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Teammates: instruction & review',
-        scheduledTime: _atWeekdayTime(weekStart, 3, hour: 9, minute: 30),
-        duration: const Duration(minutes: 70),
-        location: workshop,
-        priority: TaskPriority.important,
-      ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Prototype prep (parts, cables, tools)',
-        scheduledTime: _atWeekdayTime(weekStart, 3, hour: 14, minute: 0),
-        duration: const Duration(minutes: 45),
-        location: workshop,
-      ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Evening reading: strategy',
-        scheduledTime: _atWeekdayTime(weekStart, 3, hour: 21, minute: 0),
-        duration: const Duration(minutes: 45),
-        location: 'Home',
-      ),
-    );
-
-  tasks
-    ..add(
-      _scheduledTask(
-        title: 'Morning inbox & followups',
-        scheduledTime: _atWeekdayTime(weekStart, 4, hour: 7, minute: 30),
-        duration: const Duration(minutes: 60),
-        location: printingHouse,
-        priority: TaskPriority.important,
-      ),
-    )
-    ..add(
+      duration: const Duration(minutes: 90),
+      location: 'Cafe',
+    ),
+    _scheduledTask(
+      title: 'Swim / exercise',
+      scheduledTime: _atWeekdayTime(weekStart, 2, hour: 5, minute: 45),
+      duration: const Duration(minutes: 40),
+      location: 'Gym',
+    ),
+    _scheduledTask(
+      title: 'Billing, invoices, and receipts',
+      scheduledTime: _atWeekdayTime(weekStart, 2, hour: 9, minute: 5),
+      duration: const Duration(minutes: 80),
+      location: printingHouse,
+      priority: TaskPriority.important,
+    ),
+    _scheduledTask(
+      title: 'Research block: acquire new references',
+      scheduledTime: _atWeekdayTime(weekStart, 2, hour: 13, minute: 10),
+      duration: const Duration(minutes: 65),
+      location: 'Research Team Room',
+      priority: TaskPriority.important,
+    ),
+    _scheduledTask(
+      title: 'Writing block (editorial)',
+      scheduledTime: _atWeekdayTime(weekStart, 2, hour: 15, minute: 30),
+      duration: const Duration(minutes: 75),
+      location: printingHouse,
+    ),
+    _scheduledTask(
+      title: 'Family time',
+      scheduledTime: _atWeekdayTime(weekStart, 2, hour: 20, minute: 0),
+      duration: const Duration(minutes: 75),
+      location: 'Home',
+    ),
+    _scheduledTask(
+      title: 'Shipping desk: routes & complaints',
+      scheduledTime: _atWeekdayTime(weekStart, 3, hour: 7, minute: 50),
+      duration: const Duration(minutes: 55),
+      location: postOffice,
+      priority: TaskPriority.urgent,
+    ),
+    _scheduledTask(
+      title: 'Teammates: instruction & review',
+      scheduledTime: _atWeekdayTime(weekStart, 3, hour: 9, minute: 30),
+      duration: const Duration(minutes: 70),
+      location: workshop,
+      priority: TaskPriority.important,
+    ),
+    _scheduledTask(
+      title: 'Prototype prep (parts, cables, tools)',
+      scheduledTime: _atWeekdayTime(weekStart, 3, hour: 14, minute: 0),
+      duration: const Duration(minutes: 45),
+      location: workshop,
+    ),
+    _scheduledTask(
+      title: 'Evening reading: strategy',
+      scheduledTime: _atWeekdayTime(weekStart, 3, hour: 21, minute: 0),
+      duration: const Duration(minutes: 45),
+      location: 'Home',
+    ),
+    _scheduledTask(
+      title: 'Morning inbox & followups',
+      scheduledTime: _atWeekdayTime(weekStart, 4, hour: 7, minute: 30),
+      duration: const Duration(minutes: 60),
+      location: printingHouse,
+      priority: TaskPriority.important,
+    ),
+    publishingStep(
       _scheduledTask(
         title: 'Weekly shipment dispatch (pack & log)',
         scheduledTime: _atWeekdayTime(weekStart, 4, hour: 13, minute: 0),
@@ -438,116 +385,96 @@ List<CalendarTask> _scheduledWeekTasks(DateTime weekStart) {
           TaskChecklistItem(id: 'log', label: 'Log departures'),
         ],
       ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Sync: discussion & minutes',
-        scheduledTime: _atWeekdayTime(weekStart, 4, hour: 19, minute: 30),
-        duration: const Duration(minutes: 110),
-        location: 'Team Hub',
-        priority: TaskPriority.important,
+    ),
+    _scheduledTask(
+      title: 'Sync: discussion & minutes',
+      scheduledTime: _atWeekdayTime(weekStart, 4, hour: 19, minute: 30),
+      duration: const Duration(minutes: 110),
+      location: 'Team Hub',
+      priority: TaskPriority.important,
+    ),
+    _scheduledTask(
+      title: 'Long walk',
+      scheduledTime: _atWeekdayTime(
+        weekStart,
+        saturdayOffset,
+        hour: 7,
+        minute: 25,
       ),
-    );
-
-  tasks
-    ..add(
-      _scheduledTask(
-        title: 'Long walk',
-        scheduledTime: _atWeekdayTime(
-          weekStart,
-          saturdayOffset,
-          hour: 7,
-          minute: 25,
-        ),
-        duration: const Duration(minutes: 135),
-        location: 'Outdoors',
+      duration: const Duration(minutes: 135),
+      location: 'Outdoors',
+    ),
+    _scheduledTask(
+      title: 'Errands & supplies',
+      scheduledTime: _atWeekdayTime(
+        weekStart,
+        saturdayOffset,
+        hour: 10,
+        minute: 45,
       ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Errands & supplies',
-        scheduledTime: _atWeekdayTime(
-          weekStart,
-          saturdayOffset,
-          hour: 10,
-          minute: 45,
-        ),
-        duration: const Duration(minutes: 135),
-        location: 'Market',
-        priority: TaskPriority.urgent,
+      duration: const Duration(minutes: 135),
+      location: 'Market',
+      priority: TaskPriority.urgent,
+    ),
+    _scheduledTask(
+      title: 'Fix the router & cabling (for next sprint)',
+      scheduledTime: _atWeekdayTime(
+        weekStart,
+        saturdayOffset,
+        hour: 16,
+        minute: 0,
       ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Fix the router & cabling (for next sprint)',
-        scheduledTime: _atWeekdayTime(
-          weekStart,
-          saturdayOffset,
-          hour: 16,
-          minute: 0,
-        ),
-        duration: const Duration(minutes: 80),
-        location: 'Home',
-        priority: TaskPriority.critical,
+      duration: const Duration(minutes: 80),
+      location: 'Home',
+      priority: TaskPriority.critical,
+    ),
+    _scheduledTask(
+      title: 'Music / relaxation',
+      scheduledTime: _atWeekdayTime(
+        weekStart,
+        saturdayOffset,
+        hour: 21,
+        minute: 15,
       ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Music / relaxation',
-        scheduledTime: _atWeekdayTime(
-          weekStart,
-          saturdayOffset,
-          hour: 21,
-          minute: 15,
-        ),
-        duration: const Duration(minutes: 45),
-        location: 'Home',
+      duration: const Duration(minutes: 45),
+      location: 'Home',
+    ),
+    _scheduledTask(
+      title: 'Quiet reading & catchup',
+      scheduledTime: _atWeekdayTime(
+        weekStart,
+        sundayOffset,
+        hour: 9,
+        minute: 0,
       ),
-    );
-
-  tasks
-    ..add(
-      _scheduledTask(
-        title: 'Quiet reading & catchup',
-        scheduledTime: _atWeekdayTime(
-          weekStart,
-          sundayOffset,
-          hour: 9,
-          minute: 0,
-        ),
-        duration: const Duration(minutes: 75),
-        location: 'Home',
+      duration: const Duration(minutes: 75),
+      location: 'Home',
+    ),
+    _scheduledTask(
+      title: 'Visit friends',
+      scheduledTime: _atWeekdayTime(
+        weekStart,
+        sundayOffset,
+        hour: 13,
+        minute: 30,
       ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Visit friends',
-        scheduledTime: _atWeekdayTime(
-          weekStart,
-          sundayOffset,
-          hour: 13,
-          minute: 30,
-        ),
-        duration: const Duration(minutes: 120),
-        location: 'Town',
+      duration: const Duration(minutes: 120),
+      location: 'Town',
+    ),
+    _scheduledTask(
+      title: 'Prepare week plan',
+      scheduledTime: _atWeekdayTime(
+        weekStart,
+        sundayOffset,
+        hour: 18,
+        minute: 45,
       ),
-    )
-    ..add(
-      _scheduledTask(
-        title: 'Prepare week plan',
-        scheduledTime: _atWeekdayTime(
-          weekStart,
-          sundayOffset,
-          hour: 18,
-          minute: 45,
-        ),
-        duration: const Duration(minutes: 40),
-        location: 'Home',
-        priority: TaskPriority.important,
-      ),
-    );
-
-  return tasks;
+      duration: const Duration(minutes: 40),
+      location: 'Home',
+      priority: TaskPriority.important,
+    ),
+  ];
+  return (tasks: tasks, pathTaskIds: pathTaskIds);
 }
 
 List<CalendarTask> _unscheduledTasks() {
@@ -667,32 +594,10 @@ List<DayEvent> _dayEvents(DateTime weekStart) {
   ];
 }
 
-CalendarModel _attachCriticalPaths(CalendarModel model) {
-  final candidates = model.tasks.values.toList(growable: false);
-
-  CalendarTask? findByTitle(String title) {
-    for (final CalendarTask task in candidates) {
-      if (task.title == title) {
-        return task;
-      }
-    }
-    return null;
-  }
-
-  final correspondence = findByTitle('Morning inbox & followups');
-  final proofs = findByTitle('Publishing block: newsletter edits & revisions');
-  final dispatches = findByTitle('Weekly shipment dispatch (pack & log)');
-
-  final pathTaskIds = <String>[
-    if (correspondence != null) correspondence.id,
-    if (proofs != null) proofs.id,
-    if (dispatches != null) dispatches.id,
-  ];
-
-  if (pathTaskIds.isEmpty) {
-    return model;
-  }
-
+CalendarModel _attachCriticalPath(
+  CalendarModel model,
+  List<String> pathTaskIds,
+) {
   final path = CalendarCriticalPath.create(name: 'Publishing & Shipping');
   var updated = model.addCriticalPath(path);
   for (final String taskId in pathTaskIds) {

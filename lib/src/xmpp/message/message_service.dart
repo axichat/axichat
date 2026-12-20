@@ -1847,7 +1847,9 @@ class XmppHttpFileUploadManager extends mox.XmppManagerBase {
         response,
       ]);
       final candidates = <mox.JID>{};
+      var hasEntries = false;
       for (final item in entries) {
+        hasEntries = true;
         final rawJid = item.attributes['jid'];
         final jid = rawJid is String ? parseJid(rawJid) : null;
         if (jid == null || jid.domain.isEmpty) {
@@ -1870,13 +1872,13 @@ class XmppHttpFileUploadManager extends mox.XmppManagerBase {
       }
       final pages = _childrenInNamespace(items, 'set', mox.rsmXmlns, [
         response,
-      ]);
-      if (pages.isEmpty) {
-        if (after != null && entries.isNotEmpty) complete = false;
+      ]).iterator;
+      if (!pages.moveNext()) {
+        if (after != null && hasEntries) complete = false;
         break;
       }
-      final page = pages.singleOrNull;
-      if (page == null) throw XmppUploadUnavailableException();
+      final page = pages.current;
+      if (pages.moveNext()) throw XmppUploadUnavailableException();
       Iterable<mox.XMLNode> pageChildren(String name) =>
           _childrenInNamespace(page, name, mox.rsmXmlns, [items, response]);
       final first = pageChildren('first').firstOrNull;
@@ -1887,7 +1889,7 @@ class XmppHttpFileUploadManager extends mox.XmppManagerBase {
         complete = false;
       }
       final last = pageChildren('last').singleOrNull?.innerText();
-      if (entries.isEmpty) {
+      if (!hasEntries) {
         final count = pageChildren('count').singleOrNull?.innerText().trim();
         if (first != null ||
             last != null ||

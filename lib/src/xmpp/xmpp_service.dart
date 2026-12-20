@@ -126,7 +126,6 @@ import 'package:omemo_dart/omemo_dart.dart' as omemo show BTBVTrustState;
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-// ignore: depend_on_referenced_packages
 import 'package:pointycastle/export.dart' as pointycastle;
 import 'package:retry/retry.dart' show RetryOptions;
 import 'package:stream_transform/stream_transform.dart';

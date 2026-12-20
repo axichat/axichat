@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-part of 'package:axichat/src/xmpp/omemo/legacy_omemo.dart';
+part of 'legacy_omemo.dart';
 
 final class LegacyOmemoJsonStore implements LegacyOmemoAccountStore {
   static LegacyOmemoDevices readDevices({

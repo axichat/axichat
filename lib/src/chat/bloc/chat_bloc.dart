@@ -9035,30 +9035,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         sessionId: event.composerSessionId,
         fallbackId: pendingId,
       );
-    } on ComposerAttachmentTooLargeException {
-      var sizeBytes = 0;
-      try {
-        sizeBytes = await event.source.loadSizeBytes();
-      } on AttachmentImportException {
-        sizeBytes = 0;
-      } on FileSystemException {
-        sizeBytes = 0;
-      }
-      const message = ChatMessageKey.messageErrorFileUploadFailure;
-      final pending = PendingAttachment(
-        id: pendingId,
-        attachment: Attachment(
-          path: event.source.path,
-          fileName: event.source.fileName,
-          sizeBytes: sizeBytes,
-          mimeType: event.source.mimeType,
-        ),
-        status: PendingAttachmentStatus.failed,
-        errorMessage: message,
-      );
-      emit(state.copyWith(composerError: message));
-      event.completer.complete(pending);
-      return;
     } on ComposerAttachmentStagingException catch (error, stackTrace) {
       _log.fine('Failed to stage attachment', error, stackTrace);
       const message = ChatMessageKey.messageErrorFileUploadFailure;

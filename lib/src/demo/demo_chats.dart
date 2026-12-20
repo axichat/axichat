@@ -91,8 +91,7 @@ class DemoChats {
         ),
       };
 
-  static Map<String, DemoContactAvatar> avatarAssets() =>
-      Map<String, DemoContactAvatar>.unmodifiable(_avatars);
+  static Map<String, DemoContactAvatar> avatarAssets() => _avatars;
 
   static const DemoAttachmentAsset composerAttachment = DemoAttachmentAsset(
     id: 'demo-abstract14',
@@ -146,30 +145,31 @@ class DemoChats {
 
   static final List<DemoChatScript> _scripts = _buildScripts();
 
-  static List<DemoChatScript> scripts({String? openJid}) => _scripts
-      .map(
-        (script) => DemoChatScript(
-          chat: script.chat.copyWith(open: script.chat.chatId == openJid),
-          messages: script.messages,
-          roomState: script.roomState,
-          attachments: List<DemoAttachmentAsset>.of(script.attachments),
-          pinnedMessageStanzaIds: List<String>.of(
-            script.pinnedMessageStanzaIds,
-          ),
-        ),
-      )
-      .toList();
+  static DemoChatScript _copyScript(DemoChatScript script, {String? openJid}) =>
+      DemoChatScript(
+        chat: script.chat.copyWith(open: script.chat.chatId == openJid),
+        messages: script.messages,
+        roomState: script.roomState,
+        attachments: List<DemoAttachmentAsset>.of(script.attachments),
+        pinnedMessageStanzaIds: List<String>.of(script.pinnedMessageStanzaIds),
+      );
+
+  static List<DemoChatScript> scripts({String? openJid}) => [
+    for (final script in _scripts) _copyScript(script, openJid: openJid),
+  ];
 
   static String? get defaultOpenJid =>
       _scripts.isNotEmpty ? _scripts.first.chat.chatId : null;
 
-  static List<Chat> initialChats({String? openJid}) =>
-      scripts(openJid: openJid).map((script) => script.chat).toList();
+  static List<Chat> initialChats({String? openJid}) => [
+    for (final script in _scripts)
+      script.chat.copyWith(open: script.chat.chatId == openJid),
+  ];
 
   static DemoChatScript? scriptFor(String jid) {
-    for (final script in scripts()) {
+    for (final script in _scripts) {
       if (script.chat.chatId == jid) {
-        return script;
+        return _copyScript(script);
       }
     }
     return null;

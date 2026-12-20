@@ -9,7 +9,6 @@ import 'package:axichat/src/storage/models/database_converters.dart';
 import 'package:axichat/src/storage/models/message_models.dart';
 import 'package:drift/drift.dart' hide JsonKey;
 import 'package:freezed_annotation/freezed_annotation.dart';
-// ignore: depend_on_referenced_packages
 import 'package:cryptography/cryptography.dart';
 import 'package:logging/logging.dart';
 import 'package:omemo_dart/omemo_dart.dart' as omemo;
