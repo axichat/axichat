@@ -49,6 +49,7 @@ class CalendarMonthView extends StatefulWidget {
 
 class _CalendarMonthViewState extends State<CalendarMonthView> {
   final Map<DateTime, FocusNode> _dateFocusNodes = <DateTime, FocusNode>{};
+  final _dayButton = FocusNode(debugLabel: 'Back to day');
   final ScrollController _monthScroll = ScrollController(
     keepScrollOffset: false,
   );
@@ -67,6 +68,41 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
     _weekScroll.addListener(_syncWeekdayScroll);
     _focusedDate = DateUtils.dateOnly(widget.state.selectedDate);
     _synchronizeDateFocusNodes();
+  }
+
+  void _requestMonthFocus(
+    FocusNode node, {
+    ScrollPositionAlignmentPolicy? alignmentPolicy,
+    double? alignment,
+    Duration? duration,
+    Curve? curve,
+  }) {
+    if (_dayButton.parent != null &&
+        _dayButton.context?.mounted == true &&
+        _dayButton.context!.findRenderObject()?.attached == true &&
+        _monthScroll.hasClients &&
+        Scrollable.maybeOf(node.context!, axis: Axis.vertical)?.position ==
+            _monthScroll.position) {
+      final overlap = node.rect.bottom - _dayButton.rect.top;
+      if (overlap > 0) {
+        node.requestFocus();
+        final position = _monthScroll.position;
+        position.jumpTo(
+          math.min(
+            position.maxScrollExtent,
+            position.pixels + overlap + context.spacing.s,
+          ),
+        );
+        return;
+      }
+    }
+    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+      node,
+      alignmentPolicy: alignmentPolicy,
+      alignment: alignment,
+      duration: duration,
+      curve: curve,
+    );
   }
 
   void _syncWeekScroll() => _syncHorizontalScroll(_weekdayScroll, _weekScroll);
@@ -184,6 +220,7 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
 
   @override
   void dispose() {
+    _dayButton.dispose();
     _monthScroll.dispose();
     _weekdayScroll.dispose();
     _weekScroll.dispose();
@@ -227,7 +264,9 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
       label: MaterialLocalizations.of(context).formatMonthYear(monthAnchor),
       initialFocusNode: _dateFocusNodes[_focusedDate],
       child: FocusTraversalGroup(
-        policy: WidgetOrderTraversalPolicy(),
+        policy: WidgetOrderTraversalPolicy(
+          requestFocusCallback: _requestMonthFocus,
+        ),
         child: Container(
           decoration: BoxDecoration(color: colors.card, border: gridBorder),
           child: Column(
@@ -455,6 +494,7 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
                             child: Align(
                               alignment: AlignmentDirectional.bottomEnd,
                               child: AxiButton.outline(
+                                focusNode: _dayButton,
                                 onPressed: () => widget.onOpenDay(monthAnchor),
                                 child: Text(dayLabel, style: dayStyle),
                               ),

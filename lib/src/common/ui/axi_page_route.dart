@@ -3,8 +3,10 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/axi_motion.dart';
+import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AxiPage<T> extends Page<T> {
@@ -161,18 +163,69 @@ PageRoute<T> axiDetailPageRoute<T>({
   if (kIsWeb || platform != TargetPlatform.android) {
     return axiHorizontalPageRoute<T>(platform: platform, builder: builder);
   }
-  return PageRouteBuilder<T>(
-    transitionDuration: baseAnimationDuration,
-    reverseTransitionDuration: baseAnimationDuration,
-    pageBuilder: (context, animation, secondaryAnimation) => builder(context),
-    transitionsBuilder: (context, animation, secondaryAnimation, child) =>
-        AxiPageTransition.horizontal(
-          platform: platform,
-          animation: animation,
-          secondaryAnimation: secondaryAnimation,
-          child: child,
-        ),
-  );
+  return _AndroidDetailRoute<T>(builder);
+}
+
+class _AndroidDetailRoute<T> extends PageRouteBuilder<T> {
+  _AndroidDetailRoute(WidgetBuilder builder)
+    : super(
+        transitionDuration: baseAnimationDuration,
+        reverseTransitionDuration: baseAnimationDuration,
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            builder(context),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+            AxiPageTransition.horizontal(
+              platform: TargetPlatform.android,
+              animation: animation,
+              secondaryAnimation: secondaryAnimation,
+              child: child,
+            ),
+      );
+
+  late final _gesture = _DetailBackGesture(this);
+
+  @override
+  void install() {
+    super.install();
+    WidgetsBinding.instance.addObserver(_gesture);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(_gesture);
+    super.dispose();
+  }
+}
+
+class _DetailBackGesture with WidgetsBindingObserver {
+  _DetailBackGesture(this.route);
+  final PageRoute<dynamic> route;
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent event) {
+    if (event.isButtonEvent || !route.isCurrent || !route.popGestureEnabled) {
+      return false;
+    }
+    for (
+      var owner = route.navigator;
+      owner != null;
+      owner = ModalRoute.of(owner.context)?.navigator
+    ) {
+      if (!AxiRouteVisibility.isInteractiveOf(owner.context)) return false;
+    }
+    route.handleStartBackGesture(progress: 1 - event.progress);
+    return true;
+  }
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent event) =>
+      route.handleUpdateBackGestureProgress(progress: 1 - event.progress);
+
+  @override
+  void handleCancelBackGesture() => route.handleCancelBackGesture();
+
+  @override
+  void handleCommitBackGesture() => route.handleCommitBackGesture();
 }
 
 PageRoute<T> axiVerticalPageRoute<T>({

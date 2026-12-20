@@ -180,6 +180,7 @@ class _ChatConversationPane extends StatelessWidget {
 
 class _ChatMainTimelineList extends StatelessWidget {
   const _ChatMainTimelineList({
+    required this.typingIndicator,
     required this.items,
     required this.itemIndexById,
     required this.searchFiltering,
@@ -260,6 +261,7 @@ class _ChatMainTimelineList extends StatelessWidget {
     required this.onBubbleLayoutAnimationEnd,
   });
 
+  final Widget? typingIndicator;
   final List<ChatTimelineItem> items;
   final Map<String, int> itemIndexById;
   final bool searchFiltering;
@@ -472,6 +474,7 @@ class _ChatMainTimelineList extends StatelessWidget {
         state: state,
         onLoadEarlier: messageListOptions.onLoadEarlier,
         child: _ChatMessageList(
+          typingIndicator: typingIndicator,
           items: items,
           itemIndexById: itemIndexById,
           showSearchResults: searchFiltering,

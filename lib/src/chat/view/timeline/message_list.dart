@@ -359,6 +359,7 @@ class _ChatHistoryRowState extends State<_ChatHistoryRow> {
 
 class _ChatMessageList extends StatefulWidget {
   const _ChatMessageList({
+    this.typingIndicator,
     required this.items,
     required this.itemIndexById,
     required this.itemBuilder,
@@ -377,6 +378,7 @@ class _ChatMessageList extends StatefulWidget {
     this.showSearchResults = false,
   });
 
+  final Widget? typingIndicator;
   final List<ChatTimelineItem> items;
   final Map<String, int> itemIndexById;
   final Widget Function(
@@ -488,6 +490,40 @@ class _ChatMessageListRowState extends State<_ChatMessageListRow> {
   }
 }
 
+enum _TimelineOverlay { typing, jump }
+
+class _TimelineOverlayLayout extends MultiChildLayoutDelegate {
+  _TimelineOverlayLayout(this.jumpHeight);
+  final double jumpHeight;
+
+  @override
+  void performLayout(Size size) {
+    var available = size.height;
+    if (hasChild(_TimelineOverlay.typing)) {
+      final pill = layoutChild(
+        _TimelineOverlay.typing,
+        BoxConstraints(maxWidth: size.width),
+      );
+      if (pill.height + jumpHeight <= available) available -= pill.height;
+      positionChild(
+        _TimelineOverlay.typing,
+        Offset((size.width - pill.width) / 2, available),
+      );
+    }
+    if (hasChild(_TimelineOverlay.jump)) {
+      layoutChild(
+        _TimelineOverlay.jump,
+        BoxConstraints.tightFor(width: size.width, height: available),
+      );
+      positionChild(_TimelineOverlay.jump, Offset.zero);
+    }
+  }
+
+  @override
+  bool shouldRelayout(_TimelineOverlayLayout oldDelegate) =>
+      jumpHeight != oldDelegate.jumpHeight;
+}
+
 class _ChatMessageListState extends State<_ChatMessageList>
     with SingleTickerProviderStateMixin, AxiPageFade {
   bool _scrollToBottomVisible = false;
@@ -551,6 +587,23 @@ class _ChatMessageListState extends State<_ChatMessageList>
     final itemBuilder = widget.itemBuilder;
     final messageListOptions = widget.messageListOptions;
     final scrollToBottomOptions = widget.scrollToBottomOptions;
+    final jump =
+        widget.showSearchResults ||
+            scrollToBottomOptions.disabled ||
+            !_scrollToBottomVisible
+        ? null
+        : scrollToBottomOptions.scrollToBottomBuilder?.call(
+                _scrollController,
+              ) ??
+              DefaultScrollToBottom(
+                scrollController: _scrollController,
+                onScrollToBottomPress: widget.onUserScrollIntent,
+                readOnly: widget.readOnly,
+                backgroundColor: context.colorScheme.background,
+                textColor: context.colorScheme.primary,
+                left: null,
+                right: null,
+              );
     final failed = widget.failed && !_leftAfterFailure;
     final showHistoryFooter =
         widget.isLoadingEarlier || failed || widget.exhausted;
@@ -717,22 +770,44 @@ class _ChatMessageListState extends State<_ChatMessageList>
                 messageListOptions.chatFooterBuilder!,
             ],
           ),
-          if (!widget.showSearchResults &&
-              !scrollToBottomOptions.disabled &&
-              _scrollToBottomVisible)
-            scrollToBottomOptions.scrollToBottomBuilder != null
-                ? scrollToBottomOptions.scrollToBottomBuilder!(
-                    _scrollController,
-                  )
-                : DefaultScrollToBottom(
-                    scrollController: _scrollController,
-                    onScrollToBottomPress: widget.onUserScrollIntent,
-                    readOnly: widget.readOnly,
-                    backgroundColor: context.colorScheme.background,
-                    textColor: context.colorScheme.primary,
-                    left: null,
-                    right: null,
-                  ),
+          if (widget.typingIndicator != null || jump != null)
+            Positioned.fill(
+              child: ClipRect(
+                child: CustomMultiChildLayout(
+                  delegate: _TimelineOverlayLayout(switch (jump) {
+                    null => 0,
+                    DefaultScrollToBottom() =>
+                      jump.height +
+                          (jump.bottom ?? 0) +
+                          (jump.readOnly
+                              ? MediaQuery.paddingOf(context).bottom
+                              : 0),
+                    _ => context.sizing.iconButtonTapTarget,
+                  }),
+                  children: [
+                    if (jump != null)
+                      LayoutId(
+                        id: _TimelineOverlay.jump,
+                        child: Stack(
+                          alignment: Alignment.topCenter,
+                          fit: StackFit.expand,
+                          children: [jump],
+                        ),
+                      ),
+                    if (widget.typingIndicator != null)
+                      LayoutId(
+                        id: _TimelineOverlay.typing,
+                        child: IgnorePointer(
+                          child: Padding(
+                            padding: EdgeInsets.all(context.spacing.s),
+                            child: widget.typingIndicator,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -907,6 +982,7 @@ Map<String, int> _indexTimelineItems(List<ChatTimelineItem> items) => {
 
 @visibleForTesting
 Widget debugChatMessageListForTesting({
+  Widget? typingIndicator,
   required List<ChatTimelineItem> items,
   required Widget Function(
     ChatTimelineItem item,
@@ -927,6 +1003,7 @@ Widget debugChatMessageListForTesting({
   bool readOnly = false,
 }) {
   final list = _ChatMessageList(
+    typingIndicator: typingIndicator,
     items: items,
     itemIndexById: _indexTimelineItems(items),
     initialItemKey: initialItemKey,

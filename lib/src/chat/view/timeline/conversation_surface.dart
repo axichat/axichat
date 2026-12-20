@@ -22,9 +22,6 @@ class _ChatTimelineViewport extends StatelessWidget {
     required this.onPointerUp,
     required this.onPointerCancel,
     required this.messageList,
-    required this.typingVisible,
-    required this.typingAvatars,
-    required this.typingAvatarPaths,
     required this.sourceBanner,
     this.notices,
     this.banner,
@@ -38,9 +35,6 @@ class _ChatTimelineViewport extends StatelessWidget {
   final PointerUpEventListener onPointerUp;
   final PointerCancelEventListener onPointerCancel;
   final Widget messageList;
-  final bool typingVisible;
-  final List<String> typingAvatars;
-  final Map<String, String> typingAvatarPaths;
   final Widget? sourceBanner;
   final Widget? notices;
   final Widget? banner;
@@ -79,30 +73,6 @@ class _ChatTimelineViewport extends StatelessWidget {
                       phase: loadingPhase,
                       backgroundColor: context.colorScheme.background,
                     ),
-                    if (loadingPhase == _ChatTimelineLoadingPhase.ready &&
-                        typingVisible)
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: LayoutBuilder(
-                            builder: (context, constraints) =>
-                                constraints.maxHeight <
-                                    context.sizing.listTileTwoLineMinHeight
-                                ? const SizedBox.shrink()
-                                : Align(
-                                    alignment: Alignment.bottomCenter,
-                                    child: Padding(
-                                      padding: EdgeInsets.all(
-                                        context.spacing.s,
-                                      ),
-                                      child: _TypingIndicatorPill(
-                                        participants: typingAvatars,
-                                        avatarPaths: typingAvatarPaths,
-                                      ),
-                                    ),
-                                  ),
-                          ),
-                        ),
-                      ),
                     if (active)
                       const MessageOperationOverlayAnchor.timeline(
                         child: SizedBox.expand(),
@@ -608,6 +578,15 @@ class _ChatMainConversationSection extends StatelessWidget {
           onPointerUp: onPointerUp,
           onPointerCancel: onPointerCancel,
           messageList: _ChatMainTimelineList(
+            typingIndicator:
+                typingVisible &&
+                    searchPanel == null &&
+                    !hideTimelineUntilInitialReadiness
+                ? _TypingIndicatorPill(
+                    participants: typingAvatars,
+                    avatarPaths: typingAvatarPaths,
+                  )
+                : null,
             items: mainTimelineItems,
             itemIndexById: timelineItemIndexById,
             searchFiltering: searchFiltering,
@@ -687,9 +666,6 @@ class _ChatMainConversationSection extends StatelessWidget {
             onBubbleSizeChanged: onBubbleSizeChanged,
             onBubbleLayoutAnimationEnd: onBubbleLayoutAnimationEnd,
           ),
-          typingVisible: typingVisible && searchPanel == null,
-          typingAvatars: typingAvatars,
-          typingAvatarPaths: typingAvatarPaths,
           sourceBanner: sourceBanner == null
               ? null
               : TapRegion(
