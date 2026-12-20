@@ -1447,91 +1447,34 @@ String _emailWheelBridgeExpression() {
 @visibleForTesting
 String emailWheelBridgeExpressionForTesting() => _emailWheelBridgeExpression();
 
-bool _usesDomContentHeightMeasurement({
-  required EmailHtmlContentMode contentMode,
-  required TargetPlatform platform,
-}) {
-  return switch (contentMode) {
-    EmailHtmlContentMode.safe => switch (platform) {
-      TargetPlatform.android ||
-      TargetPlatform.fuchsia ||
-      TargetPlatform.iOS ||
-      TargetPlatform.linux ||
-      TargetPlatform.macOS ||
-      TargetPlatform.windows => true,
-    },
-    EmailHtmlContentMode.originalPassive => true,
-  };
-}
+const bool _usesDomContentHeightMeasurement = true;
 
-bool _usesPlatformContentHeightMeasurement({
-  required EmailHtmlContentMode contentMode,
-  required TargetPlatform platform,
-}) =>
-    !_usesDomContentHeightMeasurement(
-      contentMode: contentMode,
-      platform: platform,
-    ) &&
+bool _usesPlatformContentHeightFallback(EmailHtmlContentMode contentMode) =>
     contentMode == EmailHtmlContentMode.safe;
-
-bool _usesPlatformContentHeightFallback({
-  required EmailHtmlContentMode contentMode,
-  required TargetPlatform platform,
-}) =>
-    _usesDomContentHeightMeasurement(
-      contentMode: contentMode,
-      platform: platform,
-    ) &&
-    contentMode == EmailHtmlContentMode.safe;
-
-bool _usesDelayedContentHeightMeasurements({
-  required EmailHtmlContentMode contentMode,
-  required TargetPlatform platform,
-}) =>
-    _usesDomContentHeightMeasurement(
-      contentMode: contentMode,
-      platform: platform,
-    ) ||
-    _usesPlatformContentHeightMeasurement(
-      contentMode: contentMode,
-      platform: platform,
-    );
 
 @visibleForTesting
 bool emailHtmlUsesDomContentHeightMeasurementForTesting({
   required EmailHtmlContentMode contentMode,
   required TargetPlatform platform,
-}) => _usesDomContentHeightMeasurement(
-  contentMode: contentMode,
-  platform: platform,
-);
+}) => _usesDomContentHeightMeasurement;
 
 @visibleForTesting
 bool emailHtmlUsesPlatformContentHeightMeasurementForTesting({
   required EmailHtmlContentMode contentMode,
   required TargetPlatform platform,
-}) => _usesPlatformContentHeightMeasurement(
-  contentMode: contentMode,
-  platform: platform,
-);
+}) => !_usesDomContentHeightMeasurement;
 
 @visibleForTesting
 bool emailHtmlUsesPlatformContentHeightFallbackForTesting({
   required EmailHtmlContentMode contentMode,
   required TargetPlatform platform,
-}) => _usesPlatformContentHeightFallback(
-  contentMode: contentMode,
-  platform: platform,
-);
+}) => _usesPlatformContentHeightFallback(contentMode);
 
 @visibleForTesting
 bool emailHtmlUsesDelayedContentHeightMeasurementsForTesting({
   required EmailHtmlContentMode contentMode,
   required TargetPlatform platform,
-}) => _usesDelayedContentHeightMeasurements(
-  contentMode: contentMode,
-  platform: platform,
-);
+}) => _usesDomContentHeightMeasurement;
 
 String _buildOriginalPassiveEmailHtmlShell({
   required String html,
@@ -2001,15 +1944,9 @@ enum EmailHtmlContentMode {
   originalPassive;
 
   bool allowsRemoteImages({required bool shouldLoadSafeRemoteImages}) =>
-      switch (this) {
-        EmailHtmlContentMode.safe => shouldLoadSafeRemoteImages,
-        EmailHtmlContentMode.originalPassive => shouldLoadSafeRemoteImages,
-      };
+      shouldLoadSafeRemoteImages;
 
-  bool usesWebViewJavaScript(TargetPlatform platform) => switch (this) {
-    EmailHtmlContentMode.safe => true,
-    EmailHtmlContentMode.originalPassive => true,
-  };
+  bool usesWebViewJavaScript(TargetPlatform platform) => true;
 }
 
 @visibleForTesting
@@ -2996,167 +2933,43 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
         )) {
       return;
     }
-    if (_usesDomContentHeightMeasurement(
-      contentMode: widget.contentMode,
-      platform: defaultTargetPlatform,
+    final domMetrics = await _measureDomContentHeight(
+      webViewController,
+      webViewGeneration: currentGeneration,
+      measurementEpoch: measurementEpoch,
+    );
+    if (!_canMeasureContentHeight(
+      webViewController,
+      currentGeneration,
+      measurementEpoch,
     )) {
-      final domMetrics = await _measureDomContentHeight(
-        webViewController,
-        webViewGeneration: currentGeneration,
-        measurementEpoch: measurementEpoch,
-      );
-      if (!_canMeasureContentHeight(
-        webViewController,
-        currentGeneration,
-        measurementEpoch,
-      )) {
-        return;
-      }
-      final domDisplayScale = domMetrics.measuredHeight == null
-          ? null
-          : await _domMeasurementDisplayScale(
-              webViewController,
-              webViewGeneration: currentGeneration,
-              measurementEpoch: measurementEpoch,
-            );
-      if (domMetrics.measuredHeight != null && domDisplayScale == null) {
-        return;
-      }
-      final domMeasuredHeight = domMetrics.measuredHeight == null
-          ? null
-          : _scaleDomMetricForDisplay(
-              domMetrics.measuredHeight!,
-              domDisplayScale!,
-            );
-      final measuredHeight =
-          domMeasuredHeight ??
-          (_usesPlatformContentHeightFallback(
-                contentMode: widget.contentMode,
-                platform: defaultTargetPlatform,
-              )
-              ? await _measurePlatformContentHeight(
-                  webViewController,
-                  webViewGeneration: currentGeneration,
-                  measurementEpoch: measurementEpoch,
-                )
-              : null) ??
-          0;
-      if (!_canMeasureContentHeight(
+      return;
+    }
+    final domDisplayScale = domMetrics.measuredHeight == null
+        ? null
+        : await _domMeasurementDisplayScale(
             webViewController,
-            currentGeneration,
-            measurementEpoch,
-          ) ||
-          measuredHeight <= 0) {
-        return;
-      }
-      final canCommitHeight = _emailHtmlHeightCanCommit(
-        hasPositiveHeight: measuredHeight > 0,
-        usesPlatformFallback: domMeasuredHeight == null,
-        documentReady: domMetrics.documentReady,
-        imagesReady: domMetrics.imagesReady,
-        widthFitReady: domMetrics.widthFitReady,
-        layoutStable: domMetrics.layoutStable,
-      );
-      _updateLastHeightSourceDetails(
-        scrollHeight: domMetrics.scrollHeight,
-        viewportHeight: domMetrics.viewportHeight,
-        contentWidth: domMetrics.contentWidth,
-        viewportWidth: domMetrics.viewportWidth,
-        widthScale: domMetrics.widthScale,
-        pendingImages: domMetrics.pendingImages,
-        documentReady: domMetrics.documentReady,
-        imagesReady: domMetrics.imagesReady,
-        fontsReady: domMetrics.fontsReady,
-        widthFitReady: domMetrics.widthFitReady,
-        layoutStable: domMetrics.layoutStable,
-        layoutSequence: domMetrics.layoutSequence,
-        heightSourceKind: domMetrics.heightSourceKind,
-        heightSourceTag: domMetrics.heightSourceTag,
-        heightSourceId: domMetrics.heightSourceId,
-        heightSourceClass: domMetrics.heightSourceClass,
-        heightSourceStyle: domMetrics.heightSourceStyle,
-        heightSourcePath: domMetrics.heightSourcePath,
-        heightSourceBottom: domMetrics.heightSourceBottom,
-        heightSourceHeight: domMetrics.heightSourceHeight,
-        bodyTop: domMetrics.bodyTop,
-        scrollY: domMetrics.scrollY,
-      );
-      final domMeasuredHeightForGuard = domMeasuredHeight;
-      final domScrollHeightForGuard = _scaleOptionalDomMetricForDisplay(
-        domMetrics.scrollHeight,
-        domDisplayScale ?? 1.0,
-      );
-      final domViewportHeightForGuard = _scaleOptionalDomMetricForDisplay(
-        domMetrics.viewportHeightForCoupling ?? domMetrics.viewportHeight,
-        domDisplayScale ?? 1.0,
-      );
-      final domHeightSourceBottomForGuard = _scaleOptionalDomMetricForDisplay(
-        domMetrics.heightSourceBottom,
-        domDisplayScale ?? 1.0,
-      );
-      final domHeightSourceHeightForGuard = _scaleOptionalDomMetricForDisplay(
-        domMetrics.heightSourceHeight,
-        domDisplayScale ?? 1.0,
-      );
-      if (canCommitHeight &&
-          domMeasuredHeightForGuard != null &&
-          _rejectViewportCoupledHeightGrowth(
-            measuredHeight: domMeasuredHeightForGuard,
-            scrollHeight: domScrollHeightForGuard,
-            viewportHeight: domViewportHeightForGuard,
-            contentWidth: domMetrics.contentWidth,
-            viewportWidth: domMetrics.viewportWidth,
-            widthScale: domMetrics.widthScale,
-            pendingImages: domMetrics.pendingImages,
-            documentReady: domMetrics.documentReady,
-            imagesReady: domMetrics.imagesReady,
-            fontsReady: domMetrics.fontsReady,
-            widthFitReady: domMetrics.widthFitReady,
-            layoutStable: domMetrics.layoutStable,
-            layoutSequence: domMetrics.layoutSequence,
-            heightSourceKind: domMetrics.heightSourceKind,
-            heightSourceTag: domMetrics.heightSourceTag,
-            heightSourceId: domMetrics.heightSourceId,
-            heightSourceClass: domMetrics.heightSourceClass,
-            heightSourceStyle: domMetrics.heightSourceStyle,
-            heightSourcePath: domMetrics.heightSourcePath,
-            heightSourceBottom: domHeightSourceBottomForGuard,
-            heightSourceHeight: domHeightSourceHeightForGuard,
-            bodyTop: domMetrics.bodyTop,
-            scrollY: domMetrics.scrollY,
-          )) {
-        return;
-      }
-      if (defaultTargetPlatform == TargetPlatform.linux) {
-        _updateLinuxContentHeightMetrics(
-          measuredHeight: measuredHeight,
-          scrollHeight: domMetrics.scrollHeight,
-          viewportHeight: domMetrics.viewportHeight,
-          canCommitHeight: canCommitHeight,
-          layoutSequence: domMetrics.layoutSequence,
-        );
-      } else {
-        _updateContentHeight(
-          measuredHeight,
-          canCommitHeight: canCommitHeight,
-          layoutSequence: domMetrics.layoutSequence,
-        );
-      }
+            webViewGeneration: currentGeneration,
+            measurementEpoch: measurementEpoch,
+          );
+    if (domMetrics.measuredHeight != null && domDisplayScale == null) {
       return;
     }
-
-    if (!_usesPlatformContentHeightMeasurement(
-      contentMode: widget.contentMode,
-      platform: defaultTargetPlatform,
-    )) {
-      return;
-    }
+    final domMeasuredHeight = domMetrics.measuredHeight == null
+        ? null
+        : _scaleDomMetricForDisplay(
+            domMetrics.measuredHeight!,
+            domDisplayScale!,
+          );
     final measuredHeight =
-        await _measurePlatformContentHeight(
-          webViewController,
-          webViewGeneration: currentGeneration,
-          measurementEpoch: measurementEpoch,
-        ) ??
+        domMeasuredHeight ??
+        (_usesPlatformContentHeightFallback(widget.contentMode)
+            ? await _measurePlatformContentHeight(
+                webViewController,
+                webViewGeneration: currentGeneration,
+                measurementEpoch: measurementEpoch,
+              )
+            : null) ??
         0;
     if (!_canMeasureContentHeight(
           webViewController,
@@ -3166,7 +2979,99 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
         measuredHeight <= 0) {
       return;
     }
-    _updateContentHeight(measuredHeight);
+    final canCommitHeight = _emailHtmlHeightCanCommit(
+      hasPositiveHeight: measuredHeight > 0,
+      usesPlatformFallback: domMeasuredHeight == null,
+      documentReady: domMetrics.documentReady,
+      imagesReady: domMetrics.imagesReady,
+      widthFitReady: domMetrics.widthFitReady,
+      layoutStable: domMetrics.layoutStable,
+    );
+    _updateLastHeightSourceDetails(
+      scrollHeight: domMetrics.scrollHeight,
+      viewportHeight: domMetrics.viewportHeight,
+      contentWidth: domMetrics.contentWidth,
+      viewportWidth: domMetrics.viewportWidth,
+      widthScale: domMetrics.widthScale,
+      pendingImages: domMetrics.pendingImages,
+      documentReady: domMetrics.documentReady,
+      imagesReady: domMetrics.imagesReady,
+      fontsReady: domMetrics.fontsReady,
+      widthFitReady: domMetrics.widthFitReady,
+      layoutStable: domMetrics.layoutStable,
+      layoutSequence: domMetrics.layoutSequence,
+      heightSourceKind: domMetrics.heightSourceKind,
+      heightSourceTag: domMetrics.heightSourceTag,
+      heightSourceId: domMetrics.heightSourceId,
+      heightSourceClass: domMetrics.heightSourceClass,
+      heightSourceStyle: domMetrics.heightSourceStyle,
+      heightSourcePath: domMetrics.heightSourcePath,
+      heightSourceBottom: domMetrics.heightSourceBottom,
+      heightSourceHeight: domMetrics.heightSourceHeight,
+      bodyTop: domMetrics.bodyTop,
+      scrollY: domMetrics.scrollY,
+    );
+    final domMeasuredHeightForGuard = domMeasuredHeight;
+    final domScrollHeightForGuard = _scaleOptionalDomMetricForDisplay(
+      domMetrics.scrollHeight,
+      domDisplayScale ?? 1.0,
+    );
+    final domViewportHeightForGuard = _scaleOptionalDomMetricForDisplay(
+      domMetrics.viewportHeightForCoupling ?? domMetrics.viewportHeight,
+      domDisplayScale ?? 1.0,
+    );
+    final domHeightSourceBottomForGuard = _scaleOptionalDomMetricForDisplay(
+      domMetrics.heightSourceBottom,
+      domDisplayScale ?? 1.0,
+    );
+    final domHeightSourceHeightForGuard = _scaleOptionalDomMetricForDisplay(
+      domMetrics.heightSourceHeight,
+      domDisplayScale ?? 1.0,
+    );
+    if (canCommitHeight &&
+        domMeasuredHeightForGuard != null &&
+        _rejectViewportCoupledHeightGrowth(
+          measuredHeight: domMeasuredHeightForGuard,
+          scrollHeight: domScrollHeightForGuard,
+          viewportHeight: domViewportHeightForGuard,
+          contentWidth: domMetrics.contentWidth,
+          viewportWidth: domMetrics.viewportWidth,
+          widthScale: domMetrics.widthScale,
+          pendingImages: domMetrics.pendingImages,
+          documentReady: domMetrics.documentReady,
+          imagesReady: domMetrics.imagesReady,
+          fontsReady: domMetrics.fontsReady,
+          widthFitReady: domMetrics.widthFitReady,
+          layoutStable: domMetrics.layoutStable,
+          layoutSequence: domMetrics.layoutSequence,
+          heightSourceKind: domMetrics.heightSourceKind,
+          heightSourceTag: domMetrics.heightSourceTag,
+          heightSourceId: domMetrics.heightSourceId,
+          heightSourceClass: domMetrics.heightSourceClass,
+          heightSourceStyle: domMetrics.heightSourceStyle,
+          heightSourcePath: domMetrics.heightSourcePath,
+          heightSourceBottom: domHeightSourceBottomForGuard,
+          heightSourceHeight: domHeightSourceHeightForGuard,
+          bodyTop: domMetrics.bodyTop,
+          scrollY: domMetrics.scrollY,
+        )) {
+      return;
+    }
+    if (defaultTargetPlatform == TargetPlatform.linux) {
+      _updateLinuxContentHeightMetrics(
+        measuredHeight: measuredHeight,
+        scrollHeight: domMetrics.scrollHeight,
+        viewportHeight: domMetrics.viewportHeight,
+        canCommitHeight: canCommitHeight,
+        layoutSequence: domMetrics.layoutSequence,
+      );
+    } else {
+      _updateContentHeight(
+        measuredHeight,
+        canCommitHeight: canCommitHeight,
+        layoutSequence: domMetrics.layoutSequence,
+      );
+    }
   }
 
   void _scheduleContentHeightMeasurements({
@@ -3211,12 +3116,6 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
       );
     }
 
-    if (!_usesDelayedContentHeightMeasurements(
-      contentMode: widget.contentMode,
-      platform: defaultTargetPlatform,
-    )) {
-      return;
-    }
     unawaited(measureAfter(Duration.zero));
     unawaited(measureAfter(const Duration(milliseconds: 80)));
     unawaited(measureAfter(const Duration(milliseconds: 200)));
@@ -3788,7 +3687,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
     final resolved = _resolveEmailHtmlContentHeightAfterReport(
       currentContentHeight: previousHeight,
       isLoading: _isLoading,
-      usesHeightBridge: _usesHeightBridge,
+      usesHeightBridge: _usesDomContentHeightMeasurement,
       reportedHeight: height,
       canCommitHeight: canCommitHeight,
     );
@@ -3828,7 +3727,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
     }
     var normalizedHeight = measuredHeight.ceilToDouble();
     final currentHeight = _contentHeight;
-    if (_usesHeightBridge && !canCommitHeight) {
+    if (!canCommitHeight) {
       _traceMeasurement(
         'height-deferred',
         measuredHeight: normalizedHeight,
@@ -4208,11 +4107,6 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
       MediaQuery.textScalerOf(context).scale(widget.baseFontSize) /
       widget.baseFontSize;
 
-  bool get _usesHeightBridge => _usesDomContentHeightMeasurement(
-    contentMode: widget.contentMode,
-    platform: defaultTargetPlatform,
-  );
-
   InAppWebViewSettings _webViewSettings() {
     return buildEmailHtmlWebViewSettings(
       usesInternalScroll: widget._usesInternalScroll,
@@ -4283,105 +4177,97 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
                 webViewGeneration: webViewGeneration,
               );
               _scheduleLinuxPlatformViewResize();
-              if (_usesHeightBridge) {
-                controller.addJavaScriptHandler(
-                  handlerName: _heightHandlerName,
-                  callback: (List<Object?> arguments) {
-                    if (!_canUseController(controller, webViewGeneration)) {
-                      return null;
-                    }
-                    if (arguments.isEmpty) {
-                      return null;
-                    }
-                    final value = arguments.first;
-                    if (value is Map<Object?, Object?>) {
-                      final measuredHeight = _parsePositiveDouble(
-                        value['measuredHeight'],
-                      );
-                      if (measuredHeight != null) {
-                        unawaited(
-                          _updateHeightBridgeMetrics(
-                            controller,
-                            webViewGeneration: webViewGeneration,
-                            measuredHeight: measuredHeight,
-                            scrollHeight: _parsePositiveDouble(
-                              value['scrollHeight'],
-                            ),
-                            viewportHeight: _parsePositiveDouble(
-                              value['viewportHeight'],
-                            ),
-                            viewportHeightForCoupling: _parsePositiveDouble(
-                              value['viewportHeightForCoupling'],
-                            ),
-                            contentWidth: _parsePositiveDouble(
-                              value['contentWidth'],
-                            ),
-                            viewportWidth: _parsePositiveDouble(
-                              value['viewportWidth'],
-                            ),
-                            widthScale: _parsePositiveDouble(
-                              value['widthScale'],
-                            ),
-                            pendingImages: _parseNonNegativeInt(
-                              value['pendingImages'],
-                            ),
-                            documentReady: _parseBool(value['documentReady']),
-                            imagesReady: _parseBool(value['imagesReady']),
-                            fontsReady: _parseBool(value['fontsReady']),
-                            widthFitReady: _parseBool(value['widthFitReady']),
-                            layoutStable: _parseBool(value['layoutStable']),
-                            layoutSequence: _parseNonNegativeInt(
-                              value['layoutSequence'],
-                            ),
-                            heightSourceKind: _parseTraceString(
-                              value['heightSourceKind'],
-                            ),
-                            heightSourceTag: _parseTraceString(
-                              value['heightSourceTag'],
-                            ),
-                            heightSourceId: _parseTraceString(
-                              value['heightSourceId'],
-                            ),
-                            heightSourceClass: _parseTraceString(
-                              value['heightSourceClass'],
-                            ),
-                            heightSourceStyle: _parseTraceString(
-                              value['heightSourceStyle'],
-                            ),
-                            heightSourcePath: _parseTraceString(
-                              value['heightSourcePath'],
-                            ),
-                            heightSourceBottom: _parseFiniteOptionalDouble(
-                              value['heightSourceBottom'],
-                            ),
-                            heightSourceHeight: _parseFiniteOptionalDouble(
-                              value['heightSourceHeight'],
-                            ),
-                            bodyTop: _parseFiniteOptionalDouble(
-                              value['bodyTop'],
-                            ),
-                            scrollY: _parseFiniteOptionalDouble(
-                              value['scrollY'],
-                            ),
-                          ),
-                        );
-                      }
-                    } else {
-                      final parsed = _parsePositiveDouble(value);
-                      if (parsed != null) {
-                        unawaited(
-                          _updateHeightBridgeMetrics(
-                            controller,
-                            webViewGeneration: webViewGeneration,
-                            measuredHeight: parsed,
-                          ),
-                        );
-                      }
-                    }
+              controller.addJavaScriptHandler(
+                handlerName: _heightHandlerName,
+                callback: (List<Object?> arguments) {
+                  if (!_canUseController(controller, webViewGeneration)) {
                     return null;
-                  },
-                );
-              }
+                  }
+                  if (arguments.isEmpty) {
+                    return null;
+                  }
+                  final value = arguments.first;
+                  if (value is Map<Object?, Object?>) {
+                    final measuredHeight = _parsePositiveDouble(
+                      value['measuredHeight'],
+                    );
+                    if (measuredHeight != null) {
+                      unawaited(
+                        _updateHeightBridgeMetrics(
+                          controller,
+                          webViewGeneration: webViewGeneration,
+                          measuredHeight: measuredHeight,
+                          scrollHeight: _parsePositiveDouble(
+                            value['scrollHeight'],
+                          ),
+                          viewportHeight: _parsePositiveDouble(
+                            value['viewportHeight'],
+                          ),
+                          viewportHeightForCoupling: _parsePositiveDouble(
+                            value['viewportHeightForCoupling'],
+                          ),
+                          contentWidth: _parsePositiveDouble(
+                            value['contentWidth'],
+                          ),
+                          viewportWidth: _parsePositiveDouble(
+                            value['viewportWidth'],
+                          ),
+                          widthScale: _parsePositiveDouble(value['widthScale']),
+                          pendingImages: _parseNonNegativeInt(
+                            value['pendingImages'],
+                          ),
+                          documentReady: _parseBool(value['documentReady']),
+                          imagesReady: _parseBool(value['imagesReady']),
+                          fontsReady: _parseBool(value['fontsReady']),
+                          widthFitReady: _parseBool(value['widthFitReady']),
+                          layoutStable: _parseBool(value['layoutStable']),
+                          layoutSequence: _parseNonNegativeInt(
+                            value['layoutSequence'],
+                          ),
+                          heightSourceKind: _parseTraceString(
+                            value['heightSourceKind'],
+                          ),
+                          heightSourceTag: _parseTraceString(
+                            value['heightSourceTag'],
+                          ),
+                          heightSourceId: _parseTraceString(
+                            value['heightSourceId'],
+                          ),
+                          heightSourceClass: _parseTraceString(
+                            value['heightSourceClass'],
+                          ),
+                          heightSourceStyle: _parseTraceString(
+                            value['heightSourceStyle'],
+                          ),
+                          heightSourcePath: _parseTraceString(
+                            value['heightSourcePath'],
+                          ),
+                          heightSourceBottom: _parseFiniteOptionalDouble(
+                            value['heightSourceBottom'],
+                          ),
+                          heightSourceHeight: _parseFiniteOptionalDouble(
+                            value['heightSourceHeight'],
+                          ),
+                          bodyTop: _parseFiniteOptionalDouble(value['bodyTop']),
+                          scrollY: _parseFiniteOptionalDouble(value['scrollY']),
+                        ),
+                      );
+                    }
+                  } else {
+                    final parsed = _parsePositiveDouble(value);
+                    if (parsed != null) {
+                      unawaited(
+                        _updateHeightBridgeMetrics(
+                          controller,
+                          webViewGeneration: webViewGeneration,
+                          measuredHeight: parsed,
+                        ),
+                      );
+                    }
+                  }
+                  return null;
+                },
+              );
               controller.addJavaScriptHandler(
                 handlerName: _linkHandlerName,
                 callback: (List<Object?> arguments) {
@@ -4465,12 +4351,6 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
               );
               if (!_canUseController(controller, webViewGeneration)) {
                 return;
-              }
-              if (_usesPlatformContentHeightMeasurement(
-                contentMode: widget.contentMode,
-                platform: defaultTargetPlatform,
-              )) {
-                _updateContentHeight(newContentSize.height);
               }
               _traceMeasurement(
                 'content-size',

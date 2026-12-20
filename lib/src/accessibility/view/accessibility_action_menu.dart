@@ -570,16 +570,24 @@ AccessibilityMenuSection _messageSectionFor(
   var lastSender = '';
   final attachmentIndex = chatState?.attachments ?? const {};
   final messages = chatState?.messages ?? const <Message>[];
-  final chat = contact.target.chat;
+  final senders = AccessibilitySenderLookup(
+    state.contacts,
+    contact.target.chat,
+  );
+  late final timestampFormat = _timestampFormat(l10n);
   for (final message in messages) {
     final messageId = _messageId(message);
-    final sender = state.contacts.senderFor(message, chat);
+    final sender = senders.senderFor(message);
     final senderLabel = _accessibilitySenderLabel(
       l10n,
       sender.isSelf,
       sender.contact,
     );
-    final timestampLabel = _formatTimestamp(context, message.timestamp);
+    final timestampLabel = _formatTimestamp(
+      context,
+      message.timestamp,
+      format: timestampFormat,
+    );
     final attachments = attachmentIndex[messageId] ?? const [];
     final attachment = attachments.isNotEmpty ? attachments.first : null;
     final body = (message.body ?? '').trim();
@@ -685,10 +693,16 @@ AccessibilityContact _contactFor(
   throw StateError('Accessibility conversation identity is unavailable.');
 }
 
-String _formatTimestamp(BuildContext context, DateTime? timestamp) {
-  final l10n = context.l10n;
+DateFormat _timestampFormat(AppLocalizations l10n) =>
+    DateFormat.yMMMd(l10n.localeName).add_jm();
+
+String _formatTimestamp(
+  BuildContext context,
+  DateTime? timestamp, {
+  DateFormat? format,
+}) {
   final safe = context.displayTimeZone.display(timestamp ?? DateTime.now());
-  return DateFormat.yMMMd(l10n.localeName).add_jm().format(safe);
+  return (format ?? _timestampFormat(context.l10n)).format(safe);
 }
 
 String? _attachmentLabelFor(

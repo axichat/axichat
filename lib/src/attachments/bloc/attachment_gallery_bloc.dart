@@ -66,16 +66,16 @@ enum AttachmentGallerySortOption {
   sizeAscending,
   sizeDescending;
 
+  static final DateTime _fallbackTimestamp =
+      DateTime.fromMillisecondsSinceEpoch(0);
+
   int compare(AttachmentGalleryItem a, AttachmentGalleryItem b) {
-    const fallbackEpochMs = 0;
     const sortBefore = -1;
     const sortAfter = 1;
-    final fallbackTimestamp = DateTime.fromMillisecondsSinceEpoch(
-      fallbackEpochMs,
-    );
+
     int compareByTimestamp({required bool descending}) {
-      final aTimestamp = a.message.timestamp ?? fallbackTimestamp;
-      final bTimestamp = b.message.timestamp ?? fallbackTimestamp;
+      final aTimestamp = a.message.timestamp ?? _fallbackTimestamp;
+      final bTimestamp = b.message.timestamp ?? _fallbackTimestamp;
       final result = aTimestamp.compareTo(bTimestamp);
       if (result == 0) return 0;
       return descending ? -result : result;
@@ -242,18 +242,12 @@ class AttachmentGalleryBloc
     Emitter<AttachmentGalleryState> emit,
   ) {
     emit(
-      state.copyWith(
-        status: RequestStatus.success,
-        items: event.items,
-        entries: _resolveEntries(
+      _withResolvedEntries(
+        state.copyWith(
+          status: RequestStatus.success,
           items: event.items,
-          query: state.query,
-          sortOption: state.sortOption,
-          typeFilter: state.typeFilter,
-          sourceFilter: state.sourceFilter,
-          allowedOnceMessageKeys: state.allowedOnceMessageKeys,
+          error: null,
         ),
-        error: null,
       ),
     );
   }
@@ -274,57 +268,21 @@ class AttachmentGalleryBloc
       return;
     }
     _searchSelfTitle = event.selfTitle;
-    emit(
-      state.copyWith(
-        query: normalizedQuery,
-        entries: _resolveEntries(
-          items: state.items,
-          query: normalizedQuery,
-          sortOption: state.sortOption,
-          typeFilter: state.typeFilter,
-          sourceFilter: state.sourceFilter,
-          allowedOnceMessageKeys: state.allowedOnceMessageKeys,
-        ),
-      ),
-    );
+    emit(_withResolvedEntries(state.copyWith(query: normalizedQuery)));
   }
 
   void _onSortChanged(
     AttachmentGallerySortChanged event,
     Emitter<AttachmentGalleryState> emit,
   ) {
-    emit(
-      state.copyWith(
-        sortOption: event.sortOption,
-        entries: _resolveEntries(
-          items: state.items,
-          query: state.query,
-          sortOption: event.sortOption,
-          typeFilter: state.typeFilter,
-          sourceFilter: state.sourceFilter,
-          allowedOnceMessageKeys: state.allowedOnceMessageKeys,
-        ),
-      ),
-    );
+    emit(_withResolvedEntries(state.copyWith(sortOption: event.sortOption)));
   }
 
   void _onTypeFilterChanged(
     AttachmentGalleryTypeFilterChanged event,
     Emitter<AttachmentGalleryState> emit,
   ) {
-    emit(
-      state.copyWith(
-        typeFilter: event.typeFilter,
-        entries: _resolveEntries(
-          items: state.items,
-          query: state.query,
-          sortOption: state.sortOption,
-          typeFilter: event.typeFilter,
-          sourceFilter: state.sourceFilter,
-          allowedOnceMessageKeys: state.allowedOnceMessageKeys,
-        ),
-      ),
-    );
+    emit(_withResolvedEntries(state.copyWith(typeFilter: event.typeFilter)));
   }
 
   void _onSourceFilterChanged(
@@ -332,17 +290,7 @@ class AttachmentGalleryBloc
     Emitter<AttachmentGalleryState> emit,
   ) {
     emit(
-      state.copyWith(
-        sourceFilter: event.sourceFilter,
-        entries: _resolveEntries(
-          items: state.items,
-          query: state.query,
-          sortOption: state.sortOption,
-          typeFilter: state.typeFilter,
-          sourceFilter: event.sourceFilter,
-          allowedOnceMessageKeys: state.allowedOnceMessageKeys,
-        ),
-      ),
+      _withResolvedEntries(state.copyWith(sourceFilter: event.sourceFilter)),
     );
   }
 
@@ -362,16 +310,8 @@ class AttachmentGalleryBloc
       (chatId: event.message.chatId, stanzaId: event.message.stanzaID),
     };
     emit(
-      state.copyWith(
-        allowedOnceMessageKeys: nextAllowedOnce,
-        entries: _resolveEntries(
-          items: state.items,
-          query: state.query,
-          sortOption: state.sortOption,
-          typeFilter: state.typeFilter,
-          sourceFilter: state.sourceFilter,
-          allowedOnceMessageKeys: nextAllowedOnce,
-        ),
+      _withResolvedEntries(
+        state.copyWith(allowedOnceMessageKeys: nextAllowedOnce),
       ),
     );
   }
@@ -387,37 +327,20 @@ class AttachmentGalleryBloc
     }
     _emailService = emailService;
     _autoLoadEmailImages = event.autoLoadEmailImages;
-    emit(
-      state.copyWith(
-        entries: _resolveEntries(
-          items: state.items,
-          query: state.query,
-          sortOption: state.sortOption,
-          typeFilter: state.typeFilter,
-          sourceFilter: state.sourceFilter,
-          allowedOnceMessageKeys: state.allowedOnceMessageKeys,
-        ),
-      ),
-    );
+    emit(_withResolvedEntries(state));
   }
 
-  List<AttachmentGalleryEntryData> _resolveEntries({
-    required List<AttachmentGalleryItem> items,
-    required String query,
-    required AttachmentGallerySortOption sortOption,
-    required AttachmentGalleryTypeFilter typeFilter,
-    required AttachmentGallerySourceFilter sourceFilter,
-    required Set<({String chatId, String stanzaId})> allowedOnceMessageKeys,
-  }) {
-    final normalizedQuery = query.trim().toLowerCase();
+  AttachmentGalleryState _withResolvedEntries(AttachmentGalleryState next) {
+    final normalizedQuery = next.query;
+    final allowedOnceMessageKeys = next.allowedOnceMessageKeys;
     final filtered = <AttachmentGalleryEntryData>[];
-    for (final item in items) {
-      if (!typeFilter.matches(item.metadata)) {
+    for (final item in next.items) {
+      if (!next.typeFilter.matches(item.metadata)) {
         continue;
       }
       final chat = item.chat;
       final isSelf = _isSelfMessage(message: item.message, chat: chat);
-      if (!sourceFilter.matches(isSelf: isSelf)) {
+      if (!next.sourceFilter.matches(isSelf: isSelf)) {
         continue;
       }
       if (normalizedQuery.isNotEmpty) {
@@ -456,8 +379,8 @@ class AttachmentGalleryBloc
         ),
       );
     }
-    filtered.sort((a, b) => sortOption.compare(a.item, b.item));
-    return List.unmodifiable(filtered);
+    filtered.sort((a, b) => next.sortOption.compare(a.item, b.item));
+    return next.copyWith(entries: List.unmodifiable(filtered));
   }
 
   bool _chatAllowsAutoDownload(

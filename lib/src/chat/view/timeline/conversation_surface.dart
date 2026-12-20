@@ -180,19 +180,9 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.isEmailChat,
     required this.currentUserId,
     required this.selfXmppJid,
-    required this.selfUserId,
-    required this.selfDisplayName,
-    required this.selfAvatarPath,
     required this.myOccupantJid,
     required this.selfNick,
-    required this.resolvedEmailSelfJid,
     required this.resolvedDirectChatDisplayName,
-    required this.supportsMarkers,
-    required this.supportsReceipts,
-    required this.messageById,
-    required this.shareContexts,
-    required this.revokedInviteTokens,
-    required this.acceptedInviteTokens,
     required this.availableWidth,
     required this.inboundMessageRowMaxWidth,
     required this.outboundMessageRowMaxWidth,
@@ -241,13 +231,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.isImportantMessage,
     required this.onClosePinnedMessages,
     required this.metadataFor,
-    required this.metadataPendingFor,
-    required this.loadedEmailImageMessageIds,
-    required this.attachmentsForMessage,
-    required this.reactionPreviewsForMessage,
-    required this.participantsForBanner,
-    required this.avatarPathForBareJid,
-    required this.onMessageLinkTap,
     required this.messageListKey,
     required this.onPointerMove,
     required this.onPointerUp,
@@ -277,7 +260,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.onReactionSelectionRequested,
     required this.onBubbleSizeChanged,
     required this.onBubbleLayoutAnimationEnd,
-    required this.onCopyCriticalPathToPersonalCalendar,
     required this.profileJid,
     this.searchPanel,
     this.replyResolving = false,
@@ -299,19 +281,9 @@ class _ChatMainConversationSection extends StatelessWidget {
   final bool isEmailChat;
   final String? currentUserId;
   final String? selfXmppJid;
-  final String selfUserId;
-  final String selfDisplayName;
-  final String? selfAvatarPath;
   final String? myOccupantJid;
   final String? selfNick;
-  final String? resolvedEmailSelfJid;
   final String? resolvedDirectChatDisplayName;
-  final bool supportsMarkers;
-  final bool supportsReceipts;
-  final Map<String, Message> messageById;
-  final Map<String, ShareContext> shareContexts;
-  final Set<String> revokedInviteTokens;
-  final Set<String> acceptedInviteTokens;
   final double availableWidth;
   final double inboundMessageRowMaxWidth;
   final double outboundMessageRowMaxWidth;
@@ -360,19 +332,6 @@ class _ChatMainConversationSection extends StatelessWidget {
   final bool Function(Message message) isImportantMessage;
   final VoidCallback onClosePinnedMessages;
   final FileMetadataData? Function(String metadataId) metadataFor;
-  final bool Function(String metadataId) metadataPendingFor;
-  final Set<String> loadedEmailImageMessageIds;
-  final List<String> Function(Message message) attachmentsForMessage;
-  final List<ReactionPreview> Function(Message message)
-  reactionPreviewsForMessage;
-  final List<chat_models.Chat> Function(
-    ShareContext? context,
-    String? chatId,
-    String? selfJid,
-  )
-  participantsForBanner;
-  final String? Function(String bareJid) avatarPathForBareJid;
-  final ValueChanged<String> onMessageLinkTap;
   final Key messageListKey;
   final PointerMoveEventListener onPointerMove;
   final PointerUpEventListener onPointerUp;
@@ -520,12 +479,6 @@ class _ChatMainConversationSection extends StatelessWidget {
   final Future<void> Function(Message message) onReactionSelectionRequested;
   final void Function(String messageId, Size size) onBubbleSizeChanged;
   final ValueChanged<String> onBubbleLayoutAnimationEnd;
-  final Future<bool> Function(
-    CalendarModel model,
-    String pathId,
-    Set<String> taskIds,
-  )?
-  onCopyCriticalPathToPersonalCalendar;
   final String? profileJid;
 
   @override

@@ -1166,6 +1166,9 @@ class NotificationService {
       senderKey,
       fallback: resolvedSenderName,
     );
+    final sanitizedBody = showPreview
+        ? sanitizeNotificationPreview(body)
+        : null;
     final notificationDetails = _messageNotificationDetails(
       packageInfo: packageInfo,
       groupKey: account.messageGroup,
@@ -1174,19 +1177,15 @@ class NotificationService {
           ? resolvedConversationTitle
           : resolvedSenderName,
       isGroupConversation: isGroupConversation,
-      messages: _buildMessageNotificationHistory(
+      history: _buildMessageNotificationHistory(
         threadKey: threadKey,
-        showPreview: showPreview,
         senderName: resolvedSenderName,
         senderKey: resolvedSenderKey,
-        body: body,
+        sanitizedBody: sanitizedBody,
         sentAt: sentAt,
       ),
     );
     final notificationId = foregroundNotificationStableId(threadKey);
-    final sanitizedBody = showPreview
-        ? sanitizeNotificationPreview(body)
-        : null;
     final useMessagingStyle =
         Platform.isAndroid && showPreview && sanitizedBody != null;
     final presentation = resolveMessageNotificationPresentation(
@@ -1564,13 +1563,13 @@ class NotificationService {
     required bool showPreview,
     required String conversationTitle,
     required bool isGroupConversation,
-    required List<Message>? messages,
+    required List<_MessageNotificationEntry>? history,
   }) {
     final styleInformation =
         Platform.isAndroid &&
             showPreview &&
-            messages != null &&
-            messages.isNotEmpty
+            history != null &&
+            history.isNotEmpty
         ? MessagingStyleInformation(
             Person(
               name: _l10n.appTitle,
@@ -1578,7 +1577,9 @@ class NotificationService {
             ),
             conversationTitle: conversationTitle,
             groupConversation: isGroupConversation,
-            messages: messages,
+            messages: history
+                .map((item) => item._toAndroidMessage())
+                .toList(growable: false),
           )
         : null;
 
@@ -1692,18 +1693,13 @@ class NotificationService {
     return fallback.toLowerCase();
   }
 
-  List<Message>? _buildMessageNotificationHistory({
+  List<_MessageNotificationEntry>? _buildMessageNotificationHistory({
     required String? threadKey,
-    required bool showPreview,
     required String senderName,
     required String senderKey,
-    required String? body,
+    required String? sanitizedBody,
     required DateTime? sentAt,
   }) {
-    if (!showPreview) {
-      return null;
-    }
-    final sanitizedBody = sanitizeNotificationPreview(body);
     if (sanitizedBody == null) {
       return null;
     }
@@ -1715,7 +1711,7 @@ class NotificationService {
     );
     final normalizedThreadKey = threadKey?.trim();
     if (normalizedThreadKey == null || normalizedThreadKey.isEmpty) {
-      return <Message>[entry._toAndroidMessage()];
+      return [entry];
     }
     final history = _messageNotificationHistoryByThread.putIfAbsent(
       normalizedThreadKey,
@@ -1725,9 +1721,7 @@ class NotificationService {
     if (overflow > 0) {
       history.removeRange(0, overflow);
     }
-    return history
-        .map((item) => item._toAndroidMessage())
-        .toList(growable: false);
+    return history;
   }
 
   Future<PackageInfo> _resolvePackageInfo() async {

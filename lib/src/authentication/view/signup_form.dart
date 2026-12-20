@@ -593,6 +593,12 @@ class _SignupFormState extends State<SignupForm>
             final destructiveTextStyle = context.textTheme.small.copyWith(
               color: context.colorScheme.destructive,
             );
+            final avatarEditorWidth = _showAvatarEditor
+                ? math.min(
+                    MediaQuery.sizeOf(context).width,
+                    sizing.dialogMaxWidth,
+                  )
+                : null;
             final avatarSelector = SignupAvatarSelector(
               bytes: avatarState.displayedBytes,
               username: _jidTextController.text,
@@ -667,8 +673,8 @@ class _SignupFormState extends State<SignupForm>
                             switchOutCurve: Curves.easeOut,
                             transitionBuilder:
                                 AnimatedSwitcher.defaultTransitionBuilder,
-                            child: [
-                              Form(
+                            child: switch (_currentIndex) {
+                              0 => Form(
                                 key: _formKeys[0],
                                 child: Padding(
                                   padding: fieldSpacing,
@@ -826,18 +832,13 @@ class _SignupFormState extends State<SignupForm>
                                           avatarErrorText,
                                           style: destructiveTextStyle,
                                         ),
-                                      if (_showAvatarEditor)
+                                      if (avatarEditorWidth != null)
                                         Padding(
                                           padding: .only(top: spacing.s),
                                           child: Center(
                                             child: ConstrainedBox(
                                               constraints: BoxConstraints(
-                                                maxWidth: math.min(
-                                                  MediaQuery.sizeOf(
-                                                    context,
-                                                  ).width,
-                                                  sizing.dialogMaxWidth,
-                                                ),
+                                                maxWidth: avatarEditorWidth,
                                               ),
                                               child: Stack(
                                                 children: [
@@ -953,7 +954,7 @@ class _SignupFormState extends State<SignupForm>
                                   ),
                                 ),
                               ),
-                              Form(
+                              1 => Form(
                                 key: _formKeys[1],
                                 child: Column(
                                   mainAxisAlignment: .center,
@@ -1044,7 +1045,7 @@ class _SignupFormState extends State<SignupForm>
                                   ],
                                 ),
                               ),
-                              Form(
+                              2 => Form(
                                 key: _formKeys[2],
                                 child: Column(
                                   mainAxisAlignment: .center,
@@ -1204,7 +1205,11 @@ class _SignupFormState extends State<SignupForm>
                                   ],
                                 ),
                               ),
-                            ][_currentIndex],
+                              _ => throw RangeError.index(
+                                _currentIndex,
+                                _formKeys,
+                              ),
+                            },
                           ),
                         ),
                       ),

@@ -573,8 +573,25 @@ extension CalendarStateExtensions on CalendarState {
     required bool weekView,
     required bool hideCompleted,
     Map<String, CalendarTask> taskPreviews = const {},
+  }) => gridScheduleForDates(
+    dates: dates,
+    weekView: weekView,
+    hideCompleted: hideCompleted,
+    taskPreviews: taskPreviews,
+  ).entries;
+
+  ({
+    List<CalendarScheduleEntry> entries,
+    Map<DateTime, List<MeetingOccurrence>> timedMeetings,
+  })
+  gridScheduleForDates({
+    required List<DateTime> dates,
+    required bool weekView,
+    required bool hideCompleted,
+    Map<String, CalendarTask> taskPreviews = const {},
   }) {
-    if (dates.isEmpty) return const [];
+    if (dates.isEmpty) return (entries: const [], timedMeetings: const {});
+    final timedMeetings = <DateTime, List<MeetingOccurrence>>{};
     final normalized = dates
         .map((date) => DateTime(date.year, date.month, date.day))
         .toList(growable: false);
@@ -628,11 +645,13 @@ extension CalendarStateExtensions on CalendarState {
           );
         }
       }
+      final meetings = <MeetingOccurrence>[];
       for (final meeting in meetingOccurrences) {
         if (!meeting.occursOn(date, displayTimeZone: displayTimeZone) ||
             (weekView && meeting.isAllDay)) {
           continue;
         }
+        if (!meeting.isAllDay) meetings.add(meeting);
         entries.add(
           CalendarScheduleEntry(
             kind: CalendarScheduleEntryKind.meeting,
@@ -644,6 +663,9 @@ extension CalendarStateExtensions on CalendarState {
             allDay: meeting.isAllDay,
           ),
         );
+      }
+      if (meetings.isNotEmpty) {
+        timedMeetings[date] = List.unmodifiable(meetings);
       }
     }
     entries.sort((a, b) {
@@ -659,7 +681,12 @@ extension CalendarStateExtensions on CalendarState {
       final kind = a.kind.index.compareTo(b.kind.index);
       return kind != 0 ? kind : a.id.compareTo(b.id);
     });
-    return List.unmodifiable(entries);
+    return (
+      entries: List<CalendarScheduleEntry>.unmodifiable(entries),
+      timedMeetings: Map<DateTime, List<MeetingOccurrence>>.unmodifiable(
+        timedMeetings,
+      ),
+    );
   }
 
   List<DayEvent> dayEventsForDate(DateTime date) {

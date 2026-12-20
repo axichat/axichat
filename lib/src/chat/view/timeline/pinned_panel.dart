@@ -267,7 +267,6 @@ class PinnedMessageTile extends StatelessWidget {
                     chat: chat,
                     message: message,
                     roomState: roomState,
-                    selfJid: accountJid,
                   ));
     return Padding(
       padding: .symmetric(vertical: spacing.xxs),

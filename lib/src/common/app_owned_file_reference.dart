@@ -156,6 +156,17 @@ final class AppOwnedFileScope {
   final String databasePrefix;
   final Directory root;
   static final _log = Logger('AppOwnedFileScope');
+  static final _sessionDirectory = RegExp(
+    r'^session_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+  );
+  static final _avatarDirectory = RegExp(r'^[0-9a-f]{32}$');
+  static final _avatarFile = RegExp(r'^[0-9a-f]{64}\.enc$');
+
+  late final String _avatarScope = avatarAccountScope(databasePrefix);
+  late final List<(AppOwnedStorageArea, List<String>)> _areaPrefixes = [
+    for (final area in AppOwnedStorageArea.values)
+      (area, p.split(p.relative(_areaRoot(area), from: root.path))),
+  ];
 
   static String avatarAccountScope(String databasePrefix) => sha256
       .convert(utf8.encode('db:$databasePrefix'))
@@ -195,7 +206,7 @@ final class AppOwnedFileScope {
       root.path,
       'avatars',
       'v2',
-      avatarAccountScope(databasePrefix),
+      _avatarScope,
     ),
   };
 
@@ -256,6 +267,17 @@ final class AppOwnedFileScope {
     };
   }
 
+  static bool _matchesPrefix(
+    List<String> parts,
+    int index,
+    List<String> prefix,
+  ) {
+    for (var offset = 0; offset < prefix.length; offset++) {
+      if (parts[index + offset] != prefix[offset]) return false;
+    }
+    return true;
+  }
+
   ({String source, AppOwnedFileReference destination})? _releasedLocation(
     AppOwnedFileReference reference, {
     required String principalJid,
@@ -289,22 +311,15 @@ final class AppOwnedFileScope {
     }
 
     for (var index = 0; index < parts.length; index++) {
-      for (final area in AppOwnedStorageArea.values) {
-        final prefix = p.split(p.relative(_areaRoot(area), from: root.path));
+      for (final (area, prefix) in _areaPrefixes) {
         if (parts.length <= index + prefix.length) continue;
-        if (!Iterable<int>.generate(
-          prefix.length,
-        ).every((offset) => parts[index + offset] == prefix[offset])) {
-          continue;
-        }
+        if (!_matchesPrefix(parts, index, prefix)) continue;
         final segments = parts.sublist(index + prefix.length);
         addCandidate([...prefix, ...segments], area, segments);
       }
       if (parts[index] == 'attachments' &&
           parts.length > index + 2 &&
-          RegExp(
-            r'^session_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
-          ).hasMatch(parts[index + 1])) {
+          _sessionDirectory.hasMatch(parts[index + 1])) {
         final session = parts[index + 1];
         final segments = parts.sublist(index + 2);
         addCandidate(
@@ -317,8 +332,8 @@ final class AppOwnedFileScope {
           parts[index] == 'avatars' &&
           parts[index + 1] == 'v2' &&
           parts[index + 2] == legacyAvatarScope &&
-          RegExp(r'^[0-9a-f]{32}$').hasMatch(parts[index + 3]) &&
-          RegExp(r'^[0-9a-f]{64}\.enc$').hasMatch(parts[index + 4])) {
+          _avatarDirectory.hasMatch(parts[index + 3]) &&
+          _avatarFile.hasMatch(parts[index + 4])) {
         final segments = parts.sublist(index + 3);
         addCandidate(
           ['avatars', 'v2', legacyAvatarScope, ...segments],

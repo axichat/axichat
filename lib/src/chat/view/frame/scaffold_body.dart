@@ -750,7 +750,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                     chat: chat,
                     message: message,
                     roomState: state.roomState,
-                    selfJid: accountJidForPins,
                   );
                 }
 
@@ -1415,19 +1414,9 @@ class _ChatScaffoldBody extends StatelessWidget {
                   isEmailChat: isEmailChat,
                   currentUserId: currentUserId,
                   selfXmppJid: selfXmppJid,
-                  selfUserId: user.id,
-                  selfDisplayName: user.firstName ?? _emptyText,
-                  selfAvatarPath: selfAvatarPath,
                   myOccupantJid: myOccupantJid,
                   selfNick: selfNick,
-                  resolvedEmailSelfJid: resolvedEmailSelfJid,
                   resolvedDirectChatDisplayName: resolvedDirectChatDisplayName,
-                  supportsMarkers: supportsMarkers,
-                  supportsReceipts: supportsReceipts,
-                  messageById: messageById,
-                  shareContexts: shareContexts,
-                  revokedInviteTokens: inviteLifecycle.revokedInviteTokens,
-                  acceptedInviteTokens: inviteLifecycle.acceptedInviteTokens,
                   availableWidth: availableWidth,
                   inboundMessageRowMaxWidth: inboundMessageRowMaxWidth,
                   outboundMessageRowMaxWidth: outboundMessageRowMaxWidth,
@@ -1496,16 +1485,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                   onClosePinnedMessages: owner._closePinnedMessages,
                   metadataFor: (metadataId) =>
                       owner._metadataFor(state: state, metadataId: metadataId),
-                  metadataPendingFor: (metadataId) => owner._metadataPending(
-                    state: state,
-                    metadataId: metadataId,
-                  ),
-                  loadedEmailImageMessageIds: owner._loadedEmailImageMessageIds,
-                  attachmentsForMessage: attachmentsForMessage,
-                  reactionPreviewsForMessage: owner._reactionPreviewsForMessage,
-                  participantsForBanner: owner._participantsForBanner,
-                  avatarPathForBareJid: avatarPathForBareJid,
-                  onMessageLinkTap: owner._handleLinkTap,
                   messageListKey: owner._messageListKey,
                   onPointerMove: owner._handleOutsideTapMove,
                   onPointerUp: owner._handleOutsideTapUp,
@@ -1548,10 +1527,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                   onBubbleSizeChanged: owner._updateMessageBubbleWidth,
                   onBubbleLayoutAnimationEnd:
                       owner._handleBubbleLayoutAnimationEnd,
-                  onCopyCriticalPathToPersonalCalendar:
-                      personalCalendarAvailable
-                      ? owner._copyCriticalPathToPersonalCalendar
-                      : null,
                   profileJid: profileJid,
                 );
               },

@@ -6,13 +6,17 @@ import 'package:axichat/src/common/address_tools.dart';
 const int passwordMaxLength = 64;
 const int recoveryCodeLength = 6;
 
+final _loginUsername = RegExp(r'^\+?[A-Za-z0-9._-]+$');
+final _signupUsername = RegExp(r'^[a-z][a-z0-9._-]{3,19}$');
+final _recoveryDigits = RegExp(r'^[0-9]+$');
+
 bool loginUsernameIsValid(String username) {
-  final match = RegExp(r'^\+?[A-Za-z0-9._-]+$').firstMatch(username);
+  final match = _loginUsername.firstMatch(username);
   return match != null && match.end == username.length;
 }
 
 bool signupUsernameIsValid(String username) {
-  final match = RegExp(r'^[a-z][a-z0-9._-]{3,19}$').firstMatch(username);
+  final match = _signupUsername.firstMatch(username);
   return match != null && match.end == username.length;
 }
 
@@ -23,7 +27,7 @@ bool mailboxPasswordIsBlank(String password) => password.trim().isEmpty;
 
 bool recoveryCodeIsValid(String code, {int length = recoveryCodeLength}) {
   final value = code.trim();
-  return value.length == length && RegExp(r'^[0-9]+$').hasMatch(value);
+  return value.length == length && _recoveryDigits.hasMatch(value);
 }
 
 bool storedLoginCredentialsAreUsable({

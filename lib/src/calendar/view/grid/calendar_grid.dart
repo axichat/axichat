@@ -616,7 +616,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       request.taskId,
       DateUtils.dateOnly(request.anchor),
     );
-    if (!_scheduleFocus.itemKeys.contains(key)) return;
+    if (_scheduleFocus.itemIndex(key) == null) return;
     _scrollToSlot(request.anchor, allowDeferral: false);
     unawaited(_scheduleFocus.focusItem(key));
   }
@@ -3386,7 +3386,7 @@ class _CalendarWeekView extends StatelessWidget {
             ? 0
             : responsive.gridHorizontalPadding;
 
-        final schedule = gridState.widget.state.scheduleForDates(
+        final schedule = gridState.widget.state.gridScheduleForDates(
           dates: headerDates,
           weekView: isWeekView,
           hideCompleted: gridState._hideCompletedScheduled,
@@ -3565,7 +3565,7 @@ class _CalendarWeekView extends StatelessWidget {
                       controller: gridState._scheduleFocus,
                       emptyLabel: periodLabel,
                       itemKeys: [
-                        for (final entry in schedule)
+                        for (final entry in schedule.entries)
                           (entry.kind, entry.id, entry.date),
                       ],
                       child: LayoutBuilder(
@@ -3649,6 +3649,7 @@ class _CalendarWeekView extends StatelessWidget {
                                         gridState: gridState,
                                         isWeekView: isWeekView,
                                         weekDates: weekDates,
+                                        timedMeetings: schedule.timedMeetings,
                                         compact: compact,
                                         dayColumnWidth: dayColumnWidth,
                                         layoutTheme: layoutTheme,
@@ -3997,7 +3998,7 @@ class _CalendarScheduleEntryFocus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final key = (kind, id, DateUtils.dateOnly(date));
-    final ordinal = controller.itemKeys.indexOf(key);
+    final ordinal = controller.itemIndex(key) ?? -1;
     assert(
       ordinal >= 0,
       'A rendered occurrence must be in its schedule projection.',
@@ -4081,6 +4082,7 @@ class _CalendarGridContent extends StatelessWidget {
     required this.gridState,
     required this.isWeekView,
     required this.weekDates,
+    required this.timedMeetings,
     required this.compact,
     required this.layoutTheme,
     this.dayColumnWidth,
@@ -4092,6 +4094,7 @@ class _CalendarGridContent extends StatelessWidget {
   final _CalendarGridState gridState;
   final bool isWeekView;
   final List<DateTime> weekDates;
+  final Map<DateTime, List<MeetingOccurrence>> timedMeetings;
   final bool compact;
   final CalendarLayoutTheme layoutTheme;
   final double? dayColumnWidth;
@@ -4186,15 +4189,9 @@ class _CalendarGridContent extends StatelessWidget {
           }
         }
         for (final DateTime date in columns) {
-          for (final MeetingOccurrence meeting
-              in gridState.widget.state.meetingOccurrences.where(
-                (MeetingOccurrence meeting) =>
-                    !meeting.isAllDay &&
-                    meeting.occursOn(
-                      date,
-                      displayTimeZone: gridState.widget.state.displayTimeZone,
-                    ),
-              )) {
+          final meetings = timedMeetings[gridState._dayKey(date)];
+          if (meetings == null) continue;
+          for (final meeting in meetings) {
             final readOnly = CalendarSurfaceMeetingEntry(
               key: ValueKey<String>(
                 'calendar-meeting-${meeting.id}-${date.microsecondsSinceEpoch}',

@@ -350,31 +350,55 @@ extension AccessibilityContactLabels on Iterable<AccessibilityContact> {
     return recipient.displayAddress;
   }
 
-  ({bool? isSelf, Contact? contact}) senderFor(Message message, Chat? chat) {
-    final isSelf = message.isFromAccessibilityChatOwner(chat);
+  ({bool? isSelf, Contact? contact}) senderFor(Message message, Chat? chat) =>
+      AccessibilitySenderLookup._single(this, chat).senderFor(message);
+}
+
+final class AccessibilitySenderLookup {
+  AccessibilitySenderLookup(this._contacts, this._chat)
+    : _singleMessage = false;
+
+  AccessibilitySenderLookup._single(this._contacts, this._chat)
+    : _singleMessage = true;
+
+  final bool _singleMessage;
+  final Iterable<AccessibilityContact> _contacts;
+  final Chat? _chat;
+  late final Iterator<AccessibilityContact> _remaining = _contacts.iterator;
+  late final Map<String, Contact> _senders = {};
+
+  ({bool? isSelf, Contact? contact}) senderFor(Message message) {
+    final isSelf = message.isFromAccessibilityChatOwner(_chat);
     return (
       isSelf: isSelf,
-      contact: isSelf == false
-          ? _incomingSenderFor(message, chat?.accountJid)
-          : null,
+      contact: isSelf == false ? _incomingSenderFor(message) : null,
     );
   }
 
-  Contact? _incomingSenderFor(Message message, String? accountJid) {
+  Contact? _incomingSenderFor(Message message) {
     final sender = message.accessibilitySenderAddress;
     if (sender == null) return null;
-    Contact? other;
-    for (final contact in this) {
-      if (!sameNormalizedAddressValue(contact.address, sender)) continue;
+    final key = normalizedAddressValue(sender);
+    final match = _senders[key];
+    if (match?.chat?.chatId == message.chatId) return match;
+
+    while (_remaining.moveNext()) {
+      final contact = _remaining.current;
+      final address = normalizedAddressValue(contact.address);
+      if (address == null || (_singleMessage && address != key)) continue;
       final chat = contact.target.chat;
-      if (chat?.chatId == message.chatId) return contact.target;
-      if (chat == null ||
+      if (chat?.chatId == message.chatId) {
+        if (_senders[address]?.chat?.chatId != message.chatId) {
+          _senders[address] = contact.target;
+        }
+        if (address == key) return _senders[address];
+      } else if (chat == null ||
           (!chat.isSelfChat &&
-              sameNormalizedAddressValue(chat.accountJid, accountJid))) {
-        other ??= contact.target;
+              sameNormalizedAddressValue(chat.accountJid, _chat?.accountJid))) {
+        _senders[address] ??= contact.target;
       }
     }
-    return other ?? Contact.address(address: sender);
+    return _senders[key] ?? Contact.address(address: sender);
   }
 }
 
