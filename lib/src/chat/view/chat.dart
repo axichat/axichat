@@ -2252,7 +2252,8 @@ class _ChatState extends State<_ChatSession> {
 
   bool get _chatTimelineLoadingCapReached {
     return _chatTimelineLoadingTimedOut ||
-        _initialUnreadDividerAutoScrollSuppressed;
+        (_openingMessageRequestId == null &&
+            _initialUnreadDividerAutoScrollSuppressed);
   }
 
   bool _chatHasEmailBackedMessages(ChatState state) {
@@ -7784,6 +7785,7 @@ class _ChatState extends State<_ChatSession> {
       _activeUnreadDividerScrollRequestId = 0;
       return;
     }
+    layout.release(only: id);
     _completeUnreadDividerScrollRequest(requestId);
   }
 
@@ -7929,7 +7931,7 @@ class _ChatState extends State<_ChatSession> {
         final card = _meetingCardAnchorRegistry.renderBoxFor(
           requestedMessageId,
         );
-        if (card != null && card.hasSize && !card.size.isEmpty) return card;
+        if (card is _RenderMessageBubbleRegion && card.hasArea) return card;
         return _bubbleTopAnchorRegistry.renderBoxFor(messageId);
       },
       hold: true,
@@ -9345,6 +9347,7 @@ class _ChatState extends State<_ChatSession> {
     _resetUnreadDividerScrollRetry();
     _timelineLayout?.release();
     _cancelLastTappedAutoScroll();
+    _resetChatTimelineLoadingTimeout(notify: false);
     setState(() => _openingMessageRequestId = requestId);
     _syncChatTimelineLoadingOverlayTimeout(context.read<ChatBloc>().state);
     context.read<ChatsCubit>().clearPendingOpenMessageSelection(

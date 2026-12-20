@@ -794,9 +794,12 @@ class _RenderMessageBubbleRegion extends RenderProxyBox {
     super.detach();
   }
 
+  bool hasArea = false;
+
   @override
   void performLayout() {
     super.performLayout();
+    hasArea = !size.isEmpty;
     register();
   }
 }

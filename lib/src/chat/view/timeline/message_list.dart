@@ -671,10 +671,7 @@ class _RenderTimeline extends RenderSliverList {
         target.alignTop,
       );
     }
-    if (_previousScroll == 0 && items.isNotEmpty) {
-      return _TimelineDestination(items.first.id, null, false, false);
-    }
-    if (_visible.isEmpty) return null;
+    if (_previousScroll == 0 || _visible.isEmpty) return null;
     final row = _visible.first;
     return _TimelineDestination(
       row.id,
@@ -811,6 +808,15 @@ class _RenderTimeline extends RenderSliverList {
   @override
   void performLayout() {
     final destination = _destination;
+    if (history &&
+        destination == null &&
+        constraints.scrollOffset == 0 &&
+        _previousScroll > 0) {
+      _visible.clear();
+      if (firstChild != null && indexOf(firstChild!) > 0) {
+        collectGarbage(childCount, 0);
+      }
+    }
     final index = destination == null ? null : indices[destination.id];
     if (destination != null && index == null) release();
     if (index != null && destination != null && _row(index) == null) {
@@ -933,10 +939,9 @@ class _ChatMessageListState extends State<_ChatMessageList>
                   onPressed: () {
                     widget.onUserScrollIntent();
                     _releaseRowFocus();
-                    final layout = timeline.current;
-                    if (items.isNotEmpty && layout != null) {
-                      unawaited(layout.reveal(items.first.id, alignTop: false));
-                    }
+                    if (!_scrollController.hasClients) return;
+                    final position = _scrollController.position;
+                    position.jumpTo(position.minScrollExtent);
                   },
                 ),
               );
@@ -1195,13 +1200,13 @@ class _ChatMessageListState extends State<_ChatMessageList>
 
   bool _handleScrollNotification(ScrollNotification notification) {
     if (notification.depth != 0) return false;
-    if (notification is ScrollStartNotification) _releaseRowFocus();
     if (notification is ScrollStartNotification &&
         notification.dragDetails == null) {
       final timeline =
           _ChatHistoryScope.maybeOf(context)?.layout ?? _localLayout;
       timeline.current?.release();
     } else if (notification is ScrollStartNotification) {
+      _releaseRowFocus();
       widget.onUserScrollIntent();
     } else if (notification is ScrollUpdateNotification &&
         notification.dragDetails != null) {
@@ -1215,6 +1220,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
 
   void _handlePointerSignal(PointerSignalEvent event) {
     if (event is PointerScrollEvent) {
+      _releaseRowFocus();
       widget.onUserScrollIntent();
     }
   }
