@@ -19,6 +19,7 @@ import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_manager.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 import 'package:uuid/uuid.dart';
 
@@ -505,7 +506,7 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
         attachmentMetadata.any((metadata) => !_validMetadata(metadata))) {
       return false;
     }
-    return _sameOrderedStrings(document!.attachmentMetadataIds, metadataIds);
+    return listEquals(document!.attachmentMetadataIds, metadataIds);
   }
 
   static DraftReplicaSyncPayload? fromXml(mox.XMLNode node, {String? itemId}) {
@@ -898,18 +899,6 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
     return normalized.isNotEmpty &&
         normalized == value &&
         isWithinUtf8ByteLimit(value, maxBytes: draftSyncMaxIdBytes);
-  }
-
-  static bool _sameOrderedStrings(List<String> first, List<String> second) {
-    if (first.length != second.length) {
-      return false;
-    }
-    for (var index = 0; index < first.length; index++) {
-      if (first[index] != second[index]) {
-        return false;
-      }
-    }
-    return true;
   }
 
   static String _snapshotToBase64({

@@ -10,10 +10,8 @@ import 'package:axichat/src/common/ui/ui.dart';
 const String _keyboardScopeFocusLabel = 'CalendarKeyboardScope';
 
 class _CalendarShortcutManager extends ShortcutManager {
-  _CalendarShortcutManager({
-    required super.shortcuts,
-    required bool Function() shouldHandleShortcuts,
-  }) : _shouldHandleShortcuts = shouldHandleShortcuts;
+  _CalendarShortcutManager({required bool Function() shouldHandleShortcuts})
+    : _shouldHandleShortcuts = shouldHandleShortcuts;
 
   final bool Function() _shouldHandleShortcuts;
 
@@ -69,6 +67,22 @@ class _CalendarKeyboardScopeState extends State<CalendarKeyboardScope> {
     debugLabel: _keyboardScopeFocusLabel,
   );
 
+  late final _shortcutManager = _CalendarShortcutManager(
+    shouldHandleShortcuts: _shouldHandleShortcuts,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _shortcutManager.shortcuts = _shortcuts;
+  }
+
+  @override
+  void didUpdateWidget(CalendarKeyboardScope oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _shortcutManager.shortcuts = _shortcuts;
+  }
+
   Map<ShortcutActivator, Intent> get _shortcuts => {
     ...DesktopShortcuts.bindings(context, {
       if (widget.canUndo) DesktopCommand.undo: const CalendarUndoIntent(),
@@ -117,6 +131,7 @@ class _CalendarKeyboardScopeState extends State<CalendarKeyboardScope> {
 
   @override
   void dispose() {
+    _shortcutManager.dispose();
     _focusNode.dispose();
     super.dispose();
   }
@@ -124,10 +139,7 @@ class _CalendarKeyboardScopeState extends State<CalendarKeyboardScope> {
   @override
   Widget build(BuildContext context) {
     return Shortcuts.manager(
-      manager: _CalendarShortcutManager(
-        shortcuts: _shortcuts,
-        shouldHandleShortcuts: _shouldHandleShortcuts,
-      ),
+      manager: _shortcutManager,
       child: Actions(
         actions: {
           CalendarUndoIntent: CallbackAction<CalendarUndoIntent>(

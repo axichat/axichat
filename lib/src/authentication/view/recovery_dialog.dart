@@ -469,10 +469,10 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
     }
     return switch (_step) {
       _RecoveryStep.method => null,
-      _RecoveryStep.emailAddress => () async => await _startEmailReset(),
-      _RecoveryStep.emailCode => () async => await _verifyEmailCode(),
-      _RecoveryStep.totpCode => () async => await _verifyTotpCode(),
-      _RecoveryStep.newPassword => () async => await _resetPassword(),
+      _RecoveryStep.emailAddress => _startEmailReset,
+      _RecoveryStep.emailCode => _verifyEmailCode,
+      _RecoveryStep.totpCode => _verifyTotpCode,
+      _RecoveryStep.newPassword => _resetPassword,
       _RecoveryStep.complete => () => Navigator.of(
         context,
       ).pop(addressLocalPart(_accountJid)),
@@ -525,40 +525,98 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
           mainAxisSize: .min,
           crossAxisAlignment: .stretch,
           children: [
-            _RecoveryStepContent(
+            Builder(
               key: ValueKey(_step),
-              autofocus: _focusStep,
-              passwordRiskFocusNode: _passwordRiskFocusNode,
-              usernameFocusNode: _usernameFocusNode,
-              emailFocusNode: _emailFocusNode,
-              codeFocusNode: _codeFocusNode,
-              newPasswordFocusNode: _newPasswordFocusNode,
-              completeFocusNode: _completeFocusNode,
-              onSubmit: _loading ? null : _primaryAction,
-              step: _step,
-              method: _method,
-              errorText: _errorText,
-              usernameController: _usernameController,
-              recoveryEmailController: _recoveryEmailController,
-              codeController: _codeController,
-              newPasswordController: _newPasswordController,
-              newPasswordConfirmController: _newPasswordConfirmController,
-              newPasswordAssessment: assessment,
-              passwordRisk: _showPasswordRiskPrompt ? passwordRisk : null,
-              passwordRiskAcknowledged:
-                  _acknowledgedPasswordRisk != null &&
-                  _acknowledgedPasswordRisk == passwordRisk,
-              showPasswordRiskError: _showPasswordRiskError,
-              passwordRiskResetTick: _passwordRiskResetTick,
-              onPasswordRiskChanged: (value) {
-                setState(() {
-                  _acknowledgedPasswordRisk = value ? _passwordRisk() : null;
-                  if (value) {
-                    _showPasswordRiskError = false;
-                  }
-                });
+              builder: (context) => switch (_step) {
+                _RecoveryStep.method => _RecoveryUsernameFields(
+                  focusNode: _usernameFocusNode,
+                  controller: _usernameController,
+                  autofocus:
+                      _focusStep && _usernameController.text.trim().isEmpty,
+                  errorText: _errorText,
+                  enabled: !_loading,
+                ),
+                _RecoveryStep.emailAddress => _RecoveryEmailFields(
+                  usernameFocusNode: _usernameFocusNode,
+                  emailFocusNode: _emailFocusNode,
+                  autofocus: _focusStep,
+                  usernameController: _usernameController,
+                  recoveryEmailController: _recoveryEmailController,
+                  errorText: _errorText,
+                  enabled: !_loading,
+                ),
+                _RecoveryStep.emailCode => _RecoveryCodeFields(
+                  focusNode: _codeFocusNode,
+                  onSubmit: _primaryAction,
+                  autofocus: _focusStep,
+                  description: context.l10n.recoveryNeutralEmailSent,
+                  controller: _codeController,
+                  errorText: _errorText,
+                  enabled: !_loading,
+                ),
+                _RecoveryStep.totpCode => Column(
+                  crossAxisAlignment: .stretch,
+                  children: [
+                    _RecoveryUsernameFields(
+                      focusNode: _usernameFocusNode,
+                      controller: _usernameController,
+                      autofocus:
+                          _focusStep && _usernameController.text.trim().isEmpty,
+                      enabled: !_loading,
+                    ),
+                    SizedBox(height: context.spacing.s),
+                    _RecoveryCodeFields(
+                      focusNode: _codeFocusNode,
+                      onSubmit: _primaryAction,
+                      autofocus:
+                          _focusStep &&
+                          _usernameController.text.trim().isNotEmpty,
+                      description: context.l10n.recoveryAuthenticatorCodeHint,
+                      controller: _codeController,
+                      errorText: _errorText,
+                      enabled: !_loading,
+                    ),
+                  ],
+                ),
+                _RecoveryStep.newPassword => _RecoveryNewPasswordFields(
+                  focusNode: _newPasswordFocusNode,
+                  passwordRiskFocusNode: _passwordRiskFocusNode,
+                  onSubmit: _primaryAction,
+                  autofocus: _focusStep,
+                  newPasswordController: _newPasswordController,
+                  confirmController: _newPasswordConfirmController,
+                  assessment: assessment,
+                  passwordRisk: _showPasswordRiskPrompt ? passwordRisk : null,
+                  passwordRiskAcknowledged:
+                      _acknowledgedPasswordRisk != null &&
+                      _acknowledgedPasswordRisk == passwordRisk,
+                  showPasswordRiskError: _showPasswordRiskError,
+                  passwordRiskResetTick: _passwordRiskResetTick,
+                  onPasswordRiskChanged: (value) {
+                    setState(() {
+                      _acknowledgedPasswordRisk = value
+                          ? _passwordRisk()
+                          : null;
+                      if (value) {
+                        _showPasswordRiskError = false;
+                      }
+                    });
+                  },
+                  errorText: _errorText,
+                  enabled: !_loading,
+                ),
+                _RecoveryStep.complete => Focus(
+                  focusNode: _completeFocusNode,
+                  autofocus: _focusStep,
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      context.l10n.recoveryPasswordResetComplete,
+                      style: context.textTheme.muted,
+                    ),
+                  ),
+                ),
               },
-              enabled: !_loading,
             ),
             if (_step == _RecoveryStep.method) ...[
               SizedBox(height: spacing.m),
@@ -617,139 +675,6 @@ class _RecoveryErrorText extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-class _RecoveryStepContent extends StatelessWidget {
-  const _RecoveryStepContent({
-    required this.passwordRiskFocusNode,
-    required this.usernameFocusNode,
-    required this.emailFocusNode,
-    required this.codeFocusNode,
-    required this.newPasswordFocusNode,
-    required this.completeFocusNode,
-    required this.onSubmit,
-    required this.step,
-    required this.method,
-    required this.errorText,
-    required this.usernameController,
-    required this.recoveryEmailController,
-    required this.codeController,
-    required this.newPasswordController,
-    required this.newPasswordConfirmController,
-    required this.newPasswordAssessment,
-    required this.passwordRisk,
-    required this.passwordRiskAcknowledged,
-    required this.showPasswordRiskError,
-    required this.passwordRiskResetTick,
-    required this.onPasswordRiskChanged,
-    required this.enabled,
-    super.key,
-    this.autofocus = false,
-  });
-
-  final FocusNode passwordRiskFocusNode;
-  final FocusNode usernameFocusNode;
-  final FocusNode emailFocusNode;
-  final FocusNode codeFocusNode;
-  final FocusNode newPasswordFocusNode;
-  final FocusNode completeFocusNode;
-  final VoidCallback? onSubmit;
-  final _RecoveryStep step;
-  final _RecoveryMethod? method;
-  final String? errorText;
-  final TextEditingController usernameController;
-  final TextEditingController recoveryEmailController;
-  final TextEditingController codeController;
-  final TextEditingController newPasswordController;
-  final TextEditingController newPasswordConfirmController;
-  final AuthPasswordAssessment newPasswordAssessment;
-  final AuthPasswordRisk? passwordRisk;
-  final bool passwordRiskAcknowledged;
-  final bool showPasswordRiskError;
-  final int passwordRiskResetTick;
-  final ValueChanged<bool> onPasswordRiskChanged;
-  final bool enabled;
-
-  final bool autofocus;
-
-  @override
-  Widget build(BuildContext context) {
-    return switch (step) {
-      _RecoveryStep.method => _RecoveryUsernameFields(
-        focusNode: usernameFocusNode,
-        controller: usernameController,
-        autofocus: autofocus && usernameController.text.trim().isEmpty,
-        errorText: errorText,
-        enabled: enabled,
-      ),
-      _RecoveryStep.emailAddress => _RecoveryEmailFields(
-        usernameFocusNode: usernameFocusNode,
-        emailFocusNode: emailFocusNode,
-        autofocus: autofocus,
-        usernameController: usernameController,
-        recoveryEmailController: recoveryEmailController,
-        errorText: errorText,
-        enabled: enabled,
-      ),
-      _RecoveryStep.emailCode => _RecoveryCodeFields(
-        focusNode: codeFocusNode,
-        onSubmit: onSubmit,
-        autofocus: autofocus,
-        description: context.l10n.recoveryNeutralEmailSent,
-        controller: codeController,
-        errorText: errorText,
-        enabled: enabled,
-      ),
-      _RecoveryStep.totpCode => Column(
-        crossAxisAlignment: .stretch,
-        children: [
-          _RecoveryUsernameFields(
-            focusNode: usernameFocusNode,
-            controller: usernameController,
-            autofocus: autofocus && usernameController.text.trim().isEmpty,
-            enabled: enabled,
-          ),
-          SizedBox(height: context.spacing.s),
-          _RecoveryCodeFields(
-            focusNode: codeFocusNode,
-            onSubmit: onSubmit,
-            autofocus: autofocus && usernameController.text.trim().isNotEmpty,
-            description: context.l10n.recoveryAuthenticatorCodeHint,
-            controller: codeController,
-            errorText: errorText,
-            enabled: enabled,
-          ),
-        ],
-      ),
-      _RecoveryStep.newPassword => _RecoveryNewPasswordFields(
-        focusNode: newPasswordFocusNode,
-        passwordRiskFocusNode: passwordRiskFocusNode,
-        onSubmit: onSubmit,
-        autofocus: autofocus,
-        newPasswordController: newPasswordController,
-        confirmController: newPasswordConfirmController,
-        assessment: newPasswordAssessment,
-        passwordRisk: passwordRisk,
-        passwordRiskAcknowledged: passwordRiskAcknowledged,
-        showPasswordRiskError: showPasswordRiskError,
-        passwordRiskResetTick: passwordRiskResetTick,
-        onPasswordRiskChanged: onPasswordRiskChanged,
-        errorText: errorText,
-        enabled: enabled,
-      ),
-      _RecoveryStep.complete => Focus(
-        focusNode: completeFocusNode,
-        autofocus: autofocus,
-        child: Semantics(
-          liveRegion: true,
-          child: Text(
-            context.l10n.recoveryPasswordResetComplete,
-            style: context.textTheme.muted,
-          ),
-        ),
-      ),
-    };
   }
 }
 

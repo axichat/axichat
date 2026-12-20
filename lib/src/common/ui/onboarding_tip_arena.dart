@@ -804,33 +804,15 @@ Rect? _targetProxyRect({
   if (!_targetMeetsViewportPolicy(target, viewport)) {
     return null;
   }
-  final cutoutRect = _inflateRect(target, targetPadding).intersect(viewport);
+  final cutoutRect = targetPadding.inflateRect(target).intersect(viewport);
   if (cutoutRect.width <= 0 || cutoutRect.height <= 0) {
     return null;
   }
-  final proxyRect = _deflateRect(cutoutRect, targetPadding);
+  final proxyRect = targetPadding.deflateRect(cutoutRect);
   if (proxyRect.width <= 0 || proxyRect.height <= 0) {
     return null;
   }
   return proxyRect;
-}
-
-Rect _inflateRect(Rect rect, EdgeInsets insets) {
-  return Rect.fromLTRB(
-    rect.left - insets.left,
-    rect.top - insets.top,
-    rect.right + insets.right,
-    rect.bottom + insets.bottom,
-  );
-}
-
-Rect _deflateRect(Rect rect, EdgeInsets insets) {
-  return Rect.fromLTRB(
-    rect.left + insets.left,
-    rect.top + insets.top,
-    rect.right - insets.right,
-    rect.bottom - insets.bottom,
-  );
 }
 
 bool _sameOnboardingTipRect(Rect? first, Rect? second) {

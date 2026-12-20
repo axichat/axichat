@@ -606,9 +606,6 @@ extension HistoryStageLabel on HistoryProgress {
       return '${l10n.historySentLabel} $sentChecked/$total';
     }
     if (source.transport.isXmpp) return checkedLabel(l10n);
-    if (hasInboxCount) {
-      return '${l10n.historyInboxLabel} · ${checkedLabel(l10n)}';
-    }
     return null;
   }
 
