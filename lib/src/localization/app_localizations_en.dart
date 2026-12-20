@@ -11186,6 +11186,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emailRecipientRuleRecipientCondition => 'Recipient condition';
 
   @override
-  String get emailRecipientRuleSenderIdentity =>
-      'Sending uses the account’s configured address.';
+  String get emailRecipientRuleExampleTag => 'shopping';
+
+  @override
+  String get emailRecipientRuleExampleAddress => 'alice+shopping@axi.im';
+
+  @override
+  String emailRecipientRuleSubaddressHelp(String example) {
+    return 'Add a tag to your email address to organize incoming mail. For example, $example.';
+  }
 }

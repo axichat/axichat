@@ -4958,5 +4958,12 @@
   "emailRecipientRuleRequired": "Required",
   "emailRecipientRuleTag": "Tag",
   "emailRecipientRuleRecipientCondition": "Recipient condition",
-  "emailRecipientRuleSenderIdentity": "Sending uses the account’s configured address."
+  "emailRecipientRuleExampleTag": "shopping",
+  "emailRecipientRuleExampleAddress": "alice+shopping@axi.im",
+  "emailRecipientRuleSubaddressHelp": "Add a tag to your email address to organize incoming mail. For example, {example}.",
+  "@emailRecipientRuleSubaddressHelp": {
+    "placeholders": {
+      "example": {"type": "String"}
+    }
+  }
 }

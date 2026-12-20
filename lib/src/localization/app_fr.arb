@@ -4587,5 +4587,7 @@
   "emailRecipientRuleRequired": "Obligatoire",
   "emailRecipientRuleTag": "Étiquette",
   "emailRecipientRuleRecipientCondition": "Condition de destinataire",
-  "emailRecipientRuleSenderIdentity": "L’envoi utilise l’adresse configurée du compte."
+  "emailRecipientRuleExampleTag": "achats",
+  "emailRecipientRuleExampleAddress": "alice+achats@axi.im",
+  "emailRecipientRuleSubaddressHelp": "Ajoutez une étiquette à votre adresse e-mail pour organiser les messages reçus. Par exemple, {example}."
 }

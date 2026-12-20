@@ -147,7 +147,7 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
   late final String _ruleId;
   String? _account;
   String? _collection;
-  bool _enabled = true;
+  late bool _enabled;
   _RuleRecipientCondition _condition = _RuleRecipientCondition.address;
 
   @override
@@ -208,9 +208,8 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
     Navigator.of(context).pop();
   }
 
-  String? get _subaddress {
+  String? _subaddressForTag(String tag) {
     final account = addressAutocompleteParts(validatedEmailAddress(_account));
-    final tag = _tag.text.trim();
     if (account == null || tag.isEmpty) return null;
     return validatedEmailAddress(
       '${account.localPart}+$tag@${account.domainPart}',
@@ -219,7 +218,7 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
 
   String? get _recipientAddress => switch (_condition) {
     _RuleRecipientCondition.address => validatedEmailAddress(_recipient.text),
-    _RuleRecipientCondition.subaddress => _subaddress,
+    _RuleRecipientCondition.subaddress => _subaddressForTag(_tag.text.trim()),
   };
 
   void _updateInput(String _) {
@@ -320,6 +319,20 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
         ],
       ),
       children: [
+        if (editing) ...[
+          AxiSettingsRow(
+            title: l10n.emailRecipientRuleEnabled,
+            control: SyncedEditControl(
+              reason: offlineReason,
+              child: AxiSwitch(
+                value: _enabled,
+                enabled: !busy && offlineReason == null,
+                onChanged: (value) => setState(() => _enabled = value),
+              ),
+            ),
+          ),
+          SizedBox(height: context.spacing.s),
+        ],
         _RequiredRuleLabel(l10n.emailRecipientMailbox),
         if (state.mailboxes.isEmpty)
           Text(
@@ -421,10 +434,15 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
             semanticsLabel: l10n.emailRecipientRuleTag,
             placeholder: Text(l10n.emailRecipientRuleTag),
           ),
-          if (_subaddress case final address?)
-            Text(address, style: context.textTheme.supporting),
+          if (validRecipient != null)
+            Text(validRecipient, style: context.textTheme.supporting),
           Text(
-            l10n.emailRecipientRuleSenderIdentity,
+            l10n.emailRecipientRuleSubaddressHelp(switch (_subaddressForTag(
+              l10n.emailRecipientRuleExampleTag,
+            )) {
+              final example? => example,
+              null => l10n.emailRecipientRuleExampleAddress,
+            }),
             style: context.textTheme.supporting,
           ),
         ],
@@ -467,19 +485,7 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
             onChanged: (value) => setState(() => _collection = value),
           ),
         ),
-        SizedBox(height: context.spacing.m),
-        Row(
-          children: [
-            Expanded(child: Text(l10n.emailRecipientRuleEnabled)),
-            AxiSwitch(
-              value: _enabled,
-              onChanged: busy
-                  ? null
-                  : (value) => setState(() => _enabled = value),
-            ),
-          ],
-        ),
-        SizedBox(height: context.spacing.m),
+        SizedBox(height: context.spacing.s),
         Text(l10n.emailRecipientRuleScope, style: context.textTheme.supporting),
         if (state.ruleFailed) ...[
           SizedBox(height: context.spacing.s),

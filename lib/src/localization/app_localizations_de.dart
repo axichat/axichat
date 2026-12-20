@@ -11396,6 +11396,13 @@ class AppLocalizationsDe extends AppLocalizations {
   String get emailRecipientRuleRecipientCondition => 'Empfängerbedingung';
 
   @override
-  String get emailRecipientRuleSenderIdentity =>
-      'Zum Senden wird die konfigurierte Kontoadresse verwendet.';
+  String get emailRecipientRuleExampleTag => 'einkauf';
+
+  @override
+  String get emailRecipientRuleExampleAddress => 'alice+einkauf@axi.im';
+
+  @override
+  String emailRecipientRuleSubaddressHelp(String example) {
+    return 'Füge deiner E-Mail-Adresse einen Zusatz hinzu, um eingehende E-Mails zu sortieren. Zum Beispiel $example.';
+  }
 }

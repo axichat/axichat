@@ -4587,5 +4587,7 @@
   "emailRecipientRuleRequired": "Erforderlich",
   "emailRecipientRuleTag": "Zusatz",
   "emailRecipientRuleRecipientCondition": "Empfängerbedingung",
-  "emailRecipientRuleSenderIdentity": "Zum Senden wird die konfigurierte Kontoadresse verwendet."
+  "emailRecipientRuleExampleTag": "einkauf",
+  "emailRecipientRuleExampleAddress": "alice+einkauf@axi.im",
+  "emailRecipientRuleSubaddressHelp": "Füge deiner E-Mail-Adresse einen Zusatz hinzu, um eingehende E-Mails zu sortieren. Zum Beispiel {example}."
 }

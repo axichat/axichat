@@ -11378,6 +11378,13 @@ class AppLocalizationsEs extends AppLocalizations {
       'Condición de destinatario';
 
   @override
-  String get emailRecipientRuleSenderIdentity =>
-      'Los envíos usan la dirección configurada de la cuenta.';
+  String get emailRecipientRuleExampleTag => 'compras';
+
+  @override
+  String get emailRecipientRuleExampleAddress => 'alice+compras@axi.im';
+
+  @override
+  String emailRecipientRuleSubaddressHelp(String example) {
+    return 'Añade una etiqueta a tu dirección de correo para organizar los mensajes que recibes. Por ejemplo, $example.';
+  }
 }

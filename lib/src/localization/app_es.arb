@@ -4587,5 +4587,7 @@
   "emailRecipientRuleRequired": "Obligatorio",
   "emailRecipientRuleTag": "Etiqueta",
   "emailRecipientRuleRecipientCondition": "Condición de destinatario",
-  "emailRecipientRuleSenderIdentity": "Los envíos usan la dirección configurada de la cuenta."
+  "emailRecipientRuleExampleTag": "compras",
+  "emailRecipientRuleExampleAddress": "alice+compras@axi.im",
+  "emailRecipientRuleSubaddressHelp": "Añade una etiqueta a tu dirección de correo para organizar los mensajes que recibes. Por ejemplo, {example}."
 }

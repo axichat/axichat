@@ -19144,11 +19144,23 @@ abstract class AppLocalizations {
   /// **'Recipient condition'**
   String get emailRecipientRuleRecipientCondition;
 
-  /// No description provided for @emailRecipientRuleSenderIdentity.
+  /// No description provided for @emailRecipientRuleExampleTag.
   ///
   /// In en, this message translates to:
-  /// **'Sending uses the account’s configured address.'**
-  String get emailRecipientRuleSenderIdentity;
+  /// **'shopping'**
+  String get emailRecipientRuleExampleTag;
+
+  /// No description provided for @emailRecipientRuleExampleAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'alice+shopping@axi.im'**
+  String get emailRecipientRuleExampleAddress;
+
+  /// No description provided for @emailRecipientRuleSubaddressHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a tag to your email address to organize incoming mail. For example, {example}.'**
+  String emailRecipientRuleSubaddressHelp(String example);
 }
 
 class _AppLocalizationsDelegate

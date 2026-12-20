@@ -4587,5 +4587,7 @@
   "emailRecipientRuleRequired": "必填",
   "emailRecipientRuleTag": "标签",
   "emailRecipientRuleRecipientCondition": "收件人条件",
-  "emailRecipientRuleSenderIdentity": "发送邮件时使用账号配置的地址。"
+  "emailRecipientRuleExampleTag": "shopping",
+  "emailRecipientRuleExampleAddress": "alice+shopping@axi.im",
+  "emailRecipientRuleSubaddressHelp": "在电子邮件地址中添加标签来整理收到的邮件。例如，{example}。"
 }

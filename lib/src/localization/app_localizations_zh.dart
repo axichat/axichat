@@ -10558,7 +10558,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailRecipientRuleRecipientCondition => '收件人条件';
 
   @override
-  String get emailRecipientRuleSenderIdentity => '发送邮件时使用账号配置的地址。';
+  String get emailRecipientRuleExampleTag => 'shopping';
+
+  @override
+  String get emailRecipientRuleExampleAddress => 'alice+shopping@axi.im';
+
+  @override
+  String emailRecipientRuleSubaddressHelp(String example) {
+    return '在电子邮件地址中添加标签来整理收到的邮件。例如，$example。';
+  }
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -21118,5 +21126,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailRecipientRuleRecipientCondition => '收件人條件';
 
   @override
-  String get emailRecipientRuleSenderIdentity => '傳送電郵時使用帳戶設定的地址。';
+  String get emailRecipientRuleExampleTag => 'shopping';
+
+  @override
+  String get emailRecipientRuleExampleAddress => 'alice+shopping@axi.im';
+
+  @override
+  String emailRecipientRuleSubaddressHelp(String example) {
+    return '在電郵地址中加入標籤來整理收到的電郵。例如，$example。';
+  }
 }
