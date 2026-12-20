@@ -21,7 +21,6 @@ class CalendarResponsiveSpec {
     required this.sidebarWidthFraction,
     required this.sidebarMaxWidthFraction,
     this.quickAddMaxWidth,
-    this.quickAddMaxHeight = calendarQuickAddModalMaxHeight,
     this.dayColumnWidth,
   });
 
@@ -35,7 +34,6 @@ class CalendarResponsiveSpec {
   final double sidebarWidthFraction;
   final double sidebarMaxWidthFraction;
   final double? quickAddMaxWidth;
-  final double quickAddMaxHeight;
   final double? dayColumnWidth;
 
   bool containsWidth(double width) {

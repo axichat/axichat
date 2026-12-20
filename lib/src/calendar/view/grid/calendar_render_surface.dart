@@ -170,8 +170,6 @@ class CalendarDayColumn {
   DateTime get normalizedDate => DateTime(date.year, date.month, date.day);
 }
 
-typedef CalendarSurfacePaintCallback = void Function();
-
 @immutable
 class CalendarSurfaceDragUpdateDetails {
   const CalendarSurfaceDragUpdateDetails({
@@ -819,15 +817,11 @@ class RenderCalendarSurface extends RenderBox
   }
 
   _DragLayoutOverride? _resolveActiveDragLayoutOverride(
-    CalendarLayoutMetrics metrics, {
-    bool requireMovement = false,
-  }) {
+    CalendarLayoutMetrics metrics,
+  ) {
     final TaskInteractionController? controller = _interactionController;
     final DragPreview? preview = _dragPreview;
     if (controller == null || preview == null) {
-      return null;
-    }
-    if (requireMovement && !controller.dragHasMoved) {
       return null;
     }
 

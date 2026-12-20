@@ -18,7 +18,6 @@ class AxiTapBounce extends StatefulWidget {
     this.pressDuration = const Duration(milliseconds: 80),
     this.releaseDuration = const Duration(milliseconds: 180),
     this.pressCurve = Curves.easeOutCubic,
-    this.releaseCurve = Curves.easeOutBack,
   });
 
   final Widget child;
@@ -29,7 +28,6 @@ class AxiTapBounce extends StatefulWidget {
   final Duration pressDuration;
   final Duration releaseDuration;
   final Curve pressCurve;
-  final Curve releaseCurve;
 
   @override
   State<AxiTapBounce> createState() => _AxiTapBounceState();
@@ -126,7 +124,7 @@ class _AxiTapBounceState extends State<AxiTapBounce> {
         : widget.releaseDuration;
     final curve = isPressed || isHovered
         ? widget.pressCurve
-        : widget.releaseCurve;
+        : Curves.easeOutBack;
     final animationChild = TweenAnimationBuilder<double>(
       tween: Tween(end: targetScale),
       duration: duration,

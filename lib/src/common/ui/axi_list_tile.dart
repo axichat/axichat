@@ -111,7 +111,6 @@ class AxiListTile extends StatefulWidget {
     this.title,
     this.titleWidget,
     this.subtitle,
-    this.subtitleSpan,
     this.subtitleWidget,
     this.subtitlePlaceholder,
     this.actions,
@@ -140,11 +139,7 @@ class AxiListTile extends StatefulWidget {
          'Provide either title or titleWidget, not both.',
        ),
        assert(
-         subtitle == null || subtitleSpan == null,
-         'Provide either subtitle or subtitleSpan, not both.',
-       ),
-       assert(
-         subtitleWidget == null || (subtitle == null && subtitleSpan == null),
+         subtitleWidget == null || subtitle == null,
          'Provide either subtitleWidget or subtitle text, not both.',
        );
 
@@ -154,7 +149,6 @@ class AxiListTile extends StatefulWidget {
   final String? title;
   final Widget? titleWidget;
   final String? subtitle;
-  final InlineSpan? subtitleSpan;
   final Widget? subtitleWidget;
   final String? subtitlePlaceholder;
   final List<Widget>? actions;
@@ -255,7 +249,6 @@ class _AxiListTileState extends State<AxiListTile> {
     final resolvedMinTileHeight =
         widget.minTileHeight ??
         (widget.subtitle == null &&
-                widget.subtitleSpan == null &&
                 widget.subtitleWidget == null &&
                 widget.subtitlePlaceholder == null
             ? sizing.listTileOneLineMinHeight
@@ -304,7 +297,7 @@ class _AxiListTileState extends State<AxiListTile> {
                 )),
       subtitle:
           widget.subtitleWidget ??
-          (widget.subtitle == null && widget.subtitleSpan == null
+          (widget.subtitle == null
               ? widget.subtitlePlaceholder == null
                     ? null
                     : Text(
@@ -319,7 +312,7 @@ class _AxiListTileState extends State<AxiListTile> {
                       )
               : AxiSelectionArea(
                   child: Text.rich(
-                    widget.subtitleSpan ?? TextSpan(text: widget.subtitle),
+                    TextSpan(text: widget.subtitle),
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
@@ -423,7 +416,7 @@ class _AxiListTileState extends State<AxiListTile> {
     if (widget.tapBounce) {
       final enableBounce =
           widget.onTap != null || (widget.menuItems?.isNotEmpty ?? false);
-      child = child.withTapBounce(enabled: enableBounce);
+      child = AxiTapBounce(enabled: enableBounce, child: child);
     }
 
     if (_interactive) {

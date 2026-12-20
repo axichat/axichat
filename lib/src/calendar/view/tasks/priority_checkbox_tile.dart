@@ -39,7 +39,6 @@ class PriorityCheckboxTile extends StatelessWidget {
     final Color borderColor = showActiveChrome ? color : calendarBorderColor;
     final Color checkboxBorderColor = isActive ? color : calendarBorderColor;
     final Color textColor = showActiveChrome ? color : calendarTitleColor;
-    final bool showShadow = showActiveChrome;
     final double baseBorderWidth = context.borderSide.width;
     final double borderWidth = showActiveChrome
         ? baseBorderWidth + baseBorderWidth
@@ -82,7 +81,7 @@ class PriorityCheckboxTile extends StatelessWidget {
                   decoration: ShapeDecoration(
                     color: backgroundColor,
                     shape: decoratedShape,
-                    shadows: showShadow ? calendarLightShadow : const [],
+                    shadows: showActiveChrome ? calendarLightShadow : const [],
                   ),
                   child: Row(
                     children: [

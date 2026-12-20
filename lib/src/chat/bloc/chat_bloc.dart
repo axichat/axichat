@@ -180,25 +180,17 @@ final class _ChatEmailSendUnitResult {
 
 final class _EmailQuotedTextHydrationResult {
   const _EmailQuotedTextHydrationResult({
-    required this.message,
     required this.deltaMessageId,
-    required this.stopwatch,
-    required this.result,
     this.quotedText,
     this.unavailable = false,
   });
 
-  final Message message;
   final int deltaMessageId;
-  final Stopwatch stopwatch;
-  final String result;
   final String? quotedText;
   final bool unavailable;
 }
 
 enum ChatToastVariant { info, warning, destructive }
-
-enum ChatToastAction { restoreDraft }
 
 class ChatToast extends Equatable {
   const ChatToast({
@@ -209,8 +201,6 @@ class ChatToast extends Equatable {
     this.messageTargetLabel,
     this.encryptionFailure,
     this.variant = ChatToastVariant.info,
-    this.action,
-    this.actionDraftId,
   });
 
   final String? title;
@@ -220,8 +210,6 @@ class ChatToast extends Equatable {
   final String? messageTargetLabel;
   final LegacyOmemoFailure? encryptionFailure;
   final ChatToastVariant variant;
-  final ChatToastAction? action;
-  final int? actionDraftId;
 
   bool get isDestructive => variant == ChatToastVariant.destructive;
 
@@ -234,8 +222,6 @@ class ChatToast extends Equatable {
     messageTargetLabel,
     encryptionFailure,
     variant,
-    action,
-    actionDraftId,
   ];
 }
 
@@ -304,10 +290,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   static final Set<String> _seededDemoPendingAttachmentJids = <String>{};
   static const unreadDividerScrollTargetMessageId = '__unread_divider__';
   static const initialTimelineReadinessTimeout = Duration(seconds: 10);
-  static const Duration _emailContentProfileTraceSlowThreshold = Duration(
-    milliseconds: 50,
-  );
-
   static List<Message> _messagesNewestFirst(Iterable<Message> messages) {
     final result = messages.toList();
     mergeSort(
@@ -862,23 +844,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         kEnableDemoChats && _messageService.demoOfflineMode) {
       return;
     }
-    final stopwatch = Stopwatch()..start();
-    final result = await emailService.syncChatNoticeState(
+    await emailService.syncChatNoticeState(
       chat.chatId,
       canMarkNoticed: _canMarkEmailChatNoticed,
-    );
-    SafeLogging.profileTrace(
-      'chat.emailNoticeReadState',
-      'end',
-      fields: <String, Object?>{
-        'chatHash': SafeLogging.profileFingerprint(chat.chatId.trim()),
-        'status': result.status.name,
-        'requested': result.coreNoticeRequested,
-        'accepted': result.coreNoticeAccepted,
-        'noticeRequestCount': result.noticeRequestCount,
-        'noticeAcceptedCount': result.noticeAcceptedCount,
-        'elapsedMs': stopwatch.elapsedMilliseconds,
-      },
     );
   }
 
@@ -1009,175 +977,95 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required bool syncEmailSeen,
   }) async {
     if (chat.isDetachedArchive) return;
-    final stopwatch = Stopwatch()..start();
-    var result = 'completed';
-    var scopedCount = 0;
-    var unreadCount = 0;
-    var thresholdVisibleCount = 0;
-    var thresholdUnreadCount = 0;
-    var xmppVisibleCount = 0;
-    var xmppUpdatedRows = 0;
-    var xmppMarkerStatus = XmppReadMarkerSyncStatus.notRequested.name;
-    var emailUnreadCount = 0;
-    var localEmailDisplayedCandidateCount = 0;
-    var seenCandidateCount = 0;
-    var seenRequested = false;
-    var seenSkippedReason = 'none';
-    var seenSyncStatus = 'notRequested';
-    try {
-      final thresholdMessageIds = thresholdIds;
-      final scopedItems = items
-          .where((message) => message.chatId == chat.chatId)
-          .toList(growable: false);
-      scopedCount = scopedItems.length;
-      final unreadCandidates = scopedItems
-          .where(_isUnreadCandidate)
-          .toList(growable: false);
-      unreadCount = unreadCandidates.length;
-      final thresholdVisibleItems = scopedItems
-          .where((message) => thresholdMessageIds.contains(message.stanzaID))
-          .toList(growable: false);
-      thresholdVisibleCount = thresholdVisibleItems.length;
-      final thresholdVisibleUnreadCandidates = unreadCandidates
-          .where((message) => thresholdMessageIds.contains(message.stanzaID))
-          .toList(growable: false);
-      thresholdUnreadCount = thresholdVisibleUnreadCandidates.length;
-      final shouldSendChatReadReceipts =
-          !chat.isMessageRequest &&
-          (chat.markerResponsive ?? _settingsSnapshot.chatReadReceipts);
-      if (_xmppAllowedForChat(chat) &&
-          thresholdVisibleUnreadCandidates.isNotEmpty) {
-        final markerPolicy = _xmppDisplayedMarkerPolicy(
-          chat: chat,
-          allowSend: allowSend,
-          sendReadReceipts: shouldSendChatReadReceipts,
-        );
-        xmppVisibleCount = thresholdVisibleUnreadCandidates
-            .where((m) => !m.isEmailBacked)
-            .length;
-        final xmppResult = await _messageService
-            .markVisibleXmppMessagesDisplayed(
-              messages: thresholdVisibleUnreadCandidates,
-              chatId: chat.chatId,
-              chatType: chat.type,
-              markerPolicy: markerPolicy,
-              myOccupantJid: state.roomState?.myOccupantJid,
-            );
-        if (markerPolicy == XmppDisplayedMarkerPolicy.defer &&
-            xmppResult.anchorId != null) {
-          result = 'deferred';
-          return;
-        }
-        xmppUpdatedRows = xmppResult.updatedRows;
-        xmppMarkerStatus = xmppResult.markerStatus.name;
+    final scopedItems = items
+        .where((message) => message.chatId == chat.chatId)
+        .toList(growable: false);
+    final unreadCandidates = scopedItems
+        .where(_isUnreadCandidate)
+        .toList(growable: false);
+    final thresholdVisibleItems = scopedItems
+        .where((message) => thresholdIds.contains(message.stanzaID))
+        .toList(growable: false);
+    final thresholdVisibleUnreadCandidates = unreadCandidates
+        .where((message) => thresholdIds.contains(message.stanzaID))
+        .toList(growable: false);
+    final shouldSendChatReadReceipts =
+        !chat.isMessageRequest &&
+        (chat.markerResponsive ?? _settingsSnapshot.chatReadReceipts);
+    if (_xmppAllowedForChat(chat) &&
+        thresholdVisibleUnreadCandidates.isNotEmpty) {
+      final markerPolicy = _xmppDisplayedMarkerPolicy(
+        chat: chat,
+        allowSend: allowSend,
+        sendReadReceipts: shouldSendChatReadReceipts,
+      );
+      final xmppResult = await _messageService.markVisibleXmppMessagesDisplayed(
+        messages: thresholdVisibleUnreadCandidates,
+        chatId: chat.chatId,
+        chatType: chat.type,
+        markerPolicy: markerPolicy,
+        myOccupantJid: state.roomState?.myOccupantJid,
+      );
+      if (markerPolicy == XmppDisplayedMarkerPolicy.defer &&
+          xmppResult.anchorId != null) {
+        return;
       }
-      final emailUnreadCandidates = unreadCandidates
+    }
+    final localEmailDisplayedCandidates = await _emailCandidatesWithRfcSiblings(
+      thresholdVisibleItems
           .where((message) => message.isEmailBacked)
-          .toList(growable: false);
-      emailUnreadCount = emailUnreadCandidates.length;
-      final localEmailDisplayedCandidates =
-          await _emailCandidatesWithRfcSiblings(
-            thresholdVisibleItems
-                .where((message) => message.isEmailBacked)
-                .where(_isUnreadCandidate)
-                .toList(growable: false),
-            exactEmailMessageIds: exactEmailMessageIds,
-          );
-      localEmailDisplayedCandidateCount = localEmailDisplayedCandidates.length;
-      final remoteEmailSeenCandidates = await _emailCandidatesWithRfcSiblings(
-        thresholdVisibleItems
-            .where((message) => message.isEmailBacked)
-            .where(_countsTowardUnread)
-            .toList(growable: false),
-        exactEmailMessageIds: exactEmailMessageIds,
-        includeAlreadyDisplayed: true,
-      );
-      final seenCandidates = _emailSeenCandidatesWithDeltaIds(
-        remoteEmailSeenCandidates,
-      );
-      seenCandidateCount = seenCandidates.length;
-      Future<void> markLocalEmailDisplayedCandidates() {
-        return _messageService.markMessagesDisplayedLocally(
-          messages: localEmailDisplayedCandidates,
-          chatId: chat.chatId,
-          selfJid: selfJid,
-          emailSelfJid: state.emailSelfJid,
+          .where(_isUnreadCandidate)
+          .toList(growable: false),
+      exactEmailMessageIds: exactEmailMessageIds,
+    );
+    final remoteEmailSeenCandidates = await _emailCandidatesWithRfcSiblings(
+      thresholdVisibleItems
+          .where((message) => message.isEmailBacked)
+          .where(_countsTowardUnread)
+          .toList(growable: false),
+      exactEmailMessageIds: exactEmailMessageIds,
+      includeAlreadyDisplayed: true,
+    );
+    final seenCandidates = _emailSeenCandidatesWithDeltaIds(
+      remoteEmailSeenCandidates,
+    );
+    if (localEmailDisplayedCandidates.isNotEmpty) {
+      if (!_sessionUnreadBoundaryResolved &&
+          (_openingEmailUnreadRequest != null ||
+              state.initialUnreadBootstrapStatus.isLoading)) {
+        _emailMessagesDisplayedDuringOpening.addAll(
+          localEmailDisplayedCandidates.map((message) => message.stanzaID),
         );
       }
-
-      if (localEmailDisplayedCandidates.isNotEmpty) {
-        if (!_sessionUnreadBoundaryResolved &&
-            (_openingEmailUnreadRequest != null ||
-                state.initialUnreadBootstrapStatus.isLoading)) {
-          _emailMessagesDisplayedDuringOpening.addAll(
-            localEmailDisplayedCandidates.map((message) => message.stanzaID),
-          );
-        }
-        await markLocalEmailDisplayedCandidates();
-      }
-
-      if (!allowSend) {
-        result = 'localOnly';
-        return;
-      }
-      if (!syncEmailSeen) {
-        result = 'emailSeenSkipped';
-        return;
-      }
-      final emailService = _emailService;
-      if (emailService == null) {
-        result = 'noEmailService';
-        return;
-      }
-      if (kEnableDemoChats && _messageService.demoOfflineMode) {
-        result = 'demoOffline';
-        return;
-      }
-      if (!emailService.hasInMemoryReconnectContext) {
-        seenSkippedReason = 'noReconnectContext';
-        result = 'noReconnectContextLocalDisplayed';
-        return;
-      }
-      seenRequested = true;
-      final seenResult = await emailService.syncSeenMessages(
-        seenCandidates,
-        sendReadReceipts:
-            !chat.isMessageRequest &&
-            (chat.emailReadReceiptsEnabled ??
-                _settingsSnapshot.emailReadReceipts),
-        chatJidScope: chat.chatId,
-      );
-      seenSyncStatus = seenResult.status.name;
-      if (seenCandidates.isEmpty) {
-        result = 'storedSeenDebtDrain';
-      }
-    } finally {
-      SafeLogging.profileTrace(
-        'chat.readStateSync',
-        'end',
-        fields: <String, Object?>{
-          'chatHash': SafeLogging.profileFingerprint(chat.chatId.trim()),
-          'allowSend': allowSend,
-          'result': result,
-          'scopedCount': scopedCount,
-          'unreadCount': unreadCount,
-          'thresholdVisibleCount': thresholdVisibleCount,
-          'thresholdUnreadCount': thresholdUnreadCount,
-          'xmppVisibleCount': xmppVisibleCount,
-          'xmppUpdatedRows': xmppUpdatedRows,
-          'xmppMarkerStatus': xmppMarkerStatus,
-          'emailUnreadCount': emailUnreadCount,
-          'localEmailDisplayedCandidateCount':
-              localEmailDisplayedCandidateCount,
-          'seenCandidateCount': seenCandidateCount,
-          'seenCandidateSource': 'thresholdVisible',
-          'seenSkippedReason': seenSkippedReason,
-          'seenSyncStatus': seenSyncStatus,
-          'seenRequested': seenRequested,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
+      await _messageService.markMessagesDisplayedLocally(
+        messages: localEmailDisplayedCandidates,
+        chatId: chat.chatId,
+        selfJid: selfJid,
+        emailSelfJid: state.emailSelfJid,
       );
     }
+
+    if (!allowSend || !syncEmailSeen) {
+      return;
+    }
+    final emailService = _emailService;
+    if (emailService == null) {
+      return;
+    }
+    if (kEnableDemoChats && _messageService.demoOfflineMode) {
+      return;
+    }
+    if (!emailService.hasInMemoryReconnectContext) {
+      return;
+    }
+    await emailService.syncSeenMessages(
+      seenCandidates,
+      sendReadReceipts:
+          !chat.isMessageRequest &&
+          (chat.emailReadReceiptsEnabled ??
+              _settingsSnapshot.emailReadReceipts),
+      chatJidScope: chat.chatId,
+    );
   }
 
   bool _hasPendingEmailReadState(Chat chat, Iterable<Message> messages) {
@@ -1547,7 +1435,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required Chat chat,
     required Message target,
     int? minLimit,
-    int? maxLimit,
   }) async {
     final timestamp = target.timestamp;
     if (timestamp == null) {
@@ -1565,9 +1452,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         : _currentMessageLimit;
     if (minLimit != null && desiredLimit < minLimit) {
       desiredLimit = minLimit;
-    }
-    if (maxLimit != null && desiredLimit > maxLimit) {
-      desiredLimit = maxLimit;
     }
     await _subscribeToMessages(limit: desiredLimit, filter: state.viewFilter);
     return true;
@@ -3149,46 +3033,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (event.generation != _messageSubscriptionGeneration) {
       return;
     }
-    final stopwatch = Stopwatch()..start();
-    var result = 'completed';
-    var filteredCount = 0;
-    var missingQuoteCount = 0;
-    var metadataCount = 0;
-    var emittedState = false;
-    var hydrationQueued = false;
-    void traceEnd() {
-      SafeLogging.profileTrace(
-        'chat.messagesUpdated',
-        'end',
-        fields: <String, Object?>{
-          'chatHash': state.chat == null
-              ? null
-              : SafeLogging.profileFingerprint(state.chat!.chatId.trim()),
-          'result': result,
-          'inputCount': event.items.length,
-          'filteredCount': filteredCount,
-          'missingQuoteCount': missingQuoteCount,
-          'metadataCount': metadataCount,
-          'emittedState': emittedState,
-          'hydrationQueued': hydrationQueued,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
-    }
-
     final readStateWasDeferred = _mustDeferAutomaticReadStateSync;
-    SafeLogging.profileTrace(
-      'chat.messagesUpdated',
-      'start',
-      fields: <String, Object?>{
-        'chatHash': state.chat == null
-            ? null
-            : SafeLogging.profileFingerprint(state.chat!.chatId.trim()),
-        'inputCount': event.items.length,
-        'emailBacked': _emailBackedMessageCount(event.items),
-        'undisplayed': _undisplayedMessageCount(event.items),
-      },
-    );
     _unreadBootstrapRefreshLimit = null;
     final chat = state.chat;
     final isFirstLoadForChat = chat != null && !state.messagesLoaded;
@@ -3204,15 +3049,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     );
     var hasMoreLocalMessages = prepared.hasMoreLocalMessages;
     var preparedSourceCount = prepared.sourceCount;
-    filteredCount = filteredItems.length;
     if (emit.isDone) {
-      result = 'emitDoneAfterPrepare';
-      traceEnd();
       return;
     }
     if (event.generation != _messageSubscriptionGeneration) {
-      result = 'staleGenerationAfterPrepare';
-      traceEnd();
       return;
     }
     if (chat == null) {
@@ -3224,7 +3064,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final missingQuoteIds = _quotedReferenceIdsForMessages(
       filteredItems,
     ).where((id) => !updatedQuotedMessages.containsKey(id)).toSet();
-    missingQuoteCount = missingQuoteIds.length;
     final storedBoundaryMessageId = _unreadBoundaryMessageId;
     final rawUnreadBoundary = _resolveStickyUnreadBoundaryMessageId(
       chat: state.chat,
@@ -3244,8 +3083,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         : await bodyPreparation;
     if (bodyPreparation != null &&
         (emit.isDone || event.generation != _messageSubscriptionGeneration)) {
-      result = 'staleAfterEmailTimelinePreparation';
-      traceEnd();
       return;
     }
     final emailTimelineBodies = _mergeUnreadEmailTimelineBodies(preparedBodies);
@@ -3281,10 +3118,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       attachmentsByMessageId: prepared.attachmentsByMessageId,
       pinnedMessages: state.pinnedMessages,
     );
-    metadataCount = nextMetadataIds.length;
     if (emit.isDone) {
-      result = 'emitDoneBeforeState';
-      traceEnd();
       return;
     }
     final nextFileMetadataById = _pruneFileMetadataById(
@@ -3366,22 +3200,17 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
     }
     emit(nextMessageState);
-    emittedState = true;
     if (chat == null) {
-      result = 'noChat';
-      traceEnd();
       return;
     }
     if (emit.isDone) {
-      result = 'emitDoneAfterState';
-      traceEnd();
       return;
     }
     if (isFirstLoadForChat) {
       _launchInitialStaleUnackedVerify(chat);
     }
     if (shouldAwaitPageEnrichment) {
-      hydrationQueued = await _applyChatMessagePageEnrichment(
+      await _applyChatMessagePageEnrichment(
         sourceItems: event.items,
         generation: event.generation,
         chatId: chat.chatId,
@@ -3412,7 +3241,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         metadataIds: nextMetadataIds,
         syncFileMetadata: true,
       );
-      hydrationQueued = true;
     }
     await _maybeBootstrapUnreadWindow(
       chat: chat,
@@ -3425,12 +3253,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (readStateWasDeferred && !_mustDeferAutomaticReadStateSync) {
       await _syncEmailChatNoticeForActiveChat();
     }
-    if (emit.isDone) {
-      result = 'emitDoneAfterBootstrap';
-      traceEnd();
-      return;
-    }
-    traceEnd();
   }
 
   Future<void> _onChatMessagePageEnrichmentRequested(
@@ -3448,7 +3270,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     );
   }
 
-  Future<bool> _applyChatMessagePageEnrichment({
+  Future<void> _applyChatMessagePageEnrichment({
     required List<Message> sourceItems,
     required int generation,
     required String chatId,
@@ -3465,17 +3287,17 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
 
     if (staleRequest()) {
-      return false;
+      return;
     }
     if (state.chat == null) {
-      return false;
+      return;
     }
     final prepared = await _prepareVisibleChatMessagePage(
       sourceItems: sourceItems,
       loadAttachmentEnrichment: true,
     );
     if (emit.isDone || staleRequest()) {
-      return false;
+      return;
     }
     final filteredItems = _messagesWithCalendarAttachmentProjections(
       messages: prepared.items,
@@ -3506,7 +3328,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         ? null
         : await bodyPreparation;
     if (bodyPreparation != null && (emit.isDone || staleRequest())) {
-      return false;
+      return;
     }
     final emailTimelineBodies = _mergeUnreadEmailTimelineBodies(preparedBodies);
     final target = _visibleUnreadBoundary(
@@ -3582,7 +3404,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       ),
     );
     if (emit.isDone || staleRequest()) {
-      return true;
+      return;
     }
     _requestPresentationHydrationForMessages(
       filteredItems,
@@ -3590,17 +3412,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       metadataIds: nextMetadataIds,
       syncFileMetadata: true,
     );
-    return true;
   }
 
-  bool _reportVisibleEmailContentMessages(Iterable<Message> messages) {
+  void _reportVisibleEmailContentMessages(Iterable<Message> messages) {
     final emailService = _emailService;
     if (emailService == null) {
-      return false;
+      return;
     }
     final chatId = _selectedChatId;
     if (chatId == null || chatId.trim().isEmpty) {
-      return false;
+      return;
     }
     final messagesByKey = <EmailContentJobKey, Message>{};
     final visible = _timelineVisibility();
@@ -3628,7 +3449,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       chatId: chatId,
       messages: visibleMessages,
     );
-    return visibleMessages.isNotEmpty;
   }
 
   bool _messageNeedsVisibleEmailContentPreparation(Message message) {
@@ -4041,26 +3861,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     );
   }
 
-  int _emailBackedMessageCount(Iterable<Message> messages) {
-    var count = 0;
-    for (final message in messages) {
-      if (message.isEmailBacked) {
-        count += 1;
-      }
-    }
-    return count;
-  }
-
-  int _undisplayedMessageCount(Iterable<Message> messages) {
-    var count = 0;
-    for (final message in messages) {
-      if (!message.displayed) {
-        count += 1;
-      }
-    }
-    return count;
-  }
-
   Set<String> _quotedReferenceIdsForMessages(Iterable<Message> messages) {
     final ids = <String>{};
     for (final message in messages) {
@@ -4150,23 +3950,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final deltaMessageIds = Set<int>.unmodifiable(
       _deltaMessageIdsForMessages(renderedMessages),
     );
-    SafeLogging.profileTrace(
-      'chat.presentationHydration',
-      'queued',
-      fields: <String, Object?>{
-        'chatHash': state.chat == null
-            ? null
-            : SafeLogging.profileFingerprint(state.chat!.chatId.trim()),
-        'renderedCount': renderedMessages.length,
-        'referenceCount': messageReferenceIds.length,
-        'deltaCount': deltaMessageIds.length,
-        'missingQuoteCount': missingQuoteIds.length,
-        'metadataCount': metadataIds.length,
-        'hydrateEmailContent': hydrateEmailContent,
-        'allowOffWindow': allowOffWindowEmailContentHydration,
-        'syncFileMetadata': syncFileMetadata,
-      },
-    );
     add(
       _ChatPresentationHydrationRequested(
         messageReferenceIds: messageReferenceIds,
@@ -4228,7 +4011,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       for (final message in messages)
         if (message.isEmailBacked) message.stanzaID,
     };
-    final emailContentReported = _reportVisibleEmailContentMessages(messages);
+    _reportVisibleEmailContentMessages(messages);
     if (state.scrollTargetMessageId == unreadDividerScrollTargetMessageId &&
         messages.any(
           (message) =>
@@ -4244,34 +4027,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     await _syncReferencedMessagesSubscription(
       _quotedReferenceIdsForMessages(messages),
     );
-    SafeLogging.profileTrace(
-      'chat.renderedHydration',
-      'requested',
-      fields: <String, Object?>{
-        'chatHash': state.chat == null
-            ? null
-            : SafeLogging.profileFingerprint(state.chat!.chatId.trim()),
-        'renderedCount': event.messages.length,
-        'expandedCount': messages.length,
-        'allowOffWindow': event.allowOffWindowEmailContentHydration,
-      },
-    );
-    final emailQuotedTextQueued = _maybeRequestVisibleEmailQuotedText(
+    _maybeRequestVisibleEmailQuotedText(
       messages,
       allowOffWindow: event.allowOffWindowEmailContentHydration,
-    );
-    SafeLogging.profileTrace(
-      'chat.renderedHydration',
-      'end',
-      fields: <String, Object?>{
-        'chatHash': state.chat == null
-            ? null
-            : SafeLogging.profileFingerprint(state.chat!.chatId.trim()),
-        'messageCount': messages.length,
-        'emailContentReported': emailContentReported,
-        'emailQuotedTextQueued': emailQuotedTextQueued,
-        'allowOffWindow': event.allowOffWindowEmailContentHydration,
-      },
     );
   }
 
@@ -4354,95 +4112,52 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     _ChatPresentationHydrationRequested event,
     Emitter<ChatState> emit,
   ) async {
-    final stopwatch = Stopwatch()..start();
-    var result = 'completed';
-    var messageCount = 0;
-    var missingQuoteCount = 0;
-    var loadedQuoteCount = 0;
-    var metadataCount = 0;
-    var emailContentReported = false;
-    var emailQuotedTextQueued = 0;
-    var shareHydrated = false;
-    try {
-      var messages = _messagesForPresentationHydration(event);
-      messageCount = messages.length;
+    var messages = _messagesForPresentationHydration(event);
 
-      final currentQuoteIds = _quotedReferenceIdsForMessages(messages);
-      missingQuoteCount = currentQuoteIds
-          .where((id) => !state.quotedMessagesById.containsKey(id))
-          .length;
-      await _syncReferencedMessagesSubscription(currentQuoteIds);
-      loadedQuoteCount = state.quotedMessagesById.length;
+    final currentQuoteIds = _quotedReferenceIdsForMessages(messages);
+    await _syncReferencedMessagesSubscription(currentQuoteIds);
 
-      if (emit.isDone) {
-        result = 'emitDoneBeforeMetadata';
-        return;
-      }
-      if (event.syncFileMetadata) {
-        final currentMetadataIds = _metadataIdsForState(
-          messages: state.items,
-          attachmentsByMessageId: state.attachmentMetadataIdsByMessageId,
-          pinnedMessages: state.pinnedMessages,
-        );
-        final metadataIds = event.metadataIds
-            .where(currentMetadataIds.contains)
-            .toSet();
-        metadataCount = metadataIds.length;
-        await _syncFileMetadataSubscriptions(metadataIds);
-        if (emit.isDone) {
-          result = 'emitDoneAfterMetadata';
-          return;
-        }
-      }
-
-      messages = _messagesForPresentationHydration(event);
-      messageCount = messages.length;
-      if (messages.isEmpty) {
-        result = 'noMessages';
-        return;
-      }
-      if (event.hydrateEmailContent) {
-        emailContentReported = _reportVisibleEmailContentMessages(messages);
-        emailQuotedTextQueued = _maybeRequestVisibleEmailQuotedText(
-          messages,
-          allowOffWindow: event.allowOffWindowEmailContentHydration,
-        );
-      }
-
-      if (messages.any((message) => message.deltaMsgId != null)) {
-        await _hydrateShareContexts(messages, emit);
-        shareHydrated = true;
-        if (emit.isDone) {
-          result = 'emitDoneAfterShareContexts';
-          return;
-        }
-      }
-
-      _queueAutoDownloadAttachments(
-        messages: _messagesForPresentationHydration(event),
+    if (emit.isDone) {
+      return;
+    }
+    if (event.syncFileMetadata) {
+      final currentMetadataIds = _metadataIdsForState(
+        messages: state.items,
         attachmentsByMessageId: state.attachmentMetadataIdsByMessageId,
+        pinnedMessages: state.pinnedMessages,
       );
-    } finally {
-      SafeLogging.profileTrace(
-        'chat.presentationHydration',
-        'end',
-        fields: <String, Object?>{
-          'chatHash': state.chat == null
-              ? null
-              : SafeLogging.profileFingerprint(state.chat!.chatId.trim()),
-          'result': result,
-          'messageCount': messageCount,
-          'missingQuoteCount': missingQuoteCount,
-          'loadedQuoteCount': loadedQuoteCount,
-          'metadataCount': metadataCount,
-          'hydrateEmailContent': event.hydrateEmailContent,
-          'emailContentReported': emailContentReported,
-          'emailQuotedTextQueued': emailQuotedTextQueued,
-          'shareHydrated': shareHydrated,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
+      final metadataIds = event.metadataIds
+          .where(currentMetadataIds.contains)
+          .toSet();
+      await _syncFileMetadataSubscriptions(metadataIds);
+      if (emit.isDone) {
+        return;
+      }
+    }
+
+    messages = _messagesForPresentationHydration(event);
+    if (messages.isEmpty) {
+      return;
+    }
+    if (event.hydrateEmailContent) {
+      _reportVisibleEmailContentMessages(messages);
+      _maybeRequestVisibleEmailQuotedText(
+        messages,
+        allowOffWindow: event.allowOffWindowEmailContentHydration,
       );
     }
+
+    if (messages.any((message) => message.deltaMsgId != null)) {
+      await _hydrateShareContexts(messages, emit);
+      if (emit.isDone) {
+        return;
+      }
+    }
+
+    _queueAutoDownloadAttachments(
+      messages: _messagesForPresentationHydration(event),
+      attachmentsByMessageId: state.attachmentMetadataIdsByMessageId,
+    );
   }
 
   Set<String> _quoteReferenceIdsForPresentation(Iterable<Message> messages) =>
@@ -6711,57 +6426,33 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required Emitter<ChatState> emit,
   }) async {
     final emailService = _emailService;
-    final entries =
-        <({Message message, int deltaMessageId, Stopwatch stopwatch})>[];
+    final entries = <({Message message, int deltaMessageId})>[];
     final entryDeltaIds = <int>{};
     for (final message in messages) {
-      final stopwatch = Stopwatch()..start();
       final deltaMessageId = message.deltaMsgId;
       if (deltaMessageId == null || deltaMessageId <= _deltaMessageIdUnset) {
-        _traceEmailQuotedTextEnd(
-          deltaMessageId: deltaMessageId,
-          result: 'invalidDeltaMessageId',
-          allowOffWindow: allowOffWindow,
-          stopwatch: stopwatch,
-        );
+        if (deltaMessageId != null) {
+          _queuedEmailQuotedTextDeltaIds.remove(deltaMessageId);
+        }
         continue;
       }
       if (!_isEmailDeltaMessageRelevant(
         deltaMessageId,
         offWindowMessage: allowOffWindow ? message : null,
       )) {
-        _traceEmailQuotedTextEnd(
-          deltaMessageId: deltaMessageId,
-          result: 'notRelevant',
-          allowOffWindow: allowOffWindow,
-          stopwatch: stopwatch,
-        );
+        _queuedEmailQuotedTextDeltaIds.remove(deltaMessageId);
         continue;
       }
       if (state.emailQuotedTextByDeltaId.containsKey(deltaMessageId)) {
-        _traceEmailQuotedTextEnd(
-          deltaMessageId: deltaMessageId,
-          result: 'cached',
-          allowOffWindow: allowOffWindow,
-          stopwatch: stopwatch,
-        );
+        _queuedEmailQuotedTextDeltaIds.remove(deltaMessageId);
         continue;
       }
       if (state.emailQuotedTextLoading.contains(deltaMessageId) ||
           !entryDeltaIds.add(deltaMessageId)) {
-        _traceEmailQuotedTextEnd(
-          deltaMessageId: deltaMessageId,
-          result: 'alreadyLoading',
-          allowOffWindow: allowOffWindow,
-          stopwatch: stopwatch,
-        );
+        _queuedEmailQuotedTextDeltaIds.remove(deltaMessageId);
         continue;
       }
-      entries.add((
-        message: message,
-        deltaMessageId: deltaMessageId,
-        stopwatch: stopwatch,
-      ));
+      entries.add((message: message, deltaMessageId: deltaMessageId));
     }
     if (entries.isEmpty) {
       return;
@@ -6799,7 +6490,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         active[token] = _loadEmailQuotedText(
           message: entry.message,
           deltaMessageId: entry.deltaMessageId,
-          stopwatch: entry.stopwatch,
           allowOffWindow: allowOffWindow,
           emailService: emailService,
         ).then((result) => (token: token, result: result));
@@ -6818,12 +6508,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         active.remove(completed.token);
         final result = completed.result;
         _emitEmailQuotedTextHydrationResults([result], emit);
-        _traceEmailQuotedTextEnd(
-          deltaMessageId: result.deltaMessageId,
-          result: result.result,
-          allowOffWindow: allowOffWindow,
-          stopwatch: result.stopwatch,
-        );
+        _queuedEmailQuotedTextDeltaIds.remove(result.deltaMessageId);
         pendingCleanupDeltaIds.remove(result.deltaMessageId);
         fillActiveQueue();
       }
@@ -6873,16 +6558,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   Future<_EmailQuotedTextHydrationResult> _loadEmailQuotedText({
     required Message message,
     required int deltaMessageId,
-    required Stopwatch stopwatch,
     required bool allowOffWindow,
     required EmailService? emailService,
   }) async {
     if (emailService == null) {
       return _EmailQuotedTextHydrationResult(
-        message: message,
         deltaMessageId: deltaMessageId,
-        stopwatch: stopwatch,
-        result: 'noEmailService',
         unavailable: true,
       );
     }
@@ -6899,67 +6580,17 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       deltaMessageId,
       offWindowMessage: allowOffWindow ? message : null,
     )) {
-      return _EmailQuotedTextHydrationResult(
-        message: message,
-        deltaMessageId: deltaMessageId,
-        stopwatch: stopwatch,
-        result: 'notRelevantAfterLoad',
-      );
+      return _EmailQuotedTextHydrationResult(deltaMessageId: deltaMessageId);
     }
     if (sanitizedQuotedText.isEmpty) {
       return _EmailQuotedTextHydrationResult(
-        message: message,
         deltaMessageId: deltaMessageId,
-        stopwatch: stopwatch,
-        result: 'unavailable',
         unavailable: true,
       );
     }
     return _EmailQuotedTextHydrationResult(
-      message: message,
       deltaMessageId: deltaMessageId,
-      stopwatch: stopwatch,
-      result: 'stored',
       quotedText: sanitizedQuotedText,
-    );
-  }
-
-  void _traceEmailQuotedTextEnd({
-    required int? deltaMessageId,
-    required String result,
-    required bool allowOffWindow,
-    required Stopwatch stopwatch,
-  }) {
-    if (deltaMessageId != null) {
-      _queuedEmailQuotedTextDeltaIds.remove(deltaMessageId);
-    }
-    final elapsedMs = stopwatch.elapsedMilliseconds;
-    if (elapsedMs < _emailContentProfileTraceSlowThreshold.inMilliseconds &&
-        (result == 'alreadyLoading' ||
-            result == 'cached' ||
-            result == 'notRelevant' ||
-            result == 'notRelevantAfterLoad' ||
-            result == 'stored')) {
-      return;
-    }
-    SafeLogging.profileTrace(
-      'chat.emailQuotedText',
-      'end',
-      fields: <String, Object?>{
-        'deltaMessageId': deltaMessageId,
-        'result': result,
-        'allowOffWindow': allowOffWindow,
-        'cached': deltaMessageId == null
-            ? false
-            : state.emailQuotedTextByDeltaId.containsKey(deltaMessageId),
-        'loading': deltaMessageId == null
-            ? false
-            : state.emailQuotedTextLoading.contains(deltaMessageId),
-        'unavailable': deltaMessageId == null
-            ? false
-            : state.emailQuotedTextUnavailable.contains(deltaMessageId),
-        'elapsedMs': elapsedMs,
-      },
     );
   }
 
@@ -7066,7 +6697,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     return true;
   }
 
-  int _maybeRequestVisibleEmailQuotedText(
+  void _maybeRequestVisibleEmailQuotedText(
     List<Message> messages, {
     bool allowOffWindow = false,
   }) {
@@ -7084,20 +6715,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           allowOffWindow: allowOffWindow,
         ),
       );
-      SafeLogging.profileTrace(
-        'chat.emailQuotedTextQueue',
-        'end',
-        fields: <String, Object?>{
-          'chatHash': state.chat == null
-              ? null
-              : SafeLogging.profileFingerprint(state.chat!.chatId.trim()),
-          'messageCount': messages.length,
-          'queued': queuedMessages.length,
-          'allowOffWindow': allowOffWindow,
-        },
-      );
     }
-    return queuedMessages.length;
   }
 
   Future<void> _onChatTypingStarted(
@@ -10154,7 +9772,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     String? captionForFirstAttachment,
     String? htmlCaptionForFirstAttachment,
     ComposerSendProgress? progress,
-    bool hasFollowingEmailUnits = false,
   }) async {
     final orderedAttachments = attachments.toList(growable: false);
     for (var index = 0; index < orderedAttachments.length; index += 1) {
@@ -10202,8 +9819,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         );
       }
       if (!result.succeeded) {
-        if (progress != null &&
-            (hasFollowingEmailUnits || index < orderedAttachments.length - 1)) {
+        if (progress != null && index < orderedAttachments.length - 1) {
           progress.markNotAttemptedAll(
             _emailRecipientsForNextSendUnit(
               recipients: recipients,
@@ -10230,9 +9846,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required EmailSubmissionSession sendSession,
     bool retainOnSuccess = false,
     String? captionForBundle,
-    String? htmlCaptionForBundle,
     ComposerSendProgress? progress,
-    bool hasFollowingEmailUnits = false,
   }) async {
     if (attachments.isEmpty) return true;
     try {
@@ -10263,13 +9877,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
                     : syntheticAttachmentReply.body,
               );
         final effectiveSubject = syntheticAttachmentReply?.subject ?? subject;
-        final effectiveHtmlCaption =
-            syntheticAttachmentReply?.htmlBody ?? htmlCaptionForBundle;
         final result = await _sendFanOut(
           sendSession: sendSession,
           recipients: unitRecipients,
           attachment: resolvedAttachment,
-          htmlCaption: effectiveHtmlCaption,
+          htmlCaption: syntheticAttachmentReply?.htmlBody,
           subject: effectiveSubject,
           quotedMessage: quotedDraft,
           chat: chat,
@@ -10290,14 +9902,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           );
           return true;
         }
-        if (progress != null && hasFollowingEmailUnits) {
-          progress.markNotAttemptedAll(
-            _emailRecipientsForNextSendUnit(
-              recipients: recipients,
-              progress: progress,
-            ).map((recipient) => recipient.recipientKey),
-          );
-        }
         _markPendingAttachmentsFailedInList(
           pendingAttachments,
           attachments,
@@ -10314,7 +9918,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               ? bundledAttachment
               : bundledAttachment.copyWith(caption: captionForBundle),
           subject: subject,
-          htmlCaption: htmlCaptionForBundle,
           quotedDraft: quotedDraft,
         );
         if (submission is EmailSubmissionUnknown && progress != null) {

@@ -1823,46 +1823,21 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     }
   }
 
-  List<Object> _groupOrder() => _groupOrderForState(state);
-
-  List<Object> _groupOrderForState(_AccessibilityMenuState state) {
+  List<Object> _groupOrder() {
     final sections = _sectionsFor(context, state);
-    final messageSections = sections
-        .where((section) => section.id == 'chat-messages')
-        .toList();
-    final hasMessages = messageSections.isNotEmpty;
-    final isConversation =
-        state.currentEntry.kind == AccessibilityStepKind.composer ||
-        state.currentEntry.kind == AccessibilityStepKind.chatMessages ||
-        state.currentEntry.kind == AccessibilityStepKind.conversation;
-    final hasComposer = isConversation;
-    final hasNewContact =
-        state.currentEntry.kind == AccessibilityStepKind.newContact;
-    final actionSections = hasNewContact
-        ? <AccessibilityMenuSection>[]
-        : sections.where((section) => section.id != 'chat-messages').toList();
-    final hasSections = actionSections.isNotEmpty;
-    final order = <Object>[];
-    order.add(_legendGroupKey);
-    if (hasMessages) {
-      order.add(_messageCarouselKey);
-    }
-    if (hasComposer) {
-      order.add(_composerGroupKey);
-    }
-    if (isConversation) {
-      order.add(_actionsGroupKey);
-    }
-    if (isConversation && hasSections) {
-      order.add(_listKey);
-    }
-    if (hasNewContact) {
-      order.add(_newContactGroupKey);
-    }
-    if (!isConversation && hasSections) {
-      order.add(_listKey);
-    }
-    return order;
+    return [
+      _legendGroupKey,
+      if (sections.any((section) => section.id == 'chat-messages'))
+        _messageCarouselKey,
+      if (_isChatStep(state.currentEntry)) ...[
+        _composerGroupKey,
+        _actionsGroupKey,
+      ],
+      if (state.currentEntry.kind == AccessibilityStepKind.newContact)
+        _newContactGroupKey
+      else if (sections.any((section) => section.id != 'chat-messages'))
+        _listKey,
+    ];
   }
 
   void _focusNextGroup() {
@@ -2107,17 +2082,12 @@ class _AccessibilityActionContent extends StatelessWidget {
         : _stepLabelFor(context, state.currentEntry);
     final currentRecipients = state.currentEntry.recipients;
     final isConversation = _isChatStep(state.currentEntry);
-    final hasChatState = chatState != null;
-    final hasComposer = isConversation;
     final hasNewContact =
         state.currentEntry.kind == AccessibilityStepKind.newContact;
     final sections = _sectionsFor(context, state, chatState: chatState);
-    final messageSections = sections
+    final messageSection = sections
         .where((section) => section.id == 'chat-messages')
-        .toList();
-    final messageSection = messageSections.isNotEmpty
-        ? messageSections.first
-        : null;
+        .firstOrNull;
     int activeUnreadCount(
       String? activeConversationId,
       List<AccessibilityContact> recipients,
@@ -2154,8 +2124,6 @@ class _AccessibilityActionContent extends StatelessWidget {
     final actionSections = hasNewContact
         ? <AccessibilityMenuSection>[]
         : sections.where((section) => section.id != 'chat-messages').toList();
-    final hasMessages = messageSections.isNotEmpty;
-    final hasSections = actionSections.isNotEmpty;
     const statusOrder = NumericFocusOrder(1);
     const legendOrder = NumericFocusOrder(2);
     const messagesOrder = NumericFocusOrder(3);
@@ -2166,9 +2134,7 @@ class _AccessibilityActionContent extends StatelessWidget {
     const sectionsOrder = NumericFocusOrder(4);
     final actionStatus = state.statusMessage;
     final actionError = state.errorMessage;
-    final chatStatus = isConversation && hasChatState
-        ? chatState?.statusMessage
-        : null;
+    final chatStatus = isConversation ? chatState?.statusMessage : null;
     final bannerStatus = actionStatus?.isSuccess == true
         ? _actionStatusLabel(context, actionStatus)
         : _chatStatusLabel(context, chatStatus) ??
@@ -2265,8 +2231,8 @@ class _AccessibilityActionContent extends StatelessWidget {
                           ),
                         ),
                       ),
-                    if (hasMessages) SizedBox(height: spacing.s),
-                    if (hasComposer)
+                    if (messageSection != null) SizedBox(height: spacing.s),
+                    if (isConversation)
                       _AccessibilityComposerSurface(
                         state: state,
                         enabled: !state.busy,
@@ -2297,7 +2263,7 @@ class _AccessibilityActionContent extends StatelessWidget {
                 ),
               ),
             ),
-            if (hasSections)
+            if (actionSections.isNotEmpty)
               SliverPadding(
                 padding: EdgeInsets.only(
                   left: spacing.m,

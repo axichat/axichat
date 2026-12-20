@@ -100,55 +100,92 @@ enum _EmailSyncSource {
   passwordRefreshPending,
 }
 
-enum _EmailCatchUpReason {
-  mailPushHint,
-  homeUnreadRefresh,
-  homeHistoryRefresh,
-  syncInboxAndSent,
-  backgroundFetchDone,
-  incomingMsgBunch,
-  foregroundResume,
-  channelOverflow,
-  reconnectCatchUp,
-}
-
 enum _EmailCatchUpQueue { none, imapSync, channelOverflow, reconnectCatchUp }
 
-enum _EmailCatchUpFetchDecision { none, skippedIoRunning, attempted }
+enum _EmailProjection { snapshot, fresh, cursor }
 
-enum _EmailCatchUpProjectDecision {
-  none,
-  skippedFetchFailed,
-  requested,
-  incremental,
-  incrementalWithSnapshotFallback,
+enum _EmailCatchUpReason {
+  mailPushHint(
+    queue: _EmailCatchUpQueue.imapSync,
+    timeout: EmailService._foregroundFetchTimeout,
+    projection: _EmailProjection.fresh,
+    connectivitySource: _EmailSyncSource.mailPushHint,
+  ),
+  homeUnreadRefresh(
+    timeout: EmailService._foregroundFetchTimeout,
+    projection: _EmailProjection.cursor,
+    connectivitySource: _EmailSyncSource.backgroundFetchDone,
+  ),
+  homeHistoryRefresh(
+    timeout: EmailService._foregroundFetchTimeout,
+    projection: _EmailProjection.cursor,
+    connectivitySource: _EmailSyncSource.backgroundFetchDone,
+  ),
+  syncInboxAndSent(
+    timeout: EmailService._imapSyncFetchTimeout,
+    projection: _EmailProjection.snapshot,
+  ),
+  backgroundFetchDone(
+    projection: _EmailProjection.snapshot,
+    connectivitySource: _EmailSyncSource.backgroundFetchDone,
+  ),
+  incomingMsgBunch(projection: _EmailProjection.fresh),
+  foregroundResume(
+    queue: _EmailCatchUpQueue.reconnectCatchUp,
+    timeout: EmailService._foregroundFetchTimeout,
+    projection: _EmailProjection.fresh,
+    connectivitySource: _EmailSyncSource.reconnectCatchUp,
+  ),
+  channelOverflow(
+    queue: _EmailCatchUpQueue.channelOverflow,
+    timeout: EmailService._foregroundFetchTimeout,
+    projection: _EmailProjection.snapshot,
+    connectivitySource: _EmailSyncSource.channelOverflowComplete,
+  ),
+  reconnectCatchUp(
+    queue: _EmailCatchUpQueue.reconnectCatchUp,
+    timeout: EmailService._foregroundFetchTimeout,
+    projection: _EmailProjection.snapshot,
+    connectivitySource: _EmailSyncSource.reconnectCatchUp,
+  );
+
+  const _EmailCatchUpReason({
+    this.queue = _EmailCatchUpQueue.none,
+    this.timeout,
+    required this.projection,
+    this.connectivitySource,
+  });
+
+  final _EmailCatchUpQueue queue;
+  final Duration? timeout;
+  final _EmailProjection projection;
+  final _EmailSyncSource? connectivitySource;
+
+  bool get usesCursor => projection == _EmailProjection.cursor;
+
+  bool get flushesNotifications =>
+      this == mailPushHint || this == incomingMsgBunch;
+
+  bool shouldNotifyNetwork({required bool fetched, required bool ioRunning}) =>
+      !fetched &&
+      (this == channelOverflow || (this == mailPushHint && !ioRunning));
+
+  bool recoveryCompleted({required bool fetched, required bool ioRunning}) =>
+      switch (this) {
+        mailPushHint || foregroundResume => fetched || ioRunning,
+        homeUnreadRefresh || homeHistoryRefresh => fetched,
+        backgroundFetchDone || reconnectCatchUp => true,
+        channelOverflow || syncInboxAndSent || incomingMsgBunch => false,
+      };
 }
 
 final class _EmailCatchUpResult {
-  const _EmailCatchUpResult({
-    required this.fetchDecision,
-    required this.projectDecision,
-    this.fetched = false,
-    this.projected = false,
-    this.projectedMessageCount = 0,
-    this.projectedFreshIdCount = 0,
-    this.projectedAffectedChatCount = 0,
-    this.networkNotified = false,
-  });
+  const _EmailCatchUpResult({this.fetched = false, this.projected = false});
 
-  final _EmailCatchUpFetchDecision fetchDecision;
-  final _EmailCatchUpProjectDecision projectDecision;
   final bool fetched;
   final bool projected;
-  final int projectedMessageCount;
-  final int projectedFreshIdCount;
-  final int projectedAffectedChatCount;
-  final bool networkNotified;
 
-  static const skipped = _EmailCatchUpResult(
-    fetchDecision: _EmailCatchUpFetchDecision.none,
-    projectDecision: _EmailCatchUpProjectDecision.none,
-  );
+  static const skipped = _EmailCatchUpResult();
 }
 
 final class _EmailFreshProjectionResult {
@@ -287,13 +324,11 @@ final class _EmailContentBodyTask {
   _EmailContentBodyTask({
     required this.key,
     required this.message,
-    required this.queuedAt,
     required this.generation,
   });
 
   final EmailContentJobKey key;
   Message message;
-  final DateTime queuedAt;
   final int generation;
   bool started = false;
   bool loadingIndicatorVisible = false;
@@ -302,13 +337,11 @@ final class _EmailContentBodyTask {
 final class _EmailContentHtmlDerivationTask {
   _EmailContentHtmlDerivationTask({
     required this.source,
-    required this.queuedAt,
     required this.generation,
   });
 
   final EmailHtmlSource source;
   String get digest => source.digest;
-  final DateTime queuedAt;
   final int generation;
   final Map<EmailContentJobKey, Message> messagesByKey =
       <EmailContentJobKey, Message>{};
@@ -1461,7 +1494,6 @@ class EmailService {
   DateTime? _lastConnectivityLoggedAt;
   DateTime? _lastHealthyConnectivityReadAt;
   Future<int?>? _connectivityRefreshTask;
-  int _suppressedConnectivityChangedEvents = 0;
   final AsyncQueue _channelOverflowRecoveryQueue = AsyncQueue();
   EmailImapCapabilities _imapCapabilities = const EmailImapCapabilities(
     idleSupported: false,
@@ -1554,7 +1586,6 @@ class EmailService {
   _EmailNetworkTransition? _pendingNetworkTransition;
   _EmailNetworkTransition? _activeNetworkTransition;
   final Set<Future<void>> _activeAppDatabaseOperations = <Future<void>>{};
-  int _profileTraceSequence = 0;
 
   void updateEndpointConfig(EndpointConfig config) {
     _endpointConfig = config;
@@ -1566,167 +1597,47 @@ class EmailService {
     }
   }
 
-  String _nextTraceId(String operation) {
-    _profileTraceSequence += 1;
-    return '$operation#$_profileTraceSequence';
-  }
-
-  void _traceEmailOperation(
-    String operation,
-    String phase, {
-    String? id,
-    Map<String, Object?> fields = const <String, Object?>{},
-  }) {}
-
-  String _traceCaller(StackTrace stackTrace) {
-    for (final line in stackTrace.toString().split('\n').skip(1)) {
-      final trimmed = line.trim();
-      if (trimmed.isEmpty || trimmed.contains('email_service.dart')) {
-        continue;
-      }
-      return trimmed;
-    }
-    return 'unknown';
-  }
-
   Future<void> _handleMailPushHint() async {
-    final id = _nextTraceId('email.mailPush');
-    final stopwatch = Stopwatch()..start();
-    _traceEmailOperation(
-      'email.mailPush',
-      'start',
-      id: id,
-      fields: <String, Object?>{
-        'smtpEnabled': _endpointConfig.smtpEnabled,
-        'runtime': _runtimePhase.name,
-        'hasSession': hasActiveSession,
-        'ioRunning': _transport.isIoRunning,
-        'caller': _traceCaller(StackTrace.current),
-      },
-    );
     if (!_endpointConfig.smtpEnabled) {
-      _traceEmailOperation(
-        'email.mailPush',
-        'skip',
-        id: id,
-        fields: <String, Object?>{
-          'reason': 'smtpDisabled',
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
       return;
     }
     try {
-      await _refreshForMailPushHint(id);
-      _traceEmailOperation(
-        'email.mailPush',
-        'end',
-        id: id,
-        fields: <String, Object?>{
-          'result': 'completed',
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
+      await _refreshForMailPushHint();
     } on Exception catch (error, stackTrace) {
-      _traceEmailOperation(
-        'email.mailPush',
-        'error',
-        id: id,
-        fields: <String, Object?>{
-          'result': error.runtimeType,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
       _log.warning('Email mail-push refresh failed.', error, stackTrace);
     }
   }
 
-  Future<void> _refreshForMailPushHint(String traceId) async {
-    await _requestEmailCatchUp(
-      _EmailCatchUpReason.mailPushHint,
-      parentTraceId: traceId,
-    );
+  Future<void> _refreshForMailPushHint() async {
+    await _requestEmailCatchUp(_EmailCatchUpReason.mailPushHint);
   }
 
-  Future<_EmailCatchUpResult> _requestEmailCatchUp(
-    _EmailCatchUpReason reason, {
-    String? parentTraceId,
-  }) {
+  Future<_EmailCatchUpResult> _requestEmailCatchUp(_EmailCatchUpReason reason) {
     final epoch = _deltaOperationQueueEpoch;
-    final queue = switch (_catchUpQueueFor(reason)) {
+    final queue = switch (reason.queue) {
       _EmailCatchUpQueue.none => null,
       _EmailCatchUpQueue.imapSync => _imapSyncQueue,
       _EmailCatchUpQueue.channelOverflow => _channelOverflowRecoveryQueue,
       _EmailCatchUpQueue.reconnectCatchUp => _reconnectCatchUpQueue,
     };
-    Future<_EmailCatchUpResult> run() =>
-        _runEmailCatchUp(reason, parentTraceId: parentTraceId, epoch: epoch);
+    Future<_EmailCatchUpResult> run() => _runEmailCatchUp(reason, epoch: epoch);
     return queue == null ? run() : queue.run(run);
   }
 
   Future<_EmailCatchUpResult> _runEmailCatchUp(
     _EmailCatchUpReason reason, {
-    String? parentTraceId,
     required int epoch,
   }) async {
     bool isStillRelevant() =>
         epoch == _deltaOperationQueueEpoch && !_blocksRuntimeReentry;
     if (!isStillRelevant()) return _EmailCatchUpResult.skipped;
-    final traceId = _nextTraceId('email.catchUp');
-    final stopwatch = Stopwatch()..start();
-    final fetchTimeout = _catchUpFetchTimeout(reason);
-    final shouldFetch = fetchTimeout != null;
-    final ioRunningAtStart = _transport.isIoRunning;
-    final queue = _catchUpQueueFor(reason);
-    _traceEmailOperation(
-      'email.catchUp',
-      'start',
-      id: traceId,
-      fields: <String, Object?>{
-        'reason': reason.name,
-        'parent': parentTraceId,
-        'queue': queue.name,
-        'runtime': _runtimePhase.name,
-        'syncStatus': _syncState.status.name,
-        'ioRunning': ioRunningAtStart,
-        'fetchPolicy': switch (reason) {
-          _EmailCatchUpReason.homeUnreadRefresh ||
-          _EmailCatchUpReason.homeHistoryRefresh => 'always',
-          _ => shouldFetch ? 'ifIdle' : 'none',
-        },
-        'projectPolicy': _catchUpProjectPolicyLabel(reason),
-        'fetchInFlight': _backgroundFetchInFlight != null,
-        'projectionInFlight': _chatlistRefreshTasks.isNotEmpty,
-        'connectivityInFlight': _connectivityRefreshTask != null,
-      },
-    );
     if (!await _ensureBackgroundSyncReady()) {
       if (reason == _EmailCatchUpReason.incomingMsgBunch) {
         await _flushQueuedNotifications();
       }
-      _traceEmailOperation(
-        'email.catchUp',
-        'skip',
-        id: traceId,
-        fields: <String, Object?>{
-          'reason': reason.name,
-          'result': 'backgroundSyncNotReady',
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
       return _EmailCatchUpResult.skipped;
     }
     if (!isStillRelevant()) {
-      _traceEmailOperation(
-        'email.catchUp',
-        'skip',
-        id: traceId,
-        fields: <String, Object?>{
-          'reason': reason.name,
-          'result': 'notRelevant',
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
       return _EmailCatchUpResult.skipped;
     }
 
@@ -1737,433 +1648,93 @@ class EmailService {
         source: _EmailSyncSource.channelOverflow,
       );
     }
-    if (_shouldRefreshImapCapabilitiesForCatchUp(reason)) {
+    if (reason == _EmailCatchUpReason.reconnectCatchUp) {
       await _refreshImapCapabilities();
       if (!isStillRelevant()) {
-        _traceEmailOperation(
-          'email.catchUp',
-          'skip',
-          id: traceId,
-          fields: <String, Object?>{
-            'reason': reason.name,
-            'result': 'notRelevantAfterCapabilities',
-            'elapsedMs': stopwatch.elapsedMilliseconds,
-          },
-        );
         return _EmailCatchUpResult.skipped;
       }
       ioRunningForFetch = _transport.isIoRunning;
     }
 
-    var fetchDecision = _EmailCatchUpFetchDecision.none;
-    var fetched = false;
-    if (_shouldPrepareDeltaProjectionCursorBeforeFetch(reason)) {
+    if (reason.usesCursor) {
       await _ensureDeltaProjectionCursorsForCatchUp();
       if (!isStillRelevant()) return _EmailCatchUpResult.skipped;
     }
-    if (shouldFetch) {
-      if (ioRunningForFetch &&
-          reason != _EmailCatchUpReason.homeUnreadRefresh &&
-          reason != _EmailCatchUpReason.homeHistoryRefresh) {
-        fetchDecision = _EmailCatchUpFetchDecision.skippedIoRunning;
-      } else {
-        fetchDecision = _EmailCatchUpFetchDecision.attempted;
-        fetched = await performBackgroundFetch(timeout: fetchTimeout);
-      }
-    }
+    final timeout = reason.timeout;
+    final fetched =
+        timeout != null &&
+        (!ioRunningForFetch || reason.usesCursor) &&
+        await performBackgroundFetch(timeout: timeout);
     final ioRunningAfterFetch = _transport.isIoRunning;
     if (!isStillRelevant()) {
-      _traceEmailOperation(
-        'email.catchUp',
-        'skip',
-        id: traceId,
-        fields: <String, Object?>{
-          'reason': reason.name,
-          'result': 'notRelevantAfterFetch',
-          'fetchDecision': fetchDecision.name,
-          'fetched': fetched,
-          'ioRunningAfterFetch': ioRunningAfterFetch,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
-      return _EmailCatchUpResult(
-        fetchDecision: fetchDecision,
-        projectDecision: _EmailCatchUpProjectDecision.none,
-        fetched: fetched,
-      );
+      return _EmailCatchUpResult(fetched: fetched);
     }
 
-    var networkNotified = false;
-    if (_shouldNotifyNetworkForCatchUp(
-      reason: reason,
+    if (reason.shouldNotifyNetwork(
       fetched: fetched,
       ioRunning: ioRunningAfterFetch,
     )) {
       await _notifyTransportNetworkAvailable();
-      networkNotified = true;
     }
-
     if (!isStillRelevant() || !_acceptsRuntimeWork) {
-      _traceEmailOperation(
-        'email.catchUp',
-        'skip',
-        id: traceId,
-        fields: <String, Object?>{
-          'reason': reason.name,
-          'result': 'backgroundSyncStoppedAfterFetch',
-          'fetchDecision': fetchDecision.name,
-          'fetched': fetched,
-          'ioRunningAfterFetch': ioRunningAfterFetch,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
-      return _EmailCatchUpResult(
-        fetchDecision: fetchDecision,
-        projectDecision: _EmailCatchUpProjectDecision.none,
-        fetched: fetched,
-        networkNotified: networkNotified,
-      );
+      return _EmailCatchUpResult(fetched: fetched);
     }
-    final ioRunningForProjection = _transport.isIoRunning;
 
-    final projectDecision = _projectDecisionForCatchUp(
-      reason: reason,
-      fetched: fetched,
-      ioRunning: ioRunningForProjection,
-    );
-    var projected = false;
-    var projectedMessageCount = 0;
-    var projectedFreshIdCount = 0;
-    var projectedAffectedChatCount = 0;
-    String? fullSnapshotFallbackReason;
-    if (projectDecision == _EmailCatchUpProjectDecision.requested) {
-      await refreshChatlistFromCore(
-        source: reason.name,
-        force: _catchUpBypassesRecentProjectionSuppression(
-          reason: reason,
-          fetched: fetched,
-          ioRunning: ioRunningForProjection,
-        ),
-      );
-      projected = true;
-    } else if (projectDecision == _EmailCatchUpProjectDecision.incremental ||
-        projectDecision ==
-            _EmailCatchUpProjectDecision.incrementalWithSnapshotFallback) {
-      final incrementalProjection =
-          _shouldProjectDeltaMessageCursorForCatchUp(reason)
+    final ioRunningForProjection = _transport.isIoRunning;
+    final projected =
+        reason != _EmailCatchUpReason.mailPushHint ||
+        fetched ||
+        ioRunningForProjection;
+    if (reason.projection == _EmailProjection.snapshot) {
+      await refreshChatlistFromCore(source: reason.name, force: true);
+    } else if (projected) {
+      final includeNoticedUnread =
+          reason == _EmailCatchUpReason.homeUnreadRefresh ||
+          reason == _EmailCatchUpReason.foregroundResume;
+      final projection = reason.usesCursor
           ? await _syncIncrementalFromCore(
               isStillRelevant: isStillRelevant,
-              includeNoticedUnread:
-                  reason == _EmailCatchUpReason.homeUnreadRefresh ||
-                  reason == _EmailCatchUpReason.foregroundResume,
+              includeNoticedUnread: includeNoticedUnread,
               reconcileProviderSpam:
                   reason == _EmailCatchUpReason.foregroundResume,
             )
           : await _syncFreshFromCore(
               isStillRelevant: isStillRelevant,
-              includeNoticedUnread:
-                  reason == _EmailCatchUpReason.homeUnreadRefresh ||
-                  reason == _EmailCatchUpReason.foregroundResume,
+              includeNoticedUnread: includeNoticedUnread,
               reconcileProviderSpam:
                   reason == _EmailCatchUpReason.foregroundResume,
             );
       if (!isStillRelevant()) return _EmailCatchUpResult.skipped;
-      projectedMessageCount = incrementalProjection.syncedMessageCount;
-      projectedFreshIdCount = incrementalProjection.freshIdCount;
-      projectedAffectedChatCount = incrementalProjection.affectedChatCount;
-      projected = true;
-      fullSnapshotFallbackReason = _incrementalCatchUpSnapshotFallbackReason(
-        reason: reason,
-        freshProjection: incrementalProjection,
-        ioRunning: ioRunningForProjection,
-      );
-      if (fullSnapshotFallbackReason != null) {
+      if ((reason == _EmailCatchUpReason.incomingMsgBunch ||
+              (reason == _EmailCatchUpReason.mailPushHint &&
+                  !ioRunningForProjection)) &&
+          !projection.hadFreshIds &&
+          !projection.projectedLocalState &&
+          !_hasRecentChatlistRefreshCovering(accountId: null)) {
         await refreshChatlistFromCore(source: reason.name);
       } else if (_pendingSubmissionRecords.isNotEmpty) {
         await _chatlistSyncQueue.run(() => _retrySubmissionRecords());
       }
     }
     if (!isStillRelevant()) return _EmailCatchUpResult.skipped;
-    if (_shouldFlushNotificationsForCatchUp(reason)) {
+    if (reason.flushesNotifications) {
       await _flushQueuedNotifications();
     }
-    final connectivitySource = _connectivitySourceForCatchUp(reason);
+    final connectivitySource = reason.connectivitySource;
     if (connectivitySource != null) {
       await _refreshConnectivityState(
         source: connectivitySource,
-        recoveryCompleted: _catchUpRecoveryCompleted(
-          reason: reason,
+        recoveryCompleted: reason.recoveryCompleted(
           fetched: fetched,
           ioRunning: ioRunningForProjection,
         ),
       );
     }
 
-    final result = _EmailCatchUpResult(
-      fetchDecision: fetchDecision,
-      projectDecision: projectDecision,
-      fetched: fetched,
-      projected: projected,
-      projectedMessageCount: projectedMessageCount,
-      projectedFreshIdCount: projectedFreshIdCount,
-      projectedAffectedChatCount: projectedAffectedChatCount,
-      networkNotified: networkNotified,
-    );
-    _traceEmailOperation(
-      'email.catchUp',
-      'end',
-      id: traceId,
-      fields: <String, Object?>{
-        'reason': reason.name,
-        'fetchDecision': fetchDecision.name,
-        'fetched': fetched,
-        'ioRunningAtStart': ioRunningAtStart,
-        'ioRunningForFetch': ioRunningForFetch,
-        'ioRunningForProjection': ioRunningForProjection,
-        'projectDecision': projectDecision.name,
-        'projected': projected,
-        'projectedMessageCount': projectedMessageCount,
-        'projectedFreshIdCount': projectedFreshIdCount,
-        'projectedAffectedChatCount': projectedAffectedChatCount,
-        'fullSnapshotFallback': fullSnapshotFallbackReason,
-        'networkNotified': networkNotified,
-        'syncStatus': _syncState.status.name,
-        'elapsedMs': stopwatch.elapsedMilliseconds,
-      },
-    );
     if (projected) {
       await _refreshEmailHistoryImportPromptStatus();
     }
-    return result;
-  }
-
-  _EmailCatchUpQueue _catchUpQueueFor(_EmailCatchUpReason reason) {
-    switch (reason) {
-      case _EmailCatchUpReason.mailPushHint:
-        return _EmailCatchUpQueue.imapSync;
-      case _EmailCatchUpReason.channelOverflow:
-        return _EmailCatchUpQueue.channelOverflow;
-      case _EmailCatchUpReason.foregroundResume:
-      case _EmailCatchUpReason.reconnectCatchUp:
-        return _EmailCatchUpQueue.reconnectCatchUp;
-      case _EmailCatchUpReason.homeUnreadRefresh:
-      case _EmailCatchUpReason.homeHistoryRefresh:
-      case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.backgroundFetchDone:
-      case _EmailCatchUpReason.incomingMsgBunch:
-        return _EmailCatchUpQueue.none;
-    }
-  }
-
-  Duration? _catchUpFetchTimeout(_EmailCatchUpReason reason) {
-    switch (reason) {
-      case _EmailCatchUpReason.mailPushHint:
-      case _EmailCatchUpReason.homeUnreadRefresh:
-      case _EmailCatchUpReason.homeHistoryRefresh:
-      case _EmailCatchUpReason.channelOverflow:
-      case _EmailCatchUpReason.foregroundResume:
-      case _EmailCatchUpReason.reconnectCatchUp:
-        return _foregroundFetchTimeout;
-      case _EmailCatchUpReason.syncInboxAndSent:
-        return _imapSyncFetchTimeout;
-      case _EmailCatchUpReason.backgroundFetchDone:
-      case _EmailCatchUpReason.incomingMsgBunch:
-        return null;
-    }
-  }
-
-  String _catchUpProjectPolicyLabel(_EmailCatchUpReason reason) {
-    switch (reason) {
-      case _EmailCatchUpReason.mailPushHint:
-        return 'incrementalAfterFetchOrIoRunning';
-      case _EmailCatchUpReason.incomingMsgBunch:
-        return 'incrementalWithFallback';
-      case _EmailCatchUpReason.homeUnreadRefresh:
-      case _EmailCatchUpReason.homeHistoryRefresh:
-        return 'incrementalThenImport';
-      case _EmailCatchUpReason.foregroundResume:
-        return 'unreadAfterFetchOrResume';
-      case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.backgroundFetchDone:
-      case _EmailCatchUpReason.channelOverflow:
-      case _EmailCatchUpReason.reconnectCatchUp:
-        return 'always';
-    }
-  }
-
-  _EmailCatchUpProjectDecision _projectDecisionForCatchUp({
-    required _EmailCatchUpReason reason,
-    required bool fetched,
-    required bool ioRunning,
-  }) {
-    switch (reason) {
-      case _EmailCatchUpReason.mailPushHint:
-        return fetched || ioRunning
-            ? _EmailCatchUpProjectDecision.incrementalWithSnapshotFallback
-            : _EmailCatchUpProjectDecision.skippedFetchFailed;
-      case _EmailCatchUpReason.incomingMsgBunch:
-        return _EmailCatchUpProjectDecision.incrementalWithSnapshotFallback;
-      case _EmailCatchUpReason.foregroundResume:
-      case _EmailCatchUpReason.homeUnreadRefresh:
-      case _EmailCatchUpReason.homeHistoryRefresh:
-        return _EmailCatchUpProjectDecision.incremental;
-      case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.backgroundFetchDone:
-      case _EmailCatchUpReason.channelOverflow:
-      case _EmailCatchUpReason.reconnectCatchUp:
-        return _EmailCatchUpProjectDecision.requested;
-    }
-  }
-
-  String? _incrementalCatchUpSnapshotFallbackReason({
-    required _EmailCatchUpReason reason,
-    required _EmailFreshProjectionResult freshProjection,
-    required bool ioRunning,
-  }) {
-    if (freshProjection.hadFreshIds || freshProjection.projectedLocalState) {
-      return null;
-    }
-    if (_hasRecentChatlistRefreshCovering(accountId: null)) {
-      return null;
-    }
-    switch (reason) {
-      case _EmailCatchUpReason.incomingMsgBunch:
-        return 'emptyIncremental';
-      case _EmailCatchUpReason.mailPushHint:
-        return ioRunning ? null : 'emptyIncrementalAfterFetch';
-      case _EmailCatchUpReason.homeUnreadRefresh:
-      case _EmailCatchUpReason.homeHistoryRefresh:
-      case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.backgroundFetchDone:
-      case _EmailCatchUpReason.channelOverflow:
-      case _EmailCatchUpReason.foregroundResume:
-      case _EmailCatchUpReason.reconnectCatchUp:
-        return null;
-    }
-  }
-
-  bool _catchUpBypassesRecentProjectionSuppression({
-    required _EmailCatchUpReason reason,
-    required bool fetched,
-    required bool ioRunning,
-  }) {
-    if (fetched) {
-      return true;
-    }
-    switch (reason) {
-      case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.backgroundFetchDone:
-      case _EmailCatchUpReason.channelOverflow:
-      case _EmailCatchUpReason.reconnectCatchUp:
-        return true;
-      case _EmailCatchUpReason.incomingMsgBunch:
-      case _EmailCatchUpReason.foregroundResume:
-        return false;
-      case _EmailCatchUpReason.mailPushHint:
-        return ioRunning;
-      case _EmailCatchUpReason.homeUnreadRefresh:
-      case _EmailCatchUpReason.homeHistoryRefresh:
-        return false;
-    }
-  }
-
-  bool _shouldNotifyNetworkForCatchUp({
-    required _EmailCatchUpReason reason,
-    required bool fetched,
-    required bool ioRunning,
-  }) {
-    if (fetched) {
-      return false;
-    }
-    switch (reason) {
-      case _EmailCatchUpReason.channelOverflow:
-        return true;
-      case _EmailCatchUpReason.mailPushHint:
-        return !ioRunning;
-      case _EmailCatchUpReason.homeUnreadRefresh:
-      case _EmailCatchUpReason.homeHistoryRefresh:
-      case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.backgroundFetchDone:
-      case _EmailCatchUpReason.incomingMsgBunch:
-      case _EmailCatchUpReason.foregroundResume:
-      case _EmailCatchUpReason.reconnectCatchUp:
-        return false;
-    }
-  }
-
-  bool _shouldRefreshImapCapabilitiesForCatchUp(_EmailCatchUpReason reason) {
-    switch (reason) {
-      case _EmailCatchUpReason.reconnectCatchUp:
-        return true;
-      case _EmailCatchUpReason.mailPushHint:
-      case _EmailCatchUpReason.homeUnreadRefresh:
-      case _EmailCatchUpReason.homeHistoryRefresh:
-      case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.backgroundFetchDone:
-      case _EmailCatchUpReason.incomingMsgBunch:
-      case _EmailCatchUpReason.channelOverflow:
-      case _EmailCatchUpReason.foregroundResume:
-        return false;
-    }
-  }
-
-  bool _shouldFlushNotificationsForCatchUp(_EmailCatchUpReason reason) {
-    switch (reason) {
-      case _EmailCatchUpReason.mailPushHint:
-      case _EmailCatchUpReason.incomingMsgBunch:
-        return true;
-      case _EmailCatchUpReason.homeUnreadRefresh:
-      case _EmailCatchUpReason.homeHistoryRefresh:
-      case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.backgroundFetchDone:
-      case _EmailCatchUpReason.channelOverflow:
-      case _EmailCatchUpReason.foregroundResume:
-      case _EmailCatchUpReason.reconnectCatchUp:
-        return false;
-    }
-  }
-
-  _EmailSyncSource? _connectivitySourceForCatchUp(_EmailCatchUpReason reason) {
-    switch (reason) {
-      case _EmailCatchUpReason.mailPushHint:
-        return _EmailSyncSource.mailPushHint;
-      case _EmailCatchUpReason.homeUnreadRefresh:
-      case _EmailCatchUpReason.homeHistoryRefresh:
-      case _EmailCatchUpReason.backgroundFetchDone:
-        return _EmailSyncSource.backgroundFetchDone;
-      case _EmailCatchUpReason.channelOverflow:
-        return _EmailSyncSource.channelOverflowComplete;
-      case _EmailCatchUpReason.foregroundResume:
-      case _EmailCatchUpReason.reconnectCatchUp:
-        return _EmailSyncSource.reconnectCatchUp;
-      case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.incomingMsgBunch:
-        return null;
-    }
-  }
-
-  bool _catchUpRecoveryCompleted({
-    required _EmailCatchUpReason reason,
-    required bool fetched,
-    required bool ioRunning,
-  }) {
-    switch (reason) {
-      case _EmailCatchUpReason.mailPushHint:
-        return fetched || ioRunning;
-      case _EmailCatchUpReason.homeUnreadRefresh:
-      case _EmailCatchUpReason.homeHistoryRefresh:
-      case _EmailCatchUpReason.backgroundFetchDone:
-        return fetched || reason == _EmailCatchUpReason.backgroundFetchDone;
-      case _EmailCatchUpReason.channelOverflow:
-        return false;
-      case _EmailCatchUpReason.foregroundResume:
-        return fetched || ioRunning;
-      case _EmailCatchUpReason.reconnectCatchUp:
-        return true;
-      case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.incomingMsgBunch:
-        return false;
-    }
+    return _EmailCatchUpResult(fetched: fetched, projected: projected);
   }
 
   Future<void> updateEmailReadReceiptsEnabled(bool enabled) async {
@@ -4400,24 +3971,6 @@ class EmailService {
     final hadActiveSession = hasActiveSession;
     final previousAccount = activeAccount;
     final previousDeltaAccountId = principalDeltaAccountId;
-    final traceId = _nextTraceId('email.ensureProvisioned');
-    final stopwatch = Stopwatch()..start();
-    _traceEmailOperation(
-      'email.ensureProvisioned',
-      'start',
-      id: traceId,
-      fields: <String, Object?>{
-        'jid': jid,
-        'runtime': _runtimePhase.name,
-        'hasSession': hasActiveSession,
-        'activeScope': _activeCredentialScope,
-        'persistCredentials': request.persistCredentials,
-        'hasPasswordOverride': request.passwordOverride?.isNotEmpty == true,
-        'hasAddressOverride': request.addressOverride?.isNotEmpty == true,
-        'pendingCleanup': _pendingNativeCleanup != null,
-        'caller': _traceCaller(StackTrace.current),
-      },
-    );
     if (!hasActiveSession || !isRunning) {
       _updateSyncState(
         EmailSyncState.recovering(_l10n.emailSyncMessageConnecting),
@@ -4431,8 +3984,6 @@ class EmailService {
         passwordOverride: request.passwordOverride,
         addressOverride: request.addressOverride,
         persistCredentials: request.persistCredentials,
-        traceId: traceId,
-        traceStopwatch: stopwatch,
       );
       if (generation != _credentialSession.generation) {
         throw const EmailServiceStoppingException();
@@ -4446,17 +3997,6 @@ class EmailService {
           )) {
         _readyTransitionController.add(null);
       }
-      _traceEmailOperation(
-        'email.ensureProvisioned',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'result': 'completed',
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-          'activeScope': _activeCredentialScope,
-          'runtime': _runtimePhase.name,
-        },
-      );
       _unfinishedSetup = null;
       return account;
     } on EmailDeltaStorageRelocationException catch (error, stackTrace) {
@@ -4495,16 +4035,6 @@ class EmailService {
           ),
         );
       }
-      _traceEmailOperation(
-        'email.ensureProvisioned',
-        'error',
-        id: traceId,
-        fields: <String, Object?>{
-          'result': error.runtimeType,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-          'runtime': _runtimePhase.name,
-        },
-      );
       _log.warning('Email provisioning failed.', error, stackTrace);
       if (initializationFailure) {
         throw const EmailProvisioningInitializationException();
@@ -4520,41 +4050,18 @@ class EmailService {
     String? passwordOverride,
     String? addressOverride,
     bool persistCredentials = true,
-    required String traceId,
-    required Stopwatch traceStopwatch,
   }) async {
     final generation = _credentialSession.generation;
     final pendingCleanup = _pendingNativeCleanup;
     if (pendingCleanup != null) {
-      final cleanupWatch = Stopwatch()..start();
       await pendingCleanup;
-      _traceEmailOperation(
-        'email.ensureProvisioned.pendingCleanup',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'elapsedMs': cleanupWatch.elapsedMilliseconds,
-        },
-      );
     }
     final scope = _scopeForJid(jid);
     _provisioningBlockedScope = null;
     final needsInit =
         _databasePrefix != databasePrefix ||
         _databasePassphrase != databasePassphrase;
-    _traceEmailOperation(
-      'email.ensureProvisioned.init',
-      'decision',
-      id: traceId,
-      fields: <String, Object?>{
-        'needsInit': needsInit,
-        'scope': scope,
-        'activeScope': _activeCredentialScope,
-        'runtime': _runtimePhase.name,
-      },
-    );
     if (needsInit) {
-      final initWatch = Stopwatch()..start();
       if (_acceptsRuntimeWork) {
         await _stopRuntime();
       }
@@ -4573,15 +4080,6 @@ class EmailService {
       _credentialSession.databasePassphrase = databasePassphrase;
       _resetImapCapabilities();
       _attachTransportListener();
-      _traceEmailOperation(
-        'email.ensureProvisioned.ensureInitialized',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'elapsedMs': initWatch.elapsedMilliseconds,
-          'listenerAttached': _listenerAttached,
-        },
-      );
     }
 
     if (!_listenerAttached) {
@@ -4751,33 +4249,9 @@ class EmailService {
       'needsProvisioning=$needsProvisioning '
       'advertisedConfigKeys=${supportedConfigKeys ?? '<unavailable>'}',
     );
-    _traceEmailOperation(
-      'email.ensureProvisioned',
-      'decision',
-      id: traceId,
-      fields: <String, Object?>{
-        'accountId': deltaAccountId,
-        'storedProvisioned': storedProvisioned,
-        'ephemeralProvisioned': ephemerallyProvisioned,
-        'transportConfigured': transportConfigured,
-        'credentialsMutated': credentialsMutated,
-        'requiresReconfigure': requiresReconfigure,
-        'needsProvisioning': needsProvisioning,
-        'hasPassword': hasPassword,
-        'shouldForceProvisioning': shouldForceProvisioning,
-        'elapsedMs': traceStopwatch.elapsedMilliseconds,
-      },
-    );
     final pausedForProvisioning = needsProvisioning && _acceptsRuntimeWork;
     if (pausedForProvisioning) {
-      final stopWatch = Stopwatch()..start();
       await _stopRuntime();
-      _traceEmailOperation(
-        'email.ensureProvisioned.stopForProvisioning',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{'elapsedMs': stopWatch.elapsedMilliseconds},
-      );
     }
 
     if (needsProvisioning && !hasPassword) {
@@ -4788,7 +4262,6 @@ class EmailService {
       final provisioningPassword = password!;
       _log.info('Configuring email account credentials');
       try {
-        final configureWatch = Stopwatch()..start();
         final configureOverrides = _buildConfigureAccountOverrides(
           address: address,
           password: provisioningPassword,
@@ -4808,14 +4281,6 @@ class EmailService {
         if (generation != _credentialSession.generation) {
           throw const EmailServiceStoppingException();
         }
-        _traceEmailOperation(
-          'email.ensureProvisioned.configureAccount',
-          'end',
-          id: traceId,
-          fields: <String, Object?>{
-            'elapsedMs': configureWatch.elapsedMilliseconds,
-          },
-        );
         _resetImapCapabilities();
         await _markConnectionOverridesApplied(
           scope: scope,
@@ -4876,58 +4341,22 @@ class EmailService {
       );
     }
 
-    final hydrateWatch = Stopwatch()..start();
     await _hydrateAccountAddress(
       address: address,
       deltaAccountId: deltaAccountId,
-    );
-    _traceEmailOperation(
-      'email.ensureProvisioned.hydrateAccount',
-      'end',
-      id: traceId,
-      fields: <String, Object?>{'elapsedMs': hydrateWatch.elapsedMilliseconds},
     );
     final account = EmailAccount(
       address: address,
       password: password ?? _unknownEmailPassword,
     );
     _activateCredentialAccount(scope: scope, account: account);
-    final startWatch = Stopwatch()..start();
     await start();
-    _traceEmailOperation(
-      'email.ensureProvisioned.startTransport',
-      'end',
-      id: traceId,
-      fields: <String, Object?>{
-        'elapsedMs': startWatch.elapsedMilliseconds,
-        'runtime': _runtimePhase.name,
-        'ioRunning': _transport.isIoRunning,
-      },
-    );
-    final capabilitiesWatch = Stopwatch()..start();
     await _refreshImapCapabilities(force: true);
-    _traceEmailOperation(
-      'email.ensureProvisioned.refreshImapCapabilities',
-      'end',
-      id: traceId,
-      fields: <String, Object?>{
-        'elapsedMs': capabilitiesWatch.elapsedMilliseconds,
-      },
-    );
     _credentialSession.markEphemerallyProvisioned(scope);
     _clearProvisioningRuntimeFailure(scope);
-    final startupSnapshotWatch = Stopwatch()..start();
     await _refreshStartupChatlistSnapshot(accountId: deltaAccountId);
     await _refreshExternalAccountsSnapshot();
     await _refreshEmailHistoryImportPromptStatus();
-    _traceEmailOperation(
-      'email.ensureProvisioned.startupChatlistSnapshot',
-      'end',
-      id: traceId,
-      fields: <String, Object?>{
-        'elapsedMs': startupSnapshotWatch.elapsedMilliseconds,
-      },
-    );
     return account;
   }
 
@@ -5473,7 +4902,6 @@ class EmailService {
     _stopImapSyncLoop();
     _cancelContactsSyncTimer();
     _cancelConnectivityDowngrade();
-    _suppressedConnectivityChangedEvents = 0;
     _clearNotificationQueue();
     _resetEmailContentPreparation();
     _resetEmailOriginalContent();
@@ -5702,7 +5130,6 @@ class EmailService {
     _stopImapSyncLoop();
     _cancelContactsSyncTimer();
     _cancelConnectivityDowngrade();
-    _suppressedConnectivityChangedEvents = 0;
     _clearNotificationQueue();
     _resetRuntimeQueues();
     _credentialSession.invalidateBootstrapOperations();
@@ -8008,104 +7435,31 @@ class EmailService {
     Stopwatch? recoveryClock,
   }) async {
     final generation = _credentialSession.generation;
-    final traceId = _nextTraceId('email.networkAvailable');
-    final stopwatch = Stopwatch()..start();
-    _traceEmailOperation(
-      'email.networkAvailable',
-      'start',
-      id: traceId,
-      fields: <String, Object?>{
-        'policy': restartPolicy.name,
-        'runtime': _runtimePhase.name,
-        'hasReconnectContext': hasInMemoryReconnectContext,
-        'ioRunning': _transport.isIoRunning,
-      },
-    );
     if (!_canProcessNetworkTransition) {
-      _traceEmailOperation(
-        'email.networkAvailable',
-        'skip',
-        id: traceId,
-        fields: <String, Object?>{
-          'reason': 'cannotProcessNetworkTransition',
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
       return;
     }
     if (_databasePrefix == null || _databasePassphrase == null) {
-      _traceEmailOperation(
-        'email.networkAvailable',
-        'skip',
-        id: traceId,
-        fields: <String, Object?>{
-          'reason': 'missingDatabaseRuntime',
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
       return;
     }
-    final startWatch = Stopwatch()..start();
     await ensureEventChannelActive();
-    _traceEmailOperation(
-      'email.networkAvailable.ensureEventChannelActive',
-      'end',
-      id: traceId,
-      fields: <String, Object?>{'elapsedMs': startWatch.elapsedMilliseconds},
-    );
-    final notifyWatch = Stopwatch()..start();
     await _notifyTransportNetworkAvailable();
     _scheduleSentPoll(Duration.zero);
-    _traceEmailOperation(
-      'email.networkAvailable.notifyTransport',
-      'end',
-      id: traceId,
-      fields: <String, Object?>{'elapsedMs': notifyWatch.elapsedMilliseconds},
-    );
-    final bootstrapWatch = Stopwatch()..start();
     await _bootstrapActiveAccountIfNeeded(
       projectUnread:
           forHomeRefresh ||
           restartPolicy != _EmailReconnectRestartPolicy.foregroundResume,
     );
-    _traceEmailOperation(
-      'email.networkAvailable.bootstrap',
-      'end',
-      id: traceId,
-      fields: <String, Object?>{
-        'elapsedMs': bootstrapWatch.elapsedMilliseconds,
-      },
-    );
-    final catchUpWatch = Stopwatch()..start();
     if (!forHomeRefresh) {
       if (restartPolicy == _EmailReconnectRestartPolicy.foregroundResume) {
-        await _runForegroundResumeCatchUp(parentTraceId: traceId);
+        await _runForegroundResumeCatchUp();
       } else {
-        await _runReconnectCatchUp(parentTraceId: traceId);
+        await _runReconnectCatchUp();
       }
     }
-    _traceEmailOperation(
-      'email.networkAvailable.catchUp',
-      'end',
-      id: traceId,
-      fields: <String, Object?>{
-        'policy': restartPolicy.name,
-        'elapsedMs': catchUpWatch.elapsedMilliseconds,
-      },
-    );
     _startImapSyncLoop();
-    final connectivityWatch = Stopwatch()..start();
     final connectivity = await _refreshConnectivityState(
       source: _EmailSyncSource.networkAvailable,
       recoveryClock: recoveryClock,
-    );
-    _traceEmailOperation(
-      'email.networkAvailable.connectivity',
-      'end',
-      id: traceId,
-      fields: <String, Object?>{
-        'elapsedMs': connectivityWatch.elapsedMilliseconds,
-      },
     );
     if (generation == _credentialSession.generation &&
         _shouldScheduleReconnectRestart(
@@ -8124,12 +7478,6 @@ class EmailService {
         );
       }
     }
-    _traceEmailOperation(
-      'email.networkAvailable',
-      'end',
-      id: traceId,
-      fields: <String, Object?>{'elapsedMs': stopwatch.elapsedMilliseconds},
-    );
   }
 
   Future<void> _handleNetworkLost() async {
@@ -8149,21 +7497,12 @@ class EmailService {
   }) {
     final active = _backgroundFetchInFlight;
     if (active != null) {
-      _traceEmailOperation(
-        'email.backgroundFetch',
-        'coalesced',
-        fields: <String, Object?>{'timeout': timeout},
-      );
       return active;
     }
-    final traceId = _nextTraceId('email.backgroundFetch');
     final epoch = _deltaOperationQueueEpoch;
     final task = _backgroundFetchQueue.run(() async {
       if (epoch != _deltaOperationQueueEpoch) return false;
-      return _performBackgroundFetchExclusive(
-        timeout: timeout,
-        traceId: traceId,
-      );
+      return _performBackgroundFetchExclusive(timeout: timeout);
     });
     _backgroundFetchInFlight = task;
     return task.whenComplete(() {
@@ -8175,41 +7514,11 @@ class EmailService {
 
   Future<bool> _performBackgroundFetchExclusive({
     required Duration timeout,
-    required String traceId,
   }) async {
-    final stopwatch = Stopwatch()..start();
-    _traceEmailOperation(
-      'email.backgroundFetch',
-      'start',
-      id: traceId,
-      fields: <String, Object?>{
-        'timeout': timeout,
-        'runtime': _runtimePhase.name,
-        'ioRunning': _transport.isIoRunning,
-      },
-    );
     if (_nativeCleanupPending || _blocksRuntimeReentry || !hasActiveSession) {
-      _traceEmailOperation(
-        'email.backgroundFetch',
-        'skip',
-        id: traceId,
-        fields: <String, Object?>{
-          'reason': 'runtimeBlocked',
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
       return false;
     }
     if (_databasePrefix == null || _databasePassphrase == null) {
-      _traceEmailOperation(
-        'email.backgroundFetch',
-        'skip',
-        id: traceId,
-        fields: <String, Object?>{
-          'reason': 'missingDatabaseRuntime',
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
       return false;
     }
     final epoch = _deltaOperationQueueEpoch;
@@ -8220,31 +7529,11 @@ class EmailService {
         return false;
       }
       final result = await _transport.performBackgroundFetch(timeout);
-      _traceEmailOperation(
-        'email.backgroundFetch',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'result': result,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
       return result &&
           epoch == _deltaOperationQueueEpoch &&
           !_blocksRuntimeReentry;
     } on EmailServiceStoppingException {
       return false;
-    } on Exception catch (error) {
-      _traceEmailOperation(
-        'email.backgroundFetch',
-        'error',
-        id: traceId,
-        fields: <String, Object?>{
-          'result': error.runtimeType,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
-      rethrow;
     }
   }
 
@@ -8315,7 +7604,6 @@ class EmailService {
     int? accountId,
     bool allowExistingHistoryImportProjection = false,
   }) async {
-    final caller = _traceCaller(StackTrace.current);
     final retryRecipientMetadata =
         source == 'explicit' ||
         source == _EmailCatchUpReason.homeUnreadRefresh.name ||
@@ -8324,15 +7612,6 @@ class EmailService {
     final activeRefresh =
         _chatlistRefreshTasks[accountId] ?? _chatlistRefreshTasks[null];
     if (activeRefresh != null) {
-      _traceEmailOperation(
-        'email.chatlistRefresh',
-        'coalesced',
-        fields: <String, Object?>{
-          'source': source,
-          'accountId': accountId,
-          'caller': caller,
-        },
-      );
       await activeRefresh;
       if (retryRecipientMetadata) {
         await _retryStoredRecipientMetadata(epoch: epoch, accountId: accountId);
@@ -8343,85 +7622,25 @@ class EmailService {
     if (!forceProjection &&
         _pendingSubmissionRecords.isEmpty &&
         _hasRecentChatlistRefreshCovering(accountId: accountId)) {
-      _traceEmailOperation(
-        'email.chatlistRefresh',
-        'skip',
-        fields: <String, Object?>{
-          'source': source,
-          'accountId': accountId,
-          'reason': 'recentSnapshot',
-          'caller': caller,
-        },
-      );
       if (retryRecipientMetadata) {
         await _retryStoredRecipientMetadata(epoch: epoch, accountId: accountId);
       }
       return;
     }
-    final traceId = _nextTraceId('email.chatlistRefresh');
     final task = _chatlistSyncQueue.run(() async {
       if (epoch != _deltaOperationQueueEpoch) return;
-      final stopwatch = Stopwatch()..start();
-      try {
-        _traceEmailOperation(
-          'email.chatlistRefresh',
-          'start',
-          id: traceId,
-          fields: <String, Object?>{
-            'source': source,
-            'runtime': _runtimePhase.name,
-            'hasSession': hasActiveSession,
-            'force': forceProjection,
-            'accountId': accountId,
-            'caller': caller,
-          },
-        );
-        if (!await _ensureBackgroundSyncReady() ||
-            epoch != _deltaOperationQueueEpoch) {
-          _traceEmailOperation(
-            'email.chatlistRefresh',
-            'skip',
-            id: traceId,
-            fields: <String, Object?>{
-              'source': source,
-              'accountId': accountId,
-              'reason': 'backgroundSyncNotReady',
-              'elapsedMs': stopwatch.elapsedMilliseconds,
-            },
-          );
-          return;
-        }
-        await _refreshChatlistSnapshotOnMain(
-          accountId: accountId,
-          retryRecipientMetadata: retryRecipientMetadata,
-          allowExistingHistoryImportProjection:
-              allowExistingHistoryImportProjection,
-        );
-        if (epoch != _deltaOperationQueueEpoch) return;
-        await _retrySubmissionRecords(accountId: accountId);
-        _traceEmailOperation(
-          'email.chatlistRefresh',
-          'end',
-          id: traceId,
-          fields: <String, Object?>{
-            'source': source,
-            'accountId': accountId,
-            'elapsedMs': stopwatch.elapsedMilliseconds,
-          },
-        );
-      } on Exception catch (error) {
-        _traceEmailOperation(
-          'email.chatlistRefresh',
-          'error',
-          id: traceId,
-          fields: <String, Object?>{
-            'source': source,
-            'result': error.runtimeType,
-            'elapsedMs': stopwatch.elapsedMilliseconds,
-          },
-        );
-        rethrow;
+      if (!await _ensureBackgroundSyncReady() ||
+          epoch != _deltaOperationQueueEpoch) {
+        return;
       }
+      await _refreshChatlistSnapshotOnMain(
+        accountId: accountId,
+        retryRecipientMetadata: retryRecipientMetadata,
+        allowExistingHistoryImportProjection:
+            allowExistingHistoryImportProjection,
+      );
+      if (epoch != _deltaOperationQueueEpoch) return;
+      await _retrySubmissionRecords(accountId: accountId);
     });
     _chatlistRefreshTasks[accountId] = task;
     try {
@@ -9997,24 +9216,7 @@ class EmailService {
     final epoch = _deltaOperationQueueEpoch;
     bool isCurrent() =>
         epoch == _deltaOperationQueueEpoch && _acceptsRuntimeWork;
-    final traceId = _nextTraceId('email.bootstrapFromCoreOnMain');
-    final stopwatch = Stopwatch()..start();
-    _traceEmailOperation(
-      'email.bootstrapFromCoreOnMain',
-      'start',
-      id: traceId,
-      fields: <String, Object?>{'includeMessages': includeMessages},
-    );
     final accountIds = _usableDeltaAccountIds(await _transport.accountIds());
-    _traceEmailOperation(
-      'email.bootstrapFromCoreOnMain.accounts',
-      'end',
-      id: traceId,
-      fields: <String, Object?>{
-        'accountCount': accountIds.length,
-        'elapsedMs': stopwatch.elapsedMilliseconds,
-      },
-    );
     var didBootstrap = false;
     for (final accountId in accountIds) {
       if (!isCurrent()) return false;
@@ -10022,7 +9224,6 @@ class EmailService {
         accountId: accountId,
         operation: 'bootstrap email from core',
         body: () async {
-          final accountWatch = Stopwatch()..start();
           await _transport.ensureAccountSession(accountId);
           final consumer = _deltaConsumerForAccount(accountId);
           if (!isCurrent()) return;
@@ -10033,27 +9234,9 @@ class EmailService {
           )) {
             didBootstrap = true;
           }
-          _traceEmailOperation(
-            'email.bootstrapFromCoreOnMain.account',
-            'end',
-            id: traceId,
-            fields: <String, Object?>{
-              'accountId': accountId,
-              'elapsedMs': accountWatch.elapsedMilliseconds,
-            },
-          );
         },
       );
     }
-    _traceEmailOperation(
-      'email.bootstrapFromCoreOnMain',
-      'end',
-      id: traceId,
-      fields: <String, Object?>{
-        'didBootstrap': didBootstrap,
-        'elapsedMs': stopwatch.elapsedMilliseconds,
-      },
-    );
     return didBootstrap;
   }
 
@@ -10065,25 +9248,8 @@ class EmailService {
     final epoch = _deltaOperationQueueEpoch;
     bool isCurrent() =>
         epoch == _deltaOperationQueueEpoch && _canProcessDeltaWork;
-    final traceId = _nextTraceId('email.chatlistSnapshot');
-    final stopwatch = Stopwatch()..start();
-    _traceEmailOperation(
-      'email.chatlistSnapshot',
-      'start',
-      id: traceId,
-      fields: <String, Object?>{'accountId': accountId},
-    );
     _lastChatlistRefreshCompletedAt = null;
     final accountIds = await _deltaAccountIdsForScope(accountId);
-    _traceEmailOperation(
-      'email.chatlistSnapshot.accounts',
-      'end',
-      id: traceId,
-      fields: <String, Object?>{
-        'accountCount': accountIds.length,
-        'elapsedMs': stopwatch.elapsedMilliseconds,
-      },
-    );
     var allAccountsRefreshed = true;
     for (final resolvedAccountId in accountIds) {
       if (!isCurrent()) return;
@@ -10091,7 +9257,6 @@ class EmailService {
         accountId: resolvedAccountId,
         operation: 'refresh email chat list',
         body: () async {
-          final accountWatch = Stopwatch()..start();
           await _transport.ensureAccountSession(resolvedAccountId);
           await _repairStoredDeltaProjectionForCursor(
             scope: _activeCredentialScope,
@@ -10109,63 +9274,14 @@ class EmailService {
             ),
             operationName: 'EmailService.hydrateStoredRecipientMetadata',
           );
-          _traceEmailOperation(
-            'email.chatlistSnapshot.account',
-            'end',
-            id: traceId,
-            fields: <String, Object?>{
-              'accountId': resolvedAccountId,
-              'elapsedMs': accountWatch.elapsedMilliseconds,
-            },
-          );
         },
       );
       if (!refreshed) {
         allAccountsRefreshed = false;
       }
     }
-    _traceEmailOperation(
-      'email.chatlistSnapshot',
-      'end',
-      id: traceId,
-      fields: <String, Object?>{'elapsedMs': stopwatch.elapsedMilliseconds},
-    );
     if (accountIds.isNotEmpty && allAccountsRefreshed && isCurrent()) {
       _recordChatlistRefreshCompleted(accountId: accountId);
-    }
-  }
-
-  bool _shouldPrepareDeltaProjectionCursorBeforeFetch(
-    _EmailCatchUpReason reason,
-  ) {
-    switch (reason) {
-      case _EmailCatchUpReason.homeUnreadRefresh:
-      case _EmailCatchUpReason.homeHistoryRefresh:
-        return true;
-      case _EmailCatchUpReason.mailPushHint:
-      case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.backgroundFetchDone:
-      case _EmailCatchUpReason.incomingMsgBunch:
-      case _EmailCatchUpReason.foregroundResume:
-      case _EmailCatchUpReason.channelOverflow:
-      case _EmailCatchUpReason.reconnectCatchUp:
-        return false;
-    }
-  }
-
-  bool _shouldProjectDeltaMessageCursorForCatchUp(_EmailCatchUpReason reason) {
-    switch (reason) {
-      case _EmailCatchUpReason.homeUnreadRefresh:
-      case _EmailCatchUpReason.homeHistoryRefresh:
-        return true;
-      case _EmailCatchUpReason.mailPushHint:
-      case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.backgroundFetchDone:
-      case _EmailCatchUpReason.incomingMsgBunch:
-      case _EmailCatchUpReason.foregroundResume:
-      case _EmailCatchUpReason.channelOverflow:
-      case _EmailCatchUpReason.reconnectCatchUp:
-        return false;
     }
   }
 
@@ -10287,19 +9403,9 @@ class EmailService {
     if (!_deltaProjectionCursorRepairCompletedKeys.add(repairKey)) {
       return;
     }
-    final stopwatch = Stopwatch()..start();
-    var repairedCount = 0;
-    _traceEmailOperation(
-      'email.deltaProjectionRepair',
-      'start',
-      fields: <String, Object?>{
-        'accountId': accountId,
-        'targetDeltaMsgId': targetDeltaMsgId,
-      },
-    );
     var completed = false;
     try {
-      repairedCount = await _repairMissingStoredDeltaProjectionRange(
+      await _repairMissingStoredDeltaProjectionRange(
         accountId: accountId,
         targetDeltaMsgId: targetDeltaMsgId,
       );
@@ -10308,25 +9414,14 @@ class EmailService {
       if (!completed) {
         _deltaProjectionCursorRepairCompletedKeys.remove(repairKey);
       }
-      _traceEmailOperation(
-        'email.deltaProjectionRepair',
-        'end',
-        fields: <String, Object?>{
-          'accountId': accountId,
-          'targetDeltaMsgId': targetDeltaMsgId,
-          'repairedCount': repairedCount,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
     }
   }
 
-  Future<int> _repairMissingStoredDeltaProjectionRange({
+  Future<void> _repairMissingStoredDeltaProjectionRange({
     required int accountId,
     required int targetDeltaMsgId,
   }) async {
     var cursor = _existingHistoryImportProjectionStartDeltaMsgId;
-    var repairedCount = 0;
     while (cursor < targetDeltaMsgId) {
       final page = await _transport.messageIdsAfter(
         afterId: cursor,
@@ -10334,13 +9429,13 @@ class EmailService {
         accountId: accountId,
       );
       if (page.isEmpty) {
-        return repairedCount;
+        return;
       }
       final boundedPage = page
           .where((id) => id <= targetDeltaMsgId)
           .toList(growable: false);
       if (boundedPage.isEmpty) {
-        return repairedCount;
+        return;
       }
       final missingIds = await _missingStoredDeltaMessageIds(
         boundedPage,
@@ -10352,16 +9447,14 @@ class EmailService {
           accountId: accountId,
           allowExistingHistoryImportProjection: true,
         );
-        repairedCount += missingIds.length;
         await _yieldAfterExistingHistoryImportProjectionBatch();
       }
       cursor = boundedPage.last;
       if (page.length < _existingHistoryImportDeltaIdPageSize ||
           boundedPage.length < page.length) {
-        return repairedCount;
+        return;
       }
     }
-    return repairedCount;
   }
 
   Future<List<int>> _missingStoredDeltaMessageIds(
@@ -10542,27 +9635,7 @@ class EmailService {
     bool reconcileProviderSpam = false,
   }) async {
     bool cancelled() => isStillRelevant?.call() == false;
-    final traceId = _nextTraceId('email.freshProjection');
-    final stopwatch = Stopwatch()..start();
-    _traceEmailOperation(
-      'email.freshProjection',
-      'start',
-      id: traceId,
-      fields: <String, Object?>{
-        'runtime': _runtimePhase.name,
-        'hasSession': hasActiveSession,
-      },
-    );
     if (!await _ensureBackgroundSyncReady()) {
-      _traceEmailOperation(
-        'email.freshProjection',
-        'skip',
-        id: traceId,
-        fields: <String, Object?>{
-          'reason': 'backgroundSyncNotReady',
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
       return const _EmailFreshProjectionResult();
     }
 
@@ -10583,7 +9656,6 @@ class EmailService {
             includeNoticedUnread: includeNoticedUnread,
             accountId: accountId,
             isStillRelevant: isStillRelevant,
-            traceId: traceId,
             reconcileProviderSpam: reconcileProviderSpam,
           );
         },
@@ -10592,19 +9664,6 @@ class EmailService {
       syncedCount += accountResult.syncedMessageCount;
       affectedChatCount += accountResult.affectedChatCount;
     }
-    _traceEmailOperation(
-      'email.freshProjection',
-      'end',
-      id: traceId,
-      fields: <String, Object?>{
-        'accountCount': accountIds.length,
-        'freshIdCount': freshIdCount,
-        'syncedMessageCount': syncedCount,
-        'affectedChatCount': affectedChatCount,
-        'cancelled': cancelled(),
-        'elapsedMs': stopwatch.elapsedMilliseconds,
-      },
-    );
     return _EmailFreshProjectionResult(
       freshIdCount: freshIdCount,
       syncedMessageCount: syncedCount,
@@ -10616,7 +9675,6 @@ class EmailService {
     required bool includeNoticedUnread,
     required int accountId,
     required bool Function()? isStillRelevant,
-    required String traceId,
     required bool reconcileProviderSpam,
   }) async {
     final epoch = _deltaOperationQueueEpoch;
@@ -10624,7 +9682,6 @@ class EmailService {
         epoch == _deltaOperationQueueEpoch &&
         _canProcessDeltaWork &&
         isStillRelevant?.call() != false;
-    final accountWatch = Stopwatch()..start();
     if (!isCurrent()) return const _EmailFreshProjectionResult();
     await _transport.ensureAccountSession(accountId);
     if (reconcileProviderSpam) {
@@ -10647,18 +9704,6 @@ class EmailService {
       syncedMessageCount = syncResult.hydratedCount;
       affectedChatCount = syncResult.affectedChatCount;
     }
-    _traceEmailOperation(
-      'email.freshProjection.account',
-      'end',
-      id: traceId,
-      fields: <String, Object?>{
-        'accountId': accountId,
-        'freshIdCount': freshIds.length,
-        'syncedMessageCount': syncedMessageCount,
-        'affectedChatCount': affectedChatCount,
-        'elapsedMs': accountWatch.elapsedMilliseconds,
-      },
-    );
     return _EmailFreshProjectionResult(
       freshIdCount: freshIds.length,
       syncedMessageCount: syncedMessageCount,
@@ -10753,22 +9798,6 @@ class EmailService {
     if (eventType == null) {
       return;
     }
-    final traceDeltaEvent = _shouldTraceDeltaEvent(eventType);
-    final traceId = traceDeltaEvent ? _nextTraceId('email.deltaEvent') : null;
-    final stopwatch = traceDeltaEvent ? (Stopwatch()..start()) : null;
-    if (traceId != null) {
-      _traceEmailOperation(
-        'email.deltaEvent',
-        'start',
-        id: traceId,
-        fields: <String, Object?>{
-          'type': eventType.name,
-          'accountId': event.accountId,
-          'data1': event.data1,
-          'data2': event.data2,
-        },
-      );
-    }
     int? eventAccountId() {
       final accountId = event.accountId;
       if (accountId == null) {
@@ -10777,135 +9806,105 @@ class EmailService {
       return accountId;
     }
 
-    try {
-      switch (eventType) {
-        case DeltaEventType.authenticationCompleted:
-          break;
-        case DeltaEventType.warning:
-          _log.fine(event.data2Text ?? event.data1Text ?? 'Delta warning.');
-          break;
-        case DeltaEventType.error:
-          final accountId = eventAccountId();
-          if (accountId != null) {
-            await _handleCoreError(event.data2Text, deltaAccountId: accountId);
-          }
-          break;
-        case DeltaEventType.errorSelfNotInGroup:
-          _handleSelfNotInGroup(event.data2Text);
-          break;
-        case DeltaEventType.incomingMsg:
-          if (event.data2 > _deltaEventMessageUnset) {
-            final accountId = eventAccountId();
-            if (accountId == null) {
-              break;
-            }
-            _queueNotification(
-              chatId: event.data1,
-              msgId: event.data2,
-              accountId: accountId,
-            );
-          }
-          break;
-        case DeltaEventType.incomingMsgBunch:
-          await _requestEmailCatchUp(_EmailCatchUpReason.incomingMsgBunch);
-          break;
-        case DeltaEventType.incomingReaction:
-          final accountId = eventAccountId();
-          if (accountId == null) {
-            break;
-          }
-          await _handleIncomingReaction(
-            chatId: event.data1,
-            msgId: event.data2,
-            accountId: accountId,
-            reaction: event.data2Text,
-          );
-          break;
-        case DeltaEventType.incomingWebxdcNotify:
-          final accountId = eventAccountId();
-          if (accountId == null) {
-            break;
-          }
-          await _handleIncomingWebxdcNotify(
-            chatId: event.data1,
-            msgId: event.data2,
-            accountId: accountId,
-            text: event.data2Text,
-          );
-          break;
-        case DeltaEventType.msgRead:
-          final accountId = eventAccountId();
-          if (accountId == null) {
-            break;
-          }
-          await _handleMessageRead(
-            event.data1,
-            event.data2,
-            accountId: accountId,
-          );
-          break;
-        case DeltaEventType.msgsNoticed:
-          final accountId = eventAccountId();
-          if (accountId == null) {
-            break;
-          }
-          await _handleMessagesNoticed(event.data1, accountId: accountId);
-          break;
-        case DeltaEventType.chatModified:
-          break;
-        case DeltaEventType.chatDeleted:
-          final accountId = eventAccountId();
-          if (accountId == null) {
-            break;
-          }
-          await _handleChatDeleted(event, accountId: accountId);
-          break;
-        case DeltaEventType.contactsChanged:
-          _scheduleContactsSyncFromCore();
-          break;
-        case DeltaEventType.accountsBackgroundFetchDone:
-          await _handleBackgroundFetchDone();
-          break;
-        case DeltaEventType.connectivityChanged:
-          await _refreshConnectivityState(
-            source: _EmailSyncSource.connectivityChangedEvent,
-          );
-          await _refreshExternalAccountsSnapshot();
-          break;
-        case DeltaEventType.channelOverflow:
-          await _handleChannelOverflow();
-          break;
-        default:
-          break;
-      }
-    } finally {
-      if (traceId != null && stopwatch != null) {
-        _traceEmailOperation(
-          'email.deltaEvent',
-          'end',
-          id: traceId,
-          fields: <String, Object?>{
-            'type': eventType.name,
-            'elapsedMs': stopwatch.elapsedMilliseconds,
-          },
-        );
-      }
-    }
-  }
-
-  bool _shouldTraceDeltaEvent(DeltaEventType eventType) {
     switch (eventType) {
-      case DeltaEventType.incomingMsg:
-      case DeltaEventType.incomingMsgBunch:
-      case DeltaEventType.msgsChanged:
-      case DeltaEventType.chatModified:
-      case DeltaEventType.accountsBackgroundFetchDone:
-      case DeltaEventType.channelOverflow:
+      case DeltaEventType.authenticationCompleted:
+        break;
+      case DeltaEventType.warning:
+        _log.fine(event.data2Text ?? event.data1Text ?? 'Delta warning.');
+        break;
       case DeltaEventType.error:
+        final accountId = eventAccountId();
+        if (accountId != null) {
+          await _handleCoreError(event.data2Text, deltaAccountId: accountId);
+        }
+        break;
       case DeltaEventType.errorSelfNotInGroup:
-        return true;
+        _handleSelfNotInGroup(event.data2Text);
+        break;
+      case DeltaEventType.incomingMsg:
+        if (event.data2 > _deltaEventMessageUnset) {
+          final accountId = eventAccountId();
+          if (accountId == null) {
+            break;
+          }
+          _queueNotification(
+            chatId: event.data1,
+            msgId: event.data2,
+            accountId: accountId,
+          );
+        }
+        break;
+      case DeltaEventType.incomingMsgBunch:
+        await _requestEmailCatchUp(_EmailCatchUpReason.incomingMsgBunch);
+        break;
+      case DeltaEventType.incomingReaction:
+        final accountId = eventAccountId();
+        if (accountId == null) {
+          break;
+        }
+        await _handleIncomingReaction(
+          chatId: event.data1,
+          msgId: event.data2,
+          accountId: accountId,
+          reaction: event.data2Text,
+        );
+        break;
+      case DeltaEventType.incomingWebxdcNotify:
+        final accountId = eventAccountId();
+        if (accountId == null) {
+          break;
+        }
+        await _handleIncomingWebxdcNotify(
+          chatId: event.data1,
+          msgId: event.data2,
+          accountId: accountId,
+          text: event.data2Text,
+        );
+        break;
+      case DeltaEventType.msgRead:
+        final accountId = eventAccountId();
+        if (accountId == null) {
+          break;
+        }
+        await _handleMessageRead(
+          event.data1,
+          event.data2,
+          accountId: accountId,
+        );
+        break;
+      case DeltaEventType.msgsNoticed:
+        final accountId = eventAccountId();
+        if (accountId == null) {
+          break;
+        }
+        await _handleMessagesNoticed(event.data1, accountId: accountId);
+        break;
+      case DeltaEventType.chatModified:
+        break;
+      case DeltaEventType.chatDeleted:
+        final accountId = eventAccountId();
+        if (accountId == null) {
+          break;
+        }
+        await _handleChatDeleted(event, accountId: accountId);
+        break;
+      case DeltaEventType.contactsChanged:
+        _scheduleContactsSyncFromCore();
+        break;
+      case DeltaEventType.accountsBackgroundFetchDone:
+        await _handleBackgroundFetchDone();
+        break;
+      case DeltaEventType.connectivityChanged:
+        await _refreshConnectivityState(
+          source: _EmailSyncSource.connectivityChangedEvent,
+        );
+        await _refreshExternalAccountsSnapshot();
+        break;
+      case DeltaEventType.channelOverflow:
+        await _handleChannelOverflow();
+        break;
       default:
-        return false;
+        break;
     }
   }
 
@@ -11885,31 +10884,7 @@ class EmailService {
     _EmailSyncSource source = _EmailSyncSource.unknown,
     bool recoveryCompleted = false,
   }) async {
-    final traceId = _nextTraceId('email.connectivity');
-    final stopwatch = Stopwatch()..start();
-    final suppressedEvents = _suppressedConnectivityChangedEvents;
-    _suppressedConnectivityChangedEvents = 0;
-    _traceEmailOperation(
-      'email.connectivity',
-      'start',
-      id: traceId,
-      fields: <String, Object?>{
-        'source': source.logLabel,
-        'recoveryCompleted': recoveryCompleted,
-        'runtime': _runtimePhase.name,
-        'suppressedConnectivityEvents': suppressedEvents,
-      },
-    );
     if (!_acceptsRuntimeWork) {
-      _traceEmailOperation(
-        'email.connectivity',
-        'skip',
-        id: traceId,
-        fields: <String, Object?>{
-          'reason': 'runtimeNotRunning',
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
       return null;
     }
     try {
@@ -11921,159 +10896,46 @@ class EmailService {
             ? remaining
             : _connectivityProbeTimeout,
       );
-      _traceEmailOperation(
-        'email.connectivity',
-        'read',
-        id: traceId,
-        fields: <String, Object?>{
-          'source': source.logLabel,
-          'connectivity': connectivity,
-          'syncStatus': _syncState.status.name,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
       if (!_acceptsRuntimeWork) {
-        _traceEmailOperation(
-          'email.connectivity',
-          'skip',
-          id: traceId,
-          fields: <String, Object?>{
-            'reason': 'runtimeStoppedAfterRead',
-            'connectivity': connectivity,
-            'elapsedMs': stopwatch.elapsedMilliseconds,
-          },
-        );
         return null;
       }
       if (connectivity == null) {
-        _traceEmailOperation(
-          'email.connectivity',
-          'end',
-          id: traceId,
-          fields: <String, Object?>{
-            'result': 'null',
-            'elapsedMs': stopwatch.elapsedMilliseconds,
-          },
-        );
         return null;
       }
       _recordConnectivitySample(connectivity: connectivity, source: source);
       if (recoveryCompleted && connectivity >= _connectivityWorkingMin) {
         _cancelConnectivityDowngrade();
         _updateSyncState(const EmailSyncState.ready(), source: source);
-        _traceEmailOperation(
-          'email.connectivity',
-          'end',
-          id: traceId,
-          fields: <String, Object?>{
-            'result': 'recoveryCompleted',
-            'connectivity': connectivity,
-            'syncStatus': _syncState.status.name,
-            'elapsedMs': stopwatch.elapsedMilliseconds,
-          },
-        );
         return connectivity;
       }
       if (connectivity >= _connectivityConnectedMin) {
         _cancelConnectivityDowngrade();
         _updateSyncState(const EmailSyncState.ready(), source: source);
-        _traceEmailOperation(
-          'email.connectivity',
-          'end',
-          id: traceId,
-          fields: <String, Object?>{
-            'result': 'connected',
-            'connectivity': connectivity,
-            'syncStatus': _syncState.status.name,
-            'elapsedMs': stopwatch.elapsedMilliseconds,
-          },
-        );
         return connectivity;
       }
       if (connectivity >= _connectivityWorkingMin) {
         _cancelConnectivityDowngrade();
         if (_syncState.status == EmailSyncStatus.ready) {
-          _traceEmailOperation(
-            'email.connectivity',
-            'end',
-            id: traceId,
-            fields: <String, Object?>{
-              'result': 'workingAlreadyReady',
-              'connectivity': connectivity,
-              'syncStatus': _syncState.status.name,
-              'elapsedMs': stopwatch.elapsedMilliseconds,
-            },
-          );
           return connectivity;
         }
         _updateSyncState(
           EmailSyncState.recovering(_l10n.emailSyncMessageSyncing),
           source: source,
         );
-        _traceEmailOperation(
-          'email.connectivity',
-          'end',
-          id: traceId,
-          fields: <String, Object?>{
-            'result': 'workingRecovering',
-            'connectivity': connectivity,
-            'syncStatus': _syncState.status.name,
-            'elapsedMs': stopwatch.elapsedMilliseconds,
-          },
-        );
         return connectivity;
       }
       if (_syncState.status == EmailSyncStatus.ready) {
         _scheduleConnectivityDowngrade(connectivity);
-        _traceEmailOperation(
-          'email.connectivity',
-          'end',
-          id: traceId,
-          fields: <String, Object?>{
-            'result': 'downgradeScheduled',
-            'connectivity': connectivity,
-            'syncStatus': _syncState.status.name,
-            'elapsedMs': stopwatch.elapsedMilliseconds,
-          },
-        );
         return connectivity;
       }
       _applyConnectivityState(
         connectivity,
         source: _EmailSyncSource.connectivityApply,
       );
-      _traceEmailOperation(
-        'email.connectivity',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'connectivity': connectivity,
-          'syncStatus': _syncState.status.name,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
       return connectivity;
     } on TimeoutException {
-      _traceEmailOperation(
-        'email.connectivity',
-        'timeout',
-        id: traceId,
-        fields: <String, Object?>{
-          'source': source.logLabel,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
       return null;
     } on Exception catch (error, stackTrace) {
-      _traceEmailOperation(
-        'email.connectivity',
-        'error',
-        id: traceId,
-        fields: <String, Object?>{
-          'result': error.runtimeType,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
       _log.fine('Failed to refresh email connectivity', error, stackTrace);
       return null;
     }
@@ -12259,12 +11121,10 @@ class EmailService {
     EmailSyncState next, {
     _EmailSyncSource source = _EmailSyncSource.unknown,
     bool preserveHistoryImportPromptStatus = true,
-    bool preserveHistoryImportAccountAddresses = true,
   }) {
     final updatesImportProgress =
         _syncState.status == EmailSyncStatus.ready &&
-        (!preserveHistoryImportPromptStatus ||
-            !preserveHistoryImportAccountAddresses);
+        !preserveHistoryImportPromptStatus;
     if (next.status == EmailSyncStatus.ready &&
         !updatesImportProgress &&
         (!hasActiveSession ||
@@ -12274,16 +11134,14 @@ class EmailService {
             _lastConnectivityValue! < _connectivityWorkingMin)) {
       return;
     }
-    var resolvedNext = preserveHistoryImportPromptStatus
+    final nextWithPrompt = preserveHistoryImportPromptStatus
         ? next.withHistoryImportPromptStatus(
             _syncState.historyImportPromptStatus,
           )
         : next;
-    if (preserveHistoryImportAccountAddresses) {
-      resolvedNext = resolvedNext.withHistoryImportAccountAddresses(
-        _syncState.historyImportAccountAddresses,
-      );
-    }
+    final resolvedNext = nextWithPrompt.withHistoryImportAccountAddresses(
+      _syncState.historyImportAccountAddresses,
+    );
     if (_syncState == resolvedNext) return;
     final previous = _syncState;
     _syncState = resolvedNext;
@@ -12363,7 +11221,6 @@ class EmailService {
           source: _EmailSyncSource.connectivityChangedEvent,
           recoveryCompleted: false,
         )) {
-      _suppressedConnectivityChangedEvents += 1;
       return true;
     }
     return false;
@@ -12393,35 +11250,12 @@ class EmailService {
   Future<void> _bootstrapActiveAccountIfNeeded({
     bool projectUnread = true,
   }) async {
-    final traceId = _nextTraceId('email.bootstrapActiveAccount');
-    final stopwatch = Stopwatch()..start();
     if (!_acceptsRuntimeWork) {
-      _traceEmailOperation(
-        'email.bootstrapActiveAccount',
-        'skip',
-        id: traceId,
-        fields: <String, Object?>{
-          'reason': 'runtimeNotRunning',
-          'runtime': _runtimePhase.name,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
       return;
     }
     final scope = _activeCredentialScope;
     final prefix = _databasePrefix;
     if (scope == null || prefix == null) {
-      _traceEmailOperation(
-        'email.bootstrapActiveAccount',
-        'skip',
-        id: traceId,
-        fields: <String, Object?>{
-          'reason': 'missingScopeOrPrefix',
-          'hasScope': scope != null,
-          'hasPrefix': prefix != null,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
       return;
     }
     await _bootstrapFromCoreIfNeeded(
@@ -12429,15 +11263,6 @@ class EmailService {
       databasePrefix: prefix,
       projectUnread: projectUnread,
       includeMessages: false,
-    );
-    _traceEmailOperation(
-      'email.bootstrapActiveAccount',
-      'end',
-      id: traceId,
-      fields: <String, Object?>{
-        'scope': scope,
-        'elapsedMs': stopwatch.elapsedMilliseconds,
-      },
     );
   }
 
@@ -12447,8 +11272,6 @@ class EmailService {
     required bool projectUnread,
     bool includeMessages = false,
   }) async {
-    final traceId = _nextTraceId('email.bootstrapFromCore');
-    final stopwatch = Stopwatch()..start();
     final bootstrapKey = _bootstrapKeyFor(
       scope: scope,
       databasePrefix: databasePrefix,
@@ -12456,31 +11279,10 @@ class EmailService {
     final bootstrapped =
         (await _credentialStore.read(key: bootstrapKey)) == true.toString();
     if (bootstrapped) {
-      _traceEmailOperation(
-        'email.bootstrapFromCore',
-        'skip',
-        id: traceId,
-        fields: <String, Object?>{
-          'reason': 'alreadyBootstrapped',
-          'scope': scope,
-          'includeMessages': includeMessages,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
       return;
     }
     final existing = _bootstrapFutureForScope(scope);
     if (existing != null) {
-      _traceEmailOperation(
-        'email.bootstrapFromCore',
-        'coalesced',
-        id: traceId,
-        fields: <String, Object?>{
-          'scope': scope,
-          'includeMessages': includeMessages,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
       await existing;
       return;
     }
@@ -12495,16 +11297,6 @@ class EmailService {
     _setBootstrapFutureForScope(scope, future);
     try {
       await future;
-      _traceEmailOperation(
-        'email.bootstrapFromCore',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'scope': scope,
-          'includeMessages': includeMessages,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
     } finally {
       if (identical(_bootstrapFutureForScope(scope), future)) {
         _setBootstrapFutureForScope(scope, null);
@@ -12694,8 +11486,6 @@ class EmailService {
   }
 
   Future<void> _refreshImapCapabilities({bool force = false}) async {
-    final traceId = _nextTraceId('email.imapCapabilities');
-    final stopwatch = Stopwatch()..start();
     final now = DateTime.timestamp();
     final lastChecked = _imapCapabilitiesCheckedAt;
     final shouldReuse =
@@ -12704,43 +11494,11 @@ class EmailService {
         lastChecked != null &&
         now.difference(lastChecked) < _imapCapabilityRefreshInterval;
     if (shouldReuse) {
-      _traceEmailOperation(
-        'email.imapCapabilities',
-        'reuse',
-        id: traceId,
-        fields: <String, Object?>{
-          'force': force,
-          'idleSupported': _imapCapabilities.idleSupported,
-          'connectionLimit': _imapCapabilities.connectionLimit,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
       return;
     }
-    _traceEmailOperation(
-      'email.imapCapabilities',
-      'start',
-      id: traceId,
-      fields: <String, Object?>{
-        'force': force,
-        'resolved': _imapCapabilitiesResolved,
-      },
-    );
     _imapCapabilities = await _resolveImapCapabilities();
     _imapCapabilitiesCheckedAt = now;
     _imapCapabilitiesResolved = true;
-    _traceEmailOperation(
-      'email.imapCapabilities',
-      'end',
-      id: traceId,
-      fields: <String, Object?>{
-        'force': force,
-        'idleSupported': _imapCapabilities.idleSupported,
-        'connectionLimit': _imapCapabilities.connectionLimit,
-        'idleCutoff': _imapCapabilities.idleCutoff,
-        'elapsedMs': stopwatch.elapsedMilliseconds,
-      },
-    );
   }
 
   Future<EmailImapCapabilities> _resolveImapCapabilities() async {
@@ -12813,18 +11571,12 @@ class EmailService {
     return value;
   }
 
-  Future<void> _runReconnectCatchUp({String? parentTraceId}) async {
-    await _requestEmailCatchUp(
-      _EmailCatchUpReason.reconnectCatchUp,
-      parentTraceId: parentTraceId,
-    );
+  Future<void> _runReconnectCatchUp() async {
+    await _requestEmailCatchUp(_EmailCatchUpReason.reconnectCatchUp);
   }
 
-  Future<void> _runForegroundResumeCatchUp({String? parentTraceId}) async {
-    await _requestEmailCatchUp(
-      _EmailCatchUpReason.foregroundResume,
-      parentTraceId: parentTraceId,
-    );
+  Future<void> _runForegroundResumeCatchUp() async {
+    await _requestEmailCatchUp(_EmailCatchUpReason.foregroundResume);
   }
 
   bool _shouldScheduleReconnectRestart({
@@ -12862,29 +11614,8 @@ class EmailService {
         epoch == _xmppSessionEpochProvider?.call() &&
         !_nativeCleanupPending &&
         _runtimePhase != _EmailRuntimePhase.disposing;
-    final traceId = _nextTraceId('email.reconnectRestart');
-    final stopwatch = Stopwatch()..start();
-    _traceEmailOperation(
-      'email.reconnectRestart',
-      'start',
-      id: traceId,
-      fields: <String, Object?>{
-        'policy': restartPolicy.name,
-        'runtime': _runtimePhase.name,
-        'ioRunning': _transport.isIoRunning,
-      },
-    );
     await _reconnectRestartQueue.run(() async {
       if (!isCurrent() || !_acceptsRuntimeWork) {
-        _traceEmailOperation(
-          'email.reconnectRestart',
-          'skip',
-          id: traceId,
-          fields: <String, Object?>{
-            'reason': 'runtimeNotRunning',
-            'elapsedMs': stopwatch.elapsedMilliseconds,
-          },
-        );
         return;
       }
       try {
@@ -12902,16 +11633,6 @@ class EmailService {
           recoveryClock: recoveryClock,
         );
         if (restartConnectivity == null || !isCurrent()) {
-          _traceEmailOperation(
-            'email.reconnectRestart',
-            'skip',
-            id: traceId,
-            fields: <String, Object?>{
-              'reason': 'connectivityRecoveredOrNoRestart',
-              'connectivity': connectivity,
-              'elapsedMs': stopwatch.elapsedMilliseconds,
-            },
-          );
           return;
         }
         _log.warning(
@@ -12925,27 +11646,8 @@ class EmailService {
         if (!isCurrent()) return;
         await _notifyTransportNetworkAvailable();
         await _bootstrapActiveAccountIfNeeded();
-        await _runReconnectCatchUp(parentTraceId: traceId);
-        _traceEmailOperation(
-          'email.reconnectRestart',
-          'end',
-          id: traceId,
-          fields: <String, Object?>{
-            'result': 'restarted',
-            'connectivity': restartConnectivity,
-            'elapsedMs': stopwatch.elapsedMilliseconds,
-          },
-        );
+        await _runReconnectCatchUp();
       } on Exception catch (error, stackTrace) {
-        _traceEmailOperation(
-          'email.reconnectRestart',
-          'error',
-          id: traceId,
-          fields: <String, Object?>{
-            'result': error.runtimeType,
-            'elapsedMs': stopwatch.elapsedMilliseconds,
-          },
-        );
         _log.warning('Email transport restart failed', error, stackTrace);
       } finally {
         if (isCurrent() && _acceptsRuntimeWork) {
@@ -14622,14 +13324,13 @@ class EmailService {
   Future<void> _ensureAccountConfigured({
     required String scope,
     required _EmailAccountBinding account,
-    bool forceProvisioning = false,
   }) async {
     final generation = _credentialSession.generation;
     await _transport.ensureAccountSession(account.deltaAccountId);
     final configured = await _transport.isConfigured(
       accountId: account.deltaAccountId,
     );
-    if (configured && !forceProvisioning) {
+    if (configured) {
       return;
     }
     final principalAccount = await _accountBindingForScope(scope: scope);
@@ -16372,7 +15073,6 @@ class EmailService {
     return await _runEmailOriginalContentPreparation(
       key: key,
       message: effectiveMessage,
-      priority: priority,
       generation: generation,
     );
   }
@@ -16508,12 +15208,8 @@ class EmailService {
   Future<bool> _runEmailOriginalContentPreparation({
     required EmailContentJobKey key,
     required Message message,
-    required EmailContentPreparationPriority priority,
     required int generation,
   }) async {
-    final stopwatch = Stopwatch()..start();
-    final traceId = _nextTraceId('email.originalContentPreparation');
-    var result = 'failed';
     String? html;
     var unavailable = false;
     final deadline = DateTime.timestamp().add(_pendingEmailBodyDownloadTimeout);
@@ -16523,23 +15219,11 @@ class EmailService {
     }
 
     try {
-      _traceEmailOperation(
-        'email.originalContentPreparation',
-        'start',
-        id: traceId,
-        fields: <String, Object?>{
-          'accountId': key.deltaAccountId,
-          'chatId': key.deltaChatId,
-          'deltaMsgId': key.deltaMsgId,
-          'priority': priority.name,
-        },
-      );
       final content = await _loadEmailOriginalHtml(
         message,
         deadline: deadline,
         isCanceled: isCanceled,
       );
-      result = content.result;
       html = content.html;
       unavailable = content.unavailable;
     } on TimeoutException catch (error, stackTrace) {
@@ -16548,7 +15232,6 @@ class EmailService {
         error,
         stackTrace,
       );
-      result = 'timeout';
     } on DeltaChatException catch (error, stackTrace) {
       _log.fine(
         'Email original content preparation failed.',
@@ -16585,20 +15268,6 @@ class EmailService {
         error,
         stackTrace,
       );
-    } finally {
-      _traceEmailOperation(
-        'email.originalContentPreparation',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'accountId': key.deltaAccountId,
-          'chatId': key.deltaChatId,
-          'deltaMsgId': key.deltaMsgId,
-          'priority': priority.name,
-          'result': result,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
-      );
     }
     if (generation != _originalContentGeneration ||
         !_emailOriginalLoadingKeys.contains(key)) {
@@ -16618,8 +15287,7 @@ class EmailService {
     return false;
   }
 
-  Future<({String? html, bool unavailable, String result})>
-  _loadEmailOriginalHtml(
+  Future<({String? html, bool unavailable})> _loadEmailOriginalHtml(
     Message message, {
     required DateTime deadline,
     required bool Function() isCanceled,
@@ -16670,12 +15338,12 @@ class EmailService {
         fullHtml = hydratedHtml;
       }
       if (rfc822Hydration.timedOut || isCanceled()) {
-        return (html: null, unavailable: false, result: 'timeout');
+        return (html: null, unavailable: false);
       }
       if (message.rfc822BodyStatus.isPendingDownload &&
           !rfc822Hydration.settled &&
           (fullHtml == null || fullHtml.trim().isEmpty)) {
-        return (html: null, unavailable: false, result: 'pendingDownload');
+        return (html: null, unavailable: false);
       }
     } else {
       fullHtml = message.normalizedHtmlBody;
@@ -16688,42 +15356,42 @@ class EmailService {
           isCanceled: isCanceled,
         );
         if (fullHtmlResult.timedOut) {
-          return (html: null, unavailable: false, result: 'timeout');
+          return (html: null, unavailable: false);
         }
         if (!fullHtmlResult.definitive) {
-          return (html: null, unavailable: false, result: 'missingAccount');
+          return (html: null, unavailable: false);
         }
         fullHtml = fullHtmlResult.html;
       } on TimeoutException catch (error, stackTrace) {
         _log.fine('Email original full HTML timed out.', error, stackTrace);
-        return (html: null, unavailable: false, result: 'timeout');
+        return (html: null, unavailable: false);
       } on DeltaChatException catch (error, stackTrace) {
         _log.fine('Email original full HTML failed.', error, stackTrace);
-        return (html: null, unavailable: false, result: 'failed');
+        return (html: null, unavailable: false);
       } on EmailProvisioningException catch (error, stackTrace) {
         _log.fine('Email original full HTML failed.', error, stackTrace);
-        return (html: null, unavailable: false, result: 'failed');
+        return (html: null, unavailable: false);
       } on EmailServiceStoppingException catch (error, stackTrace) {
         _log.fine('Email original full HTML failed.', error, stackTrace);
-        return (html: null, unavailable: false, result: 'failed');
+        return (html: null, unavailable: false);
       } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
         _log.fine('Email original full HTML failed.', error, stackTrace);
-        return (html: null, unavailable: false, result: 'failed');
+        return (html: null, unavailable: false);
       } on DeltaSafeException catch (error, stackTrace) {
         _log.fine('Email original full HTML failed.', error, stackTrace);
-        return (html: null, unavailable: false, result: 'failed');
+        return (html: null, unavailable: false);
       } on StateError catch (error, stackTrace) {
         _log.fine('Email original full HTML failed.', error, stackTrace);
-        return (html: null, unavailable: false, result: 'failed');
+        return (html: null, unavailable: false);
       }
     }
     if (fullHtml == null || fullHtml.trim().isEmpty) {
       if (transientFailure) {
-        return (html: null, unavailable: false, result: 'failed');
+        return (html: null, unavailable: false);
       }
-      return (html: null, unavailable: true, result: 'unavailable');
+      return (html: null, unavailable: true);
     }
-    return (html: fullHtml, unavailable: false, result: 'stored');
+    return (html: fullHtml, unavailable: false);
   }
 
   EmailContentJobKey? _emailContentJobKey(Message message) {
@@ -16817,7 +15485,6 @@ class EmailService {
     final task = _EmailContentBodyTask(
       key: key,
       message: message,
-      queuedAt: DateTime.timestamp(),
       generation: _contentPreparationGeneration,
     );
     _emailContentBodyTasksByKey[key] = task;
@@ -16839,7 +15506,6 @@ class EmailService {
     }
     final task = _EmailContentHtmlDerivationTask(
       source: source,
-      queuedAt: DateTime.timestamp(),
       generation: _contentPreparationGeneration,
     )..messagesByKey[key] = message;
     _emailContentHtmlDerivationTasksByDigest[digest] = task;
@@ -16890,29 +15556,14 @@ class EmailService {
   Future<void> _runEmailContentBodyTask(_EmailContentBodyTask task) async {
     final startedAt = DateTime.timestamp();
     final deadline = startedAt.add(_pendingEmailBodyDownloadTimeout);
-    final stopwatch = Stopwatch()..start();
-    final traceId = _nextTraceId('email.contentBodyPreparation');
-    var result = 'failed';
     var usable = false;
     var retryFailure = true;
     try {
-      _traceEmailOperation(
-        'email.contentBodyPreparation',
-        'start',
-        id: traceId,
-        fields: <String, Object?>{
-          'accountId': task.key.deltaAccountId,
-          'chatId': task.key.deltaChatId,
-          'deltaMsgId': task.key.deltaMsgId,
-          'queueWaitMs': startedAt.difference(task.queuedAt).inMilliseconds,
-        },
-      );
       final currentBeforeHydration = await _messageForEmailContentKey(
         task,
         deadline: deadline,
       );
       if (currentBeforeHydration == null) {
-        result = 'missingStoredMessage';
         return;
       }
       task.message = currentBeforeHydration;
@@ -16923,13 +15574,11 @@ class EmailService {
         includeTextSource: true,
       )) {
         usable = true;
-        result = 'alreadyStored';
         return;
       }
       if (currentBeforeHydration.rfc822BodyContentUnavailable &&
           currentBeforeHydration.hasCurrentEmailBodyProjection) {
         retryFailure = false;
-        result = 'alreadyUnavailable';
         return;
       }
       if (!_emailContentNeedsBodyHydration(currentBeforeHydration)) {
@@ -16941,9 +15590,6 @@ class EmailService {
             message: currentBeforeHydration,
             source: source,
           );
-          result = 'htmlDerivationQueued';
-        } else {
-          result = 'notHydratable';
         }
         return;
       }
@@ -16973,11 +15619,7 @@ class EmailService {
           bodyAvailable: cached.settled,
         );
       }
-      if (hydration.timedOut) {
-        result = 'timeout';
-      } else if (!hydration.accepted) {
-        result = 'rejected';
-      } else {
+      if (!hydration.timedOut && hydration.accepted) {
         final current = await _messageForEmailContentKey(
           task,
           deadline: deadline,
@@ -16993,14 +15635,10 @@ class EmailService {
             );
           }
           usable = _emailContentBodyUsable(current, currentHtml);
-          result = hydration.settled || usable ? 'stored' : 'unsettled';
-        } else {
-          result = 'missingStoredMessage';
         }
       }
     } on TimeoutException catch (error, stackTrace) {
       _log.fine('Email content body preparation timed out.', error, stackTrace);
-      result = 'timeout';
     } on DeltaChatException catch (error, stackTrace) {
       _log.fine('Email content body preparation failed.', error, stackTrace);
     } on EmailProvisioningException catch (error, stackTrace) {
@@ -17040,19 +15678,6 @@ class EmailService {
             _completeEmailContentPreparationWaiters(task.key, usable);
           }
         }
-        _traceEmailOperation(
-          'email.contentBodyPreparation',
-          'end',
-          id: traceId,
-          fields: <String, Object?>{
-            'accountId': task.key.deltaAccountId,
-            'chatId': task.key.deltaChatId,
-            'deltaMsgId': task.key.deltaMsgId,
-            'result': result,
-            'usable': usable,
-            'elapsedMs': stopwatch.elapsedMilliseconds,
-          },
-        );
         _emitEmailContentPreparationSnapshot();
         _drainEmailContentPreparationQueues();
       }
@@ -17092,21 +15717,8 @@ class EmailService {
   ) async {
     final startedAt = DateTime.timestamp();
     final deadline = startedAt.add(_emailHtmlDerivationTimeout);
-    final stopwatch = Stopwatch()..start();
-    final traceId = _nextTraceId('email.contentHtmlDerivation');
-    var result = 'failed';
     EmailHtmlDerivation? derivation;
     try {
-      _traceEmailOperation(
-        'email.contentHtmlDerivation',
-        'start',
-        id: traceId,
-        fields: <String, Object?>{
-          'digest': task.digest,
-          'messageCount': task.messagesByKey.length,
-          'queueWaitMs': startedAt.difference(task.queuedAt).inMilliseconds,
-        },
-      );
       final derived = await _withPendingEmailBodyDownloadBudgetResult(
         () async {
           await task.source.precache();
@@ -17115,11 +15727,8 @@ class EmailService {
         deadline: deadline,
         pendingHydrationGeneration: task.generation,
       );
-      if (!derived.completed) {
-        result = 'timeout';
-      } else {
+      if (derived.completed) {
         derivation = derived.value;
-        result = derivation == null ? 'missingDerivation' : 'derived';
       }
     } on StateError catch (error, stackTrace) {
       _log.fine('Email HTML derivation failed.', error, stackTrace);
@@ -17160,17 +15769,6 @@ class EmailService {
         if (task.started && _emailContentHtmlDerivationActiveCount > 0) {
           _emailContentHtmlDerivationActiveCount -= 1;
         }
-        _traceEmailOperation(
-          'email.contentHtmlDerivation',
-          'end',
-          id: traceId,
-          fields: <String, Object?>{
-            'digest': task.digest,
-            'messageCount': task.messagesByKey.length,
-            'result': result,
-            'elapsedMs': stopwatch.elapsedMilliseconds,
-          },
-        );
         _emitEmailContentPreparationSnapshot();
         _drainEmailContentPreparationQueues();
       }
@@ -19154,17 +17752,6 @@ class EmailService {
         rfc822Body?.isAvailable != true) {
       return (html: null, settled: true, timedOut: false);
     }
-    final traceId = _nextTraceId('email.rfc822BodyHydration');
-    final watch = Stopwatch()..start();
-    _traceEmailOperation(
-      'email.rfc822BodyHydration',
-      'start',
-      id: traceId,
-      fields: <String, Object?>{
-        'deltaMsgId': deltaId,
-        'storedAccountId': message.deltaAccountId,
-      },
-    );
     final readyResult = await _withPendingEmailBodyDownloadBudgetResult(
       () async {
         await _ensureReady();
@@ -19175,15 +17762,6 @@ class EmailService {
       isCanceled: isCanceled,
     );
     if (!readyResult.completed) {
-      _traceEmailOperation(
-        'email.rfc822BodyHydration',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'result': 'timeoutBeforeReady',
-          'elapsedMs': watch.elapsedMilliseconds,
-        },
-      );
       return (html: null, settled: false, timedOut: true);
     }
     final accountResult = await _withPendingEmailBodyDownloadBudgetResult(
@@ -19198,28 +17776,10 @@ class EmailService {
       isCanceled: isCanceled,
     );
     if (!accountResult.completed) {
-      _traceEmailOperation(
-        'email.rfc822BodyHydration',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'result': 'timeoutBeforeAccount',
-          'elapsedMs': watch.elapsedMilliseconds,
-        },
-      );
       return (html: null, settled: false, timedOut: true);
     }
     final accountId = accountResult.value;
     if (accountId == null) {
-      _traceEmailOperation(
-        'email.rfc822BodyHydration',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'result': 'missingAccount',
-          'elapsedMs': watch.elapsedMilliseconds,
-        },
-      );
       return (html: null, settled: false, timedOut: false);
     }
     final resolvedRfc822BodyResult = rfc822Body == null
@@ -19232,35 +17792,14 @@ class EmailService {
           )
         : (completed: true, value: rfc822Body);
     if (!resolvedRfc822BodyResult.completed) {
-      _traceEmailOperation(
-        'email.rfc822BodyHydration',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'result': 'timeoutBeforeBody',
-          'accountId': accountId,
-          'elapsedMs': watch.elapsedMilliseconds,
-        },
-      );
       return (html: null, settled: false, timedOut: true);
     }
     final resolvedRfc822Body = resolvedRfc822BodyResult.value;
     if (resolvedRfc822Body == null || !resolvedRfc822Body.isAvailable) {
       if (message.rfc822BodyStatus.isPendingDownload) {
-        _traceEmailOperation(
-          'email.rfc822BodyHydration',
-          'end',
-          id: traceId,
-          fields: <String, Object?>{
-            'result': 'pendingBodyUnavailable',
-            'accountId': accountId,
-            'elapsedMs': watch.elapsedMilliseconds,
-          },
-        );
         return (html: null, settled: false, timedOut: false);
       }
     }
-    var result = 'missingStoredMessage';
     var settled = false;
     String? hydratedHtml;
     final currentResult = await _withPendingEmailBodyDownloadBudgetResult(
@@ -19324,58 +17863,18 @@ class EmailService {
       isCanceled: isCanceled,
     );
     if (!currentResult.completed) {
-      _traceEmailOperation(
-        'email.rfc822BodyHydration',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'result': 'timeoutBeforeRead',
-          'accountId': accountId,
-          'elapsedMs': watch.elapsedMilliseconds,
-        },
-      );
       return (html: null, settled: false, timedOut: true);
     }
     final current = currentResult.value;
     if (current == null) {
-      _traceEmailOperation(
-        'email.rfc822BodyHydration',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'result': result,
-          'accountId': accountId,
-          'elapsedMs': watch.elapsedMilliseconds,
-        },
-      );
       return (html: null, settled: false, timedOut: false);
     }
     if (current.hasRfc822BodyContent && current.hasCurrentEmailBodyProjection) {
-      _traceEmailOperation(
-        'email.rfc822BodyHydration',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'result': 'alreadyStored',
-          'accountId': accountId,
-          'elapsedMs': watch.elapsedMilliseconds,
-        },
-      );
       return (html: current.normalizedHtmlBody, settled: true, timedOut: false);
     }
     if (current.rfc822BodyContentUnavailable &&
         current.hasCurrentEmailBodyProjection &&
         rfc822Body?.isAvailable != true) {
-      _traceEmailOperation(
-        'email.rfc822BodyHydration',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'result': 'alreadyUnavailable',
-          'accountId': accountId,
-          'elapsedMs': watch.elapsedMilliseconds,
-        },
-      );
       return (html: null, settled: true, timedOut: false);
     }
     final prepared = await _messageWithRfc822BodyContent(
@@ -19385,16 +17884,6 @@ class EmailService {
       pendingHydrationGeneration: pendingHydrationGeneration,
     );
     if (prepared.timedOut) {
-      _traceEmailOperation(
-        'email.rfc822BodyHydration',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'result': 'timeoutBeforeDerivation',
-          'accountId': accountId,
-          'elapsedMs': watch.elapsedMilliseconds,
-        },
-      );
       return (html: null, settled: false, timedOut: true);
     }
     if (!_pendingEmailBodyHydrationCanContinue(
@@ -19402,16 +17891,6 @@ class EmailService {
       pendingHydrationGeneration: pendingHydrationGeneration,
       isCanceled: isCanceled,
     )) {
-      _traceEmailOperation(
-        'email.rfc822BodyHydration',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'result': 'timeoutBeforeWrite',
-          'accountId': accountId,
-          'elapsedMs': watch.elapsedMilliseconds,
-        },
-      );
       return (html: null, settled: false, timedOut: true);
     }
     final writeResult = await _withPendingEmailBodyDownloadBudgetResult(
@@ -19446,11 +17925,6 @@ class EmailService {
         hydratedHtml = updated.hasRfc822BodyContent
             ? updated.normalizedHtmlBody
             : null;
-        result = updated.hasRfc822BodyContent
-            ? 'stored'
-            : updated.rfc822BodyContentUnavailable
-            ? 'unavailable'
-            : 'missingBody';
         return true;
       }),
       deadline: deadline,
@@ -19458,31 +17932,8 @@ class EmailService {
       isCanceled: isCanceled,
     );
     if (!writeResult.completed || writeResult.value != true) {
-      _traceEmailOperation(
-        'email.rfc822BodyHydration',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'result': 'timeoutDuringWrite',
-          'accountId': accountId,
-          'elapsedMs': watch.elapsedMilliseconds,
-        },
-      );
       return (html: null, settled: false, timedOut: true);
     }
-    _traceEmailOperation(
-      'email.rfc822BodyHydration',
-      'end',
-      id: traceId,
-      fields: <String, Object?>{
-        'result': result,
-        'accountId': accountId,
-        'hasPlainText':
-            resolvedRfc822Body?.plainText?.trim().isNotEmpty == true,
-        'hasHtml': resolvedRfc822Body?.htmlBody?.trim().isNotEmpty == true,
-        'elapsedMs': watch.elapsedMilliseconds,
-      },
-    );
     return (html: hydratedHtml, settled: settled, timedOut: false);
   }
 

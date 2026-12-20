@@ -54,24 +54,23 @@ final class RecipientTransportOptions {
   RecipientTransportOptions(
     String address,
     EndpointConfig endpoint,
-    Set<MessageTransport> known, {
-    Iterable<String> domainHints = const [],
-  }) : available = {
-         if (endpoint.smtpEnabled &&
-             MessageTransport.email.acceptsRecipientAddress(address))
-           MessageTransport.email,
-         if (endpoint.xmppEnabled &&
-             MessageTransport.xmpp.acceptsRecipientAddress(address))
-           MessageTransport.xmpp,
-       },
-       known = known.isNotEmpty
-           ? known
-           : {
-               ?hintTransportForAddress(
-                 address,
-                 xmppDomainHints: {endpoint.domain, ...domainHints},
-               ),
-             };
+    Set<MessageTransport> known,
+  ) : available = {
+        if (endpoint.smtpEnabled &&
+            MessageTransport.email.acceptsRecipientAddress(address))
+          MessageTransport.email,
+        if (endpoint.xmppEnabled &&
+            MessageTransport.xmpp.acceptsRecipientAddress(address))
+          MessageTransport.xmpp,
+      },
+      known = known.isNotEmpty
+          ? known
+          : {
+              ?hintTransportForAddress(
+                address,
+                xmppDomainHints: {endpoint.domain},
+              ),
+            };
 
   final Set<MessageTransport> available;
   final Set<MessageTransport> known;

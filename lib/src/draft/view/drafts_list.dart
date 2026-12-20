@@ -806,68 +806,70 @@ class _DraftListTileState extends State<_DraftListTile> {
     return AxiActionContextMenuRegion(
       actions: widget.actions,
       longPressEnabled: false,
-      child: CutoutSurface(
-        backgroundColor: colors.card,
-        borderColor: context.borderSide.color,
-        shape: SquircleBorder(
-          cornerRadius: context.radii.squircle,
-          side: context.borderSide,
-        ),
-        cutouts: widget.inlineActions
-            ? const []
-            : [
-                if (widget.actions.isNotEmpty)
-                  CutoutSpec(
-                    edge: isLtr ? CutoutEdge.right : CutoutEdge.left,
-                    alignment: AlignmentDirectional.centerEnd.resolve(
-                      direction,
-                    ),
-                    depth: iconCutoutDepth,
-                    thickness: iconCutoutDepth * 2,
-                    cornerRadius: context.radii.squircle,
-                    child: actionButton,
-                  ),
-                CutoutSpec(
-                  edge: CutoutEdge.bottom,
-                  alignment: const AlignmentDirectional(
-                    0.52,
-                    1,
-                  ).resolve(direction),
-                  minimumRightClearance: desktop
-                      ? iconCutoutDepth + spacing.xs
-                      : spacing.xs,
-                  depth: timestampCutoutDepth / cutoutScale,
-                  thickness: timestampCutoutWidth / cutoutScale,
-                  interiorClearance: 0,
-                  cornerRadius: context.radii.container - spacing.xxs,
-                  child: modified,
-                ),
-              ],
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            tile,
-            AxiAnimatedSize(
-              duration: context.reduceOrnamentalMotion
-                  ? Duration.zero
-                  : baseAnimationDuration,
-              curve: Curves.easeInOutCubic,
-              alignment: AlignmentDirectional.topStart,
-              child: !desktop && _actionsExpanded && widget.actions.isNotEmpty
-                  ? Padding(
-                      padding: EdgeInsetsDirectional.only(
-                        start: spacing.s,
-                        end: trailingInset,
-                        bottom: spacing.s + timestampCutoutDepth,
+      child: AxiTapBounce(
+        child: CutoutSurface(
+          backgroundColor: colors.card,
+          borderColor: context.borderSide.color,
+          shape: SquircleBorder(
+            cornerRadius: context.radii.squircle,
+            side: context.borderSide,
+          ),
+          cutouts: widget.inlineActions
+              ? const []
+              : [
+                  if (widget.actions.isNotEmpty)
+                    CutoutSpec(
+                      edge: isLtr ? CutoutEdge.right : CutoutEdge.left,
+                      alignment: AlignmentDirectional.centerEnd.resolve(
+                        direction,
                       ),
-                      child: AxiMenu.inline(actions: widget.actions),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-          ],
+                      depth: iconCutoutDepth,
+                      thickness: iconCutoutDepth * 2,
+                      cornerRadius: context.radii.squircle,
+                      child: actionButton,
+                    ),
+                  CutoutSpec(
+                    edge: CutoutEdge.bottom,
+                    alignment: const AlignmentDirectional(
+                      0.52,
+                      1,
+                    ).resolve(direction),
+                    minimumRightClearance: desktop
+                        ? iconCutoutDepth + spacing.xs
+                        : spacing.xs,
+                    depth: timestampCutoutDepth / cutoutScale,
+                    thickness: timestampCutoutWidth / cutoutScale,
+                    interiorClearance: 0,
+                    cornerRadius: context.radii.container - spacing.xxs,
+                    child: modified,
+                  ),
+                ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              tile,
+              AxiAnimatedSize(
+                duration: context.reduceOrnamentalMotion
+                    ? Duration.zero
+                    : baseAnimationDuration,
+                curve: Curves.easeInOutCubic,
+                alignment: AlignmentDirectional.topStart,
+                child: !desktop && _actionsExpanded && widget.actions.isNotEmpty
+                    ? Padding(
+                        padding: EdgeInsetsDirectional.only(
+                          start: spacing.s,
+                          end: trailingInset,
+                          bottom: spacing.s + timestampCutoutDepth,
+                        ),
+                        child: AxiMenu.inline(actions: widget.actions),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
         ),
-      ).withTapBounce(),
+      ),
     );
   }
 }

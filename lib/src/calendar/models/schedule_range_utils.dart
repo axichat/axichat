@@ -30,7 +30,6 @@ DateTime? shiftEndTimeWithStart({
   required DateTime? nextStart,
   DisplayTimeZone? timeZone,
   bool floating = false,
-  Duration fallbackDuration = calendarDefaultTaskDuration,
   Duration minimumDuration = calendarMinimumTaskDuration,
 }) {
   if (nextStart == null) return null;
@@ -52,7 +51,6 @@ DateTime? shiftEndTimeWithStart({
   final Duration span = resolveScheduleDuration(
     start: resolve(previousStart),
     end: resolve(previousEnd),
-    fallback: fallbackDuration,
     minimum: minimumDuration,
   );
   final end = start.add(span);

@@ -81,7 +81,6 @@ class DraftComposerView extends StatelessWidget {
     required this.readyToSend,
     required this.sending,
     required this.onSendPressed,
-    this.sendContextMenuActions = const <AxiMenuAction>[],
     required this.showSendBlockerMessage,
     required this.sendBlockerMessage,
     required this.sendErrorMessage,
@@ -163,7 +162,6 @@ class DraftComposerView extends StatelessWidget {
   final bool sending;
   final String? disabledSendReason;
   final VoidCallback? onSendPressed;
-  final List<AxiMenuAction> sendContextMenuActions;
   final bool showSendBlockerMessage;
   final String? sendBlockerMessage;
   final String? sendErrorMessage;
@@ -207,9 +205,6 @@ class DraftComposerView extends StatelessWidget {
       sending: sending,
       disabledReason: disabledSendReason,
       onPressed: sending ? null : onSendPressed,
-      contextMenuActions: sending
-          ? const <AxiMenuAction>[]
-          : sendContextMenuActions,
     );
     final prefix = Column(
       mainAxisSize: MainAxisSize.min,
@@ -1058,14 +1053,12 @@ class _DraftSendButton extends StatelessWidget {
     required this.sending,
     this.disabledReason,
     required this.onPressed,
-    required this.contextMenuActions,
   });
 
   final bool readyToSend;
   final bool sending;
   final String? disabledReason;
   final VoidCallback? onPressed;
-  final List<AxiMenuAction> contextMenuActions;
 
   @override
   Widget build(BuildContext context) {
@@ -1076,20 +1069,17 @@ class _DraftSendButton extends StatelessWidget {
     final tooltip = sending
         ? l10n.draftSendingEllipsis
         : disabledReason ?? l10n.commonSend;
-    return AxiActionContextMenuRegion(
-      actions: sending ? const <AxiMenuAction>[] : contextMenuActions,
-      child: AxiIconButton(
-        tooltip: tooltip,
-        semanticLabel: tooltip,
-        disabledReason: sending ? null : disabledReason,
-        iconData: LucideIcons.send,
-        onPressed: readyToSend && !sending ? onPressed : null,
-        loading: sending,
-        color: iconColor,
-        borderColor: context.borderSide.color,
-        borderWidth: context.borderSide.width,
-        buttonSize: context.sizing.inputHeight,
-      ),
+    return AxiIconButton(
+      tooltip: tooltip,
+      semanticLabel: tooltip,
+      disabledReason: sending ? null : disabledReason,
+      iconData: LucideIcons.send,
+      onPressed: readyToSend && !sending ? onPressed : null,
+      loading: sending,
+      color: iconColor,
+      borderColor: context.borderSide.color,
+      borderWidth: context.borderSide.width,
+      buttonSize: context.sizing.inputHeight,
     );
   }
 }

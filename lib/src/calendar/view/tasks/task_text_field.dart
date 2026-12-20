@@ -35,7 +35,6 @@ class TaskTextField extends StatelessWidget {
     this.variant = AxiInputVariant.outlined,
     this.textStyle,
     this.helperText,
-    this.helperStyle,
     this.errorText,
     this.errorStyle,
     this.groupId,
@@ -65,7 +64,6 @@ class TaskTextField extends StatelessWidget {
   final AxiInputVariant variant;
   final TextStyle? textStyle;
   final String? helperText;
-  final TextStyle? helperStyle;
   final String? errorText;
   final TextStyle? errorStyle;
   final Object? groupId;
@@ -147,11 +145,9 @@ class TaskTextField extends StatelessWidget {
                 : inputSubtextInsets,
             child: Text(
               helper,
-              style:
-                  helperStyle ??
-                  context.textTheme.small.copyWith(
-                    color: context.colorScheme.mutedForeground,
-                  ),
+              style: context.textTheme.small.copyWith(
+                color: context.colorScheme.mutedForeground,
+              ),
             ),
           ),
       ],

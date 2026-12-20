@@ -455,8 +455,6 @@ const calendarSidebarPopoverMaxHeight = 644.0;
 
 const calendarQuickAddModalMaxWidth = 400.0;
 
-const calendarQuickAddModalMaxHeight = 540.0;
-
 const calendarQuickAddModalCompactMaxWidth = 360.0;
 
 const calendarMobileSidebarHeight = 200.0;
@@ -468,8 +466,6 @@ const calendarSidebarWidthMaxFraction = 0.5;
 const calendarSidebarScrollbarThickness = 6.0;
 const calendarSidebarScrollbarRadius = 8.0;
 const calendarSidebarAdvancedAnimationDuration = Duration(milliseconds: 220);
-
-const calendarHoverTitleSettleDuration = Duration.zero;
 
 const calendarCompletionTileBorderRadius = 10.0;
 const calendarCompletionTileActiveBorderWidth = 2.0;

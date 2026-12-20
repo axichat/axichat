@@ -769,7 +769,6 @@ class TaskInteractionController extends ChangeNotifier {
   bool shouldReusePendingWidth({
     required double width,
     required bool forceCenter,
-    double tolerance = 0.5,
   }) {
     if (!(_pendingDragWidthTimer?.isActive ?? false)) {
       return false;
@@ -777,6 +776,7 @@ class TaskInteractionController extends ChangeNotifier {
     if (_pendingDragWidth == null) {
       return false;
     }
+    const tolerance = 0.5;
     return (_pendingDragWidth! - width).abs() <= tolerance &&
         _pendingDragForceCenter == forceCenter;
   }

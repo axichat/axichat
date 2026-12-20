@@ -41,16 +41,8 @@ ProcessedAvatar _processAvatar(
   final maxSide = maxCropWidth < maxCropHeight ? maxCropWidth : maxCropHeight;
   final safeMaxSide = maxSide <= 0 ? 1 : maxSide;
   final side = request.cropSide.round().clamp(1, safeMaxSide);
-  final width = side;
-  final height = side;
 
-  var cropped = img.copyCrop(
-    image,
-    x: left,
-    y: top,
-    width: width,
-    height: height,
-  );
+  var cropped = img.copyCrop(image, x: left, y: top, width: side, height: side);
 
   if (request.flattenBackground) {
     final background = img.Image(

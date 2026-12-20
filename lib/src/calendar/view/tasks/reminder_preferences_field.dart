@@ -120,7 +120,6 @@ class ReminderPreferencesField extends StatefulWidget {
     this.anchor = ReminderAnchor.start,
     this.mixed = false,
     this.showBothAnchors = false,
-    this.startOptions = calendarReminderStartOptions,
     this.deadlineOptions = calendarReminderDeadlineOptions,
     this.advancedAlarms,
     this.previousAdvancedAlarms,
@@ -142,7 +141,6 @@ class ReminderPreferencesField extends StatefulWidget {
   final ReminderAnchor anchor;
   final bool mixed;
   final bool showBothAnchors;
-  final List<Duration> startOptions;
   final List<Duration> deadlineOptions;
   final List<CalendarAlarm>? advancedAlarms;
   final List<CalendarAlarm>? previousAdvancedAlarms;
@@ -209,7 +207,7 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
     final bool usesDeadline = widget.anchor.isDeadline;
     final List<Duration> options = usesDeadline
         ? widget.deadlineOptions
-        : widget.startOptions;
+        : calendarReminderStartOptions;
     final List<Duration> selected = usesDeadline
         ? resolvedValue.deadlineOffsets
         : resolvedValue.startOffsets;
@@ -268,7 +266,7 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
           _ReminderSection(
             enabled: enabled,
             label: l10n.commonStart,
-            options: widget.startOptions,
+            options: calendarReminderStartOptions,
             selected: resolvedValue.startOffsets,
             onPermissionRequested: widget.onPermissionRequested,
             onOptionToggled: (Duration offset) {

@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class AxiAdaptiveLayout extends StatelessWidget {
+  static const _defaultPrimaryFraction = 0.4;
   static const Curve _compactSlideCurve = Curves.easeIn;
 
   const AxiAdaptiveLayout({
@@ -24,13 +25,9 @@ class AxiAdaptiveLayout extends StatelessWidget {
     this.invertPriority = false,
     this.showPrimary = true,
     this.showSecondary = true,
-    this.panePadding = EdgeInsets.zero,
     this.centerPrimary = true,
     this.centerSecondary = true,
-    this.primaryAlignment,
     this.secondaryAlignment,
-    this.primaryFlex = 4,
-    this.secondaryFlex = 6,
     this.primaryFraction,
     this.primaryMinWidth,
     this.onPrimaryFractionChanged,
@@ -41,23 +38,19 @@ class AxiAdaptiveLayout extends StatelessWidget {
     this.allowSplitView = true,
     EdgeInsets? primaryPadding,
     EdgeInsets? secondaryPadding,
-  }) : primaryPadding = primaryPadding ?? panePadding,
-       secondaryPadding = secondaryPadding ?? panePadding;
+  }) : primaryPadding = primaryPadding ?? EdgeInsets.zero,
+       secondaryPadding = secondaryPadding ?? EdgeInsets.zero;
 
   final Widget primaryChild;
   final Widget secondaryChild;
   final bool invertPriority;
   final bool showPrimary;
   final bool showSecondary;
-  final EdgeInsets panePadding;
   final EdgeInsets primaryPadding;
   final EdgeInsets secondaryPadding;
   final bool centerPrimary;
   final bool centerSecondary;
-  final Alignment? primaryAlignment;
   final Alignment? secondaryAlignment;
-  final int primaryFlex;
-  final int secondaryFlex;
   final double? primaryFraction;
   final double? primaryMinWidth;
   final ValueChanged<double>? onPrimaryFractionChanged;
@@ -102,9 +95,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
           math.max(context.sizing.desktopPrimaryPaneMaxWidth, minPrimaryWidth),
           availableWidth - context.sizing.desktopSecondaryPaneMinWidth,
         );
-        final totalFlex = primaryFlex + secondaryFlex;
-        final fraction =
-            primaryFraction ?? (totalFlex > 0 ? primaryFlex / totalFlex : 0.0);
+        final fraction = primaryFraction ?? _defaultPrimaryFraction;
         final primaryWidth = (availableWidth * fraction)
             .clamp(minPrimaryWidth, maxPrimaryWidth)
             .toDouble();
@@ -126,9 +117,9 @@ class AxiAdaptiveLayout extends StatelessWidget {
                 active: showPrimary,
                 child: ClipRect(
                   child: AxiAdaptivePane(
-                    alignment:
-                        primaryAlignment ??
-                        (centerPrimary ? Alignment.center : Alignment.topLeft),
+                    alignment: centerPrimary
+                        ? Alignment.center
+                        : Alignment.topLeft,
                     padding: primaryPadding,
                     child: primaryChild,
                   ),

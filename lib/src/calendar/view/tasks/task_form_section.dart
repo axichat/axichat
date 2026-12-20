@@ -1118,7 +1118,6 @@ class TaskPrimaryButton extends StatelessWidget {
     this.icon,
     this.size = AxiButtonSize.regular,
     this.widthBehavior = AxiButtonWidth.fit,
-    this.showEnterKeyIndicator = false,
   });
 
   final String label;
@@ -1127,7 +1126,6 @@ class TaskPrimaryButton extends StatelessWidget {
   final IconData? icon;
   final AxiButtonSize size;
   final AxiButtonWidth widthBehavior;
-  final bool showEnterKeyIndicator;
 
   @override
   Widget build(BuildContext context) {
@@ -1140,9 +1138,6 @@ class TaskPrimaryButton extends StatelessWidget {
       leading: icon == null
           ? null
           : Icon(icon, size: context.sizing.menuItemIconSize),
-      trailing: showEnterKeyIndicator && !isBusy
-          ? const TaskEnterKeyIndicator()
-          : null,
       child: Text(label),
     );
   }
@@ -1359,7 +1354,6 @@ class TaskLocationField extends StatefulWidget {
     this.contentPadding,
     this.variant = AxiInputVariant.outlined,
     this.autocomplete,
-    this.autocompleteLimit = 6,
     this.enabled = true,
     this.readOnly = false,
   });
@@ -1374,7 +1368,6 @@ class TaskLocationField extends StatefulWidget {
   final EdgeInsetsGeometry? contentPadding;
   final AxiInputVariant variant;
   final LocationAutocompleteHelper? autocomplete;
-  final int autocompleteLimit;
   final bool enabled;
   final bool readOnly;
 
@@ -1383,6 +1376,8 @@ class TaskLocationField extends StatefulWidget {
 }
 
 class _TaskLocationFieldState extends State<TaskLocationField> {
+  static const _autocompleteLimit = 6;
+
   FocusNode? _focusNode;
 
   FocusNode get _effectiveFocusNode => widget.focusNode ?? _focusNode!;
@@ -1437,7 +1432,7 @@ class _TaskLocationFieldState extends State<TaskLocationField> {
         if (query.length < 2) {
           return const Iterable<LocationSuggestion>.empty();
         }
-        return helper.search(query, limit: widget.autocompleteLimit);
+        return helper.search(query, limit: _autocompleteLimit);
       },
       fieldViewBuilder: (context, textController, focusNode, onFieldSubmitted) {
         return _TaskLocationTextInput(
@@ -1673,16 +1668,12 @@ class TaskFormActionsRow extends StatelessWidget {
     super.key,
     required this.children,
     this.padding,
-    this.includeTopBorder = false,
-    this.borderColor,
     this.backgroundColor = Colors.transparent,
     this.gap,
   });
 
   final List<Widget> children;
   final EdgeInsetsGeometry? padding;
-  final bool includeTopBorder;
-  final Color? borderColor;
   final Color backgroundColor;
   final double? gap;
 
@@ -1690,22 +1681,9 @@ class TaskFormActionsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final EdgeInsetsGeometry resolvedPadding =
         padding ?? EdgeInsets.all(context.spacing.m);
-    final Color resolvedBorderColor = borderColor ?? calendarBorderColor;
-    final decoration = includeTopBorder
-        ? BoxDecoration(
-            color: backgroundColor,
-            border: Border(
-              top: BorderSide(
-                color: resolvedBorderColor,
-                width: context.borderSide.width,
-              ),
-            ),
-          )
-        : BoxDecoration(color: backgroundColor);
-
     return Container(
       padding: resolvedPadding,
-      decoration: decoration,
+      decoration: BoxDecoration(color: backgroundColor),
       child: _TaskFormActionsLayout(gap: gap, children: children),
     );
   }

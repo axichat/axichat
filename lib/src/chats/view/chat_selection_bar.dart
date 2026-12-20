@@ -4,21 +4,19 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:axichat/src/notifications/view/transfer_progress_notice.dart';
-
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/chats/utils/message_exporter.dart';
-import 'package:axichat/src/chats/view/chat_export_action_button.dart';
 import 'package:axichat/src/chats/view/selection_panel_shell.dart';
 import 'package:axichat/src/common/export_file_saver.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/notifications/view/transfer_progress_notice.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class ChatSelectionActionBar extends StatefulWidget {
@@ -105,10 +103,13 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
                   );
                 },
               ),
-              ChatExportActionButton(
-                exporting: _exporting,
-                readyLabel: l10n.commonExport,
-                onPressed: () => _exportSelectedChats(context),
+              ContextActionButton(
+                icon: Icon(LucideIcons.share2, size: sizing.menuItemIconSize),
+                label: l10n.commonExport,
+                loading: _exporting,
+                onPressed: _exporting
+                    ? null
+                    : () => _exportSelectedChats(context),
               ),
               ContextActionButton(
                 icon: Icon(LucideIcons.trash2, size: sizing.menuItemIconSize),

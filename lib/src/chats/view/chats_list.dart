@@ -773,11 +773,8 @@ class ChatListTile extends StatefulWidget {
     this.contactsByRosterKey =
         const <(String?, String), ContactDirectoryEntry>{},
     this.archivedContext = false,
-    this.spamContext = false,
-    this.spamUpdating = false,
     this.isBlocked = false,
     this.onArchivedTap,
-    this.onMoveToInbox,
     this.focusNode,
   });
 
@@ -789,11 +786,8 @@ class ChatListTile extends StatefulWidget {
   final bool inlineActions;
   final SelfAvatar selfIdentity;
   final bool archivedContext;
-  final bool spamContext;
-  final bool spamUpdating;
   final bool isBlocked;
   final Future<void> Function(Chat chat)? onArchivedTap;
-  final Future<void> Function()? onMoveToInbox;
   final FocusNode? focusNode;
 
   @override
@@ -1193,7 +1187,6 @@ enum _ChatTileOperation {
   rename,
   favorite,
   archive,
-  moveToInbox,
   requestPlacement,
   visibility,
   delete,
@@ -1319,7 +1312,7 @@ class _ChatListTileState extends State<ChatListTile>
 
     final displayName = item.localizedDisplayName(l10n);
     final isEmailChatRow = item.defaultTransport.isEmail;
-    final editContact = widget.archivedContext || widget.spamContext
+    final editContact = widget.archivedContext
         ? null
         : _editableContactForChat(
             contactsByRosterKey: widget.contactsByRosterKey,
@@ -1689,7 +1682,7 @@ class _ChatListTileState extends State<ChatListTile>
       label: displayName,
       value: semanticsValue,
       hint: semanticsHint,
-      child: tileSurface.withTapBounce(),
+      child: AxiTapBounce(child: tileSurface),
     );
     return FocusTraversalGroup(
       policy: OrderedTraversalPolicy(),
@@ -2134,27 +2127,6 @@ class _ChatListTileState extends State<ChatListTile>
                         }
                       }
                     },
-                  );
-                }
-              : null,
-        ),
-      if (widget.spamContext)
-        AxiMenuAction(
-          key: (chat.chatId, 'move-to-inbox'),
-          icon: LucideIcons.inbox,
-          label: l10n.spamMoveToInbox,
-          enabled:
-              actionsEnabled &&
-              !widget.spamUpdating &&
-              widget.onMoveToInbox != null,
-          onPressed:
-              actionsEnabled &&
-                  !widget.spamUpdating &&
-                  widget.onMoveToInbox != null
-              ? () async {
-                  await _runOperation(
-                    _ChatTileOperation.moveToInbox,
-                    widget.onMoveToInbox!,
                   );
                 }
               : null,

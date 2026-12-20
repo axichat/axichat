@@ -1669,25 +1669,27 @@ class _ReactionManagerChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      value: data.count.toString(),
-      child: AxiButton.secondary(
-        size: AxiButtonSize.sm,
-        selected: data.reactedBySelf,
-        semanticLabel: context.l10n.notificationReactionLabel(data.emoji),
-        onPressed: onToggle,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: context.spacing.xs,
-          children: [
-            Text(data.emoji, style: context.textTheme.p),
-            Text(data.count.toString(), style: context.textTheme.small),
-            if (data.reactedBySelf)
-              Icon(LucideIcons.minus, size: context.sizing.menuItemIconSize),
-          ],
+    return AxiTapBounce(
+      child: Semantics(
+        value: data.count.toString(),
+        child: AxiButton.secondary(
+          size: AxiButtonSize.sm,
+          selected: data.reactedBySelf,
+          semanticLabel: context.l10n.notificationReactionLabel(data.emoji),
+          onPressed: onToggle,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: context.spacing.xs,
+            children: [
+              Text(data.emoji, style: context.textTheme.p),
+              Text(data.count.toString(), style: context.textTheme.small),
+              if (data.reactedBySelf)
+                Icon(LucideIcons.minus, size: context.sizing.menuItemIconSize),
+            ],
+          ),
         ),
       ),
-    ).withTapBounce();
+    );
   }
 }
 

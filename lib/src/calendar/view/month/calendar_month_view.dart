@@ -1071,8 +1071,7 @@ class _MonthDayTile extends StatelessWidget {
         : (inMonth
               ? colors.foreground
               : colors.mutedForeground.withValues(alpha: 0.55));
-    final bool highlightDay = isToday || isSelected;
-    final Color badgeBackground = highlightDay
+    final badgeBackground = isToday || isSelected
         ? calendarPrimaryColor.withValues(alpha: isToday ? 0.18 : 0.12)
         : Colors.transparent;
     final spacing = context.spacing;

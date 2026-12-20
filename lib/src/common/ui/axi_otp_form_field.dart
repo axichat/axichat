@@ -31,29 +31,32 @@ class AxiOtpFormField extends StatelessWidget {
   final bool autofocus;
 
   @override
-  Widget build(BuildContext context) => AxiTextFormField(
-    label: context.l10n.recoveryCodeLabel(length),
-    semanticsLabel: context.l10n.recoveryCodeLabel(length),
-    controller: controller,
-    focusNode: focusNode,
-    autofocus: autofocus,
-    enabled: enabled,
-    readOnly: readOnly,
-    autocorrect: false,
-    keyboardType: TextInputType.number,
-    textInputAction: TextInputAction.done,
-    autofillHints: const [AutofillHints.oneTimeCode],
-    validator: (text) {
-      if (text.trim().isEmpty) {
-        return context.l10n.recoveryCodeRequired;
-      }
-      if (!recoveryCodeIsValid(text, length: length)) {
-        return context.l10n.recoveryCodeIncomplete;
-      }
-      return null;
-    },
-    onChanged: onChanged,
-    onEditingComplete: onSubmitted == null ? null : () {},
-    onSubmitted: readOnly ? null : onSubmitted,
-  );
+  Widget build(BuildContext context) {
+    final label = context.l10n.recoveryCodeLabel(length);
+    return AxiTextFormField(
+      label: label,
+      semanticsLabel: label,
+      controller: controller,
+      focusNode: focusNode,
+      autofocus: autofocus,
+      enabled: enabled,
+      readOnly: readOnly,
+      autocorrect: false,
+      keyboardType: TextInputType.number,
+      textInputAction: TextInputAction.done,
+      autofillHints: const [AutofillHints.oneTimeCode],
+      validator: (text) {
+        if (text.trim().isEmpty) {
+          return context.l10n.recoveryCodeRequired;
+        }
+        if (!recoveryCodeIsValid(text, length: length)) {
+          return context.l10n.recoveryCodeIncomplete;
+        }
+        return null;
+      },
+      onChanged: onChanged,
+      onEditingComplete: onSubmitted == null ? null : () {},
+      onSubmitted: readOnly ? null : onSubmitted,
+    );
+  }
 }

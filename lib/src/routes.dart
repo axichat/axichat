@@ -30,8 +30,6 @@ import 'package:go_router/go_router.dart';
 
 part 'routes.g.dart';
 
-typedef ServiceLocator = T Function<T>();
-
 mixin AuthenticationRouteData on GoRouteData {
   bool get authenticationRequired;
 }

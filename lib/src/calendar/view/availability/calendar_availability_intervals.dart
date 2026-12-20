@@ -151,8 +151,7 @@ List<_AvailabilitySegment> _mergeSegments({
       }
       continue;
     }
-    final bool mutuallyFree = senderSegment.isFree && comparisonSegment.isFree;
-    final CalendarFreeBusyType type = mutuallyFree
+    final type = senderSegment.isFree && comparisonSegment.isFree
         ? CalendarFreeBusyType.busyTentative
         : senderSegment.isFree
         ? CalendarFreeBusyType.free

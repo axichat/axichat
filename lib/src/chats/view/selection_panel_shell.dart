@@ -13,13 +13,11 @@ class SelectionPanelShell extends StatelessWidget {
     required this.padding,
     required this.child,
     this.includeHorizontalSafeArea = true,
-    this.includeBottomSafeArea = true,
   });
 
   final EdgeInsetsGeometry padding;
   final Widget child;
   final bool includeHorizontalSafeArea;
-  final bool includeBottomSafeArea;
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +26,6 @@ class SelectionPanelShell extends StatelessWidget {
       top: false,
       left: includeHorizontalSafeArea,
       right: includeHorizontalSafeArea,
-      bottom: includeBottomSafeArea,
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: colors.background,

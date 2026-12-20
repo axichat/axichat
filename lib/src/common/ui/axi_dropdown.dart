@@ -322,13 +322,13 @@ class _AxiDropdownTrigger extends StatelessWidget {
           else
             Flexible(child: child),
           SizedBox(width: buttonSize.gap(context.spacing)),
-          context.actionIconSlot(
-            trailing ??
-                Icon(
-                  LucideIcons.chevronDown,
-                  size: context.sizing.menuItemIconSize,
-                ),
-          ),
+          if (trailing != null)
+            context.actionIconSlot(trailing!)
+          else
+            Icon(
+              context.actionIcon(LucideIcons.chevronDown),
+              size: context.sizing.menuItemIconSize,
+            ),
         ],
       ),
       builder: (context, states, contents) {

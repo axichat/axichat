@@ -15,50 +15,29 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class ChatNeutrals {
-  const ChatNeutrals({
-    this.backgroundLight = const Color(0xFFFAFBFC),
-    this.cardLight = const Color(0xFFFFFFFF),
-    this.borderLight = const Color(0xFFE2E8F0),
-    this.foregroundLight = const Color(0xFF1E293B),
-    this.secondaryControlFgLight = const Color(0xFF526174),
-    this.mutedFgLight = const Color(0xFF64748B),
-    this.recvEdgeLight = const Color(0xFFE5E7EB),
-    this.timestampLight = const Color(0xFF9CA3AF),
-    this.scrollbarLight = const Color(0xFFCBD5E1),
-    this.scrollbarHoverLight = const Color(0xFF94A3B8),
-    this.backgroundDark = const Color(0xFF0B0B0B),
-    this.cardDark = const Color(0xFF141414),
-    this.borderDark = const Color(0xFF2A2A2A),
-    this.foregroundDark = const Color(0xFFF5F5F5),
-    this.secondaryControlFgDark = const Color(0xFF9B9B9B),
-    this.mutedFgDark = const Color(0xFF9B9B9B),
-    this.recvEdgeDark = const Color(0xFF3A3A3A),
-    this.timestampDark = const Color(0xFF7B7B7B),
-    this.scrollbarDark = const Color(0xFF3A3A3A),
-    this.scrollbarHoverDark = const Color(0xFF4A4A4A),
-  });
+  const ChatNeutrals();
 
-  final Color backgroundLight;
-  final Color cardLight;
-  final Color borderLight;
-  final Color foregroundLight;
-  final Color secondaryControlFgLight;
-  final Color mutedFgLight;
-  final Color recvEdgeLight;
-  final Color timestampLight;
-  final Color scrollbarLight;
-  final Color scrollbarHoverLight;
+  final Color backgroundLight = const Color(0xFFFAFBFC);
+  final Color cardLight = const Color(0xFFFFFFFF);
+  final Color borderLight = const Color(0xFFE2E8F0);
+  final Color foregroundLight = const Color(0xFF1E293B);
+  final Color secondaryControlFgLight = const Color(0xFF526174);
+  final Color mutedFgLight = const Color(0xFF64748B);
+  final Color recvEdgeLight = const Color(0xFFE5E7EB);
+  final Color timestampLight = const Color(0xFF9CA3AF);
+  final Color scrollbarLight = const Color(0xFFCBD5E1);
+  final Color scrollbarHoverLight = const Color(0xFF94A3B8);
 
-  final Color backgroundDark;
-  final Color cardDark;
-  final Color borderDark;
-  final Color foregroundDark;
-  final Color secondaryControlFgDark;
-  final Color mutedFgDark;
-  final Color recvEdgeDark;
-  final Color timestampDark;
-  final Color scrollbarDark;
-  final Color scrollbarHoverDark;
+  final Color backgroundDark = const Color(0xFF0B0B0B);
+  final Color cardDark = const Color(0xFF141414);
+  final Color borderDark = const Color(0xFF2A2A2A);
+  final Color foregroundDark = const Color(0xFFF5F5F5);
+  final Color secondaryControlFgDark = const Color(0xFF9B9B9B);
+  final Color mutedFgDark = const Color(0xFF9B9B9B);
+  final Color recvEdgeDark = const Color(0xFF3A3A3A);
+  final Color timestampDark = const Color(0xFF7B7B7B);
+  final Color scrollbarDark = const Color(0xFF3A3A3A);
+  final Color scrollbarHoverDark = const Color(0xFF4A4A4A);
 }
 
 @immutable

@@ -24,8 +24,6 @@ class SearchInputField extends StatelessWidget {
     this.autofocus = false,
     this.onClear,
     this.clearTooltip,
-    this.clearButtonSize,
-    this.clearIconSize,
   });
 
   final TextEditingController controller;
@@ -40,8 +38,6 @@ class SearchInputField extends StatelessWidget {
   final bool autofocus;
   final VoidCallback? onClear;
   final String? clearTooltip;
-  final double? clearButtonSize;
-  final double? clearIconSize;
 
   @override
   Widget build(BuildContext context) {
@@ -50,8 +46,6 @@ class SearchInputField extends StatelessWidget {
         ? null
         : (onClear ?? controller.clear);
     final sizing = context.sizing;
-    final resolvedButtonSize = clearButtonSize ?? sizing.inputSuffixButtonSize;
-    final resolvedIconSize = clearIconSize ?? sizing.inputSuffixIconSize;
     return AxiInput(
       controller: controller,
       semanticsLabel: semanticsLabel,
@@ -69,9 +63,9 @@ class SearchInputField extends StatelessWidget {
               iconData: LucideIcons.x,
               semanticLabel: clearTooltip ?? context.l10n.commonClear,
               tooltip: clearTooltip,
-              buttonSize: resolvedButtonSize,
+              buttonSize: sizing.inputSuffixButtonSize,
               tapTargetSize: sizing.iconButtonTapTarget,
-              iconSize: resolvedIconSize,
+              iconSize: sizing.inputSuffixIconSize,
               onPressed: enabled ? clearAction : null,
             ),
     );

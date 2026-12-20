@@ -53,7 +53,6 @@ class ChipsBarSurface extends StatelessWidget {
     this.borderSide,
     this.duration = chipsBarAnimationDuration,
     this.curve = Curves.easeInOutCubic,
-    this.includeTopBorder = true,
   });
 
   final Widget child;
@@ -62,7 +61,6 @@ class ChipsBarSurface extends StatelessWidget {
   final BorderSide? borderSide;
   final Duration duration;
   final Curve curve;
-  final bool includeTopBorder;
 
   @override
   Widget build(BuildContext context) {
@@ -70,10 +68,7 @@ class ChipsBarSurface extends StatelessWidget {
     final Color resolvedBackground =
         backgroundColor ?? chipsBarBackground(context, colors);
     final BorderSide resolvedBorder = borderSide ?? context.borderSide;
-    final border = Border(
-      top: includeTopBorder ? resolvedBorder : BorderSide.none,
-      bottom: resolvedBorder,
-    );
+    final border = Border(top: resolvedBorder, bottom: resolvedBorder);
     return AnimatedContainer(
       duration: duration,
       curve: curve,

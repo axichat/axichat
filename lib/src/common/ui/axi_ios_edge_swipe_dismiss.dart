@@ -213,14 +213,12 @@ class AxiSwipeBackTransition extends StatelessWidget {
     required this.foreground,
     required this.cupertinoStyle,
     this.background,
-    this.centerChildren = false,
   });
 
   final double value;
   final Widget foreground;
   final bool cupertinoStyle;
   final Widget? background;
-  final bool centerChildren;
 
   @override
   Widget build(BuildContext context) {
@@ -248,7 +246,7 @@ class AxiSwipeBackTransition extends StatelessWidget {
                         : 0,
                     0,
                   ),
-                  child: _wrapChild(background),
+                  child: background,
                 ),
               if (scrimAlpha > 0)
                 IgnorePointer(
@@ -261,7 +259,7 @@ class AxiSwipeBackTransition extends StatelessWidget {
               Transform.translate(
                 key: const ValueKey('swipe-foreground'),
                 offset: Offset(width * (1 - value), 0),
-                child: _wrapChild(foreground),
+                child: foreground,
               ),
             ],
           );
@@ -269,7 +267,4 @@ class AxiSwipeBackTransition extends StatelessWidget {
       ),
     );
   }
-
-  Widget _wrapChild(Widget child) =>
-      centerChildren ? Center(child: child) : child;
 }

@@ -14,19 +14,10 @@ class AxiListButton extends StatefulWidget {
     super.key,
     required this.child,
     this.variant = AxiButtonVariant.ghost,
-    this.destructiveGhost = false,
     this.leading,
     this.trailing,
     this.collapsed = false,
     this.collapsedIconData,
-    this.collapsedIcon,
-    this.collapsedTooltip,
-    this.collapsedSemanticLabel,
-    this.collapsedForegroundColor,
-    this.collapsedBackgroundColor,
-    this.collapsedButtonSize,
-    this.collapsedTapTargetSize,
-    this.collapsedCornerRadius,
     this.onPressed,
     this.onLongPress,
     this.disabledReason,
@@ -43,8 +34,9 @@ class AxiListButton extends StatefulWidget {
     this.textStyle,
     this.foregroundColor,
     this.backgroundColor,
-  }) : assert(
-         !collapsed || collapsedIconData != null || collapsedIcon != null,
+  }) : destructiveGhost = false,
+       assert(
+         !collapsed || collapsedIconData != null,
          'Collapsed list buttons require an icon.',
        ),
        assert(!collapsed || radioSelected == null);
@@ -52,19 +44,10 @@ class AxiListButton extends StatefulWidget {
   const AxiListButton.destructive({
     super.key,
     required this.child,
-    this.destructiveGhost = false,
     this.leading,
     this.trailing,
     this.collapsed = false,
     this.collapsedIconData,
-    this.collapsedIcon,
-    this.collapsedTooltip,
-    this.collapsedSemanticLabel,
-    this.collapsedForegroundColor,
-    this.collapsedBackgroundColor,
-    this.collapsedButtonSize,
-    this.collapsedTapTargetSize,
-    this.collapsedCornerRadius,
     this.onPressed,
     this.onLongPress,
     this.disabledReason,
@@ -80,10 +63,11 @@ class AxiListButton extends StatefulWidget {
     this.foregroundColor,
     this.backgroundColor,
   }) : variant = AxiButtonVariant.destructive,
+       destructiveGhost = false,
        radioSelected = null,
        padding = null,
        assert(
-         !collapsed || collapsedIconData != null || collapsedIcon != null,
+         !collapsed || collapsedIconData != null,
          'Collapsed list buttons require an icon.',
        );
 
@@ -94,14 +78,6 @@ class AxiListButton extends StatefulWidget {
     this.trailing,
     this.collapsed = false,
     this.collapsedIconData,
-    this.collapsedIcon,
-    this.collapsedTooltip,
-    this.collapsedSemanticLabel,
-    this.collapsedForegroundColor,
-    this.collapsedBackgroundColor,
-    this.collapsedButtonSize,
-    this.collapsedTapTargetSize,
-    this.collapsedCornerRadius,
     this.onPressed,
     this.onLongPress,
     this.disabledReason,
@@ -121,7 +97,7 @@ class AxiListButton extends StatefulWidget {
        radioSelected = null,
        padding = null,
        assert(
-         !collapsed || collapsedIconData != null || collapsedIcon != null,
+         !collapsed || collapsedIconData != null,
          'Collapsed list buttons require an icon.',
        );
 
@@ -132,14 +108,6 @@ class AxiListButton extends StatefulWidget {
   final Widget? trailing;
   final bool collapsed;
   final IconData? collapsedIconData;
-  final Widget? collapsedIcon;
-  final String? collapsedTooltip;
-  final String? collapsedSemanticLabel;
-  final Color? collapsedForegroundColor;
-  final Color? collapsedBackgroundColor;
-  final double? collapsedButtonSize;
-  final double? collapsedTapTargetSize;
-  final double? collapsedCornerRadius;
   final VoidCallback? onPressed;
   final VoidCallback? onLongPress;
   final String? disabledReason;
@@ -171,10 +139,7 @@ class _AxiListButtonState extends State<AxiListButton> {
   FocusNode get _focusNode => widget.focusNode ?? _internalFocusNode!;
 
   String get _collapsedSemanticLabel {
-    final label =
-        widget.collapsedSemanticLabel ??
-        widget.semanticLabel ??
-        widget.collapsedTooltip;
+    final label = widget.semanticLabel;
     if (label != null) return label;
     final child = widget.child;
     if (child is Text) {
@@ -228,8 +193,7 @@ class _AxiListButtonState extends State<AxiListButton> {
     final collapsedButton = canCollapse
         ? AxiIconButton.ghost(
             iconData: collapsedIconData,
-            icon: widget.collapsedIcon,
-            tooltip: widget.collapsedTooltip ?? widget.semanticLabel,
+            tooltip: widget.semanticLabel,
             semanticLabel: _collapsedSemanticLabel,
             loading: widget.loading,
             busy: widget.busy,
@@ -240,11 +204,6 @@ class _AxiListButtonState extends State<AxiListButton> {
             onPressed: widget.onPressed,
             disabledReason: widget.disabledReason,
             onLongPress: widget.onLongPress,
-            color: widget.collapsedForegroundColor,
-            backgroundColor: widget.collapsedBackgroundColor,
-            buttonSize: widget.collapsedButtonSize,
-            tapTargetSize: widget.collapsedTapTargetSize,
-            cornerRadius: widget.collapsedCornerRadius,
           )
         : const SizedBox.shrink();
     final expandedButton = ValueListenableBuilder<Set<WidgetState>>(

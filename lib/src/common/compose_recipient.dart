@@ -243,7 +243,6 @@ bool exceedsComposeRecipientLimit({
   required Contact target,
   ComposerRecipient? replacing,
   int maxRecipients = composeRecipientLimit,
-  String? forceEmailDomain,
 }) {
   if (replacing != null) {
     recipients = recipients.where(
@@ -252,22 +251,6 @@ bool exceedsComposeRecipientLimit({
   }
   if (recipients.any((recipient) => recipient.matchesComposeAddress(target))) {
     return false;
-  }
-  if (forceEmailDomain != null) {
-    final targetIntent = ComposerRecipient(
-      target: target,
-    ).forcedEmailIntent(emailDomain: forceEmailDomain);
-    if (targetIntent == null) {
-      return false;
-    }
-    final emailSlots = recipients
-        .where(
-          (recipient) =>
-              recipient.forcedEmailIntent(emailDomain: forceEmailDomain) !=
-              null,
-        )
-        .length;
-    return emailSlots >= maxRecipients;
   }
   final targetIntent = ComposerRecipient(target: target).intent;
   if (targetIntent is XmppRecipientIntent ||

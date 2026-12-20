@@ -12,12 +12,10 @@ class AppBarActionItem {
     required this.iconData,
     this.icon,
     this.count,
-    this.estimatedWidth,
     this.onPressed,
     this.enabled = true,
     this.ghost = false,
     this.loading = false,
-    this.menuOnly = false,
     this.destructive = false,
     this.selected = false,
     this.tooltip,
@@ -28,12 +26,10 @@ class AppBarActionItem {
   final IconData iconData;
   final Widget? icon;
   final int? count;
-  final double? estimatedWidth;
   final VoidCallback? onPressed;
   final bool enabled;
   final bool ghost;
   final bool loading;
-  final bool menuOnly;
   final bool destructive;
   final bool selected;
   final String? tooltip;
@@ -63,7 +59,6 @@ class AppBarActions extends StatelessWidget {
     this.overflowActions = const [],
     this.spacing,
     this.overflowBreakpoint = appBarActionOverflowBreakpoint,
-    this.moreTooltip,
     this.forceCollapsed,
     this.availableWidth,
   });
@@ -72,7 +67,6 @@ class AppBarActions extends StatelessWidget {
   final List<AxiMenuAction> overflowActions;
   final double? spacing;
   final double overflowBreakpoint;
-  final String? moreTooltip;
   final bool? forceCollapsed;
   final double? availableWidth;
 
@@ -92,17 +86,8 @@ class AppBarActions extends StatelessWidget {
         final int spacingCount = slotCount > 1 ? slotCount - 1 : 0;
         final double resolvedSpacing = spacing ?? context.spacing.xs;
         final double spacingWidth = resolvedSpacing * spacingCount;
-        final double estimatedActionsWidth = actions.fold<double>(
-          spacingWidth +
-              (overflowActions.isEmpty
-                  ? 0
-                  : context.sizing.iconButtonTapTarget),
-          (total, action) {
-            final double actionWidth =
-                action.estimatedWidth ?? context.sizing.iconButtonTapTarget;
-            return total + actionWidth;
-          },
-        );
+        final estimatedActionsWidth =
+            spacingWidth + slotCount * context.sizing.iconButtonTapTarget;
         final bool autoCollapse =
             (overflowBreakpoint > 0 && screenWidth < overflowBreakpoint) ||
             resolvedAvailableWidth < estimatedActionsWidth;
@@ -117,45 +102,31 @@ class AppBarActions extends StatelessWidget {
                 (action) => action.enabled && action.onPressed != null,
               ) ||
               overflowActions.any((action) => action.canRequestFocus);
-          if (moreTooltip == null) {
-            return AxiMore(actions: menuActions, enabled: hasEnabledAction);
-          }
-          return AxiMore(
-            actions: menuActions,
-            tooltip: moreTooltip!,
-            enabled: hasEnabledAction,
-          );
+          return AxiMore(actions: menuActions, enabled: hasEnabledAction);
         }
-
-        final visible = actions.where((item) => !item.menuOnly).toList();
-        final overflow = [
-          for (final item in actions)
-            if (item.menuOnly) item.toMenuAction(),
-          ...overflowActions,
-        ];
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (var index = 0; index < visible.length; index++) ...[
+            for (var index = 0; index < actions.length; index++) ...[
               KeyedSubtree(
-                key: ValueKey(visible[index].key),
+                key: ValueKey(actions[index].key),
                 child: AxiIconButton.raw(
                   variant: AxiIconButtonVariant.toolbar(context),
-                  iconData: visible[index].iconData,
-                  icon: visible[index].icon,
-                  semanticLabel: visible[index].tooltip ?? visible[index].label,
-                  tooltip: visible[index].tooltip ?? visible[index].label,
-                  selected: visible[index].selected,
-                  loading: visible[index].loading,
-                  onPressed: visible[index].enabled
-                      ? visible[index].onPressed
+                  iconData: actions[index].iconData,
+                  icon: actions[index].icon,
+                  semanticLabel: actions[index].tooltip ?? actions[index].label,
+                  tooltip: actions[index].tooltip ?? actions[index].label,
+                  selected: actions[index].selected,
+                  loading: actions[index].loading,
+                  onPressed: actions[index].enabled
+                      ? actions[index].onPressed
                       : null,
                 ),
               ),
-              if (index < visible.length - 1 || overflow.isNotEmpty)
+              if (index < actions.length - 1 || overflowActions.isNotEmpty)
                 SizedBox(width: resolvedSpacing),
             ],
-            if (overflow.isNotEmpty) AxiMore(actions: overflow),
+            if (overflowActions.isNotEmpty) AxiMore(actions: overflowActions),
           ],
         );
       },

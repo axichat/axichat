@@ -448,14 +448,12 @@ class AxiModalActions extends StatelessWidget {
     required this.children,
     this.primaryAction,
     this.gap,
-    this.includeTopDivider = true,
     super.key,
   });
 
   final List<Widget> children;
   final Widget? primaryAction;
   final double? gap;
-  final bool includeTopDivider;
 
   @override
   Widget build(BuildContext context) {
@@ -470,9 +468,6 @@ class AxiModalActions extends StatelessWidget {
         children: children,
       ),
     );
-    if (!includeTopDivider) {
-      return content;
-    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -486,7 +481,6 @@ class AxiDialogActions extends AxiModalActions {
     required super.children,
     super.primaryAction,
     super.gap,
-    super.includeTopDivider,
     super.key,
   });
 }

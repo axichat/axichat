@@ -36,7 +36,6 @@ class AxiSettingsRow extends StatelessWidget {
     this.description,
     this.descriptionHighlight,
     this.titleAccessory,
-    this.titleColor,
     this.status,
     this.loading = false,
   });
@@ -46,7 +45,6 @@ class AxiSettingsRow extends StatelessWidget {
   final String? description;
   final String? descriptionHighlight;
   final Widget? titleAccessory;
-  final Color? titleColor;
   final Widget? status;
   final bool loading;
 
@@ -77,7 +75,7 @@ class AxiSettingsRow extends StatelessWidget {
                       Text(
                         title,
                         style: context.textTheme.small.strong.copyWith(
-                          color: titleColor ?? context.colorScheme.foreground,
+                          color: context.colorScheme.foreground,
                         ),
                       ),
                       ?titleAccessory,

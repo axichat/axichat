@@ -6617,32 +6617,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     int end = 50,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
   }) {
-    DateTime? previousEmissionAt;
     return _localMessageStreamForChat(
       jid: jid,
       start: start,
       end: end,
       filter: filter,
-    ).map((messages) {
-      final visibleMessages = _withoutLegacyCalendarSyncEnvelopes(messages);
-      final now = DateTime.timestamp();
-      final previousAt = previousEmissionAt;
-      SafeLogging.profileTrace(
-        'chat.messageStream',
-        'emit',
-        fields: <String, Object?>{
-          'chatHash': SafeLogging.profileFingerprint(jid.trim()),
-          'count': visibleMessages.length,
-          'emailBacked': _emailBackedMessageCount(visibleMessages),
-          'undisplayed': _undisplayedMessageCount(visibleMessages),
-          'sinceLastMs': previousAt == null
-              ? null
-              : now.difference(previousAt).inMilliseconds,
-        },
-      );
-      previousEmissionAt = now;
-      return visibleMessages;
-    });
+    ).map(_withoutLegacyCalendarSyncEnvelopes);
   }
 
   Stream<List<RelatedChatHistoryPreview>> relatedChatHistoryPreviewsStream({
@@ -6684,26 +6664,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return visibleMessages == null
         ? messages
         : List<Message>.unmodifiable(visibleMessages);
-  }
-
-  int _emailBackedMessageCount(Iterable<Message> messages) {
-    var count = 0;
-    for (final message in messages) {
-      if (message.isEmailBacked) {
-        count += 1;
-      }
-    }
-    return count;
-  }
-
-  int _undisplayedMessageCount(Iterable<Message> messages) {
-    var count = 0;
-    for (final message in messages) {
-      if (!message.displayed) {
-        count += 1;
-      }
-    }
-    return count;
   }
 
   Future<List<Message>> loadChatMessagesBefore({
@@ -14745,11 +14705,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) async {
     final normalizedChatId = chatId.trim();
     if (normalizedChatId.isEmpty) {
-      SafeLogging.profileTrace(
-        'chat.displayedMark',
-        'skip',
-        fields: <String, Object?>{'reason': 'emptyChatJid'},
-      );
       return 0;
     }
     final messageList = messages.toList(growable: false);
@@ -14759,34 +14714,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         .toSet()
         .toList(growable: false);
     if (messageIds.isEmpty) {
-      SafeLogging.profileTrace(
-        'chat.displayedMark',
-        'skip',
-        fields: <String, Object?>{
-          'chatHash': SafeLogging.profileFingerprint(normalizedChatId),
-          'candidateCount': messageList.length,
-          'reason': 'emptyMessageIds',
-        },
-      );
       return 0;
     }
-    final stopwatch = Stopwatch()..start();
-    var path = 'unknown';
-    SafeLogging.profileTrace(
-      'chat.displayedMark',
-      'start',
-      fields: <String, Object?>{
-        'chatHash': SafeLogging.profileFingerprint(normalizedChatId),
-        'candidateCount': messageList.length,
-        'messageCount': messageIds.length,
-        'candidateHash': SafeLogging.profileFingerprint(jsonEncode(messageIds)),
-      },
-    );
     var updatedRows = 0;
-    var repairRequested = false;
     await _dbOp<XmppDatabase>((db) async {
       if (db is XmppDrift) {
-        path = 'driftUpdate';
         final query = db.update(db.messages)
           ..where(
             (tbl) =>
@@ -14803,28 +14735,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           const MessagesCompanion(displayed: Value(true)),
         );
       } else {
-        path = 'database';
         updatedRows = messageList.any((message) => !message.displayed) ? 1 : 0;
         for (final id in messageIds) {
           await db.markMessageDisplayed(id, chatId: normalizedChatId);
         }
       }
-      repairRequested = true;
       await db.repairUnreadCountForChat(normalizedChatId);
     });
-    SafeLogging.profileTrace(
-      'chat.displayedMark',
-      'end',
-      fields: <String, Object?>{
-        'chatHash': SafeLogging.profileFingerprint(normalizedChatId),
-        'path': path,
-        'candidateCount': messageList.length,
-        'messageCount': messageIds.length,
-        'updatedRows': updatedRows,
-        'repairRequested': repairRequested,
-        'elapsedMs': stopwatch.elapsedMilliseconds,
-      },
-    );
     return updatedRows;
   }
 
@@ -14869,7 +14786,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
     }
     if (chatType == ChatType.groupChat) {
-      final stopwatch = Stopwatch()..start();
       final updatedRows = await _markMessagesDisplayedLocallyAndCount(
         messages: _visibleIncomingMessages(
           messages: messageList,
@@ -14882,18 +14798,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         chatId: normalizedChatId,
         selfJid: accountJid,
         includeEmailBacked: false,
-      );
-      SafeLogging.profileTrace(
-        'chat.xmppDisplayedThrough',
-        'end',
-        fields: <String, Object?>{
-          'chatHash': SafeLogging.profileFingerprint(normalizedChatId),
-          'candidateCount': messageList.length,
-          'anchorHash': null,
-          'updatedRows': updatedRows,
-          'markerStatus': XmppReadMarkerSyncStatus.skipped.name,
-          'elapsedMs': stopwatch.elapsedMilliseconds,
-        },
       );
       return XmppDisplayedThroughResult(
         anchorId: null,
@@ -14920,26 +14824,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     final anchorId = anchor.stanzaID;
     if (markerPolicy == XmppDisplayedMarkerPolicy.defer) {
-      SafeLogging.profileTrace(
-        'chat.xmppDisplayedThrough',
-        'end',
-        fields: <String, Object?>{
-          'chatHash': SafeLogging.profileFingerprint(normalizedChatId),
-          'candidateCount': messageList.length,
-          'anchorHash': SafeLogging.profileFingerprint(anchorId),
-          'updatedRows': 0,
-          'markerStatus': XmppReadMarkerSyncStatus.notRequested.name,
-          'deferred': true,
-          'elapsedMs': 0,
-        },
-      );
       return XmppDisplayedThroughResult(
         anchorId: anchorId,
         updatedRows: 0,
         markerStatus: XmppReadMarkerSyncStatus.notRequested,
       );
     }
-    final stopwatch = Stopwatch()..start();
     String? markerId;
     if (markerPolicy == XmppDisplayedMarkerPolicy.sendOrQueue) {
       final marker = anchor.isEmailBacked
@@ -14980,18 +14870,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             stanzaId: markerId,
           )
         : XmppReadMarkerSyncStatus.notRequested;
-    SafeLogging.profileTrace(
-      'chat.xmppDisplayedThrough',
-      'end',
-      fields: <String, Object?>{
-        'chatHash': SafeLogging.profileFingerprint(normalizedChatId),
-        'candidateCount': messageList.length,
-        'anchorHash': SafeLogging.profileFingerprint(anchorId),
-        'updatedRows': updatedRows,
-        'markerStatus': markerStatus.name,
-        'elapsedMs': stopwatch.elapsedMilliseconds,
-      },
-    );
     return XmppDisplayedThroughResult(
       anchorId: anchorId,
       updatedRows: updatedRows,

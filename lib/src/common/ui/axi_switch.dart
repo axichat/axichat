@@ -13,18 +13,14 @@ class AxiSwitch extends StatelessWidget {
     this.onChanged,
     this.enabled = true,
     this.label,
-    this.sublabel,
     this.focusNode,
-    this.checkedTrackColor,
   });
 
   final bool value;
   final ValueChanged<bool>? onChanged;
   final bool enabled;
   final Widget? label;
-  final Widget? sublabel;
   final FocusNode? focusNode;
-  final Color? checkedTrackColor;
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +31,7 @@ class AxiSwitch extends StatelessWidget {
         value: value,
         onChanged: enabled ? onChanged : null,
         focusNode: focusNode,
-        activeTrackColor: checkedTrackColor ?? colors.primary,
+        activeTrackColor: colors.primary,
         inactiveTrackColor: colors.muted,
         thumbColor: colors.primaryForeground,
         inactiveThumbColor: colors.foreground,
@@ -50,7 +46,7 @@ class AxiSwitch extends StatelessWidget {
             padding: EdgeInsets.all(context.spacing.xs),
             decoration: ShapeDecoration(
               color: enabled
-                  ? (value ? checkedTrackColor ?? colors.primary : colors.muted)
+                  ? (value ? colors.primary : colors.muted)
                   : colors.muted,
               shape: RoundedSuperellipseBorder(
                 borderRadius: context.radius,
@@ -85,24 +81,10 @@ class AxiSwitch extends StatelessWidget {
       ),
     };
     final labels = <Widget>[
-      if (label != null || sublabel != null) ...[
+      if (label != null) ...[
         SizedBox(width: context.spacing.s),
         Flexible(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (label != null)
-                DefaultTextStyle(style: context.textTheme.body, child: label!),
-              if (label != null && sublabel != null)
-                SizedBox(height: context.spacing.xs),
-              if (sublabel != null)
-                DefaultTextStyle(
-                  style: context.textTheme.supporting,
-                  child: sublabel!,
-                ),
-            ],
-          ),
+          child: DefaultTextStyle(style: context.textTheme.body, child: label!),
         ),
       ],
     ];

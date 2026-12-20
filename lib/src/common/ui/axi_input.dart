@@ -104,7 +104,6 @@ class AxiInput extends StatefulWidget {
     this.stylusHandwritingEnabled =
         axi.EditableText.defaultStylusHandwritingEnabled,
     this.groupId,
-    this.scrollbarPadding,
   }) : smartDashesType =
            smartDashesType ??
            (obscureText ? SmartDashesType.disabled : SmartDashesType.enabled),
@@ -271,8 +270,6 @@ class AxiInput extends StatefulWidget {
   final BoxConstraints? constraints;
 
   final Object? groupId;
-
-  final EdgeInsets? scrollbarPadding;
 
   static const int noMaxLength = -1;
 

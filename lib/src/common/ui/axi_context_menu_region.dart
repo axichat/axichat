@@ -23,7 +23,6 @@ class AxiContextMenu extends StatelessWidget {
     required this.controller,
     this.anchor,
     this.constraints,
-    this.onHoverArea,
     this.padding,
     this.groupId,
     this.shadows,
@@ -38,7 +37,6 @@ class AxiContextMenu extends StatelessWidget {
   final AxiPopoverController controller;
   final ShadGlobalAnchor? anchor;
   final BoxConstraints? constraints;
-  final ValueChanged<bool>? onHoverArea;
   final EdgeInsetsGeometry? padding;
   final Object? groupId;
   final List<BoxShadow>? shadows;
@@ -86,12 +84,7 @@ class AxiContextMenu extends StatelessWidget {
           autofocus: focusPolicy?.autofocus ?? false,
           revealWithinMenu: true,
           requestFocus: focusPolicy?.requestFocus ?? true,
-          child: ShadMouseArea(
-            groupId: groupId,
-            onEnter: (_) => onHoverArea?.call(true),
-            onExit: (_) => onHoverArea?.call(false),
-            child: popover,
-          ),
+          child: ShadMouseArea(groupId: groupId, child: popover),
         );
       },
       child: ShadMouseArea(groupId: groupId, child: child),

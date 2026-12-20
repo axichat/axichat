@@ -135,7 +135,6 @@ class AxiSheetActions extends AxiModalActions {
     required super.children,
     super.primaryAction,
     super.gap,
-    super.includeTopDivider,
     super.key,
   });
 }

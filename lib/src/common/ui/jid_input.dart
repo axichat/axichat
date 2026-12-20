@@ -16,7 +16,6 @@ class JidInput extends StatelessWidget {
     this.initialValue,
     this.error,
     this.enabled = true,
-    this.describe = true,
     this.textInputAction,
     this.onSubmitted,
   });
@@ -27,7 +26,6 @@ class JidInput extends StatelessWidget {
   final String? initialValue;
   final String? error;
   final bool enabled;
-  final bool describe;
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onSubmitted;
 

@@ -111,7 +111,6 @@ class TaskTileSurface extends StatefulWidget {
     this.focusNode,
     this.onLongPress,
     this.hoverColor,
-    this.splashColor,
     this.highlightColor,
     this.focusColor,
     this.mouseCursor,
@@ -126,7 +125,6 @@ class TaskTileSurface extends StatefulWidget {
   final FocusNode? focusNode;
   final VoidCallback? onLongPress;
   final Color? hoverColor;
-  final Color? splashColor;
   final Color? highlightColor;
   final Color? focusColor;
   final MouseCursor? mouseCursor;
@@ -161,7 +159,7 @@ class _TaskTileSurfaceState extends State<TaskTileSurface> {
 
   Color? _resolveOverlayColor({required bool focused}) {
     if (_pressed) {
-      return widget.highlightColor ?? widget.splashColor;
+      return widget.highlightColor;
     }
     if (_hovered) {
       return widget.hoverColor;

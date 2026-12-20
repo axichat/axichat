@@ -12,14 +12,11 @@ class AxiTabBar extends StatelessWidget {
   const AxiTabBar({
     super.key,
     required this.tabs,
-    this.badges = const <int>[],
-    this.badgeOffset,
     this.controller,
     this.onTap,
     this.onHover,
     this.padding = EdgeInsets.zero,
     this.backgroundColor,
-    this.minTabWidth = 90,
     this.isScrollableOverride,
     this.tabAlignmentOverride,
     this.indicatorColor,
@@ -30,15 +27,14 @@ class AxiTabBar extends StatelessWidget {
     this.indicatorPadding = EdgeInsets.zero,
   });
 
+  static const _minTabWidth = 90.0;
+
   final List<Widget> tabs;
-  final List<int> badges;
-  final Offset? badgeOffset;
   final TabController? controller;
   final ValueChanged<int>? onTap;
   final TabValueChanged<bool>? onHover;
   final EdgeInsetsGeometry padding;
   final Color? backgroundColor;
-  final double minTabWidth;
   final bool? isScrollableOverride;
   final TabAlignment? tabAlignmentOverride;
   final Color? indicatorColor;
@@ -69,24 +65,10 @@ class AxiTabBar extends StatelessWidget {
         final double width = constraints.maxWidth;
         final bool useScrollable =
             isScrollableOverride ??
-            (width.isFinite && width < tabs.length * minTabWidth);
+            (width.isFinite && width < tabs.length * _minTabWidth);
         final TabAlignment alignment =
             tabAlignmentOverride ??
             (useScrollable ? TabAlignment.center : TabAlignment.fill);
-
-        final resolvedBadges = List<int>.filled(tabs.length, 0);
-        for (var i = 0; i < badges.length && i < resolvedBadges.length; i++) {
-          resolvedBadges[i] = badges[i];
-        }
-
-        List<Widget> buildBadgeTabs() {
-          return List<Widget>.generate(tabs.length, (index) {
-            final count = resolvedBadges[index];
-            if (count <= 0) return tabs[index];
-            final offset = badgeOffset ?? Offset(0, -context.spacing.m);
-            return AxiBadge(count: count, offset: offset, child: tabs[index]);
-          });
-        }
 
         return Material(
           color: backgroundColor ?? scheme.background,
@@ -96,7 +78,7 @@ class AxiTabBar extends StatelessWidget {
               controller: controller,
               onTap: onTap,
               onHover: onHover,
-              tabs: buildBadgeTabs(),
+              tabs: tabs,
               isScrollable: useScrollable,
               tabAlignment: alignment,
               dividerHeight: 0,

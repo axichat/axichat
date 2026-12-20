@@ -358,8 +358,7 @@ class _QuickAddModalState extends State<QuickAddModal> {
       return;
     }
 
-    final taskName = _taskNameController.text.trim();
-    final taskTitle = taskName;
+    final taskTitle = _taskNameController.text.trim();
     final description = _descriptionController.text.trim();
     final scheduledTime = _formController.startTime;
     final dismiss = _captureDismiss();

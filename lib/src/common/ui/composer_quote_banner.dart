@@ -174,10 +174,6 @@ class ReplyingToPreviewText extends StatelessWidget {
     required this.quoteText,
     required this.alignRight,
     this.textAlign,
-    this.replyPrefix,
-    this.baseStyleOverride,
-    this.prefixStyleOverride,
-    this.senderStyleOverride,
     this.expandable = false,
   });
 
@@ -185,28 +181,20 @@ class ReplyingToPreviewText extends StatelessWidget {
   final String quoteText;
   final bool alignRight;
   final TextAlign? textAlign;
-  final String? replyPrefix;
-  final TextStyle? baseStyleOverride;
-  final TextStyle? prefixStyleOverride;
-  final TextStyle? senderStyleOverride;
   final bool expandable;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final baseStyle = baseStyleOverride ?? context.textTheme.small;
+    final baseStyle = context.textTheme.small;
     final mutedStyle = baseStyle.copyWith(color: colors.mutedForeground);
-    final prefixStyle = prefixStyleOverride ?? context.textTheme.sectionLabelM;
-    final senderStyle =
-        senderStyleOverride ?? mutedStyle.copyWith(fontWeight: FontWeight.w600);
+    final prefixStyle = context.textTheme.sectionLabelM;
+    final senderStyle = mutedStyle.copyWith(fontWeight: FontWeight.w600);
     final alignment =
         textAlign ?? (alignRight ? TextAlign.end : TextAlign.start);
     final heading = TextSpan(
       children: [
-        TextSpan(
-          text: replyPrefix ?? context.l10n.chatReplyingTo,
-          style: prefixStyle,
-        ),
+        TextSpan(text: context.l10n.chatReplyingTo, style: prefixStyle),
         if (senderLabel?.trim() case final sender? when sender.isNotEmpty)
           TextSpan(text: ' $sender', style: senderStyle),
       ],

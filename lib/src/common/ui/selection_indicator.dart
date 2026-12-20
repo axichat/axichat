@@ -69,12 +69,14 @@ class _SelectionIndicatorState extends State<SelectionIndicator> {
         semanticLabel: widget.semanticLabel ?? context.l10n.commonSelect,
         onFocusChange: (focused) => setState(() => _focused = focused),
         onPressed: widget.onPressed,
-        child: ShadGestureDetector(
-          cursor: SystemMouseCursors.click,
-          hoverStrategies: ShadTheme.of(context).hoverStrategies,
-          onTap: widget.onPressed,
-          child: child,
-        ).withTapBounce(),
+        child: AxiTapBounce(
+          child: ShadGestureDetector(
+            cursor: SystemMouseCursors.click,
+            hoverStrategies: ShadTheme.of(context).hoverStrategies,
+            onTap: widget.onPressed,
+            child: child,
+          ),
+        ),
       );
     }
     return IgnorePointer(

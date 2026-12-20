@@ -15,7 +15,6 @@ import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_metadata_draft_controller.dart';
 
 class TaskDraftController extends ChangeNotifier {
-  static const List<String> _emptyCategories = <String>[];
   static const List<CalendarAlarm> _emptyAdvancedAlarms = <CalendarAlarm>[];
 
   TaskDraftController({
@@ -24,14 +23,7 @@ class TaskDraftController extends ChangeNotifier {
     DateTime? initialDeadline,
     this.timeZone,
     RecurrenceFormValue initialRecurrence = const RecurrenceFormValue(),
-    bool initialImportant = false,
-    bool initialUrgent = false,
     ReminderPreferences? initialReminders,
-    CalendarIcsStatus? initialStatus,
-    CalendarTransparency? initialTransparency,
-    List<String> initialCategories = _emptyCategories,
-    String? initialUrl,
-    CalendarGeo? initialGeo,
     List<CalendarAlarm> initialAdvancedAlarms = _emptyAdvancedAlarms,
   }) : _startTime = initialStart,
        _endTime = initialEnd,
@@ -43,23 +35,15 @@ class TaskDraftController extends ChangeNotifier {
        recurrenceCountController = TextEditingController(
          text: initialRecurrence.count?.toString() ?? '',
        ),
-       _isImportant = initialImportant,
-       _isUrgent = initialUrgent,
        _reminders = (initialReminders ?? ReminderPreferences.defaults())
            .normalized(),
-       _status = initialStatus,
-       _transparency = initialTransparency,
-       metadata = CalendarMetadataDraftController(
-         categories: initialCategories,
-         url: initialUrl,
-         geo: initialGeo,
-       ),
+       metadata = CalendarMetadataDraftController(),
        _advancedAlarms = List<CalendarAlarm>.from(initialAdvancedAlarms) {
     metadata.addListener(notifyListeners);
   }
 
-  bool _isImportant;
-  bool _isUrgent;
+  bool _isImportant = false;
+  bool _isUrgent = false;
   DateTime? _startTime;
   DateTime? _endTime;
   DateTime? _deadline;

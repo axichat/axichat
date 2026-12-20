@@ -43,8 +43,6 @@ const _mucJoinAttemptIdLabel = 'attempt=';
 const _mucJoinHasSelfPresenceLabel = 'has_self_presence=';
 const _mucJoinJoinCompleterActiveLabel = 'join_completer_active=';
 const _mucJoinInFlightLabel = 'join_in_flight=';
-const _mucJoinManagerPresenceLabel = 'manager_presence=';
-const _mucJoinUsedFallbackLabel = 'used_fallback_status=';
 const _mucJoinIsErrorLabel = 'is_error=';
 const _mucJoinIsAvailableLabel = 'is_available=';
 const _mucJoinIsNickChangeLabel = 'is_nick_change=';
@@ -2933,8 +2931,6 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     bool? hasSelfPresence,
     bool? joinCompleterActive,
     bool? joinInFlight,
-    bool? managerPresence,
-    bool? usedFallbackStatusCodes,
     bool? isErrorPresence,
     bool? isAvailablePresence,
     bool? isNickChange,
@@ -2956,12 +2952,6 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     }
     if (joinInFlight != null) {
       parts.add(_mucJoinInFlightLabel + joinInFlight.toString());
-    }
-    if (managerPresence != null) {
-      parts.add(_mucJoinManagerPresenceLabel + managerPresence.toString());
-    }
-    if (usedFallbackStatusCodes != null) {
-      parts.add(_mucJoinUsedFallbackLabel + usedFallbackStatusCodes.toString());
     }
     if (isErrorPresence != null) {
       parts.add(_mucJoinIsErrorLabel + isErrorPresence.toString());

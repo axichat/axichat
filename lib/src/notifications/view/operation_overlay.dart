@@ -1624,12 +1624,7 @@ class MessageOperationOverlays extends StatelessWidget {
 }
 
 class EmailHistoryImportOperationOverlay extends StatefulWidget {
-  const EmailHistoryImportOperationOverlay({
-    super.key,
-    this.extraBottomInset = 0,
-    this.inline = false,
-  });
-  final double extraBottomInset;
+  const EmailHistoryImportOperationOverlay({super.key, this.inline = false});
   final bool inline;
 
   @override
@@ -1693,10 +1688,7 @@ class _HistoryOverlayState extends State<EmailHistoryImportOperationOverlay> {
           padding: EdgeInsets.only(
             left: context.spacing.m,
             right: context.spacing.m,
-            bottom:
-                context.spacing.l +
-                MediaQuery.viewInsetsOf(context).bottom +
-                widget.extraBottomInset,
+            bottom: context.spacing.l + MediaQuery.viewInsetsOf(context).bottom,
           ),
           child: SingleChildScrollView(primary: false, child: notice),
         ),

@@ -19,7 +19,6 @@ import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/common/app_owned_file_reference.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
-import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/email/util/delta_message_ids.dart';
@@ -8605,26 +8604,12 @@ WHERE delta_account_id = ?
     if (normalizedJid.isEmpty) {
       return 0;
     }
-    final stopwatch = Stopwatch()..start();
     final unreadCount = await countUnreadMessagesForChat(normalizedJid);
     final chat = await getStoredChat(normalizedJid);
-    final previousUnreadCount = chat?.unreadCount;
-    final changed = chat != null && previousUnreadCount != unreadCount;
-    if (changed) {
+    if (chat != null && chat.unreadCount != unreadCount) {
       await (update(chats)..where((row) => row.chatId.equals(normalizedJid)))
           .write(ChatsCompanion(unreadCount: Value(unreadCount)));
     }
-    SafeLogging.profileTrace(
-      'chat.unreadRepair',
-      'end',
-      fields: <String, Object?>{
-        'chatHash': SafeLogging.profileFingerprint(normalizedJid),
-        'previousUnread': previousUnreadCount,
-        'nextUnread': unreadCount,
-        'changed': changed,
-        'elapsedMs': stopwatch.elapsedMilliseconds,
-      },
-    );
     return unreadCount;
   }
 

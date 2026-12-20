@@ -25,31 +25,15 @@ class CalendarLayoutTheme {
     this.mobileTimeLabels = false,
     this.minimumDayColumnWidth = 0,
     this.popoverGap = 12.0,
-    this.edgeScrollFastBandHeight = 60.0,
-    this.edgeScrollSlowBandHeight = 44.0,
-    this.edgeScrollFastOffsetPerFrame = 9.0,
-    this.edgeScrollSlowOffsetPerFrame = 4.5,
     this.eventHorizontalInset = axiSpaceS,
     this.eventColumnGap = 0.0,
-    this.eventMinHeight = calendarEventMinHeight,
-    this.eventMinWidth = calendarEventMinWidth,
-    this.narrowedWidthFactor = 0.5,
-    this.narrowedWidthThresholdFactor = 0.55,
     this.dayViewHourHeight = calendarDayViewDefaultHourHeight,
     this.dayViewSubdivisions = calendarDayViewDefaultSubdivisions,
-    this.visibleHourRows = calendarVisibleHourRows,
     this.sidebarMinWidth = calendarSidebarMinWidth,
     this.sidebarMinWidthFraction = calendarSidebarWidthMinFraction,
-    this.sidebarDefaultWidthFraction = calendarSidebarWidthDefaultFraction,
     this.sidebarMaxWidthFraction = calendarSidebarWidthMaxFraction,
-    this.sidebarScrollbarThickness = calendarSidebarScrollbarThickness,
-    this.sidebarScrollbarRadius = calendarSidebarScrollbarRadius,
-    this.dragWidthDebounceDelay = calendarDragWidthDebounceDelay,
-    this.edgeAutoPageDebounceDelay = calendarAutoPageDebounceDelay,
     this.splitPreviewAnimationDuration =
         calendarTaskSplitPreviewAnimationDuration,
-    this.scrollAnimationDuration = calendarScrollAnimationDuration,
-    this.slotHoverAnimationDuration = calendarSlotHoverAnimationDuration,
   });
 
   final double timeColumnWidth;
@@ -59,30 +43,27 @@ class CalendarLayoutTheme {
   final bool mobileTimeLabels;
   final double minimumDayColumnWidth;
   final double popoverGap;
-  final double edgeScrollFastBandHeight;
-  final double edgeScrollSlowBandHeight;
-  final double edgeScrollFastOffsetPerFrame;
-  final double edgeScrollSlowOffsetPerFrame;
+  final double edgeScrollFastBandHeight = 60.0;
+  final double edgeScrollSlowBandHeight = 44.0;
+  final double edgeScrollFastOffsetPerFrame = 9.0;
+  final double edgeScrollSlowOffsetPerFrame = 4.5;
   final double eventHorizontalInset;
   final double eventColumnGap;
-  final double eventMinHeight;
-  final double eventMinWidth;
-  final double narrowedWidthFactor;
-  final double narrowedWidthThresholdFactor;
+  final double eventMinHeight = calendarEventMinHeight;
+  final double eventMinWidth = calendarEventMinWidth;
+  final double narrowedWidthFactor = 0.5;
+  final double narrowedWidthThresholdFactor = 0.55;
   final double dayViewHourHeight;
   final int dayViewSubdivisions;
-  final int visibleHourRows;
+  final int visibleHourRows = calendarVisibleHourRows;
   final double sidebarMinWidth;
   final double sidebarMinWidthFraction;
-  final double sidebarDefaultWidthFraction;
   final double sidebarMaxWidthFraction;
-  final double sidebarScrollbarThickness;
-  final double sidebarScrollbarRadius;
-  final Duration dragWidthDebounceDelay;
-  final Duration edgeAutoPageDebounceDelay;
+  final double sidebarScrollbarThickness = calendarSidebarScrollbarThickness;
+  final Duration dragWidthDebounceDelay = calendarDragWidthDebounceDelay;
+  final Duration edgeAutoPageDebounceDelay = calendarAutoPageDebounceDelay;
   final Duration splitPreviewAnimationDuration;
-  final Duration scrollAnimationDuration;
-  final Duration slotHoverAnimationDuration;
+  final Duration scrollAnimationDuration = calendarScrollAnimationDuration;
 
   static const CalendarLayoutTheme material = CalendarLayoutTheme();
 

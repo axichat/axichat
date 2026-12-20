@@ -30,14 +30,14 @@ class ModalCloseButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final label =
+        tooltip ?? MaterialLocalizations.of(context).closeButtonTooltip;
     return AxiModalDismissRegion(
       enabled: onPressed != null,
       child: AxiIconButton(
         iconData: iconData,
-        semanticLabel:
-            tooltip ?? MaterialLocalizations.of(context).closeButtonTooltip,
-        tooltip:
-            tooltip ?? MaterialLocalizations.of(context).closeButtonTooltip,
+        semanticLabel: label,
+        tooltip: label,
         onPressed: onPressed,
         color: color,
         backgroundColor: backgroundColor,

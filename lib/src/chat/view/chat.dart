@@ -3472,7 +3472,6 @@ class _ChatState extends State<_ChatSession> {
         block.originalHtmlDerivation,
       );
       final visibleSanitizedHtmlText = emailDerivation?.visibleBodyText;
-      final normalizedHtmlText = visibleSanitizedHtmlText;
       final blockText = quotedHistoryExpanded
           ? (block.emailDisplayBody?.originalText ?? block.plainText)
           : (block.emailDisplayBody?.text ?? block.plainText);
@@ -3486,7 +3485,7 @@ class _ChatState extends State<_ChatSession> {
           (isSingleSelection ||
               HtmlContentCodec.shouldRenderRichEmailHtml(
                 normalizedHtmlBody: normalizedHtmlBody,
-                normalizedHtmlText: normalizedHtmlText,
+                normalizedHtmlText: visibleSanitizedHtmlText,
                 renderedText:
                     block.emailDisplayBody?.originalText ?? renderedText,
                 derivation: emailDerivation,
@@ -3983,7 +3982,6 @@ class _ChatState extends State<_ChatSession> {
         originalEmailContentKey != null &&
         _originalEmailContentKeys.contains(originalEmailContentKey);
     final visibleSanitizedHtmlText = emailDerivation?.visibleBodyText;
-    final normalizedHtmlText = visibleSanitizedHtmlText;
     final hasVisibleEmailHtmlContent =
         emailDerivation != null &&
         _emailHtmlHasVisibleTimelineContent(
@@ -4096,7 +4094,7 @@ class _ChatState extends State<_ChatSession> {
         emailDerivation != null &&
         HtmlContentCodec.shouldRenderRichEmailHtml(
           normalizedHtmlBody: normalizedHtmlBody,
-          normalizedHtmlText: normalizedHtmlText,
+          normalizedHtmlText: visibleSanitizedHtmlText,
           renderedText:
               timelineMessageItem.emailDisplayBody?.originalText ?? messageText,
           derivation: emailDerivation,
@@ -10629,10 +10627,7 @@ class _ChatState extends State<_ChatSession> {
     route.addLocalHistoryEntry(entry);
   }
 
-  void _setChatRoute(
-    ChatRouteIndex nextRoute, {
-    bool persistToNavigationSession = true,
-  }) {
+  void _setChatRoute(ChatRouteIndex nextRoute) {
     if (!mounted) return;
     final bool leavingCalendar = _chatRoute.isCalendar && !nextRoute.isCalendar;
     if (!nextRoute.allowsChatInteraction) {
@@ -10657,7 +10652,7 @@ class _ChatState extends State<_ChatSession> {
     if (!nextRoute.isSearch) {
       context.read<ChatSearchCubit>().setActive(false);
     }
-    if (widget.syncWithOpenChatRoute && persistToNavigationSession) {
+    if (widget.syncWithOpenChatRoute) {
       context.read<ChatsCubit>().setOpenChatRoute(route: nextRoute);
     }
     _updateChatRouteHistoryEntry();

@@ -151,24 +151,16 @@ class SyncControls extends StatelessWidget {
     required this.state,
     this.compact = false,
     this.showTransferMenu = _defaultShowTransferMenu,
-    this.transferMenuGhost = _defaultTransferMenuGhost,
-    this.transferMenuSelected = false,
   });
 
   final CalendarState state;
   final bool compact;
   final bool showTransferMenu;
-  final bool transferMenuGhost;
-  final bool transferMenuSelected;
 
   @override
   Widget build(BuildContext context) {
     final CalendarTransferMenu<CalendarBloc>? transferMenu = showTransferMenu
-        ? CalendarTransferMenu<CalendarBloc>(
-            state: state,
-            ghost: transferMenuGhost,
-            selected: transferMenuSelected,
-          )
+        ? CalendarTransferMenu<CalendarBloc>(state: state)
         : null;
     if (compact) {
       return _CompactSyncControls(state: state, transferMenu: transferMenu);

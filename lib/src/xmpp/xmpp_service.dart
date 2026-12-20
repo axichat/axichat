@@ -221,8 +221,6 @@ final class XmppPinAlreadyPinnedException extends XmppMessageException {}
 
 final class XmppMucCreateConflictException extends XmppMessageException {}
 
-final class XmppForeignDomainException extends XmppMessageException {}
-
 final class XmppRosterException extends XmppException {}
 
 final class XmppContactDirectoryException extends XmppException {}

@@ -447,11 +447,9 @@ class EmailForwardingGuideContent extends StatelessWidget {
   const EmailForwardingGuideContent({
     super.key,
     required this.forwardingAddress,
-    this.edgeToEdgeDivider = false,
   });
 
   final String forwardingAddress;
-  final bool edgeToEdgeDivider;
 
   @override
   Widget build(BuildContext context) {
@@ -477,18 +475,6 @@ class EmailForwardingGuideContent extends StatelessWidget {
         const EmailForwardingLinkRow(),
       ],
     );
-    if (edgeToEdgeDivider) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: spacing.l),
-            child: topSection,
-          ),
-        ],
-      );
-    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
