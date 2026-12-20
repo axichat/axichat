@@ -117,7 +117,8 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     debugLabel: 'Calendar date picker',
   );
   final AxiSurfaceController _overlaySurfaces = AxiSurfaceController();
-  FocusNode? _overlayOpener;
+  final _localTriggerFocus = FocusNode(debugLabel: 'Calendar date field');
+  FocusNode get _triggerFocus => widget.focusNode ?? _localTriggerFocus;
   bool _isOpen = false;
   bool _focused = false;
   bool _hovered = false;
@@ -249,6 +250,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
       ..detachFocusScope(_overlayFocusScope)
       ..dispose();
     _overlayFocusScope.dispose();
+    _localTriggerFocus.dispose();
     super.dispose();
   }
 
@@ -258,15 +260,13 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   }
 
   void _toggleOverlay(BuildContext context) {
-    if (!widget.enabled) {
+    if (!widget.enabled || _isBottomSheetOpen) {
       return;
     }
+    _triggerFocus.requestFocus();
     if (_shouldUseSheetMenus(context)) {
       if (_isOpen) {
         _hideOverlay();
-      }
-      if (_isBottomSheetOpen) {
-        return;
       }
       _showBottomSheet(context);
       return;
@@ -309,7 +309,6 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
 
   void _showOverlay(BuildContext context) {
     if (_isOpen) return;
-    _overlayOpener = FocusManager.instance.primaryFocus;
     _initialValue = _currentValue;
     setState(() {
       _isOpen = true;
@@ -526,13 +525,6 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
         _currentValue = widget.value;
       }
     }
-    final opener = _overlayOpener;
-    _overlayOpener = null;
-    if (_overlayFocusScope.hasFocus &&
-        opener?.context?.mounted == true &&
-        opener!.canRequestFocus) {
-      opener.requestFocus();
-    }
     _portalController.hide();
     setState(() {
       _isOpen = false;
@@ -691,7 +683,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
         : sizing.iconButtonIconSize;
     final spacing = context.spacing;
     final trigger = AxiButtonInteraction(
-      focusNode: widget.focusNode,
+      focusNode: _triggerFocus,
       enabled: enabled,
       busy: false,
       semanticLabel: displayDate == null
@@ -700,7 +692,13 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
       onPressed: () => _toggleOverlay(context),
       onFocusChange: (focused) {
         setState(() => _focused = focused);
-        if (focused) Scrollable.ensureVisible(context);
+        if (!focused) return;
+        for (final policy in const [
+          ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+          ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ]) {
+          unawaited(Scrollable.ensureVisible(context, alignmentPolicy: policy));
+        }
       },
       child: AxiTapBounce(
         enabled: enabled,
