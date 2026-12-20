@@ -972,15 +972,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final scopedItems = items
         .where((message) => message.chatId == chat.chatId)
         .toList(growable: false);
-    final unreadCandidates = scopedItems
-        .where(_isUnreadCandidate)
-        .toList(growable: false);
-    final thresholdVisibleItems = scopedItems
-        .where((message) => thresholdIds.contains(message.stanzaID))
-        .toList(growable: false);
-    final thresholdVisibleUnreadCandidates = unreadCandidates
-        .where((message) => thresholdIds.contains(message.stanzaID))
-        .toList(growable: false);
+    final thresholdVisibleItems = <Message>[];
+    final thresholdVisibleUnreadCandidates = <Message>[];
+    for (final message in scopedItems) {
+      final unread = _isUnreadCandidate(message);
+      if (!thresholdIds.contains(message.stanzaID)) continue;
+      thresholdVisibleItems.add(message);
+      if (unread) thresholdVisibleUnreadCandidates.add(message);
+    }
     final shouldSendChatReadReceipts =
         !chat.isMessageRequest &&
         (chat.markerResponsive ?? _settingsSnapshot.chatReadReceipts);
@@ -992,7 +991,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         sendReadReceipts: shouldSendChatReadReceipts,
       );
       final xmppResult = await _messageService.markVisibleXmppMessagesDisplayed(
-        messages: thresholdVisibleUnreadCandidates,
+        messages: thresholdVisibleUnreadCandidates.toList(growable: false),
         chatId: chat.chatId,
         chatType: chat.type,
         markerPolicy: markerPolicy,
@@ -4697,11 +4696,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     for (final entry in projectionUpdates.entries) {
       final projection = entry.value;
       if (projection == null) {
-        final previous = _calendarAttachmentProjectionsByMetadataId[entry.key];
+        final previous = _calendarAttachmentProjectionsByMetadataId.remove(
+          entry.key,
+        );
         if (previous != null) {
           evictedProjections[entry.key] = previous;
         }
-        _calendarAttachmentProjectionsByMetadataId.remove(entry.key);
       } else {
         _calendarAttachmentProjectionsByMetadataId[entry.key] = projection;
       }
@@ -4756,6 +4756,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     Map<String, ({PseudoMessageType type, Map<String, dynamic> data})>?
     evictedProjectionsByMetadataId,
   }) {
+    if (_calendarAttachmentProjectionsByMetadataId.isEmpty &&
+        (evictedProjectionsByMetadataId == null ||
+            evictedProjectionsByMetadataId.isEmpty)) {
+      return List<Message>.of(messages, growable: false);
+    }
     return messages
         .map(
           (message) => _messageWithCalendarAttachmentProjection(
@@ -4818,8 +4823,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         );
       }
     }
+    if (evictedProjectionsByMetadataId == null ||
+        evictedProjectionsByMetadataId.isEmpty) {
+      return message;
+    }
     for (final metadataId in attachmentMetadataIds) {
-      final projection = evictedProjectionsByMetadataId?[metadataId];
+      final projection = evictedProjectionsByMetadataId[metadataId];
       if (projection != null &&
           message.pseudoMessageType == projection.type &&
           mapEquals(message.pseudoMessageData, projection.data)) {
@@ -4869,12 +4878,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           model.collection?.rawComponents.isNotEmpty == true) {
         return null;
       }
-      final tasks = model.tasks.values.toList(growable: false);
-      final dayEvents = model.dayEvents.values.toList(growable: false);
-      final criticalPaths = model.criticalPaths.values.toList(growable: false);
-      final overlays = model.availabilityOverlays.values.toList(
-        growable: false,
-      );
+      final tasks = model.tasks.values;
+      final dayEvents = model.dayEvents.values;
+      final criticalPaths = model.criticalPaths.values;
+      final overlays = model.availabilityOverlays.values;
       if (criticalPaths.length == 1 && dayEvents.isEmpty && overlays.isEmpty) {
         final path = criticalPaths.single;
         final pathTasks = path.orderedAvailableTasks(tasks);
@@ -5071,10 +5078,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   Future<void> _syncFileMetadataSubscriptions(Set<String> metadataIds) async {
     if (isClosed) return;
-    final normalizedIds = <String>{
-      for (final id in metadataIds)
-        if (id.trim().isNotEmpty) id.trim(),
-    };
+    final normalizedIds = <String>{};
+    for (final id in metadataIds) {
+      final trimmed = id.trim();
+      if (trimmed.isNotEmpty) normalizedIds.add(trimmed);
+    }
     final sameIds =
         normalizedIds.length == _trackedFileMetadataIds.length &&
         normalizedIds.containsAll(_trackedFileMetadataIds);
@@ -10720,27 +10728,25 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         blockedKeys.add(entry.key);
       }
     }
-    final filteredMessages = <Message>[];
-    if (blockedKeys.isNotEmpty) {
-      for (final entry in groupLeaderByMessageId.entries) {
-        if (blockedKeys.contains(entry.value)) {
-          blockedKeys.add(entry.key);
-        }
-      }
-    }
-    for (final message in messages) {
-      final key = _messageKey(message);
-      if (blockedKeys.contains(key)) {
-        continue;
-      }
-      filteredMessages.add(message);
-    }
     if (blockedKeys.isEmpty) {
       return (
         messages: messages,
         attachmentsByMessageId: attachmentsByMessageId,
         groupLeaderByMessageId: groupLeaderByMessageId,
       );
+    }
+    for (final entry in groupLeaderByMessageId.entries) {
+      if (blockedKeys.contains(entry.value)) {
+        blockedKeys.add(entry.key);
+      }
+    }
+    final filteredMessages = <Message>[];
+    for (final message in messages) {
+      final key = _messageKey(message);
+      if (blockedKeys.contains(key)) {
+        continue;
+      }
+      filteredMessages.add(message);
     }
     if (filteredMessages.length == messages.length) {
       return (

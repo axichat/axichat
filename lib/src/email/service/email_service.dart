@@ -2719,7 +2719,6 @@ class EmailService {
             await _ensureExistingHistoryImportJournal(
               scope: scope,
               accountId: createdAccountId,
-              resetProjection: true,
             );
             if (original != null) {
               await transport.setCoreConfig(
@@ -4135,10 +4134,7 @@ class EmailService {
             _activeCredentialScope == scope &&
             sameNormalizedAddressValue(_activeAccount?.address, selectedAddress)
         ? await _principalDeltaAccountId()
-        : await _ensureEmailAccountSession(
-            address: selectedAddress,
-            createIfMissing: true,
-          );
+        : await _ensureEmailAccountSession(address: selectedAddress);
     final storedProvisioned =
         (await _credentialStore.read(key: provisionedKey)) ==
         _credentialTrueValue;
@@ -4355,10 +4351,7 @@ class EmailService {
     return account;
   }
 
-  Future<int> _ensureEmailAccountSession({
-    required String address,
-    required bool createIfMissing,
-  }) async {
+  Future<int> _ensureEmailAccountSession({required String address}) async {
     final normalizedAddress = normalizedAddressValue(address);
     if (normalizedAddress == null) {
       throw const EmailProvisioningMissingAddressException();
@@ -4413,7 +4406,7 @@ class EmailService {
       return accountId;
     }
 
-    if (!createIfMissing || !_transport.accountsActive) {
+    if (!_transport.accountsActive) {
       throw const EmailProvisioningAccountUnavailableException();
     }
     final int deltaAccountId;
@@ -7590,7 +7583,6 @@ class EmailService {
     String source = 'explicit',
     bool force = false,
     int? accountId,
-    bool allowExistingHistoryImportProjection = false,
   }) async {
     final retryRecipientMetadata =
         source == 'explicit' ||
@@ -7624,8 +7616,6 @@ class EmailService {
       await _refreshChatlistSnapshotOnMain(
         accountId: accountId,
         retryRecipientMetadata: retryRecipientMetadata,
-        allowExistingHistoryImportProjection:
-            allowExistingHistoryImportProjection,
       );
       if (epoch != _deltaOperationQueueEpoch) return;
       await _retrySubmissionRecords(accountId: accountId);
@@ -8547,35 +8537,21 @@ class EmailService {
         accountId: accountId,
       );
 
-  Future<EmailHistoryImportJournal?> _ensureExistingHistoryImportJournal({
+  Future<void> _ensureExistingHistoryImportJournal({
     required String scope,
     required int accountId,
-    required bool resetProjection,
-    bool Function()? isStillRelevant,
   }) async {
     final existing = await _readExistingHistoryImportJournal(
       scope: scope,
       accountId: accountId,
     );
-    if (isStillRelevant?.call() == false) {
-      return null;
-    }
     if (existing != null) {
-      if (resetProjection ||
-          _shouldResetExistingHistoryImportJournalProjection(existing)) {
-        return _saveExistingHistoryImportJournal(
-          scope: scope,
-          accountId: accountId,
-          status: _existingHistoryImportJournalStatusImporting,
-          watermarkDeltaMsgId: existing.watermarkDeltaMsgId,
-          targetDeltaMsgId: existing.targetDeltaMsgId,
-          lastProjectedDeltaMsgId:
-              _existingHistoryImportProjectionStartDeltaMsgId,
-          fetchCompleted: resetProjection ? false : existing.fetchCompleted,
-          isStillRelevant: isStillRelevant,
-        );
-      }
-      return existing;
+      return _saveExistingHistoryImportJournal(
+        scope: scope,
+        accountId: accountId,
+        watermarkDeltaMsgId: existing.watermarkDeltaMsgId,
+        targetDeltaMsgId: existing.targetDeltaMsgId,
+      );
     }
     final watermarkDeltaMsgId = await _transport.maxMessageId(
       accountId: accountId,
@@ -8583,21 +8559,9 @@ class EmailService {
     return _saveExistingHistoryImportJournal(
       scope: scope,
       accountId: accountId,
-      status: _existingHistoryImportJournalStatusImporting,
       watermarkDeltaMsgId: watermarkDeltaMsgId,
       targetDeltaMsgId: watermarkDeltaMsgId,
-      lastProjectedDeltaMsgId: _existingHistoryImportProjectionStartDeltaMsgId,
-      fetchCompleted: false,
-      isStillRelevant: isStillRelevant,
     );
-  }
-
-  bool _shouldResetExistingHistoryImportJournalProjection(
-    EmailHistoryImportJournal journal,
-  ) {
-    return journal.watermarkDeltaMsgId >
-            _existingHistoryImportProjectionStartDeltaMsgId &&
-        journal.lastProjectedDeltaMsgId >= journal.watermarkDeltaMsgId;
   }
 
   Future<EmailHistoryImportJournal?> _readExistingHistoryImportJournal({
@@ -8619,24 +8583,14 @@ class EmailService {
     });
   }
 
-  Future<EmailHistoryImportJournal> _saveExistingHistoryImportJournal({
+  Future<void> _saveExistingHistoryImportJournal({
     required String scope,
     required int accountId,
-    required String status,
     required int watermarkDeltaMsgId,
     required int targetDeltaMsgId,
-    required int lastProjectedDeltaMsgId,
-    required bool fetchCompleted,
-    bool Function()? isStillRelevant,
   }) async {
     await _trackAppDatabaseOperation(() async {
-      if (isStillRelevant?.call() == false) {
-        return;
-      }
       final db = await _databaseBuilder();
-      if (isStillRelevant?.call() == false) {
-        return;
-      }
       final journalStore = db is EmailHistoryImportJournalStore
           ? db as EmailHistoryImportJournalStore
           : null;
@@ -8646,23 +8600,14 @@ class EmailService {
       await journalStore.saveEmailHistoryImportJournal(
         accountJid: scope,
         deltaAccountId: accountId,
-        status: status,
+        status: _existingHistoryImportJournalStatusImporting,
         watermarkDeltaMsgId: watermarkDeltaMsgId,
         targetDeltaMsgId: targetDeltaMsgId,
-        lastProjectedDeltaMsgId: lastProjectedDeltaMsgId,
-        fetchCompleted: fetchCompleted,
+        lastProjectedDeltaMsgId:
+            _existingHistoryImportProjectionStartDeltaMsgId,
+        fetchCompleted: false,
       );
     });
-    return EmailHistoryImportJournal(
-      accountJid: scope,
-      deltaAccountId: accountId,
-      status: status,
-      watermarkDeltaMsgId: watermarkDeltaMsgId,
-      targetDeltaMsgId: targetDeltaMsgId,
-      lastProjectedDeltaMsgId: lastProjectedDeltaMsgId,
-      fetchCompleted: fetchCompleted,
-      updatedAt: DateTime.timestamp(),
-    );
   }
 
   Future<void> _deleteExistingHistoryImportJournal({
@@ -9194,17 +9139,13 @@ class EmailService {
     );
   }
 
-  Future<bool> _bootstrapFromCoreOnMain({
-    required bool projectUnread,
-    bool includeMessages = false,
-  }) async {
+  Future<void> _bootstrapFromCoreOnMain({required bool projectUnread}) async {
     final epoch = _deltaOperationQueueEpoch;
     bool isCurrent() =>
         epoch == _deltaOperationQueueEpoch && _acceptsRuntimeWork;
     final accountIds = _usableDeltaAccountIds(await _transport.accountIds());
-    var didBootstrap = false;
     for (final accountId in accountIds) {
-      if (!isCurrent()) return false;
+      if (!isCurrent()) return;
       await _runLinkedAccountFailureIsolated(
         accountId: accountId,
         operation: 'bootstrap email from core',
@@ -9212,23 +9153,19 @@ class EmailService {
           await _transport.ensureAccountSession(accountId);
           final consumer = _deltaConsumerForAccount(accountId);
           if (!isCurrent()) return;
-          if (await consumer.bootstrapFromCore(
+          await consumer.bootstrapFromCore(
             isCurrent: isCurrent,
-            includeMessages: includeMessages,
+            includeMessages: false,
             projectUnread: projectUnread,
-          )) {
-            didBootstrap = true;
-          }
+          );
         },
       );
     }
-    return didBootstrap;
   }
 
   Future<void> _refreshChatlistSnapshotOnMain({
     int? accountId,
     bool retryRecipientMetadata = false,
-    bool allowExistingHistoryImportProjection = false,
   }) async {
     final epoch = _deltaOperationQueueEpoch;
     bool isCurrent() =>
@@ -9484,8 +9421,6 @@ class EmailService {
       includeNoticedUnread: includeNoticedUnread,
       isStillRelevant: isStillRelevant,
       reconcileProviderSpam: reconcileProviderSpam,
-      allowExistingHistoryImportProjection:
-          allowExistingHistoryImportProjection,
     );
     return _EmailFreshProjectionResult(
       freshIdCount: freshProjection.freshIdCount,
@@ -9616,7 +9551,6 @@ class EmailService {
     bool includeNoticedUnread = false,
     int? accountId,
     bool Function()? isStillRelevant,
-    bool allowExistingHistoryImportProjection = false,
     bool reconcileProviderSpam = false,
   }) async {
     bool cancelled() => isStillRelevant?.call() == false;
@@ -10339,6 +10273,29 @@ class EmailService {
     );
   }
 
+  Future<void> _sendEmailNotification({
+    required NotificationService notificationService,
+    required _EmailNotificationDelivery delivery,
+    required int epoch,
+  }) {
+    final target = delivery.target;
+    return notificationService.sendMessageNotification(
+      title: target.localizedTitle(_l10n),
+      body: delivery.body,
+      senderName: target.senderName,
+      senderKey: target.senderKey,
+      conversationTitle: target.conversationTitle,
+      sentAt: target.sentAt,
+      isGroupConversation: target.isGroupConversation,
+      ignoreChannelMute: target.ignoreChannelMute,
+      threadKey: target.threadKey,
+      isCurrent: () =>
+          _canProcessDeltaWork && epoch == _deltaOperationQueueEpoch,
+      showPreviewOverride: delivery.showPreview,
+      channel: MessageNotificationChannel.email,
+    );
+  }
+
   Future<void> _notifyIncoming({
     required int chatId,
     required int msgId,
@@ -10398,24 +10355,13 @@ class EmailService {
           !_canProcessDeltaWork) {
         return;
       }
-      final target = delivery.target;
-      await notificationService.sendMessageNotification(
-        title: target.localizedTitle(_l10n),
-        body: delivery.body,
-        senderName: target.senderName,
-        senderKey: target.senderKey,
-        conversationTitle: target.conversationTitle,
-        sentAt: target.sentAt,
-        isGroupConversation: target.isGroupConversation,
-        ignoreChannelMute: target.ignoreChannelMute,
-        threadKey: target.threadKey,
-        isCurrent: () =>
-            _canProcessDeltaWork && epoch == _deltaOperationQueueEpoch,
-        showPreviewOverride: delivery.showPreview,
-        channel: MessageNotificationChannel.email,
+      await _sendEmailNotification(
+        notificationService: notificationService,
+        delivery: delivery,
+        epoch: epoch,
       );
       _markEmailRfcGroupNotified(
-        message: target.message,
+        message: delivery.target.message,
         notifiedEmailRfcGroups: notifiedEmailRfcGroups,
       );
     } on Exception catch (error, stackTrace) {
@@ -10488,21 +10434,10 @@ class EmailService {
           !_canProcessDeltaWork) {
         return;
       }
-      final target = delivery.target;
-      await notificationService.sendMessageNotification(
-        title: target.localizedTitle(_l10n),
-        body: delivery.body,
-        senderName: target.senderName,
-        senderKey: target.senderKey,
-        conversationTitle: target.conversationTitle,
-        sentAt: target.sentAt,
-        isGroupConversation: target.isGroupConversation,
-        ignoreChannelMute: target.ignoreChannelMute,
-        threadKey: target.threadKey,
-        isCurrent: () =>
-            _canProcessDeltaWork && epoch == _deltaOperationQueueEpoch,
-        showPreviewOverride: delivery.showPreview,
-        channel: MessageNotificationChannel.email,
+      await _sendEmailNotification(
+        notificationService: notificationService,
+        delivery: delivery,
+        epoch: epoch,
       );
     } on Exception catch (error, stackTrace) {
       _log.warning(
@@ -10556,21 +10491,10 @@ class EmailService {
           !_canProcessDeltaWork) {
         return;
       }
-      final target = delivery.target;
-      await notificationService.sendMessageNotification(
-        title: target.localizedTitle(_l10n),
-        body: delivery.body,
-        senderName: target.senderName,
-        senderKey: target.senderKey,
-        conversationTitle: target.conversationTitle,
-        sentAt: target.sentAt,
-        isGroupConversation: target.isGroupConversation,
-        ignoreChannelMute: target.ignoreChannelMute,
-        threadKey: target.threadKey,
-        isCurrent: () =>
-            _canProcessDeltaWork && epoch == _deltaOperationQueueEpoch,
-        showPreviewOverride: delivery.showPreview,
-        channel: MessageNotificationChannel.email,
+      await _sendEmailNotification(
+        notificationService: notificationService,
+        delivery: delivery,
+        epoch: epoch,
       );
     } on Exception catch (error, stackTrace) {
       _log.warning(
@@ -11247,7 +11171,6 @@ class EmailService {
       scope: scope,
       databasePrefix: prefix,
       projectUnread: projectUnread,
-      includeMessages: false,
     );
   }
 
@@ -11255,7 +11178,6 @@ class EmailService {
     required String scope,
     required String databasePrefix,
     required bool projectUnread,
-    bool includeMessages = false,
   }) async {
     final bootstrapKey = _bootstrapKeyFor(
       scope: scope,
@@ -11276,8 +11198,6 @@ class EmailService {
       scope: scope,
       projectUnread: projectUnread,
       operationId: operationId,
-      bootstrapKey: bootstrapKey,
-      includeMessages: includeMessages,
     );
     _setBootstrapFutureForScope(scope, future);
     try {
@@ -11293,8 +11213,6 @@ class EmailService {
     required String scope,
     required bool projectUnread,
     required int operationId,
-    required RegisteredCredentialKey bootstrapKey,
-    required bool includeMessages,
   }) async {
     if (!_acceptsRuntimeWork) {
       return;
@@ -11306,17 +11224,7 @@ class EmailService {
       );
     }
     try {
-      final didBootstrap = await _bootstrapFromCoreOnMain(
-        includeMessages: includeMessages,
-        projectUnread: projectUnread,
-      );
-      if (operationId != _bootstrapOperationIdForScope(scope) ||
-          !_acceptsRuntimeWork) {
-        return;
-      }
-      if (didBootstrap && includeMessages) {
-        await _credentialStore.write(key: bootstrapKey, value: true.toString());
-      }
+      await _bootstrapFromCoreOnMain(projectUnread: projectUnread);
       if (operationId != _bootstrapOperationIdForScope(scope) ||
           !_acceptsRuntimeWork) {
         return;

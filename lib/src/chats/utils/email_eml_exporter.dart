@@ -457,7 +457,7 @@ Future<List<_EmailExportJob>> _emailExportJobsForMessages({
       ),
     );
   }
-  final refsByMessageId = <String, List<_EmailAttachmentRef>>{};
+  final attachmentIdsByMessageId = <String, List<String>>{};
   final metadataIds = <String>{};
   final attachmentsByGroup = <String, List<MessageAttachmentData>>{};
   for (final message in exportMessages) {
@@ -474,13 +474,13 @@ Future<List<_EmailExportJob>> _emailExportJobsForMessages({
           );
       attachmentsByGroup[transportGroupId] = messageAttachments;
     }
-    final refs = _attachmentRefsForMessage(
+    final attachmentIds = _attachmentIdsForMessage(
       message: message,
       attachments: messageAttachments,
     );
-    if (refs.isNotEmpty) {
-      refsByMessageId[message.stanzaID] = refs;
-      metadataIds.addAll(refs.map((ref) => ref.fileMetadataId));
+    if (attachmentIds.isNotEmpty) {
+      attachmentIdsByMessageId[message.stanzaID] = attachmentIds;
+      metadataIds.addAll(attachmentIds);
     }
   }
 
@@ -490,7 +490,7 @@ Future<List<_EmailExportJob>> _emailExportJobsForMessages({
   };
   final exportItems = _emailExportItemsForMessages(
     messages: exportMessages,
-    refsByMessageId: refsByMessageId,
+    attachmentIdsByMessageId: attachmentIdsByMessageId,
     renderedMessageIds: renderedMessageIds,
     renderedRfcEmailGroupKeys: renderedRfcEmailGroupKeys,
   );
@@ -499,7 +499,7 @@ Future<List<_EmailExportJob>> _emailExportJobsForMessages({
     final itemWarnings = <String>[];
     final attachments = await _attachmentsForExportItem(
       item: item,
-      refsByMessageId: refsByMessageId,
+      attachmentIdsByMessageId: attachmentIdsByMessageId,
       metadataById: metadataById,
       warnings: itemWarnings,
     );
@@ -530,7 +530,7 @@ int _countEmailExportItemsForMessages({
   }
   return _emailExportItemsForMessages(
     messages: exportMessages,
-    refsByMessageId: const <String, List<_EmailAttachmentRef>>{},
+    attachmentIdsByMessageId: const {},
     renderedMessageIds: renderedMessageIds,
     renderedRfcEmailGroupKeys: renderedRfcEmailGroupKeys,
   ).length;
@@ -622,16 +622,6 @@ class EmailEmlExportIncompleteException implements Exception {
       'EmailEmlExportIncompleteException: ${warnings.join(' ')}';
 }
 
-class _EmailAttachmentRef {
-  const _EmailAttachmentRef({
-    required this.fileMetadataId,
-    required this.sortOrder,
-  });
-
-  final String fileMetadataId;
-  final int sortOrder;
-}
-
 class _EmailExportItem {
   const _EmailExportItem({required this.messages});
 
@@ -693,17 +683,14 @@ List<Message> _messagesForEmailExport({
 
 List<_EmailExportItem> _emailExportItemsForMessages({
   required List<Message> messages,
-  required Map<String, List<_EmailAttachmentRef>> refsByMessageId,
+  required Map<String, List<String>> attachmentIdsByMessageId,
   required Set<String> renderedMessageIds,
   required Set<String> renderedRfcEmailGroupKeys,
 }) {
   final rfcEmailGroupsByMessageId = buildRfcEmailGroupsByMessageId(
     messages: messages,
     attachmentsForMessage: (message) =>
-        refsByMessageId[message.stanzaID]
-            ?.map((ref) => ref.fileMetadataId)
-            .toList(growable: false) ??
-        const <String>[],
+        attachmentIdsByMessageId[message.stanzaID] ?? const <String>[],
     bodyTextForMessage: (_) => '',
     requireMeaningfulBody: false,
   );
@@ -730,7 +717,7 @@ List<_EmailExportItem> _emailExportItemsForMessages({
   return items;
 }
 
-List<_EmailAttachmentRef> _attachmentRefsForMessage({
+List<String> _attachmentIdsForMessage({
   required Message message,
   required List<MessageAttachmentData> attachments,
 }) {
@@ -739,19 +726,12 @@ List<_EmailAttachmentRef> _attachmentRefsForMessage({
     if (fallbackId == null || fallbackId.isEmpty) {
       return const [];
     }
-    return <_EmailAttachmentRef>[
-      _EmailAttachmentRef(fileMetadataId: fallbackId, sortOrder: 0),
-    ];
+    return [fallbackId];
   }
   final ordered = attachments.toList(growable: false)
     ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
   return ordered
-      .map(
-        (attachment) => _EmailAttachmentRef(
-          fileMetadataId: attachment.fileMetadataId,
-          sortOrder: attachment.sortOrder,
-        ),
-      )
+      .map((attachment) => attachment.fileMetadataId)
       .toList(growable: false);
 }
 
@@ -814,14 +794,6 @@ Future<_EmailExportSource?> _loadEmailContentForExportItem({
     }
   }
 
-  for (final message in item.messages) {
-    final content =
-        contentByMessageId[message.stanzaID] ?? const EmailEmlContent();
-    final warning = _emailContentWarning(content);
-    if (warning != null && warningsAddedForMessageId.add(message.stanzaID)) {
-      addWarning(message, warning);
-    }
-  }
   final warningMessage = item.messages.first;
   if (!item.messages.any((message) {
     final content =
@@ -939,21 +911,21 @@ bool _hasCompleteEmailContentForExportItem({
 
 Future<List<FileMetadataData>> _attachmentsForExportItem({
   required _EmailExportItem item,
-  required Map<String, List<_EmailAttachmentRef>> refsByMessageId,
+  required Map<String, List<String>> attachmentIdsByMessageId,
   required Map<String, FileMetadataData> metadataById,
   required List<String> warnings,
 }) async {
   final attachments = <FileMetadataData>[];
   final seenMetadataIds = <String>{};
   for (final message in item.messages) {
-    for (final ref
-        in refsByMessageId[message.stanzaID] ?? const <_EmailAttachmentRef>[]) {
-      if (!seenMetadataIds.add(ref.fileMetadataId)) {
+    for (final metadataId
+        in attachmentIdsByMessageId[message.stanzaID] ?? const <String>[]) {
+      if (!seenMetadataIds.add(metadataId)) {
         continue;
       }
-      final metadata = metadataById[ref.fileMetadataId];
+      final metadata = metadataById[metadataId];
       if (metadata == null) {
-        warnings.add('Missing attachment metadata ${ref.fileMetadataId}.');
+        warnings.add('Missing attachment metadata $metadataId.');
         continue;
       }
       final path = metadata.path?.trim();
@@ -1179,28 +1151,28 @@ void _writeBlankLine(IOSink sink) {
 }
 
 void _writeBase64String(IOSink sink, String value) {
-  _writeWrappedBase64(sink, base64.encode(utf8.encode(value)));
+  final tail = _writeFullBase64Lines(sink, base64.encode(utf8.encode(value)));
+  if (tail.isNotEmpty) _writeLine(sink, tail);
 }
 
 Future<void> _writeBase64File(IOSink sink, File file) async {
   var pending = '';
   await for (final chunk in base64.encoder.bind(file.openRead())) {
-    pending += chunk;
-    while (pending.length >= 76) {
-      _writeLine(sink, pending.substring(0, 76));
-      pending = pending.substring(76);
-    }
+    pending = _writeFullBase64Lines(sink, pending + chunk);
   }
   if (pending.isNotEmpty) {
     _writeLine(sink, pending);
   }
 }
 
-void _writeWrappedBase64(IOSink sink, String value) {
-  for (var index = 0; index < value.length; index += 76) {
-    final end = index + 76 > value.length ? value.length : index + 76;
-    _writeLine(sink, value.substring(index, end));
+String _writeFullBase64Lines(IOSink sink, String value) {
+  const width = 76;
+  var offset = 0;
+  while (offset + width <= value.length) {
+    _writeLine(sink, value.substring(offset, offset + width));
+    offset += width;
   }
+  return value.substring(offset);
 }
 
 String? _resolvedPlainText(Message message, EmailEmlContent content) {

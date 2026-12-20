@@ -819,6 +819,10 @@ class ContactsCubit extends Cubit<ContactsState> {
       filtered = filtered.where((item) => _matchesQuery(item, criteria.query));
     }
     final sorted = filtered.toList();
+    final names = Map<ContactDirectoryEntry, String>.identity();
+    String sortName(ContactDirectoryEntry item) =>
+        names[item] ??= item.displayName.toLowerCase();
+
     sorted.sort((a, b) {
       final byDate = switch (criteria.sort) {
         ContactsSortOrder.alphabetical => 0,
@@ -832,9 +836,7 @@ class ContactsCubit extends Cubit<ContactsState> {
         ),
       };
       if (byDate != 0) return byDate;
-      final byName = a.displayName.toLowerCase().compareTo(
-        b.displayName.toLowerCase(),
-      );
+      final byName = sortName(a).compareTo(sortName(b));
       if (byName != 0) return byName;
       final byAddress = a.address.compareTo(b.address);
       if (byAddress != 0) return byAddress;

@@ -2,7 +2,7 @@ import 'package:axichat/src/common/ui/focus_extensions.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 
-class AxiSelectionArea extends StatefulWidget {
+class AxiSelectionArea extends StatelessWidget {
   const AxiSelectionArea({
     super.key,
     required this.child,
@@ -12,14 +12,41 @@ class AxiSelectionArea extends StatefulWidget {
 
   final Widget child;
   final ValueChanged<SelectedContent?>? onSelectionChanged;
-  final Widget Function(BuildContext, SelectableRegionState)?
-  contextMenuBuilder;
+  final SelectableRegionContextMenuBuilder? contextMenuBuilder;
 
   @override
-  State<AxiSelectionArea> createState() => _AxiSelectionAreaState();
+  Widget build(BuildContext context) {
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<SelectionRegistrarScope>();
+    if (scope != null &&
+        (scope.registrar == null ||
+            (onSelectionChanged == null && contextMenuBuilder == null))) {
+      return child;
+    }
+    return _ActiveSelectionArea(
+      onSelectionChanged: onSelectionChanged,
+      contextMenuBuilder: contextMenuBuilder,
+      child: child,
+    );
+  }
 }
 
-class _AxiSelectionAreaState extends State<AxiSelectionArea> {
+class _ActiveSelectionArea extends StatefulWidget {
+  const _ActiveSelectionArea({
+    required this.child,
+    required this.onSelectionChanged,
+    required this.contextMenuBuilder,
+  });
+
+  final Widget child;
+  final ValueChanged<SelectedContent?>? onSelectionChanged;
+  final SelectableRegionContextMenuBuilder? contextMenuBuilder;
+
+  @override
+  State<_ActiveSelectionArea> createState() => _ActiveSelectionAreaState();
+}
+
+class _ActiveSelectionAreaState extends State<_ActiveSelectionArea> {
   final FocusNode _focusNode = FocusNode(debugLabel: 'AxiSelectionArea');
 
   @override
@@ -37,10 +64,9 @@ class _AxiSelectionAreaState extends State<AxiSelectionArea> {
   }
 
   void _syncFocusAvailability() {
-    if (_focusNode.canRequestFocus !=
-        !FocusManager.instance.isTextInputFocused) {
-      _focusNode.canRequestFocus = !FocusManager.instance.isTextInputFocused;
-    }
+    final canRequestFocus = !FocusManager.instance.isTextInputFocused;
+    if (_focusNode.canRequestFocus == canRequestFocus) return;
+    _focusNode.canRequestFocus = canRequestFocus;
   }
 
   void _selectionChanged(SelectedContent? content) {
@@ -53,14 +79,6 @@ class _AxiSelectionAreaState extends State<AxiSelectionArea> {
 
   @override
   Widget build(BuildContext context) {
-    final scope = context
-        .dependOnInheritedWidgetOfExactType<SelectionRegistrarScope>();
-    if (scope != null &&
-        (scope.registrar == null ||
-            (widget.onSelectionChanged == null &&
-                widget.contextMenuBuilder == null))) {
-      return widget.child;
-    }
     return SelectionArea(
       focusNode: _focusNode,
       onSelectionChanged: _selectionChanged,

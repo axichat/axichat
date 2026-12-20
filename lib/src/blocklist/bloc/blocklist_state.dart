@@ -137,6 +137,7 @@ final class BlocklistTarget extends Equatable {
       };
 
   BlocklistEntry? coveringEntry(Iterable<BlocklistEntry> entries) {
+    late final xmppRules = matchingXmppBlockRules(address);
     for (final entry in entries) {
       if (transport != entry.transport) continue;
       if (transport.isEmail) {
@@ -146,9 +147,7 @@ final class BlocklistTarget extends Equatable {
           return entry;
         }
       } else if (sameBareAddress(xmppAccountJid, entry.accountJid) &&
-          matchingXmppBlockRules(
-            address,
-          ).contains(normalizedBlockJid(entry.address)?.toString())) {
+          xmppRules.contains(normalizedBlockJid(entry.address)?.toString())) {
         return entry;
       }
     }

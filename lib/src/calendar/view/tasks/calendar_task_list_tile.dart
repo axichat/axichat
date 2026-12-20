@@ -19,7 +19,6 @@ class CalendarTaskListTile extends StatelessWidget {
     this.metadata,
     this.trailing,
     this.onToggleCompletion,
-    this.fillWidth = true,
     this.compact = false,
   });
 
@@ -28,7 +27,6 @@ class CalendarTaskListTile extends StatelessWidget {
   final Widget? metadata;
   final Widget? trailing;
   final ValueChanged<bool>? onToggleCompletion;
-  final bool fillWidth;
   final bool compact;
 
   @override
@@ -44,10 +42,8 @@ class CalendarTaskListTile extends StatelessWidget {
         crossAxisAlignment: .start,
         children: [
           Row(
-            mainAxisSize: fillWidth ? MainAxisSize.max : MainAxisSize.min,
             children: [
-              Flexible(
-                fit: fillWidth ? FlexFit.tight : FlexFit.loose,
+              Expanded(
                 child: Column(
                   crossAxisAlignment: .start,
                   children: [

@@ -503,15 +503,6 @@ class _ChatScaffoldBody extends StatelessWidget {
         final messageById = loadingMessages
             ? const <String, Message>{}
             : owner._cachedMessageById;
-        const emptyAttachments = <String>[];
-
-        String messageKey(Message message) => message.stanzaID;
-
-        List<String> attachmentsForMessage(Message message) {
-          final key = messageKey(message);
-          return attachmentsByMessageId[key] ?? emptyAttachments;
-        }
-
         final filteredItems = loadingMessages
             ? const <Message>[]
             : owner._cachedFilteredItems;
@@ -634,7 +625,9 @@ class _ChatScaffoldBody extends StatelessWidget {
                 supportsMarkers: supportsMarkers,
                 supportsReceipts: supportsReceipts,
                 metadataFor: (id) => state.fileMetadataById[id],
-                attachmentsForMessage: attachmentsForMessage,
+                attachmentsForMessage: (message) =>
+                    attachmentsByMessageId[message.stanzaID] ??
+                    const <String>[],
                 meetingMailboxForAttachment: meetingAttachments.isEmpty
                     ? null
                     : (message, attachmentId) =>
@@ -701,20 +694,18 @@ class _ChatScaffoldBody extends StatelessWidget {
                   0.0,
                   rawContentWidth - (messageListHorizontalPadding * 2),
                 );
-                final isCompact = availableWidth < smallScreen;
                 final pinnedPanelMaxHeight = math.max(
                   pinnedPanelMinHeight,
                   constraints.maxHeight - owner._bottomSectionHeight,
                 );
-                final pinnedMessageIds = state.pinnedMessages
-                    .map((item) => item.message?.stanzaID)
-                    .nonNulls
-                    .toSet();
-                final selfPinnedMessageIds = state.pinnedMessages
-                    .where((item) => item.pinnedBySelf)
-                    .map((item) => item.message?.stanzaID)
-                    .nonNulls
-                    .toSet();
+                final pinnedMessageIds = <String>{};
+                final selfPinnedMessageIds = <String>{};
+                for (final item in state.pinnedMessages) {
+                  final id = item.message?.stanzaID;
+                  if (id == null) continue;
+                  pinnedMessageIds.add(id);
+                  if (item.pinnedBySelf) selfPinnedMessageIds.add(id);
+                }
                 final canClearAnyPins =
                     isGroupChat && (state.roomState?.canManagePins ?? false);
                 final importantMessageIds = loadingMessages
@@ -768,8 +759,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                     owner._clearMultiSelection();
                   });
                 }
-                const compactBubbleWidthFraction = 0.8;
-                const regularBubbleWidthFraction = 0.8;
+                const bubbleWidthFraction = 0.8;
                 const selectionExtrasPreferredMaxWidth = 500.0;
                 final selectionCutoutDepth = spacing.m;
                 final selectionOuterInset =
@@ -777,10 +767,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                     (SelectionIndicator.size(context) / 2);
                 final messageRowAvatarReservation = spacing.l;
                 final baseBubbleMaxWidth = math.min(
-                  availableWidth *
-                      (isCompact
-                          ? compactBubbleWidthFraction
-                          : regularBubbleWidthFraction),
+                  availableWidth * bubbleWidthFraction,
                   EnvScope.of(context).isDesktopPlatform
                       ? context.sizing.chatMessageMaxWidth
                       : availableWidth,

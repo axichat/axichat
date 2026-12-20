@@ -7445,33 +7445,23 @@ class _ChatState extends State<_ChatSession> {
       }
     }
     final activeItems = searchFiltering ? searchResults : items;
-    bool isGroupedNonLeader(Message message) {
-      final messageId = message.stanzaID;
-      final leaderId = groupLeaderByMessageId[messageId];
-      return leaderId != null && leaderId != messageId;
-    }
-
-    final displayItems = activeItems
-        .where((message) => !isGroupedNonLeader(message))
-        .toList(growable: false);
-    const emptyAttachments = <String>[];
-    String messageKey(Message message) => message.stanzaID;
-    List<String> attachmentsForMessage(Message message) {
-      return attachmentsByMessageId[messageKey(message)] ?? emptyAttachments;
-    }
-
-    final filteredItems = displayItems
+    final filteredItems = activeItems
         .where((message) {
+          final messageId = message.stanzaID;
+          final leaderId = groupLeaderByMessageId[messageId];
+          if (leaderId != null && leaderId != messageId) {
+            return false;
+          }
           final hasHtml = message.normalizedHtmlBody?.isNotEmpty == true;
           final hasSubject = message.subject?.trim().isNotEmpty == true;
           final deltaMessageId = message.deltaMsgId;
-          final attachments = attachmentsForMessage(message);
+          final attachments = attachmentsByMessageId[messageId];
           return message.body != null ||
               hasSubject ||
               hasHtml ||
               (deltaMessageId != null && deltaMessageId > 0) ||
               message.error.isNotNone ||
-              attachments.isNotEmpty;
+              attachments?.isNotEmpty == true;
         })
         .toList(growable: false);
     _cachedItems = items;
@@ -9460,17 +9450,24 @@ class _ChatState extends State<_ChatSession> {
   }
 
   void _reconcilePendingReactionPreviews(Iterable<Message> messages) {
-    final availableIds = messages.map((message) => message.stanzaID).toSet();
+    if (_pendingReactionPreviewsByMessageId.isEmpty) {
+      return;
+    }
+    final firstById = <String, Message>{};
+    for (final message in messages) {
+      final id = message.stanzaID;
+      if (!_pendingReactionPreviewsByMessageId.containsKey(id)) {
+        continue;
+      }
+      firstById[id] ??= message;
+      if (firstById.length == _pendingReactionPreviewsByMessageId.length) {
+        break;
+      }
+    }
     _pendingReactionPreviewsByMessageId.removeWhere((id, pending) {
-      if (!availableIds.contains(id)) {
-        return true;
-      }
-      for (final message in messages) {
-        if (message.stanzaID == id) {
-          return !listEquals(pending.base, message.reactionsPreview);
-        }
-      }
-      return true;
+      final message = firstById[id];
+      return message == null ||
+          !listEquals(pending.base, message.reactionsPreview);
     });
   }
 

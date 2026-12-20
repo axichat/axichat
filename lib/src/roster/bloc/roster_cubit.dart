@@ -251,7 +251,7 @@ class RosterCubit extends Cubit<RosterState> with BlocCache<RosterState> {
     );
   }
 
-  List<RosterItem> _applyRosterCriteria(
+  Iterable<RosterItem> _applyRosterCriteria(
     List<RosterItem> items,
     RosterViewCriteria criteria,
   ) {
@@ -261,18 +261,10 @@ class RosterCubit extends Cubit<RosterState> with BlocCache<RosterState> {
       filtered = filtered.where((item) => _matchesRosterQuery(item, criteria));
     }
 
-    final sorted = filtered.toList();
-    sorted.sort(
-      (a, b) => criteria.sort.isNewestFirst
-          ? a.displayTitle.toLowerCase().compareTo(b.displayTitle.toLowerCase())
-          : b.displayTitle.toLowerCase().compareTo(
-              a.displayTitle.toLowerCase(),
-            ),
-    );
-    return sorted;
+    return _sortedByTitle(filtered, criteria.sort, (item) => item.displayTitle);
   }
 
-  List<Invite> _applyInviteCriteria(
+  Iterable<Invite> _applyInviteCriteria(
     List<Invite> invites,
     RosterViewCriteria criteria,
   ) {
@@ -285,13 +277,22 @@ class RosterCubit extends Cubit<RosterState> with BlocCache<RosterState> {
         (invite) => _matchesInviteQuery(invite, criteria),
       );
     }
-    final sorted = filtered.toList();
-    sorted.sort(
-      (a, b) => criteria.sort.isNewestFirst
-          ? a.title.toLowerCase().compareTo(b.title.toLowerCase())
-          : b.title.toLowerCase().compareTo(a.title.toLowerCase()),
+    return _sortedByTitle(filtered, criteria.sort, (invite) => invite.title);
+  }
+
+  Iterable<T> _sortedByTitle<T>(
+    Iterable<T> items,
+    SearchSortOrder sort,
+    String Function(T) title,
+  ) {
+    final rows = [
+      for (final item in items) (item: item, key: title(item).toLowerCase()),
+    ];
+    rows.sort(
+      (a, b) =>
+          sort.isNewestFirst ? a.key.compareTo(b.key) : b.key.compareTo(a.key),
     );
-    return sorted;
+    return rows.map((row) => row.item);
   }
 
   bool _matchesRosterQuery(RosterItem item, RosterViewCriteria criteria) {

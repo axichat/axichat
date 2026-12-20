@@ -456,6 +456,16 @@ class MeetingDetails {
           ..sort(_compareMeetingProtocolOrder);
     final cancellation = fullCancellations.lastOrNull;
 
+    Map<String, int> indexParticipants() {
+      final indexes = <String, int>{};
+      for (var i = 0; i < participants.length; i++) {
+        final key = normalizedAddressKey(participants[i].address);
+        if (key != null) indexes[key] ??= i;
+      }
+      return indexes;
+    }
+
+    late final participantIndexes = indexParticipants();
     final repliesByAddress = <String, MeetingMessage>{};
     MeetingMessage? latestLocalReply;
     for (final MeetingMessage message in organizerHistory) {
@@ -466,14 +476,13 @@ class MeetingDetails {
           status == null ||
           message.sequence != appliedRequest.sequence ||
           message.authoredLocally != role.canRespond ||
-          (!status.isAccepted && !status.isTentative && !status.isDeclined) ||
-          !participants.any(
-            (participant) =>
-                sameBareAddress(participant.address, attendee.address),
-          )) {
+          (!status.isAccepted && !status.isTentative && !status.isDeclined)) {
         continue;
       }
-      final address = normalizedAddressKeyOrEmpty(attendee.address);
+      final address = normalizedAddressKey(attendee.address);
+      if (address == null || !participantIndexes.containsKey(address)) {
+        continue;
+      }
       if (role.canRespond &&
           sameBareAddress(address, appliedRequest.localAccountAddress)) {
         final previousLocalReply = latestLocalReply;
@@ -495,17 +504,15 @@ class MeetingDetails {
     for (final MapEntry<String, MeetingMessage> entry
         in repliesByAddress.entries) {
       final reply = entry.value.replyingAttendee!;
-      final participantIndex = participants.indexWhere(
-        (participant) => sameBareAddress(participant.address, entry.key),
-      );
-      if (participantIndex < 0) {
+      final participantIndex =
+          participantIndexes[normalizedAddressKey(entry.key)];
+      if (participantIndex == null) {
         continue;
       }
-      participants = List<CalendarAttendee>.of(participants)
-        ..[participantIndex] = participants[participantIndex].copyWith(
-          status: reply.status,
-          rsvp: false,
-        );
+      participants[participantIndex] = participants[participantIndex].copyWith(
+        status: reply.status,
+        rsvp: false,
+      );
       if (role.canRespond &&
           sameBareAddress(entry.key, appliedRequest.localAccountAddress)) {
         responseStatus = reply.status;

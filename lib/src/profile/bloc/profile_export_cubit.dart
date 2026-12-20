@@ -319,8 +319,7 @@ class ProfileExportCubit extends Cubit<ProfileExportState> {
               transport: transport,
             ),
           )
-          .where((entry) => entry.address.isNotEmpty)
-          .toList(growable: false),
+          .where((entry) => entry.address.isNotEmpty),
     );
     if (contacts.isEmpty) {
       return ProfileExportResult.empty(kind: kind);
@@ -341,14 +340,16 @@ class ProfileExportCubit extends Cubit<ProfileExportState> {
     );
   }
 
-  List<ContactExportEntry> _sortedContacts(List<ContactExportEntry> contacts) =>
-      contacts.toList()..sort((a, b) {
-        final aKey = (a.displayName?.isNotEmpty == true)
-            ? a.displayName!.toLowerCase()
-            : a.address.toLowerCase();
-        final bKey = (b.displayName?.isNotEmpty == true)
-            ? b.displayName!.toLowerCase()
-            : b.address.toLowerCase();
-        return aKey.compareTo(bKey);
-      });
+  List<ContactExportEntry> _sortedContacts(
+    Iterable<ContactExportEntry> contacts,
+  ) {
+    final keys = Map<ContactExportEntry, String>.identity();
+    String key(ContactExportEntry entry) => keys[entry] ??=
+        (entry.displayName?.isNotEmpty == true
+                ? entry.displayName!
+                : entry.address)
+            .toLowerCase();
+
+    return contacts.toList()..sort((a, b) => key(a).compareTo(key(b)));
+  }
 }

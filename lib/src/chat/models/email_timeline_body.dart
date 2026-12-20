@@ -936,9 +936,7 @@ final class EmailTimelineBody {
       if (text.trim().isEmpty) {
         final offset = htmlText?.offsets[node];
         if (offset == null) continue;
-        final nextWord = htmlWords.indexWhere(
-          (word) => word.start >= offset.end,
-        );
+        final nextWord = _firstWordAtOrAfter(htmlWords, offset.end);
         if (nextWord <= 0 || !plainGaps.contains(nextWord)) {
           continue;
         }
@@ -976,6 +974,20 @@ final class EmailTimelineBody {
     return preserveDocument
         ? HtmlContentCodec.serializeHtml(document)
         : body.innerHtml;
+  }
+
+  static int _firstWordAtOrAfter(List<RegExpMatch> words, int offset) {
+    var low = 0;
+    var high = words.length;
+    while (low < high) {
+      final middle = low + ((high - low) ~/ 2);
+      if (words[middle].start < offset) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    return low == words.length ? -1 : low;
   }
 
   static String _restoreParagraphGaps(String original, String spaced) {
@@ -1035,7 +1047,6 @@ final class EmailTimelineBody {
       ));
     }
     if (attributions.isEmpty) return ranges;
-    ranges.sort((a, b) => a.start.compareTo(b.start));
     final result = <({int start, int end})>[];
     var attributionIndex = 0;
     for (final range in ranges) {

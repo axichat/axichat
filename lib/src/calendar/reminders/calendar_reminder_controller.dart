@@ -57,7 +57,20 @@ final class _CalendarAlert implements Comparable<_CalendarAlert> {
   final CalendarReminderSource source;
   final ScheduledReminder reminder;
   late final int id = reminder.notificationIdFor(source.sourceId);
+  late final int legacyId = reminder.legacyNotificationId;
   late final String payload = reminder.payloadFor(source.sourceId);
+
+  static Map<String, List<_CalendarAlert>> indexByPayload(
+    Iterable<_CalendarAlert> schedules, {
+    required bool legacy,
+  }) {
+    final index = <String, List<_CalendarAlert>>{};
+    for (final schedule in schedules) {
+      final key = legacy ? schedule.reminder.legacyPayload : schedule.payload;
+      index.putIfAbsent(key, () => <_CalendarAlert>[]).add(schedule);
+    }
+    return index;
+  }
 
   @override
   int compareTo(_CalendarAlert other) {
@@ -243,17 +256,25 @@ class CalendarReminderController {
     final unloadedGuestIds = <int>[];
     final adoptedIds = <int, int>{};
     final protectedSchedules = <int>{};
+    late final legacySchedules = _CalendarAlert.indexByPayload(
+      schedules,
+      legacy: true,
+    );
+    final schedulesBySource =
+        Map<
+          CalendarReminderSource,
+          Map<String, List<_CalendarAlert>>
+        >.identity();
     final chatPrefix = '$authStoragePrefix:$chatCalendarStorageIdPrefix';
     var reserved = 0;
     for (final notification in pending) {
       if (ScheduledReminder.isLegacyPayload(notification.payload)) {
-        final matches = schedules
-            .where(
-              (schedule) =>
-                  schedule.reminder.legacyPayload == notification.payload &&
-                  schedule.reminder.legacyNotificationId == notification.id,
-            )
-            .toList();
+        final matches = [
+          for (final schedule
+              in legacySchedules[notification.payload] ??
+                  const <_CalendarAlert>[])
+            if (schedule.legacyId == notification.id) schedule,
+        ];
         if (matches.length == 1 &&
             sources.any(
               (source) =>
@@ -281,11 +302,17 @@ class CalendarReminderController {
       final source = _sourceForPayload(notification.payload, id);
       if (source != null && source._snapshot != null) {
         managedIds.add(notification.id);
-        for (final schedule in schedules) {
-          if (identical(schedule.source, source) &&
-              schedule.payload == notification.payload &&
-              schedule.id != notification.id &&
-              schedule.reminder.legacyNotificationId == notification.id) {
+        final byPayload = schedulesBySource.putIfAbsent(
+          source,
+          () => _CalendarAlert.indexByPayload(
+            schedules.where((schedule) => identical(schedule.source, source)),
+            legacy: false,
+          ),
+        );
+        for (final schedule
+            in byPayload[notification.payload] ?? const <_CalendarAlert>[]) {
+          if (schedule.id != notification.id &&
+              schedule.legacyId == notification.id) {
             adoptedIds[schedule.id] = notification.id;
           }
         }
@@ -326,9 +353,10 @@ class CalendarReminderController {
       final retainedPayloads = {
         for (final schedule in schedules) schedule.payload,
       };
+      final adoptedNotificationIds = adoptedIds.values.toSet();
       for (final notification in pending) {
         if (managedIds.contains(notification.id) &&
-            !adoptedIds.containsValue(notification.id) &&
+            !adoptedNotificationIds.contains(notification.id) &&
             !retainedPayloads.contains(notification.payload)) {
           await _notificationService.cancelNotification(notification.id);
         }
@@ -341,10 +369,14 @@ class CalendarReminderController {
       for (final PendingNotificationReference notification in pending)
         notification.id: notification,
     };
+    late final platformPayloads = {
+      for (final notification in pending)
+        if (notification.platformScheduled) notification.payload,
+    };
+    managedIds.addAll(unloadedGuestIds);
     final obsolete = {
       for (final notification in pending)
-        if ((managedIds.contains(notification.id) ||
-                unloadedGuestIds.contains(notification.id)) &&
+        if (managedIds.contains(notification.id) &&
             !retainedGuestIds.contains(notification.id) &&
             !desired.containsKey(notification.id))
           notification.id: notification,
@@ -353,6 +385,23 @@ class CalendarReminderController {
       for (final schedule in desired.values) schedule.payload,
     };
     final incompletePayloads = <String>{};
+    PendingNotificationReference? replacementFor(String payload) {
+      PendingNotificationReference? samePayload;
+      PendingNotificationReference? other;
+      for (final notification in obsolete.values) {
+        if (incompletePayloads.contains(notification.payload)) continue;
+        if (notification.payload == payload) {
+          if (samePayload == null || notification.id < samePayload.id) {
+            samePayload = notification;
+          }
+        } else if (!desiredPayloads.contains(notification.payload) &&
+            (other == null || notification.id < other.id)) {
+          other = notification;
+        }
+      }
+      return samePayload ?? other;
+    }
+
     for (final entry in desired.entries) {
       final source = entry.value.source;
       if (!_registered(source)) return;
@@ -390,11 +439,7 @@ class CalendarReminderController {
           preservePlatformSchedule:
               exact &&
               (existing?.platformScheduled == true ||
-                  pending.any(
-                    (notification) =>
-                        notification.platformScheduled &&
-                        notification.payload == payload,
-                  )),
+                  platformPayloads.contains(payload)),
         );
       } on PlatformException catch (error, stack) {
         _log.warning('Unable to schedule reminder.', error, stack);
@@ -410,26 +455,8 @@ class CalendarReminderController {
         issues[source] = ReminderAlertIssue.unavailable;
         incompletePayloads.add(payload);
       } else if (existing == null && obsolete.isNotEmpty) {
-        final replacements =
-            obsolete.values
-                .where(
-                  (notification) =>
-                      !incompletePayloads.contains(notification.payload) &&
-                      (notification.payload == payload ||
-                          !desiredPayloads.contains(notification.payload)),
-                )
-                .toList()
-              ..sort((first, second) {
-                if (first.payload == payload && second.payload != payload) {
-                  return -1;
-                }
-                if (second.payload == payload && first.payload != payload) {
-                  return 1;
-                }
-                return first.id.compareTo(second.id);
-              });
-        if (replacements.isNotEmpty) {
-          final retired = replacements.first;
+        final retired = replacementFor(payload);
+        if (retired != null) {
           await _notificationService.cancelNotification(retired.id);
           obsolete.remove(retired.id);
         }

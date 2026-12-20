@@ -9,8 +9,6 @@ final _directedPresenceTargetsKey = XmppStateStore.registerKey(
 );
 
 mixin PresenceService on XmppBase, BaseStreamService, BlockingService {
-  final Map<String, Map<String, String>> _presenceStatuses = {};
-
   @override
   List<mox.XmppManagerBase> get featureManagers => <mox.XmppManagerBase>[
     ...super.featureManagers,
@@ -101,12 +99,6 @@ mixin PresenceService on XmppBase, BaseStreamService, BlockingService {
       for (final entry in statuses.entries)
         if (entry.value.trim().isNotEmpty) entry.key: entry.value.trim(),
     };
-
-    if (sanitized.isEmpty) {
-      _presenceStatuses.remove(jid);
-    } else {
-      _presenceStatuses[jid] = Map.unmodifiable(sanitized);
-    }
 
     await _dbOp<XmppStateStore>((ss) async {
       final current =
