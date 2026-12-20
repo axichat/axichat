@@ -214,8 +214,9 @@ final class SaslScramNegotiator extends AxiScramNegotiator {
     final nonce = clientNonce;
     final error = await super._verifyServer(data, namespace);
     if (error != null) return error;
-    if (nonce == null || nonce != clientNonce)
+    if (nonce == null || nonce != clientNonce) {
       return InvalidScramChallengeError();
+    }
     final binding = _pendingLegacyBinding;
     if (binding != null) {
       final save = _saveLegacyBinding;

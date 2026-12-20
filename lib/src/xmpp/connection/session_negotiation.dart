@@ -225,8 +225,9 @@ final class XmppResourceNegotiator extends mox.ResourceBindingNegotiator {
         echo.xmlns != mox.bindXmlns) {
       return false;
     }
-    if (resource == null)
+    if (resource == null) {
       return echo.children.isEmpty && echo.innerText().isEmpty;
+    }
     final requested = echo.children.singleOrNull;
     return requested != null &&
         requested.tag == 'resource' &&
@@ -458,8 +459,9 @@ final class AxiSasl2Negotiator extends mox.Sasl2Negotiator {
               .whereType<AxiScramNegotiator>()
               .where((item) => item.pickedForSasl2)
               .singleOrNull;
-      if (scram == null)
+      if (scram == null) {
         return moxlib.Result(mox.InvalidServerSignatureError());
+      }
       final error = await scram._verifyServer(
         nonza.findTags('additional-data').singleOrNull,
         mox.sasl2Xmlns,
@@ -492,8 +494,9 @@ final class AxiSasl2Negotiator extends mox.Sasl2Negotiator {
       if (error != null) return moxlib.Result(error);
     }
     if (resumed.isNotEmpty) {
-      if (binding._bound == null)
+      if (binding._bound == null) {
         return moxlib.Result(_XmppSessionIdentityError());
+      }
       return const moxlib.Result(mox.NegotiatorState.skipRest);
     }
     _phase = _Sasl2Phase.awaitingFeatures;
