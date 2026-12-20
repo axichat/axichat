@@ -120,6 +120,9 @@ class MessageCollections extends Table {
   name: 'idx_message_collection_memberships_delta',
   columns: {#deltaAccountId, #deltaMsgId},
 )
+@TableIndex.sql(
+  'CREATE INDEX idx_active_message_folder_ref ON message_collection_memberships(chat_id, message_reference_id, collection_id) WHERE active = 1',
+)
 class MessageCollectionMemberships extends Table {
   TextColumn get collectionId => text()();
 

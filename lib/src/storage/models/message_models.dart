@@ -2475,6 +2475,9 @@ class _ParsedInvite {
   columns: {#deltaAccountId, #deltaMsgId},
   unique: true,
 )
+@TableIndex.sql(
+  'CREATE INDEX idx_messages_unread_folder ON messages(chat_jid, stanza_i_d) WHERE displayed = 0',
+)
 class Messages extends Table {
   static const timestampMicrosSql =
       "CAST(strftime('%s', substr(timestamp, 1, 19) || "

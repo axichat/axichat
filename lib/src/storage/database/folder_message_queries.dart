@@ -81,26 +81,21 @@ mixin _FolderMessageQueries on _$XmppDrift, _EmailRecipientQueries {
         requestPlacements =
         const {},
   }) {
-    final collectionId = messageCollections.id;
-    final explicit = _hasExplicitFolderMembership(
-      collectionId,
-      activeOnly: true,
+    final rule = _folderRulePredicate(
+      unknownSenderPolicy: unknownSenderPolicy,
+      ownedSenderAddresses: ownedSenderAddresses,
+      requestPlacements: requestPlacements,
     );
     final group = chats.type.equals(ChatType.groupChat.index);
     final bodyPrefix = CustomExpression<String>(
       'substr(ltrim(messages.body, ${ChatsAccessor._trimCharacters}), '
       '1, ${multiDeviceSyncBodyPrefix.length})',
     );
-    final visibleRecipient = _recipientMessageVisible(
-      unknownSenderPolicy: unknownSenderPolicy,
-      ownedSenderAddresses: ownedSenderAddresses,
-      requestPlacements: requestPlacements,
-    );
     final count = FunctionCallExpression<String>(_folderUnreadKeyFunction, [
       chats.accountJid,
       chats.peerJid,
       group,
-      explicit,
+      const CustomExpression<bool>('hits.manual'),
       messages.timestamp.isNotNull(),
       messages.chatId,
       messages.stanzaID,
@@ -115,44 +110,86 @@ mixin _FolderMessageQueries on _$XmppDrift, _EmailRecipientQueries {
       messages.subject,
       bodyPrefix,
     ]).count(distinct: true);
-    final query =
-        selectOnly(messages).join([
-            innerJoin(
-              chats,
-              chats.chatId.equalsExp(messages.chatId),
-              useColumns: false,
-            ),
-            innerJoin(
-              messageCollections,
-              messageCollections.active.equals(true),
-              useColumns: false,
-            ),
-          ])
-          ..addColumns([collectionId, count])
-          ..groupBy([collectionId])
-          ..where(
-            messages.displayed.equals(false) &
-                messages.retracted.equals(false) &
-                messages.providerSpam.equals(false) &
-                chats.provisional.equals(false) &
-                chats.hidden.equals(false) &
-                chats.spam.equals(false) &
-                chats.archived.equals(false) &
-                (explicit |
-                    (group.not() & _contactRuleMembership(collectionId)) |
-                    (_matchesRecipientHeader(collectionId) & visibleRecipient)),
-          );
-    return query
-        .watch()
-        .map((rows) {
-          return Map<String, int>.unmodifiable({
-            for (final row in rows)
-              if (row.read(count)! > 0)
-                row.read(collectionId)!: row.read(count)!,
-          });
-        })
-        .distinct(mapEquals);
+    final countContext = GenerationContext.fromDb(this)
+      ..hasMultipleTables = true;
+    count.writeInto(countContext);
+    final ruleContext = GenerationContext.fromDb(this)
+      ..hasMultipleTables = true;
+    rule.writeInto(ruleContext);
+    final query = customSelect(
+      '''
+WITH hits(folder, message_row, manual) AS (
+  SELECT m.collection_id, messages.rowid, 1
+  FROM messages CROSS JOIN message_collection_memberships m
+  WHERE messages.displayed = 0 AND m.active = 1 AND m.chat_id = messages.chat_jid
+    AND m.message_reference_id IN (messages.stanza_i_d, messages.origin_i_d, messages.muc_stanza_id)
+  UNION ALL
+  SELECT m.collection_id, messages.rowid, 1
+  FROM messages CROSS JOIN message_collection_memberships m
+  WHERE messages.displayed = 0 AND m.active = 1 AND m.chat_id = messages.chat_jid
+    AND m.delta_account_id = messages.delta_account_id AND m.delta_msg_id = messages.delta_msg_id
+  UNION ALL
+  SELECT c.folder_collection_id, messages.rowid, 0
+  FROM chats JOIN private_contact_records c
+    ON c.address_key IN (LOWER(chats.peer_jid), LOWER(chats.email_address))
+  CROSS JOIN messages
+  WHERE c.active = 1 AND c.folder_collection_id IS NOT NULL AND chats.type != ?
+    AND messages.chat_jid = chats.jid AND messages.displayed = 0
+  UNION ALL
+  SELECT recipient_folder_rules.collection_id, messages.rowid, 0
+  FROM messages CROSS JOIN email_recipients CROSS JOIN recipient_folder_rule_addresses
+    CROSS JOIN recipient_folder_rules CROSS JOIN chats
+  WHERE messages.displayed = 0 AND email_recipients.chat_id = messages.chat_jid
+    AND email_recipients.message_id = messages.stanza_i_d AND chats.jid = messages.chat_jid
+    -- Build the recipient-only keys once. A mailbox shared by many From+To
+    -- rules should not probe all of them for every incoming To/Cc header.
+    AND (email_recipients.kind = ${EmailRecipientKind.from.index} OR email_recipients.address IN (
+      SELECT a.address FROM recipient_folder_rule_addresses a
+      WHERE a.from_sender = 0 AND NOT EXISTS (
+        SELECT 1 FROM recipient_folder_rule_addresses s WHERE s.rule_id = a.rule_id AND s.from_sender = 1
+      )
+    ))
+    AND (${ruleContext.sql})
+)
+SELECT hits.folder, ${countContext.sql} AS unread
+FROM hits CROSS JOIN messages CROSS JOIN chats
+JOIN message_collections ON message_collections.id = hits.folder AND message_collections.active = 1
+WHERE messages.rowid = hits.message_row AND chats.jid = messages.chat_jid
+  AND messages.retracted = 0 AND messages.provider_spam = 0
+  AND chats.provisional = 0 AND chats.hidden = 0 AND chats.spam = 0 AND chats.archived = 0
+GROUP BY hits.folder
+''',
+      variables: [
+        Variable<int>(ChatType.groupChat.index),
+        ...ruleContext.introducedVariables,
+        ...countContext.introducedVariables,
+      ],
+      readsFrom: _recipientReadTables,
+    );
+    return _watchRecipientReadModel(() async {
+      final rows = await query.get();
+      return Map<String, int>.unmodifiable({
+        for (final row in rows)
+          if (row.read<int>('unread') > 0)
+            row.read<String>('folder'): row.read<int>('unread'),
+      });
+    }).distinct(mapEquals);
   }
+
+  Expression<bool> _folderRulePredicate({
+    required UnknownSenderPolicy unknownSenderPolicy,
+    required Map<MessageTransport, Set<String>> ownedSenderAddresses,
+    required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
+    requestPlacements,
+  }) =>
+      _ruleMatchesHeader(emailRecipients) &
+      _isReceivedEmail &
+      _hasExplicitFolderMembership(recipientFolderRules.collectionId).not() &
+      _recipientMessageVisible(
+        unknownSenderPolicy: unknownSenderPolicy,
+        ownedSenderAddresses: ownedSenderAddresses,
+        requestPlacements: requestPlacements,
+      );
 
   Future<List<FolderMessageItem>> _folderMessageItemsSnapshot(
     String collectionId, {
@@ -180,27 +217,37 @@ mixin _FolderMessageQueries on _$XmppDrift, _EmailRecipientQueries {
       ),
     );
     final recipient =
-        _recipientMessages(
-          includeFrom: true,
-          chatId: chatId,
-          unknownSenderPolicy: unknownSenderPolicy,
-          ownedSenderAddresses: ownedSenderAddresses,
-          requestPlacements: requestPlacements,
-        )..where(
-          _recipientRuleMembership(Variable(collectionId)) & collectionActive,
-        );
-    final contact =
-        select(messages).join([
-          innerJoin(chats, chats.chatId.equalsExp(messages.chatId)),
+        select(recipientFolderRules).join([
+          crossJoin(recipientFolderRuleAddresses, useColumns: false),
+          crossJoin(emailRecipients, useColumns: false),
+          crossJoin(messages),
+          crossJoin(chats, useColumns: false),
         ])..where(
           collectionActive &
-              chats.provisional.equals(false) &
-              chats.type.equals(ChatType.groupChat.index).not() &
-              messages.retracted.equals(false) &
-              _contactRuleMembership(Variable(collectionId)),
+              recipientFolderRules.collectionId.equals(collectionId) &
+              emailRecipients.chatId.equalsExp(messages.chatId) &
+              emailRecipients.messageId.equalsExp(messages.stanzaID) &
+              messages.chatId.equalsExp(chats.chatId) &
+              _folderRulePredicate(
+                unknownSenderPolicy: unknownSenderPolicy,
+                ownedSenderAddresses: ownedSenderAddresses,
+                requestPlacements: requestPlacements,
+              ),
         );
+    final contact = select(chats).join([crossJoin(messages)])
+      ..where(
+        collectionActive &
+            chats.provisional.equals(false) &
+            chats.type.equals(ChatType.groupChat.index).not() &
+            _contactRuleMembership(Variable(collectionId)) &
+            messages.chatId.equalsExp(chats.chatId) &
+            messages.retracted.equals(false),
+      );
+    if (chatId != null) {
+      recipient.where(emailRecipients.chatId.equals(chatId));
+    }
     if (chatId != null && chatId.trim().isNotEmpty) {
-      contact.where(messages.chatId.equals(chatId.trim()));
+      contact.where(chats.chatId.equals(chatId.trim()));
     }
     final explicitContext = _selectSourceContext(this, explicit);
     final recipientContext = _selectSourceContext(this, recipient);
@@ -221,7 +268,7 @@ SELECT 0 AS source,
   "messages.origin_i_d" AS raw_origin, "messages.sender_jid" AS raw_sender
 FROM (${explicitContext.sql})
 UNION ALL
-SELECT 1, ?, "messages.chat_jid", NULL, NULL, NULL, NULL, NULL, NULL,
+SELECT DISTINCT 1, ?, "messages.chat_jid", NULL, NULL, NULL, NULL, NULL, NULL,
   "messages.timestamp", "messages.stanza_i_d", "messages.origin_i_d", "messages.sender_jid"
 FROM (${recipientContext.sql})
 UNION ALL

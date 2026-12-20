@@ -102,7 +102,7 @@ final class RecipientFolderRule extends Equatable {
 @DataClassName('RecipientFolderRuleRecord')
 @TableIndex(
   name: 'idx_recipient_folder_rules_match',
-  columns: {#accountJid, #collectionId},
+  columns: {#collectionId, #accountJid},
 )
 class RecipientFolderRules extends Table {
   TextColumn get ruleId => text()();
@@ -118,6 +118,10 @@ class RecipientFolderRules extends Table {
 }
 
 @DataClassName('RecipientFolderRuleAddress')
+@TableIndex(
+  name: 'idx_recipient_folder_rule_address',
+  columns: {#address, #fromSender, #ruleId},
+)
 class RecipientFolderRuleAddresses extends Table {
   TextColumn get ruleId => text().references(
     RecipientFolderRules,

@@ -2039,6 +2039,10 @@ abstract class BaseAccessor<D, T extends TableInfo<Table, D>>
   Future<void> deleteOne(covariant Object value);
 }
 
+final class _RosterPresenceUpdate extends TableUpdate {
+  _RosterPresenceUpdate($RosterTable roster) : super(roster.actualTableName);
+}
+
 extension AddressBlockXmppDatabase on XmppDatabase {
   Stream<List<AddressBlockEntry>> watchAddressBlocks() => watchEmailBlocklist();
 
@@ -4597,43 +4601,24 @@ ORDER BY
         const {},
     int limit = 200,
     bool ascending = false,
-  }) =>
-      tableUpdates(
-            TableUpdateQuery.allOf([
-              TableUpdateQuery.onTable(messages),
-              TableUpdateQuery.onTable(messageCopies),
-              TableUpdateQuery.onTable(messageShares),
-              TableUpdateQuery.onTable(messageParticipants),
-              TableUpdateQuery.onTable(messageCollectionMemberships),
-              TableUpdateQuery.onTable(chats),
-              TableUpdateQuery.onTable(privateContactRecords),
-              TableUpdateQuery.onTable(messageCollections),
-              TableUpdateQuery.onTable(emailRecipients),
-              TableUpdateQuery.onTable(recipientFolderRules),
-              TableUpdateQuery.onTable(recipientFolderRuleAddresses),
-              TableUpdateQuery.onTable(blocklist),
-              TableUpdateQuery.onTable(emailBlocklist),
-              TableUpdateQuery.onTable(roster),
-            ]),
-          )
-          .startWith(const <TableUpdate>{})
-          .asyncMap(
-            (_) => searchChatMessages(
-              chatId: chatId,
-              query: query,
-              subject: subject,
-              excludeSubject: excludeSubject,
-              filter: filter,
-              collectionId: collectionId,
-              recipient: recipient,
-              sender: sender,
-              unknownSenderPolicy: unknownSenderPolicy,
-              ownedSenderAddresses: ownedSenderAddresses,
-              requestPlacements: requestPlacements,
-              limit: limit,
-              ascending: ascending,
-            ),
-          );
+  }) => _watchRecipientReadModel(
+    () => searchChatMessages(
+      chatId: chatId,
+      query: query,
+      subject: subject,
+      excludeSubject: excludeSubject,
+      filter: filter,
+      collectionId: collectionId,
+      recipient: recipient,
+      sender: sender,
+      unknownSenderPolicy: unknownSenderPolicy,
+      ownedSenderAddresses: ownedSenderAddresses,
+      requestPlacements: requestPlacements,
+      limit: limit,
+      ascending: ascending,
+    ),
+    alsoWatch: {messageCopies, messageShares, messageParticipants, blocklist},
+  );
 
   @override
   Future<List<Message>> searchChatMessages({
@@ -15220,13 +15205,15 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     String? status,
   }) async {
     _log.info('Updating presence');
-    await rosterAccessor.updateOne(
-      RosterCompanion(
-        addressKey: Value(RosterItem.addressKeyFor(jid)),
-        presence: Value(presence),
-        status: Value(status),
-      ),
+    final changed = await customUpdate(
+      'UPDATE roster SET presence = ?, status = ? WHERE address_key = ?',
+      variables: [
+        Variable<String>(roster.presence.converter.toSql(presence)),
+        Variable<String>(status),
+        Variable<String>(RosterItem.addressKeyFor(jid)),
+      ],
     );
+    if (changed > 0) notifyUpdates({_RosterPresenceUpdate(roster)});
   }
 
   @override

@@ -16,36 +16,45 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
   Expression<bool> get _isReceivedEmail =>
       messages.senderJid.lower().equalsExp(chats.accountJid.lower()).not();
 
-  Expression<bool> _ruleMatchesHeader(
-    $RecipientFolderRulesTable rule,
-    $EmailRecipientsTable header,
-  ) {
+  Expression<bool> _ruleMatchesHeader($EmailRecipientsTable header) {
+    final address = recipientFolderRuleAddresses;
+    final rule = recipientFolderRules;
     final from = header.kind.equalsValue(EmailRecipientKind.from);
-    Expression<bool> hasAddress(
-      Expression<bool> isSender, [
-      Expression<String>? address,
-    ]) => existsQuery(
-      select(recipientFolderRuleAddresses)..where(
+    final other = alias(address, 'other_condition');
+    final recipient = alias(emailRecipients, 'rule_recipient');
+    Expression<bool> hasCondition(bool sender) => existsQuery(
+      select(other)..where(
         (entry) =>
-            entry.ruleId.equalsExp(rule.ruleId) &
-            entry.fromSender.equalsExp(isSender) &
-            (address == null
-                ? const Constant(true)
-                : entry.address.equalsExp(address)),
+            entry.ruleId.equalsExp(address.ruleId) &
+            entry.fromSender.equals(sender),
       ),
     );
-    final recipient = alias(emailRecipients, 'rule_recipient');
     final matchesRecipient = existsQuery(
       select(recipient)..where(
         (entry) =>
             entry.chatId.equalsExp(header.chatId) &
             entry.messageId.equalsExp(header.messageId) &
             entry.kind.equalsValue(EmailRecipientKind.from).not() &
-            hasAddress(const Constant(false), entry.address),
+            existsQuery(
+              select(other)..where(
+                (condition) =>
+                    condition.ruleId.equalsExp(address.ruleId) &
+                    condition.fromSender.equals(false) &
+                    condition.address.equalsExp(entry.address),
+              ),
+            ),
       ),
     );
-    return hasAddress(from, header.address) &
-        (hasAddress(from.not()).not() | (from & matchesRecipient));
+    return address.address.equalsExp(header.address) &
+        address.fromSender.equalsExp(from) &
+        rule.ruleId.equalsExp(address.ruleId) &
+        rule.accountJid.equalsExp(chats.accountJid) &
+        rule.enabled.equals(true) &
+        rule.deleted.equals(false) &
+        (address.fromSender | hasCondition(true).not()) &
+        (address.fromSender.not() |
+            hasCondition(false).not() |
+            matchesRecipient);
   }
 
   Expression<bool> _recipientRuleMembership(
@@ -54,14 +63,14 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
   }) =>
       _isReceivedEmail &
       existsQuery(
-        select(recipientFolderRules)..where(
-          (rule) =>
-              rule.collectionId.equalsExp(collectionId) &
-              rule.accountJid.equalsExp(chats.accountJid) &
-              _ruleMatchesHeader(rule, header ?? emailRecipients) &
-              rule.enabled.equals(true) &
-              rule.deleted.equals(false),
-        ),
+        selectOnly(
+            recipientFolderRuleAddresses,
+          ).join([crossJoin(recipientFolderRules)])
+          ..addColumns([const Constant(1)])
+          ..where(
+            recipientFolderRules.collectionId.equalsExp(collectionId) &
+                _ruleMatchesHeader(header ?? emailRecipients),
+          ),
       ) &
       _hasExplicitFolderMembership(collectionId).not();
 
@@ -153,15 +162,47 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
     privateContactRecords,
     privateContactDetailFields,
     roster,
+    linkedXmppRosterEntries,
     emailBlocklist,
   };
 
   Stream<T> _watchRecipientReadModel<T>(
     Future<T> Function() read, {
+    Iterable<ResultSetImplementation>? tables,
     Set<TableInfo> alsoWatch = const {},
-  }) => tableUpdates(
-    TableUpdateQuery.onAllTables({..._recipientReadTables, ...alsoWatch}),
-  ).startWith(const <TableUpdate>{}).asyncMapSample((_) => read());
+  }) {
+    final updates = tableUpdates(
+      TableUpdateQuery.onAllTables({
+        ...(tables ?? _recipientReadTables),
+        ...alsoWatch,
+      }),
+    );
+    return Stream.multi((listener) {
+      final subscription = updates
+          .where(
+            (changes) =>
+                changes.any((change) => change is! _RosterPresenceUpdate),
+          )
+          .startWith(const <TableUpdate>{})
+          .asyncMapSample((_) => read())
+          .listen(
+            listener.addSync,
+            onError: listener.addErrorSync,
+            onDone: listener.closeSync,
+          );
+      listener
+        ..onCancel = subscription.cancel
+        ..onPause = subscription.pause
+        ..onResume = subscription.resume;
+    }, isBroadcast: true);
+  }
+
+  Stream<List<TypedResult>> _watchRecipientSelection(
+    JoinedSelectStatement<HasResultSet, dynamic> selection,
+  ) => _watchRecipientReadModel(
+    selection.get,
+    tables: selection.constructQuery().watchedTables,
+  );
 
   Future<String> _canonicalMessageCandidates(
     String sql, {
@@ -473,7 +514,7 @@ WHERE chat_jid = ? AND stanza_i_d = ? AND delta_account_id = ?
             OrderingTerm.asc(addressColumn),
             OrderingTerm.asc(chats.accountJid),
           ]);
-    return selection.watch().map(
+    return _watchRecipientSelection(selection).map(
       (rows) => [
         for (final row in rows)
           if (validatedEmailAddress(row.read(addressColumn))
@@ -534,7 +575,7 @@ WHERE chat_jid = ? AND stanza_i_d = ? AND delta_account_id = ?
       ),
       OrderingTerm(expression: messages.stanzaID),
     ]);
-    return selection.watch().map((rows) {
+    return _watchRecipientSelection(selection).map((rows) {
       final results = <(String, String, String), EmailRecipientSearchResult>{};
       for (final row in rows) {
         final chat = _chatWithRoster(row, chats)!;
@@ -763,7 +804,7 @@ LIMIT ?
           messages.stanzaID.equals(messageId) &
               _recipientRuleMembership(messageCollections.id),
         );
-    return selection.watch().map(
+    return _watchRecipientSelection(selection).map(
       (rows) => {
         for (final row in rows)
           if (_visibleRecipientMail(
