@@ -522,17 +522,17 @@ extension CalendarTaskInstanceX on CalendarTask {
     return span > Duration.zero ? lowerBound.subtract(span) : lowerBound;
   }
 
-  List<CalendarTask> _additionalOccurrencesThrough(
+  Iterable<CalendarTask> _additionalOccurrencesThrough(
     DateTime rangeEnd, {
     DateTime? rangeStart,
     CalendarCollection? collection,
     _OccurrenceOverrideProjection? overrideProjection,
-  }) {
+  }) sync* {
     final recurrence = effectiveRecurrence;
     final scheduled = scheduledTime;
 
     if (scheduled == null || !hasRecurrenceData) {
-      return const [];
+      return;
     }
 
     final hasRule = !recurrence.isNone;
@@ -554,10 +554,9 @@ extension CalendarTaskInstanceX on CalendarTask {
         hasRule &&
         inclusiveEnd != null &&
         inclusiveEnd.isBefore(scheduled)) {
-      return const [];
+      return;
     }
 
-    final results = <CalendarTask>[];
     final exDateKeys = _exceptionKeys(collection, recurrence.exDates);
     final emittedKeys = <String>{};
 
@@ -600,17 +599,15 @@ extension CalendarTaskInstanceX on CalendarTask {
           continue;
         }
 
-        results.add(
-          createOccurrenceInstance(
-            originalStart: next,
-            occurrenceKey: resolution.matchedOccurrenceKey ?? occurrenceKey,
-            override: override,
-            spanProperties: resolution.spanProperties,
-            startProperty: resolution.startProperty,
-            collection: collection,
-          ),
-        );
         emittedKeys.add(occurrenceKey);
+        yield createOccurrenceInstance(
+          originalStart: next,
+          occurrenceKey: resolution.matchedOccurrenceKey ?? occurrenceKey,
+          override: override,
+          spanProperties: resolution.spanProperties,
+          startProperty: resolution.startProperty,
+          collection: collection,
+        );
       }
     }
 
@@ -637,20 +634,16 @@ extension CalendarTaskInstanceX on CalendarTask {
         if (actualStart.isAfter(rangeEnd)) {
           continue;
         }
-        results.add(
-          createOccurrenceInstance(
-            originalStart: originalStart,
-            occurrenceKey: resolution.matchedOccurrenceKey ?? occurrenceKey,
-            override: override,
-            spanProperties: resolution.spanProperties,
-            startProperty: resolution.startProperty,
-            collection: collection,
-          ),
+        yield createOccurrenceInstance(
+          originalStart: originalStart,
+          occurrenceKey: resolution.matchedOccurrenceKey ?? occurrenceKey,
+          override: override,
+          spanProperties: resolution.spanProperties,
+          startProperty: resolution.startProperty,
+          collection: collection,
         );
       }
     }
-
-    return results;
   }
 
   List<CalendarTask> occurrencesIntersecting(

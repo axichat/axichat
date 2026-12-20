@@ -193,8 +193,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   ValueListenable<int> get _dragCompletionRevision =>
       widget.dragCompletionRevision ?? _defaultDragCompletionRevision;
 
-  late AnimationController _viewTransitionController;
-  late Animation<double> _viewTransitionAnimation;
+  late final AnimationController _viewTransitionController;
+  late final Animation<double> _viewTransitionAnimation;
   late final ScrollController _verticalController;
   late final ScrollController _horizontalHeaderController;
   late final ScrollController _horizontalGridController;
@@ -303,9 +303,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       duration: calendarViewTransitionDuration,
       vsync: this,
     );
-    _viewTransitionAnimation = CurvedAnimation(
-      parent: _viewTransitionController,
-      curve: Curves.easeInOut,
+    _viewTransitionAnimation = _viewTransitionController.drive(
+      CurveTween(curve: Curves.easeInOut),
     );
     _viewTransitionController.value = 1.0;
     _verticalController = _CalendarScrollController(
@@ -1267,7 +1266,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       return;
     }
     final elapsedMinutes = picked.difference(start).inMinutes;
-    final fraction = totalMinutes <= 0 ? 0.5 : elapsedMinutes / totalMinutes;
+    final fraction = elapsedMinutes / totalMinutes;
     final splitTime = task.splitTimeForFraction(
       fraction: fraction,
       minutesPerStep: _minutesPerStep,
@@ -1454,15 +1453,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         _desktopDayPinned = false;
       }
     }
-    if (oldWidget.state.viewMode != widget.state.viewMode) {
-      _viewTransitionController.reset();
-      _viewTransitionController.forward();
-      _hasAutoScrolled = false;
-      _scheduleAutoScroll();
-    } else if (!_isSameDay(
-      oldWidget.state.selectedDate,
-      widget.state.selectedDate,
-    )) {
+    if (oldWidget.state.viewMode != widget.state.viewMode ||
+        !_isSameDay(oldWidget.state.selectedDate, widget.state.selectedDate)) {
       _viewTransitionController.reset();
       _viewTransitionController.forward();
       _hasAutoScrolled = false;
@@ -3248,8 +3240,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     required DateTime date,
     DayEvent? existing,
   }) async {
-    final editSeries =
-        existing?.recurrence != null && !existing!.recurrence!.isNone;
+    final editSeries = existing?.recurrence?.isNone == false;
     final persistedEvent = existing == null
         ? null
         : widget.state.model.resolveDayEventEditorTarget(
@@ -3263,45 +3254,12 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       initialDate: date,
       existing: persistedEvent,
       editSeries: editSeries,
-      calendarState: widget.state,
     );
     if (result == null || calendarBloc.isClosed) {
       return;
     }
-    if (result.deleted && persistedEvent != null) {
-      calendarBloc.add(
-        CalendarEvent.dayEventDeleted(eventId: persistedEvent.id),
-      );
-      return;
-    }
-    final draft = result.draft;
-    if (draft == null) {
-      return;
-    }
-    if (persistedEvent == null) {
-      calendarBloc.add(
-        CalendarEvent.dayEventAdded(
-          title: draft.title,
-          startDate: draft.startDate,
-          endDate: draft.endDate,
-          description: draft.description,
-          reminders: draft.reminders,
-          icsMeta: draft.icsMeta,
-        ),
-      );
-      return;
-    }
-
-    final updated = persistedEvent.normalizedCopy(
-      title: draft.title,
-      description: draft.description,
-      startDate: draft.startDate,
-      endDate: draft.endDate,
-      reminders: draft.reminders,
-      icsMeta: draft.icsMeta,
-      modifiedAt: DateTime.now(),
-    );
-    calendarBloc.add(CalendarEvent.dayEventUpdated(event: updated));
+    final event = result.toCalendarEvent(persistedEvent);
+    if (event != null) calendarBloc.add(event);
   }
 
   String _getDayOfWeekShort(BuildContext context, DateTime date) {
@@ -4217,7 +4175,7 @@ class _CalendarDateSlideTransition extends StatelessWidget {
     final offsetAnimation = Tween<Offset>(
       begin: begin,
       end: Offset.zero,
-    ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic));
+    ).chain(CurveTween(curve: Curves.easeOutCubic)).animate(animation);
 
     return FadeTransition(
       opacity: animation,

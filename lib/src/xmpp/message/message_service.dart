@@ -14383,24 +14383,21 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         'HTTP upload PUT received status $statusCode '
         'after ${stopwatch.elapsedMilliseconds}ms',
       );
-      final bodyBytes = await response
+      final bodyLength = await response
           .timeout(_httpUploadPutTimeout)
-          .fold<List<int>>(<int>[], (buffer, data) {
-            buffer.addAll(data);
-            return buffer;
-          });
+          .fold<int>(0, (length, chunk) => length + chunk.length);
       final success = statusCode >= 200 && statusCode < 300;
       if (!success) {
         _log.warning(
           'HTTP upload failed with status $statusCode '
-          '(bodyLen=${bodyBytes.length})',
+          '(bodyLen=$bodyLength)',
         );
         throw XmppMessageException();
       }
       _log.finer(
         'HTTP upload PUT completed with $statusCode '
         'in ${stopwatch.elapsedMilliseconds}ms '
-        'bodyLen=${bodyBytes.length}',
+        'bodyLen=$bodyLength',
       );
     } on TimeoutException {
       _log.warning(

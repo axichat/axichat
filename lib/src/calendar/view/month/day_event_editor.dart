@@ -3,7 +3,7 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
-import 'package:axichat/src/calendar/bloc/calendar_state.dart';
+import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:axichat/src/calendar/models/calendar_attachment.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
@@ -50,28 +50,53 @@ class DayEventDraft {
   final String? description;
   final ReminderPreferences? reminders;
   final CalendarIcsMeta? icsMeta;
+
+  DayEvent _applyTo(DayEvent existing) => existing.normalizedCopy(
+    title: title,
+    startDate: startDate,
+    endDate: endDate,
+    description: description,
+    reminders: reminders,
+    icsMeta: icsMeta,
+    modifiedAt: DateTime.now(),
+  );
 }
 
 class DayEventEditorResult {
-  const DayEventEditorResult.save(this.draft) : deleted = false;
+  const DayEventEditorResult.save(DayEventDraft this.draft);
 
-  const DayEventEditorResult.deleted() : draft = null, deleted = true;
+  const DayEventEditorResult.deleted() : draft = null;
 
   final DayEventDraft? draft;
-  final bool deleted;
+  bool get deleted => draft == null;
+
+  CalendarEvent? toCalendarEvent(DayEvent? existing) {
+    final value = draft;
+    if (value == null) {
+      if (existing == null) return null;
+      return CalendarEvent.dayEventDeleted(eventId: existing.id);
+    }
+    if (existing != null) {
+      return CalendarEvent.dayEventUpdated(event: value._applyTo(existing));
+    }
+    return CalendarEvent.dayEventAdded(
+      title: value.title,
+      startDate: value.startDate,
+      endDate: value.endDate,
+      description: value.description,
+      reminders: value.reminders,
+      icsMeta: value.icsMeta,
+    );
+  }
 }
 
 Future<DayEventEditorResult?> showDayEventEditor<B extends BaseCalendarBloc>({
   required BuildContext context,
   required DateTime initialDate,
   DayEvent? existing,
-  CalendarState? calendarState,
   bool editSeries = false,
 }) {
-  if (existing != null &&
-      existing.recurrence != null &&
-      !existing.recurrence!.isNone &&
-      !editSeries) {
+  if (existing?.recurrence?.isNone == false && !editSeries) {
     return Future<DayEventEditorResult?>.value();
   }
   final normalized = DateTime(
@@ -123,7 +148,6 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
   late final TextEditingController _titleController;
   late final TextEditingController _descriptionController;
   final FocusNode _titleFocusNode = FocusNode();
-  late final DayEvent _eventIdentity;
   late DateTime _startDate;
   late DateTime _endDate;
   ReminderPreferences? _draftReminders;
@@ -139,9 +163,6 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
     super.initState();
     _startDate = widget.existing?.normalizedStart ?? widget.initialDate;
     _endDate = widget.existing?.normalizedEnd ?? widget.initialDate;
-    _eventIdentity =
-        widget.existing ??
-        DayEvent.create(title: '', startDate: _startDate, endDate: _endDate);
     if (widget.existing == null) {
       _draftReminders = ReminderPreferences.defaults();
       _draftAlarms = const [];
@@ -274,7 +295,6 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
                     labelText: l10n.commonTitle,
                     hintText: context.l10n.calendarDayEventHint,
                     focusNode: _titleFocusNode,
-                    onChanged: _handleTitleChanged,
                     validator: (value) => (value?.trim().isEmpty ?? true)
                         ? context.l10n.calendarErrorTitleEmptyFriendly
                         : null,
@@ -387,8 +407,6 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
     );
   }
 
-  void _handleTitleChanged(String value) {}
-
   DayEventDraft _currentDraft() {
     final title = _titleController.text.trim();
     final normalizedStart = DateTime(
@@ -416,11 +434,10 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
       organizer: metadata?.organizer,
       alarms: alarms,
     );
+    final description = _descriptionController.text.trim();
     return DayEventDraft(
       title: title,
-      description: _descriptionController.text.trim().isEmpty
-          ? null
-          : _descriptionController.text.trim(),
+      description: description.isEmpty ? null : description,
       startDate: normalizedStart,
       endDate: normalizedEnd,
       reminders: _draftReminders?.normalized(),
@@ -428,44 +445,32 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
     );
   }
 
-  void _submit() {
+  bool _validate() {
     if (!(_formKey.currentState?.validate() ?? false)) {
       _titleFocusNode.requestFocus();
-      return;
+      return false;
     }
-    if (!_metadata.validate()) return;
+    return _metadata.validate();
+  }
+
+  void _submit() {
+    if (!_validate()) return;
     final draft = _currentDraft();
     Navigator.of(context).pop(DayEventEditorResult.save(draft));
   }
 
-  DayEvent _currentEvent() {
-    final draft = _currentDraft();
-    return context.read<B>().dayEventForAction(
-      _eventIdentity.normalizedCopy(
-        title: draft.title,
-        startDate: draft.startDate,
-        endDate: draft.endDate,
-        description: draft.description,
-        reminders: draft.reminders,
-        icsMeta: draft.icsMeta,
-        modifiedAt: DateTime.now(),
-      ),
-      isNew: widget.existing == null,
-    );
-  }
-
   Future<void> _exportIcs() async {
-    if (widget.existing == null) return;
-    if (!(_formKey.currentState?.validate() ?? false)) {
-      _titleFocusNode.requestFocus();
-      return;
-    }
-    if (!_metadata.validate()) return;
+    final existing = widget.existing;
+    if (existing == null || !_validate()) return;
     final l10n = context.l10n;
     setState(() => _exporting = true);
     try {
       final export = context.read<B>().exportDayEventIcs;
-      final event = _currentEvent();
+      final draft = _currentDraft();
+      final event = context.read<B>().dayEventForAction(
+        draft._applyTo(existing),
+        isNew: false,
+      );
       await saveCalendarExport(
         context: context,
         prepare: () => export(event: event, isNew: false),

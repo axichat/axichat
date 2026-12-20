@@ -904,7 +904,8 @@ class MeetingDetails {
     required bool zoned,
   }) {
     final occurrenceKey = occurrence.occurrenceKey;
-    final schedulingOverride = occurrenceKey == null
+    final schedulingOverride =
+        occurrenceKey == null || task.occurrenceOverrides.isEmpty
         ? null
         : task.resolvedSchedulingOverrideForOccurrenceKey(
             occurrenceKey,

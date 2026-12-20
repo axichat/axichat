@@ -54,8 +54,7 @@ class CalendarMonthHost<B extends BaseCalendarBloc> extends StatelessWidget {
     DayEvent? existing,
   }) async {
     onEvent(CalendarEvent.dateSelected(date: initialDate));
-    final editSeries =
-        existing?.recurrence != null && !existing!.recurrence!.isNone;
+    final editSeries = existing?.recurrence?.isNone == false;
     final persistedEvent = existing == null
         ? null
         : state.model.resolveDayEventEditorTarget(
@@ -68,44 +67,9 @@ class CalendarMonthHost<B extends BaseCalendarBloc> extends StatelessWidget {
       initialDate: initialDate,
       existing: persistedEvent,
       editSeries: editSeries,
-      calendarState: state,
     );
-    if (result == null) {
-      return;
-    }
-    if (result.deleted && persistedEvent != null) {
-      onEvent(CalendarEvent.dayEventDeleted(eventId: persistedEvent.id));
-      return;
-    }
-    final draft = result.draft;
-    if (draft == null) {
-      return;
-    }
-
-    if (persistedEvent == null) {
-      onEvent(
-        CalendarEvent.dayEventAdded(
-          title: draft.title,
-          startDate: draft.startDate,
-          endDate: draft.endDate,
-          description: draft.description,
-          reminders: draft.reminders,
-          icsMeta: draft.icsMeta,
-        ),
-      );
-      return;
-    }
-
-    final updated = persistedEvent.normalizedCopy(
-      title: draft.title,
-      startDate: draft.startDate,
-      endDate: draft.endDate,
-      description: draft.description,
-      reminders: draft.reminders,
-      icsMeta: draft.icsMeta,
-      modifiedAt: DateTime.now(),
-    );
-    onEvent(CalendarEvent.dayEventUpdated(event: updated));
+    final event = result?.toCalendarEvent(persistedEvent);
+    if (event != null) onEvent(event);
   }
 }
 

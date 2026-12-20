@@ -51,6 +51,11 @@ final class AddressAutocompleteIndex {
   AddressAutocompleteIndex(Iterable<String> addresses)
     : _addresses = List.unmodifiable(addresses);
 
+  static final Map<String, int> _defaultDomainRanks = {
+    for (final (index, domain) in defaultAddressAutocompleteDomains.indexed)
+      domain: index,
+  };
+
   final List<String> _addresses;
   late final Map<String, Set<String>> _byDomain = _addressesByDomain(
     _addresses,
@@ -123,25 +128,25 @@ final class AddressAutocompleteIndex {
       };
       final domainEntries =
           candidateDomains
-              .map(
-                (domain) => (
+              .where((domain) => domain.startsWith(typedDomain))
+              .map((domain) {
+                final addresses = _byDomain[domain];
+                return (
                   domain: domain,
-                  knownCount: _byDomain[domain]?.length ?? 0,
+                  knownCount: addresses?.length ?? 0,
                   hasExactAddress:
-                      _byDomain[domain]?.contains('$normalizedLocal@$domain') ==
-                      true,
-                ),
-              )
-              .where((entry) {
-                if (typedDomain.isEmpty) {
-                  return entry.domain == normalizedPrimaryDomain ||
-                      entry.domain == EndpointConfig.defaultDomain ||
-                      entry.knownCount > 0 ||
-                      _preferredDomainRank(entry.domain, preferredDomains) !=
-                          null;
-                }
-                return entry.domain.startsWith(typedDomain);
+                      addresses?.contains('$normalizedLocal@$domain') == true,
+                );
               })
+              .where(
+                (entry) =>
+                    typedDomain.isNotEmpty ||
+                    entry.domain == normalizedPrimaryDomain ||
+                    entry.domain == EndpointConfig.defaultDomain ||
+                    entry.knownCount > 0 ||
+                    _preferredDomainRank(entry.domain, preferredDomains) !=
+                        null,
+              )
               .toList()
             ..sort((a, b) {
               if (a.hasExactAddress != b.hasExactAddress) {
@@ -191,6 +196,9 @@ final class AddressAutocompleteIndex {
 }
 
 int? _preferredDomainRank(String domain, List<String> preferredDomains) {
+  if (identical(preferredDomains, defaultAddressAutocompleteDomains)) {
+    return AddressAutocompleteIndex._defaultDomainRanks[domain];
+  }
   final index = preferredDomains.indexOf(domain);
   return index < 0 ? null : index;
 }
