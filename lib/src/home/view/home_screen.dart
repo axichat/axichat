@@ -3390,20 +3390,22 @@ class AuthenticatedActionLayer extends StatelessWidget {
     return MultiBlocProvider(
       providers: [
         BlocProvider(create: (_) => ComposeWindowCubit()),
-        BlocProvider(
-          create: (_) => AccessibilityActionBloc(
-            chatsService: locate<XmppService>(),
-            messageService: locate<XmppService>(),
-            rosterService: locate<XmppService>() as RosterService,
+        if (DesktopCommand.actionsMenuEnabled)
+          BlocProvider(
+            create: (_) => AccessibilityActionBloc(
+              chatsService: locate<XmppService>(),
+              messageService: locate<XmppService>(),
+              rosterService: locate<XmppService>() as RosterService,
+            ),
           ),
-        ),
       ],
       child: ComposeSourceScope(
         child: Builder(
           builder: (context) {
             return Shortcuts(
               shortcuts: DesktopShortcuts.bindings(context, const {
-                DesktopCommand.actions: OpenFindActionIntent(),
+                if (DesktopCommand.actionsMenuEnabled)
+                  DesktopCommand.actions: OpenFindActionIntent(),
                 DesktopCommand.compose: ComposeIntent(),
               }),
               child: Actions(
@@ -3414,14 +3416,15 @@ class AuthenticatedActionLayer extends StatelessWidget {
                       return null;
                     },
                   ),
-                  OpenFindActionIntent: CallbackAction<OpenFindActionIntent>(
-                    onInvoke: (_) {
-                      context.read<AccessibilityActionBloc>().add(
-                        const AccessibilityMenuOpened(),
-                      );
-                      return null;
-                    },
-                  ),
+                  if (DesktopCommand.actionsMenuEnabled)
+                    OpenFindActionIntent: CallbackAction<OpenFindActionIntent>(
+                      onInvoke: (_) {
+                        context.read<AccessibilityActionBloc>().add(
+                          const AccessibilityMenuOpened(),
+                        );
+                        return null;
+                      },
+                    ),
                 },
                 child: Stack(
                   fit: StackFit.expand,
@@ -3433,7 +3436,8 @@ class AuthenticatedActionLayer extends StatelessWidget {
                         key: ComposeWindowOverlay.hostKey,
                       ),
                     ),
-                    const AccessibilityActionMenu(),
+                    if (DesktopCommand.actionsMenuEnabled)
+                      const AccessibilityActionMenu(),
                   ],
                 ),
               ),

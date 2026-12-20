@@ -376,8 +376,10 @@ class _HomeNavigationRailFooter extends StatelessWidget {
       mainAxisSize: .min,
       crossAxisAlignment: .start,
       children: [
-        _AccessibilityFindActionRailItem(collapsed: collapsed),
-        SizedBox(height: context.spacing.s),
+        if (DesktopCommand.actionsMenuEnabled) ...[
+          _AccessibilityFindActionRailItem(collapsed: collapsed),
+          SizedBox(height: context.spacing.s),
+        ],
         _ProfileRailItem(
           collapsed: collapsed,
           selected: profileActive,

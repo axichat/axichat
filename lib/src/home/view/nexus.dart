@@ -486,7 +486,7 @@ List<AppBarActionItem> _createNexusHeaderActions(
         iconData: LucideIcons.play,
         onPressed: onTriggerDemoInteractivePhase,
       ),
-    if (navPlacement != NavPlacement.rail)
+    if (DesktopCommand.actionsMenuEnabled && navPlacement != NavPlacement.rail)
       AppBarActionItem(
         key: 'accessibility-actions',
         label: l10n.accessibilityActionsLabel,

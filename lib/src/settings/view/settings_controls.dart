@@ -2915,7 +2915,8 @@ class KeyboardShortcutSettings extends StatelessWidget {
                   DesktopCommand.compose: l10n.draftCompose,
                   DesktopCommand.search: l10n.commonSearch,
                   DesktopCommand.calendar: l10n.homeRailCalendar,
-                  DesktopCommand.actions: l10n.commonActions,
+                  if (DesktopCommand.actions.availableOn(platform))
+                    DesktopCommand.actions: l10n.commonActions,
                   if (DesktopCommand.settings.availableOn(platform))
                     DesktopCommand.settings: l10n.settingsButtonLabel,
                 },

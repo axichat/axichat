@@ -21,8 +21,13 @@ enum DesktopCommand {
   imageZoomOut,
   fitImage;
 
-  bool availableOn(TargetPlatform platform) =>
-      this != settings || platform == TargetPlatform.macOS;
+  static const bool actionsMenuEnabled = false;
+
+  bool availableOn(TargetPlatform platform) => switch (this) {
+    actions => actionsMenuEnabled,
+    settings => platform == TargetPlatform.macOS,
+    _ => true,
+  };
 
   List<ShortcutKey> get defaults => switch (this) {
     compose => const [ShortcutKey(LogicalKeyboardKey.keyN)],
