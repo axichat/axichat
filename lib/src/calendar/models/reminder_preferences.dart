@@ -25,8 +25,6 @@ enum ReminderAlertIssue {
   unavailable,
 }
 
-enum ReminderRepeat { daily, weekly }
-
 enum ReminderAnchor {
   start,
   deadline;
@@ -128,7 +126,6 @@ class ScheduledReminder {
     required this.offset,
     required this.message,
     this.body,
-    this.repeat,
   });
 
   final ReminderKind kind;
@@ -140,10 +137,11 @@ class ScheduledReminder {
   final Duration offset;
   final ReminderMessage message;
   final String? body;
-  final ({ReminderRepeat frequency, String zone})? repeat;
+
+  static const _payloadPrefix = 'axichat-calendar-reminder-v2:';
 
   String payloadFor(String sourceId) =>
-      'axichat-calendar-reminder-v2:${Uri.encodeComponent(sourceId)}:'
+      '$_payloadPrefix${Uri.encodeComponent(sourceId)}:'
       '${kind.storageKey}:${Uri.encodeComponent(ownerId)}:'
       '${anchor.name}:${offset.inMicroseconds}';
 
@@ -152,26 +150,7 @@ class ScheduledReminder {
 
   int get legacyNotificationId => _notificationId(null);
 
-  int notificationIdFor(String sourceId) {
-    final rule = repeat;
-    if (rule == null) return _notificationId(sourceId);
-    return _digestId(
-      jsonEncode([
-        'calendar-repeat-v1',
-        sourceId,
-        kind.storageKey,
-        ownerId,
-        anchor.name,
-        offset.inMicroseconds,
-        rule.frequency.name,
-        rule.zone,
-        if (rule.frequency == ReminderRepeat.weekly) time.weekday,
-        time.hour,
-        time.minute,
-        time.second,
-      ]),
-    );
-  }
+  int notificationIdFor(String sourceId) => _notificationId(sourceId);
 
   int _notificationId(String? sourceId) {
     final input = <String>[
@@ -184,10 +163,6 @@ class ScheduledReminder {
       offset.inMicroseconds.toString(),
       time.toUtc().microsecondsSinceEpoch.toString(),
     ].join('|');
-    return _digestId(input);
-  }
-
-  static int _digestId(String input) {
     final digest = sha256.convert(utf8.encode(input));
     return reserveForegroundNotificationId(
       ((digest.bytes[0] << 24) |
@@ -201,24 +176,24 @@ class ScheduledReminder {
   static bool isLegacyPayload(String? payload) =>
       payload?.startsWith('axichat-calendar-reminder-v1:') ?? false;
 
-  static bool payloadHasSourcePrefix(String? payload, String prefix) =>
-      payload?.startsWith(
-        'axichat-calendar-reminder-v2:${Uri.encodeComponent(prefix)}',
-      ) ??
-      false;
-
-  static bool payloadBelongsToSource(
-    String? payload,
-    String sourceId, {
-    ReminderKind? kind,
-  }) {
-    final prefix =
-        'axichat-calendar-reminder-v2:${Uri.encodeComponent(sourceId)}:';
-    return payload?.startsWith(
-          kind == null ? prefix : '$prefix${kind.storageKey}:',
-        ) ==
-        true;
+  static String? payloadSource(String? payload) {
+    if (payload == null || !payload.startsWith(_payloadPrefix)) return null;
+    final end = payload.indexOf(':', _payloadPrefix.length);
+    if (end <= _payloadPrefix.length) return null;
+    try {
+      return Uri.decodeComponent(payload.substring(_payloadPrefix.length, end));
+    } on ArgumentError {
+      return null;
+    } on FormatException {
+      return null;
+    }
   }
+
+  static bool isMeetingPayload(String? payload, String sourceId) =>
+      payload?.startsWith(
+        '$_payloadPrefix${Uri.encodeComponent(sourceId)}:${ReminderKind.meeting.storageKey}:',
+      ) ==
+      true;
 
   String title(AppLocalizations l10n) =>
       '$ownerTitle — ${message.resolve(l10n, offset)}';

@@ -470,20 +470,8 @@ abstract class CalendarModel with _$CalendarModel {
     }
   }
 
-  Iterable<ScheduledReminder> scheduledAlertsAfter(
-    DateTime now, {
-    required Set<ReminderRepeat> supported,
-  }) sync* {
+  Iterable<ScheduledReminder> scheduledAlertsAfter(DateTime now) sync* {
     for (final task in tasks.values) {
-      final repeats = task.repeatingAlertsAfter(
-        now,
-        collection: collection,
-        supported: supported,
-      );
-      if (repeats != null) {
-        yield* repeats;
-        continue;
-      }
       for (final instance in task.reminderInstancesAfter(
         now,
         collection: collection,

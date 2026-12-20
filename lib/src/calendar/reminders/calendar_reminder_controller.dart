@@ -34,28 +34,21 @@ class CalendarReminderSource {
 
   ({
     CalendarModel calendar,
-    Map<String, CalendarModel> chatCalendars,
+    Map<String, CalendarModel?> chatCalendars,
     List<MeetingDetails>? meetings,
   })?
   _snapshot;
 
-  Iterable<_CalendarAlert> _alerts(
-    DateTime now,
-    Set<ReminderRepeat> supported,
-  ) sync* {
+  Iterable<_CalendarAlert> _alerts(DateTime now) sync* {
     final snapshot = _snapshot;
     if (snapshot == null) return;
-    for (final reminder in snapshot.calendar.scheduledAlertsAfter(
-      now,
-      supported: supported,
-    )) {
+    for (final reminder in snapshot.calendar.scheduledAlertsAfter(now)) {
       yield _CalendarAlert(this, sourceId, reminder);
     }
     for (final chat in snapshot.chatCalendars.entries) {
-      for (final reminder in chat.value.scheduledAlertsAfter(
-        now,
-        supported: supported,
-      )) {
+      final calendar = chat.value;
+      if (calendar == null) continue;
+      for (final reminder in calendar.scheduledAlertsAfter(now)) {
         yield _CalendarAlert(this, '$sourceId${chat.key}', reminder);
       }
     }
@@ -141,7 +134,7 @@ class CalendarReminderController {
   Future<void> syncSource({
     required CalendarReminderSource source,
     required CalendarModel calendar,
-    required Map<String, CalendarModel> chatCalendars,
+    required Map<String, CalendarModel?> chatCalendars,
     required List<MeetingDetails>? meetings,
   }) {
     if (!_registered(source)) return Future.value();
@@ -153,25 +146,43 @@ class CalendarReminderController {
     return reconcile();
   }
 
+  Future<void> activateAccount(String accountJid) {
+    final token = NotificationPayloadCodec.accountToken(accountJid);
+    if (token == null) throw ArgumentError('Missing reminder owner.');
+    return _cancelSources(
+      (id) =>
+          id.indexOf(':') == token.length &&
+          id.startsWith(':$authStoragePrefix:', token.length) &&
+          !id.startsWith('$token:'),
+    );
+  }
+
   Future<void> cancelAccount(String accountJid) {
     final token = NotificationPayloadCodec.accountToken(accountJid);
     if (token == null) throw ArgumentError('Missing reminder owner.');
-    _sources.removeWhere((_, source) => source.account?.token == token);
+    return _cancelSources(
+      (id) =>
+          id.startsWith('$token:$authStoragePrefix:') ||
+          id.startsWith('$authStoragePrefix:'),
+    );
+  }
+
+  Future<void> _cancelSources(bool Function(String sourceId) matches) {
+    _sources.removeWhere((id, _) => matches(id));
     if (_sources.isEmpty) _refreshTimer?.cancel();
-    bool belongsToAccount(String? payload) =>
-        ScheduledReminder.payloadHasSourcePrefix(payload, '$token:') ||
-        ScheduledReminder.payloadHasSourcePrefix(
-          payload,
-          '$authStoragePrefix:',
-        );
-    _notificationService.cancelInAppReminders(belongsToAccount);
+    bool shouldCancel(String? payload) {
+      final id = ScheduledReminder.payloadSource(payload);
+      return id != null && matches(id);
+    }
+
+    _notificationService.cancelInAppReminders(shouldCancel);
     return _reconciliation.run(() async {
       try {
         final pending = await _notificationService
             .pendingNotificationRequests();
         await Future.wait([
           for (final request in pending)
-            if (belongsToAccount(request.payload))
+            if (shouldCancel(request.payload))
               _notificationService.cancelNotification(request.id),
         ]);
       } finally {
@@ -195,30 +206,23 @@ class CalendarReminderController {
   });
 
   CalendarReminderSource? _sourceForPayload(String? payload) {
+    final id = ScheduledReminder.payloadSource(payload);
+    if (id == null) return null;
     for (final source in _sources.values) {
-      for (final id in {source.sourceId, source.storageId}) {
-        if (!ScheduledReminder.payloadBelongsToSource(payload, id)) {
-          for (final chatId
-              in source._snapshot?.chatCalendars.keys ?? const <String>[]) {
-            if (ScheduledReminder.payloadBelongsToSource(
-              payload,
-              '$id$chatId',
-            )) {
-              return source;
-            }
+      for (final root in {source.sourceId, source.storageId}) {
+        if (!id.startsWith(root)) continue;
+        if (id == root) {
+          if (source.kind == CalendarReminderSourceKind.authenticated &&
+              source._snapshot?.meetings == null &&
+              ScheduledReminder.isMeetingPayload(payload, id)) {
+            return null;
           }
-          continue;
+          return source;
         }
-        if (source.kind == CalendarReminderSourceKind.authenticated &&
-            source._snapshot?.meetings == null &&
-            ScheduledReminder.payloadBelongsToSource(
-              payload,
-              id,
-              kind: ReminderKind.meeting,
-            )) {
-          return null;
+        if (source._snapshot?.chatCalendars[id.substring(root.length)] !=
+            null) {
+          return source;
         }
-        return source;
       }
     }
     return null;
@@ -231,20 +235,10 @@ class CalendarReminderController {
     final display = await _notificationService
         .hasNotificationDisplayPermission();
     final exact = await _notificationService.hasReminderSchedulingPermission();
-    final supportsRepeats =
-        display &&
-        exact &&
-        !pending.any(
-          (request) => ScheduledReminder.isLegacyPayload(request.payload),
-        );
-    final supported = supportsRepeats
-        ? _notificationService.supportedReminderRepeats
-        : const <ReminderRepeat>{};
     final now = _now();
     final sources = _sources.values.where((s) => s._snapshot != null).toList();
-    final schedules = [
-      for (final source in sources) ...source._alerts(now, supported),
-    ]..sort();
+    final schedules = [for (final source in sources) ...source._alerts(now)]
+      ..sort();
 
     _refreshTimer?.cancel();
     DateTime? refreshAt;
@@ -262,13 +256,15 @@ class CalendarReminderController {
     void reportIssues() {
       for (final source in sources) {
         if (!_registered(source)) continue;
-        final issue = issues[source];
-        source._issues.add(
-          issue == ReminderAlertIssue.capacity &&
-                  _notificationService.remindersRequireApp
-              ? ReminderAlertIssue.appOnlyCapacity
-              : issue,
-        );
+        source._issues.add(switch (issues[source]) {
+          ReminderAlertIssue.permission => ReminderAlertIssue.permission,
+          _ when source._snapshot?.chatCalendars.containsValue(null) == true =>
+            ReminderAlertIssue.unavailable,
+          ReminderAlertIssue.capacity
+              when _notificationService.remindersRequireApp =>
+            ReminderAlertIssue.appOnlyCapacity,
+          final issue => issue,
+        });
       }
     }
 
@@ -404,7 +400,6 @@ class CalendarReminderController {
           id: entry.key,
           scheduledAt: reminder.time,
           exact: exact,
-          repeat: reminder.repeat?.frequency,
           groupKey: source.account?.messageGroup,
           title: title,
           body: body,

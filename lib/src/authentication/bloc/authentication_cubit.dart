@@ -207,6 +207,7 @@ enum LogoutSeverity {
 }
 
 enum _AuthenticationSessionEndReason {
+  lifecycleShutdown,
   automaticLogout,
   explicitLogout,
   xmppAuthenticationFailure,
@@ -214,6 +215,7 @@ enum _AuthenticationSessionEndReason {
 
   LogoutSeverity get severity => switch (this) {
     explicitLogout => LogoutSeverity.normal,
+    lifecycleShutdown ||
     automaticLogout ||
     xmppAuthenticationFailure ||
     emailAuthenticationFailure => LogoutSeverity.auto,
@@ -1846,10 +1848,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       _log.info('Preserving active session during desktop lifecycle detach.');
       return;
     }
-    if (_shouldPreserveBackgroundSession()) {
-      return;
-    }
-    await logout();
+    await _endSessionForShutdown();
   }
 
   static const Duration _notificationPermissionDetachAllowanceDuration =
@@ -1877,16 +1876,21 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
       return;
     }
-    if (_shouldPreserveBackgroundSession()) {
+    await _endSessionForShutdown();
+  }
+
+  Future<void> _endSessionForShutdown() async {
+    if (!state.allowsAuthenticatedOperations ||
+        _shouldPreserveBackgroundSession()) {
       return;
     }
-    await logout();
+    await _endAuthenticationSession(
+      reason: _AuthenticationSessionEndReason.lifecycleShutdown,
+      expectedJid: _xmppService.myJid,
+    );
   }
 
   bool _shouldPreserveBackgroundSession() {
-    if (!state.allowsAuthenticatedOperations) {
-      return false;
-    }
     if (!withForeground || !foregroundServiceActive.value) {
       return false;
     }
@@ -5103,7 +5107,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }) async {
     final severity = reason.severity;
     final logoutJid = expectedJid;
-    final notificationsCleared = logoutJid == null
+    final notificationsCleared =
+        logoutJid == null ||
+            reason == _AuthenticationSessionEndReason.lifecycleShutdown
         ? null
         : _clearAccountNotifications(logoutJid);
     var runtimeOwnershipReleased = true;

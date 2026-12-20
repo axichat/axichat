@@ -275,7 +275,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
 
   final CalendarReminderController? _reminderController;
   late final CalendarReminderSource? _reminderSource;
-  final _chatCalendarModels = <String, CalendarModel>{};
+  final _chatCalendarModels = <String, CalendarModel?>{};
   final ReminderService? _reminderService;
   final CalendarTransferService _transferService;
 
@@ -729,12 +729,11 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     }
   }
 
-  static CalendarState _restoreCalendar(
+  static CalendarState _readStoredCalendar(
     Storage storage,
     String prefix,
     String id,
     DisplayTimeZone zone,
-    DateTime Function()? clock,
   ) {
     final initial = CalendarState.initial(displayTimeZone: zone);
     CalendarState unavailable() =>
@@ -756,7 +755,18 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     } on FileSystemException {
       return unavailable();
     }
-    if (restored == null) return unavailable();
+    return restored ?? unavailable();
+  }
+
+  static CalendarState _restoreCalendar(
+    Storage storage,
+    String prefix,
+    String id,
+    DisplayTimeZone zone,
+    DateTime Function()? clock,
+  ) {
+    final restored = _readStoredCalendar(storage, prefix, id, zone);
+    if (restored.error == CalendarFailure.storage) return restored;
     final now = (clock ?? DateTime.now)();
     return restored.copyWith(
       displayTimeZone: zone,
@@ -1224,12 +1234,14 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     await _reminderController?.syncSource(
       source: source,
       calendar: state.calendarWithReminderPreferences,
-      chatCalendars: {
-        for (final entry in _chatCalendarModels.entries)
-          entry.key: state
-              .copyWith(model: entry.value)
-              .calendarWithReminderPreferences,
-      },
+      chatCalendars: _chatCalendarModels.map(
+        (id, model) => MapEntry(
+          id,
+          model == null
+              ? null
+              : state.copyWith(model: model).calendarWithReminderPreferences,
+        ),
+      ),
       meetings: state.meetingSnapshot,
     );
   }
@@ -1246,28 +1258,32 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         storage is CalendarHydratedStorage &&
         ownsCalendarStorage) {
       final prefix = '$_storagePrefix$chatCalendarStorageIdPrefix';
-      void readCalendar(String key) {
-        if (!ownsCalendarStorage) return;
+      bool readCalendar(String key) {
+        if (!ownsCalendarStorage) return false;
         final id = key.substring(_storagePrefix.length);
-        final saved = _restoreCalendar(
+        final saved = _readStoredCalendar(
           storage,
           _storagePrefix,
           id,
           state.displayTimeZone,
-          _now,
         );
-        if (saved.error != CalendarFailure.storage) {
-          _chatCalendarModels[id] = saved.model;
+        final model = saved.error == CalendarFailure.storage
+            ? null
+            : saved.model;
+        if (_chatCalendarModels.containsKey(id) &&
+            _chatCalendarModels[id] == model) {
+          return false;
         }
+        _chatCalendarModels[id] = model;
+        return true;
       }
 
       for (final key in storage.keysWithPrefix(prefix)) {
         readCalendar(key);
       }
       chatUpdates = emit.onEach(
-        storage.watchKeysWithPrefix(prefix).asyncMap((key) {
-          readCalendar(key);
-          return _synchronizeReminders();
+        storage.watchKeysWithPrefix(prefix).asyncMap((key) async {
+          if (readCalendar(key)) await _synchronizeReminders();
         }),
         onData: (_) {},
       );

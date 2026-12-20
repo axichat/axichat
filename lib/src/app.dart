@@ -1434,6 +1434,18 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                       AxiToaster.clear(context);
                     }
                     final xmppService = locate<XmppService>();
+                    final accountJid = xmppService.myJid;
+                    if (accountJid != null &&
+                        state.allowsAuthenticatedOperations &&
+                        previousAuthState?.allowsAuthenticatedOperations !=
+                            true) {
+                      final reminders = locate<CalendarReminderController>();
+                      fireAndForget(
+                        () => reminders.activateAccount(accountJid),
+                        operationName:
+                            'CalendarReminderController.activateAccount',
+                      );
+                    }
                     if (state is AuthenticationComplete) {
                       locate<ServiceAdvisoryCubit>().setAccount(
                         HostedAccountService.normalizedAccountJid(

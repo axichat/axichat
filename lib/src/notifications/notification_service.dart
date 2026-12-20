@@ -10,7 +10,7 @@ import 'dart:math';
 
 import 'package:app_settings/app_settings.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart'
-    show ReminderRepeat, ScheduledReminder;
+    show ScheduledReminder;
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/display_time_zone.dart';
@@ -608,15 +608,6 @@ class NotificationService {
 
   bool get requiresRemovalBeforeReplacement => Platform.isWindows;
 
-  Set<ReminderRepeat> get supportedReminderRepeats {
-    if (_schedulingUnsupported) return const {};
-    if (Platform.isAndroid || Platform.isIOS) {
-      return const {ReminderRepeat.daily, ReminderRepeat.weekly};
-    }
-    if (Platform.isMacOS) return const {ReminderRepeat.weekly};
-    return const {};
-  }
-
   AndroidFlutterLocalNotificationsPlugin? get _androidNotificationsPlugin =>
       _plugin
           .resolvePlatformSpecificImplementation<
@@ -1111,8 +1102,9 @@ class NotificationService {
   }
 
   bool _ownedBy(NotificationPayloadCodec account, String? payload) {
-    return account.owns(payload) ||
-        ScheduledReminder.payloadHasSourcePrefix(payload, '${account.token}:');
+    if (account.owns(payload)) return true;
+    final source = ScheduledReminder.payloadSource(payload);
+    return source != null && source.startsWith('${account.token}:');
   }
 
   Future<void> sendMessageNotification({
@@ -1278,13 +1270,12 @@ class NotificationService {
     String? body,
     String? payload,
     NotificationUrgency urgency = NotificationUrgency.normal,
-    ReminderRepeat? repeat,
     String? groupKey,
   }) async {
     if (mute) return NotificationSchedulingResult.skipped;
-    NotificationSchedulingResult inApp() {
+    Future<NotificationSchedulingResult> inApp() async {
       if (preservePlatformSchedule) return NotificationSchedulingResult.skipped;
-      _scheduleInAppTimer(
+      await _scheduleInAppReminder(
         id: id,
         groupKey: groupKey,
         scheduledAt: scheduledAt,
@@ -1302,14 +1293,8 @@ class NotificationService {
       urgency: urgency,
       groupKey: groupKey,
     );
-    if (repeat != null && scheduledAt is! tz.TZDateTime) {
-      throw ArgumentError('A repeating alert requires its calendar time zone.');
-    }
-    final scheduled = repeat == null
-        ? tz.TZDateTime.from(scheduledAt, tz.UTC)
-        : scheduledAt as tz.TZDateTime;
-
-    if (repeat == null && !scheduled.isAfter(DateTime.now())) {
+    final scheduled = tz.TZDateTime.from(scheduledAt, tz.UTC);
+    if (!scheduled.isAfter(DateTime.now())) {
       return NotificationSchedulingResult.skipped;
     }
     try {
@@ -1321,11 +1306,6 @@ class NotificationService {
         title: title,
         body: body,
         payload: payload,
-        matchDateTimeComponents: switch (repeat) {
-          ReminderRepeat.daily => DateTimeComponents.time,
-          ReminderRepeat.weekly => DateTimeComponents.dayOfWeekAndTime,
-          null => null,
-        },
       );
       _cancelInAppTimer(id);
       return NotificationSchedulingResult.platform;
@@ -1466,7 +1446,7 @@ class NotificationService {
     _log.warning(_unsupportedLaunchDetailsMessage, error, stackTrace);
   }
 
-  void _scheduleInAppTimer({
+  Future<void> _scheduleInAppReminder({
     required int id,
     required String? groupKey,
     required DateTime scheduledAt,
@@ -1475,10 +1455,8 @@ class NotificationService {
     String? body,
     String? payload,
     NotificationUrgency urgency = NotificationUrgency.normal,
-  }) {
+  }) async {
     _cancelInAppTimer(id);
-    final delay = scheduledAt.difference(DateTime.now());
-    if (delay <= Duration.zero) return;
     final request = PendingNotificationReference(
       id: id,
       title: title,
@@ -1488,7 +1466,7 @@ class NotificationService {
       platformScheduled: false,
     );
     _inAppNotificationReferences[id] = request;
-    _inAppTimers[id] = Timer(delay, () async {
+    Future<void> deliver() async {
       final notificationDetails = await _notificationDetails(
         urgency: urgency,
         groupKey: groupKey,
@@ -1502,7 +1480,14 @@ class NotificationService {
         notificationDetails: notificationDetails,
         payload: payload,
       );
-    });
+    }
+
+    final delay = scheduledAt.difference(DateTime.now());
+    if (delay <= Duration.zero) {
+      await deliver();
+    } else {
+      _inAppTimers[id] = Timer(delay, deliver);
+    }
   }
 
   void cancelInAppReminders(bool Function(String? payload) matches) {
