@@ -1616,12 +1616,30 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
       dot: DraftDot(actorId: revision.actorId, counter: revision.counter),
       context: revision.causalContext,
     );
+
+    final observed = <String, ({int highest, int contexts})>{};
+    for (final record in records.values) {
+      for (final entry in record.context.counters.entries) {
+        final previous = observed[entry.key];
+        observed[entry.key] = (
+          highest: previous == null || entry.value > previous.highest
+              ? entry.value
+              : previous.highest,
+          contexts: (previous?.contexts ?? 0) + 1,
+        );
+      }
+    }
+
+    bool isObserved(DraftDot dot) {
+      final observation = observed[dot.actorId];
+      if (observation == null) return dot.counter <= 0;
+      return observation.highest >= dot.counter ||
+          (observation.contexts < records.length && dot.counter <= 0);
+    }
+
     final candidates = {
       for (final entry in records.entries)
-        if (records.values.any(
-          (other) => other.context.contains(entry.value.dot),
-        ))
-          entry.key: entry.value.dot,
+        if (isObserved(entry.value.dot)) entry.key: entry.value.dot,
     };
     for (final entry in revision.causalContext.counters.entries) {
       final id = DraftReplicaSyncPayload.revisionId(

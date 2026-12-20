@@ -597,6 +597,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                 .state;
                             final taskListSortMode =
                                 settingsState.calendarTaskListSortMode;
+                            late final paths = state.criticalPaths;
                             List<CalendarTask> selectionTasks = const [];
                             if (state.isSelectionMode) {
                               selectionTasks = state.selectedTasks;
@@ -604,33 +605,39 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                 _syncSelectionFieldControllers(selectionTasks);
                                 _syncSelectionRecurrenceState(selectionTasks);
                               }
-                              selectionTasks = selectionTasks.where((task) {
-                                if (!state.isTaskInFocusedPath(task)) {
-                                  return false;
-                                }
-                                if (settingsState.hideCompletedCriticalPaths &&
-                                    _isTaskOnlyInCompletedPaths(task, state)) {
-                                  return false;
-                                }
-                                if (task.scheduledTime != null &&
-                                    settingsState.hideCompletedScheduled &&
-                                    task.isCompleted) {
-                                  return false;
-                                }
-                                if (task.scheduledTime == null &&
-                                    task.deadline != null &&
-                                    settingsState.hideCompletedReminders &&
-                                    task.isCompleted) {
-                                  return false;
-                                }
-                                if (task.scheduledTime == null &&
-                                    task.deadline == null &&
-                                    settingsState.hideCompletedUnscheduled &&
-                                    task.isCompleted) {
-                                  return false;
-                                }
-                                return true;
-                              }).toList();
+                              late final completedPathOnlyIds =
+                                  _taskIdsOnlyInCompletedPaths(paths, state);
+                              selectionTasks = state
+                                  .tasksInFocusedPath(selectionTasks)
+                                  .where((task) {
+                                    if (settingsState
+                                            .hideCompletedCriticalPaths &&
+                                        completedPathOnlyIds.contains(
+                                          task.baseId,
+                                        )) {
+                                      return false;
+                                    }
+                                    if (task.scheduledTime != null &&
+                                        settingsState.hideCompletedScheduled &&
+                                        task.isCompleted) {
+                                      return false;
+                                    }
+                                    if (task.scheduledTime == null &&
+                                        task.deadline != null &&
+                                        settingsState.hideCompletedReminders &&
+                                        task.isCompleted) {
+                                      return false;
+                                    }
+                                    if (task.scheduledTime == null &&
+                                        task.deadline == null &&
+                                        settingsState
+                                            .hideCompletedUnscheduled &&
+                                        task.isCompleted) {
+                                      return false;
+                                    }
+                                    return true;
+                                  })
+                                  .toList();
                             }
                             final activeOrderingPathId =
                                 state
@@ -641,7 +648,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                 : null;
                             final showAddTaskSection = !_criticalPathsExpanded;
                             final Widget criticalPathsPanel = CriticalPathPanel(
-                              paths: state.criticalPaths,
+                              paths: paths,
                               tasks: state.model.tasks,
                               focusedPathId: state.focusedCriticalPathId,
                               orderingPathId: activeOrderingPathId,
@@ -683,23 +690,23 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               onAddTaskToPath: _openCriticalPathSearchForPath,
                             );
 
-                            List<CalendarTask> unscheduledTasks = const [];
-                            List<CalendarTask> reminderTasks = const [];
-                            List<CalendarTask> orderedUnscheduled = const [];
-                            List<CalendarTask> orderedReminders = const [];
-                            final queuedCriticalPaths = _queuedPathsForState(
-                              state,
-                            );
-                            final reminderTaskIds = {
-                              for (final task in selectionTasks) task.baseId,
-                            };
-                            final reminderTargets = _failedReminderIds.isEmpty
-                                ? reminderTaskIds
-                                : reminderTaskIds.intersection(
-                                    _failedReminderIds,
-                                  );
                             Widget contentSliver;
                             if (state.isSelectionMode) {
+                              final reminderTaskIds = {
+                                for (final task in selectionTasks) task.baseId,
+                              };
+                              final reminderTargets = _failedReminderIds.isEmpty
+                                  ? reminderTaskIds
+                                  : reminderTaskIds.intersection(
+                                      _failedReminderIds,
+                                    );
+                              late final remindersSaving = state
+                                  .reminderEditsForTaskIds(reminderTargets)
+                                  .saving;
+                              late final reminders = state
+                                  .reminderSelectionForTaskIds(
+                                    selectionTasks.map((task) => task.id),
+                                  );
                               final selection = _SelectionPanel<B>(
                                 tasks: [
                                   for (final task in selectionTasks)
@@ -741,12 +748,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                 hasPendingSelectionEdits:
                                     _hasPendingSelectionEdits,
                                 onApplySelectionChanges:
-                                    _applyingSelection ||
-                                        state
-                                            .reminderEditsForTaskIds(
-                                              reminderTargets,
-                                            )
-                                            .saving
+                                    _applyingSelection || remindersSaving
                                     ? null
                                     : () => _applySelectionBatchChanges(
                                         reminderTaskIds: reminderTargets,
@@ -770,24 +772,15 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                 onPriorityChanged: _stageSelectionPriority,
                                 pendingCompleted: _selectionPendingCompletion,
                                 onCompletionChanged: _stageSelectionCompletion,
-                                reminders: state
-                                    .reminderSelectionForTaskIds(
-                                      selectionTasks.map((task) => task.id),
-                                    )
-                                    .preferences
-                                    .withOffsets(_selectionReminderOffsets),
-                                remindersMixed: state
-                                    .reminderSelectionForTaskIds(
-                                      selectionTasks.map((task) => task.id),
-                                    )
-                                    .mixedAnchors
+                                reminders: reminders.preferences.withOffsets(
+                                  _selectionReminderOffsets,
+                                ),
+                                remindersMixed: reminders.mixedAnchors
                                     .difference(
                                       _selectionReminderOffsets.keys.toSet(),
                                     ),
                                 reminderTaskIds: reminderTargets,
-                                remindersSaving: state
-                                    .reminderEditsForTaskIds(reminderTargets)
-                                    .saving,
+                                remindersSaving: remindersSaving,
                                 onRemindersChanged:
                                     _handleSelectionRemindersChanged,
                                 onReminderPermissionsRequested: () =>
@@ -833,15 +826,17 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                     .tasksInFocusedPath(state.unscheduledTasks)
                                     .toList(),
                               );
-                              unscheduledTasks = allUnscheduledTasks.where((
-                                task,
-                              ) {
-                                if (settingsState.hideCompletedUnscheduled &&
-                                    task.isCompleted) {
-                                  return false;
-                                }
-                                return true;
-                              }).toList();
+                              final List<CalendarTask> orderedUnscheduled;
+                              final unscheduledTasks = allUnscheduledTasks
+                                  .where((task) {
+                                    if (settingsState
+                                            .hideCompletedUnscheduled &&
+                                        task.isCompleted) {
+                                      return false;
+                                    }
+                                    return true;
+                                  })
+                                  .toList();
                               if (taskListSortMode.allowsManualReorder) {
                                 final unscheduledOrder = _deriveOrder(
                                   allUnscheduledTasks,
@@ -865,7 +860,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                     .tasksInFocusedPath(state.reminderTasks)
                                     .toList(),
                               );
-                              reminderTasks = allReminderTasks.where((task) {
+                              final List<CalendarTask> orderedReminders;
+                              final reminderTasks = allReminderTasks.where((
+                                task,
+                              ) {
                                 if (settingsState.hideCompletedReminders &&
                                     task.isCompleted) {
                                   return false;
@@ -890,8 +888,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                   taskListSortMode,
                                 );
                               }
-                              unscheduledTasks = orderedUnscheduled;
-                              reminderTasks = orderedReminders;
                               contentSliver = _UnscheduledSidebarContent(
                                 uiState: uiState,
                                 locationHelper: locationHelper,
@@ -924,7 +920,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                     context.read<B>().add(
                                       const CalendarEvent.reminderPermissionsRequested(),
                                     ),
-                                queuedCriticalPaths: queuedCriticalPaths,
+                                queuedCriticalPaths: _queuedPathsForState(
+                                  state,
+                                ),
                                 onRemoveQueuedCriticalPath:
                                     _removeQueuedCriticalPath,
                                 onAddTask: (restoreTitleFocus) => _addTask(
@@ -2028,12 +2026,19 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     return true;
   }
 
-  bool _isTaskOnlyInCompletedPaths(CalendarTask task, CalendarState state) {
-    final paths = state.criticalPathsForTask(task);
-    if (paths.isEmpty) {
-      return false;
+  Set<String> _taskIdsOnlyInCompletedPaths(
+    List<CalendarCriticalPath> paths,
+    CalendarState state,
+  ) {
+    final completed = <String>{};
+    final incomplete = <String>{};
+    for (final path in paths) {
+      final ids = _isCriticalPathCompleted(path, state)
+          ? completed
+          : incomplete;
+      ids.addAll(path.taskIds);
     }
-    return paths.every((path) => _isCriticalPathCompleted(path, state));
+    return completed..removeAll(incomplete);
   }
 
   void _handleSidebarSectionDragEnter(CalendarSidebarSection section) {
@@ -2337,9 +2342,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         );
       },
     );
-    if (!mounted) {
-      return;
-    }
   }
 
   Future<void> _handleDeleteCriticalPath(CalendarCriticalPath path) async {
@@ -2702,7 +2704,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         if (task.deadline != null)
           task.id: model.resolveTaskSchedule(task).deadline,
     };
-    return [...tasks]..sort((a, b) {
+    return tasks..sort((a, b) {
       final first = deadlines[a.id];
       final second = deadlines[b.id];
       if (first == null && second == null) {
@@ -2721,8 +2723,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     if (mode.allowsManualReorder) {
       return tasks;
     }
-    final sorted = List<CalendarTask>.from(tasks);
-    sorted.sort(switch (mode) {
+    tasks.sort(switch (mode) {
       CalendarTaskListSortMode.manual => _compareByDateAdded,
       CalendarTaskListSortMode.dateAdded => _compareByDateAdded,
       CalendarTaskListSortMode.oldestFirst => (a, b) {
@@ -2731,7 +2732,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       },
       CalendarTaskListSortMode.importance => _compareByImportance,
     });
-    return sorted;
+    return tasks;
   }
 
   int _compareByDateAdded(CalendarTask a, CalendarTask b) {
@@ -2752,20 +2753,12 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   List<String> _deriveOrder(List<CalendarTask> tasks, List<String> cache) {
-    final presentIds = tasks.map((task) => task.id).toSet();
-    final seen = <String>{};
-    final order = <String>[];
-    for (final String id in cache) {
-      if (presentIds.contains(id) && seen.add(id)) {
-        order.add(id);
-      }
-    }
-    for (final CalendarTask task in tasks) {
-      if (seen.add(task.id)) {
-        order.add(task.id);
-      }
-    }
-    return order;
+    final remaining = {for (final task in tasks) task.id};
+    return [
+      for (final id in cache)
+        if (remaining.remove(id)) id,
+      ...remaining,
+    ];
   }
 
   List<CalendarTask> _orderedTasksFromOrder(

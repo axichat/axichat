@@ -5433,6 +5433,22 @@ class XmppService extends XmppBase
     _ => throw UnimplementedError('No database of type: $T exists.'),
   };
 
+  void _beginDbOperation() {
+    _activeDbOperations += 1;
+    _dbOperationsDrained ??= Completer<void>();
+  }
+
+  void _endDbOperation() {
+    if (_activeDbOperations == 0) return;
+    _activeDbOperations -= 1;
+    if (_activeDbOperations != 0) return;
+    final drained = _dbOperationsDrained;
+    if (drained != null && !drained.isCompleted) {
+      drained.complete();
+    }
+    _dbOperationsDrained = null;
+  }
+
   @override
   Future<V> _dbOpReturning<D extends Database, V>(
     FutureOr<V> Function(D) operation,
@@ -5454,8 +5470,7 @@ class XmppService extends XmppBase
           _myJid == null) {
         throw XmppAbortedException();
       }
-      _activeDbOperations += 1;
-      _dbOperationsDrained ??= Completer<void>();
+      _beginDbOperation();
       try {
         final value = await operation(db);
         if (operationEpoch != _lifecycleEpoch) {
@@ -5463,17 +5478,7 @@ class XmppService extends XmppBase
         }
         return value;
       } finally {
-        if (_activeDbOperations != 0) {
-          _activeDbOperations -= 1;
-          if (_activeDbOperations == 0) {
-            final dbOperationsDrained = _dbOperationsDrained;
-            if (dbOperationsDrained != null &&
-                !dbOperationsDrained.isCompleted) {
-              dbOperationsDrained.complete();
-            }
-            _dbOperationsDrained = null;
-          }
-        }
+        _endDbOperation();
       }
     } on XmppAbortedException catch (e, s) {
       _xmppLogger.finer('Owner called reset before $D initialized.', e, s);
@@ -5514,25 +5519,14 @@ class XmppService extends XmppBase
           _myJid == null) {
         throw XmppAbortedException();
       }
-      _activeDbOperations += 1;
-      _dbOperationsDrained ??= Completer<void>();
+      _beginDbOperation();
       try {
         await operation(db);
         if (operationEpoch != _lifecycleEpoch) {
           throw XmppAbortedException();
         }
       } finally {
-        if (_activeDbOperations != 0) {
-          _activeDbOperations -= 1;
-          if (_activeDbOperations == 0) {
-            final dbOperationsDrained = _dbOperationsDrained;
-            if (dbOperationsDrained != null &&
-                !dbOperationsDrained.isCompleted) {
-              dbOperationsDrained.complete();
-            }
-            _dbOperationsDrained = null;
-          }
-        }
+        _endDbOperation();
       }
       return;
     } on XmppAbortedException catch (_) {

@@ -1850,9 +1850,6 @@ mixin AvatarService on XmppBase, BaseStreamService {
         return;
       }
       refreshToken = startedRefresh;
-      if (isSelf) {
-        _emitSelfAvatarHydrating();
-      }
 
       final vcardResult = await _withAvatarRefreshTimeout(
         manager.requestVCard(mox.JID.fromString(normalizedJid)),
@@ -1929,9 +1926,6 @@ mixin AvatarService on XmppBase, BaseStreamService {
     } finally {
       if (owner == null && refreshToken != null) {
         _finishAvatarRefresh(normalizedJid, refreshToken);
-        if (isSelf) {
-          _emitSelfAvatarHydrating();
-        }
       }
     }
   }
@@ -1963,11 +1957,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
     await scheduleAvatarRefresh(rosterJids);
   }
 
-  Future<void> _refreshAvatarForJid(
-    String jid, {
-    bool force = false,
-    List<mox.UserAvatarMetadata>? metadata,
-  }) async {
+  Future<void> _refreshAvatarForJid(String jid, {bool force = false}) async {
     final bareJid = _avatarSafeBareJid(jid);
     if (bareJid == null) return;
     if (await _shouldSkipAvatarForBareJid(bareJid)) {
@@ -1981,7 +1971,6 @@ mixin AvatarService on XmppBase, BaseStreamService {
         _SelfAvatarRefreshRequest(
           preferPubSub: true,
           force: force,
-          metadata: metadata,
           clearReason: _avatarClearReasonMetadataEmpty,
         ),
       );
@@ -1992,7 +1981,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
       final manager = _connection.getManager<mox.UserAvatarManager>();
       _avatarLog.fine(
         'Refreshing avatar. isSelf=$isSelf force=$force '
-        'metadataProvided=${metadata != null}.',
+        'metadataProvided=false.',
       );
       if (manager == null) {
         await _refreshAvatarFromVCardRequest(bareJid);
@@ -2005,55 +1994,33 @@ mixin AvatarService on XmppBase, BaseStreamService {
       }
       refreshToken = startedRefresh;
       final existingHash = await _storedAvatarHash(bareJid);
-      if (metadata != null && metadata.isEmpty) {
-        _avatarLog.fine('Metadata empty during refresh; clearing avatar.');
-        await _clearAvatarForJid(
-          bareJid,
-          reason: _avatarClearReasonMetadataEmpty,
-        );
-        return;
-      }
-
-      mox.UserAvatarMetadata? selectedMetadata;
-      if (metadata != null) {
-        selectedMetadata = _selectMetadata(metadata);
-      } else {
-        switch (await _loadMetadata(bareJid)) {
-          case final _AvatarMetadataLoaded loaded:
-            selectedMetadata = loaded.metadata;
-          case _AvatarMetadataDisabled():
-            if (_ownsAvatarRefresh(bareJid, refreshToken)) {
-              await _clearAvatarForJid(bareJid);
-            }
-            return;
-          case _AvatarMetadataMissing():
+      final metadataResult = await _loadMetadata(bareJid);
+      final mox.UserAvatarMetadata selectedMetadata;
+      switch (metadataResult) {
+        case final _AvatarMetadataLoaded loaded:
+          selectedMetadata = loaded.metadata;
+        case _AvatarMetadataDisabled():
+          if (_ownsAvatarRefresh(bareJid, refreshToken)) {
+            await _clearAvatarForJid(bareJid);
+          }
+          return;
+        case _AvatarMetadataMissing() || _AvatarMetadataLoadFailed():
+          if (metadataResult is _AvatarMetadataMissing) {
             _unmarkPubSubAvatarPreferred(bareJid);
             _avatarLog.fine(
               'Avatar metadata missing; requesting vCard fallback.',
             );
-            await _refreshAvatarFromVCardRequest(
-              bareJid,
-              force: true,
-              owner: refreshToken,
-            );
-            return;
-          case _AvatarMetadataLoadFailed():
+          } else {
             _avatarLog.fine(
               'Avatar metadata load failed; requesting vCard fallback.',
             );
-            if (!isSelf) {
-              await _refreshAvatarFromVCardRequest(
-                bareJid,
-                force: true,
-                owner: refreshToken,
-              );
-            }
-            return;
-        }
-      }
-      if (selectedMetadata == null) {
-        _avatarLog.fine('No usable avatar metadata selected; skipping.');
-        return;
+          }
+          await _refreshAvatarFromVCardRequest(
+            bareJid,
+            force: true,
+            owner: refreshToken,
+          );
+          return;
       }
       _markPubSubAvatarPreferred(bareJid);
       if (!force &&
@@ -2392,8 +2359,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
       throw XmppAvatarException();
     }
     final isSelfTarget = _isSelfAvatarTarget(targetJid);
-    final shouldEmitOperation = isSelfTarget;
-    if (shouldEmitOperation) {
+    if (isSelfTarget) {
       emitXmppOperation(_selfAvatarPublishStartEvent);
     }
     var success = false;
@@ -2433,7 +2399,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
       _avatarLog.severe('Failed to publish avatar', error, stackTrace);
       throw XmppAvatarException(error);
     } finally {
-      if (shouldEmitOperation) {
+      if (isSelfTarget) {
         emitXmppOperation(
           success
               ? _selfAvatarPublishSuccessEvent
@@ -2523,14 +2489,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
     _avatarLog.fine('Preparing avatar publish payloads. public=$public.');
     final host = mox.JID.fromString(targetJid);
     final accessModel = public ? openAccessModel : presenceAccessModel;
-    final dataPublishOptions = mox.PubSubPublishOptions(
-      accessModel: accessModel,
-      maxItems: maxPublishedAvatarItems,
-      persistItems: persistItemsEnabled,
-      publishModel: publishModelPublishers,
-      sendLastPublishedItem: null,
-    );
-    final metadataPublishOptions = mox.PubSubPublishOptions(
+    final publishOptions = mox.PubSubPublishOptions(
       accessModel: accessModel,
       maxItems: maxPublishedAvatarItems,
       persistItems: persistItemsEnabled,
@@ -2669,7 +2628,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
             mox.userAvatarDataXmlns,
             dataPayload,
             id: payload.hash,
-            options: dataPublishOptions,
+            options: publishOptions,
             autoCreate: true,
             createNodeConfig: dataNodeConfig
                 .withoutSendLastPublishedItem()
@@ -2698,7 +2657,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
             mox.userAvatarMetadataXmlns,
             metadataPayload,
             id: payload.hash,
-            options: metadataPublishOptions,
+            options: publishOptions,
             autoCreate: true,
             createNodeConfig: metadataNodeConfig
                 .withoutSendLastPublishedItem()

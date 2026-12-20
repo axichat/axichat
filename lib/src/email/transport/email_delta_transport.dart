@@ -1980,14 +1980,11 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       await subscription.cancel();
     }
     _eventSubscriptions.clear();
-    final contexts = <DeltaContextHandle>[];
+    final contexts = Set<DeltaContextHandle>.identity();
     for (final session in _accountSessions.values) {
-      if (!contexts.any((context) => identical(context, session.context))) {
-        contexts.add(session.context);
-      }
+      contexts.add(session.context);
     }
-    if (additionalContext != null &&
-        !contexts.any((context) => identical(context, additionalContext))) {
+    if (additionalContext != null) {
       contexts.add(additionalContext);
     }
     _accountSessions.clear();

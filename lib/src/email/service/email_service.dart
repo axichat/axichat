@@ -4903,19 +4903,8 @@ class EmailService {
     _clearNotificationQueue();
     _resetEmailContentPreparation();
     _resetEmailOriginalContent();
-    _contactsSyncQueue.reset();
-    _chatlistSyncQueue.reset();
-    _emailBlocklistCoreStateQueue.reset();
-    _chatlistRefreshTasks.clear();
-    _lastChatlistRefreshCompletedAt = null;
-    _lastChatlistRefreshCompletedAccountId = null;
-    _readStateQueue.reset();
-    _imapSyncQueue.reset();
-    _networkSignalQueue.reset();
-    _networkTransitionQueue.reset();
-    _pendingNetworkTransition = null;
-    _activeNetworkTransition = null;
-    _reconnectCatchUpQueue.reset();
+    _resetMailboxSyncQueues();
+    _resetNetworkSyncQueues();
     _channelOverflowRecoveryQueue.reset();
     _credentialSession.invalidateBootstrapOperations();
     await _drainDeltaOperationQueueForShutdown();
@@ -5247,13 +5236,22 @@ class EmailService {
     _resetEmailContentPreparation();
     _resetEmailOriginalContent();
     _channelOverflowRecoveryQueue.reset();
+    _resetNetworkSyncQueues();
+    _reconnectRestartQueue.reset();
+    _resetMailboxSyncQueues();
+    _mdnConfigQueue.reset();
+  }
+
+  void _resetNetworkSyncQueues() {
     _imapSyncQueue.reset();
     _networkSignalQueue.reset();
     _networkTransitionQueue.reset();
     _pendingNetworkTransition = null;
     _activeNetworkTransition = null;
     _reconnectCatchUpQueue.reset();
-    _reconnectRestartQueue.reset();
+  }
+
+  void _resetMailboxSyncQueues() {
     _contactsSyncQueue.reset();
     _chatlistSyncQueue.reset();
     _emailBlocklistCoreStateQueue.reset();
@@ -5261,7 +5259,6 @@ class EmailService {
     _lastChatlistRefreshCompletedAt = null;
     _lastChatlistRefreshCompletedAccountId = null;
     _readStateQueue.reset();
-    _mdnConfigQueue.reset();
   }
 
   Future<bool> _startNativeLogoutCleanup({

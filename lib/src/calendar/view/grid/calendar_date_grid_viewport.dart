@@ -34,14 +34,16 @@ class CalendarDateGridViewport extends StatelessWidget {
         controller: controller,
         scrollDirection: Axis.horizontal,
         child: _DateGridWidth(
-          availableWidth: constraints.maxWidth,
-          dateStyle: dateStyle,
-          textScaler: MediaQuery.textScalerOf(context),
-          textDirection: Directionality.of(context),
-          horizontalDatePadding: horizontalDatePadding,
-          verticalDatePadding: verticalDatePadding,
-          columnGap: columnGap,
-          preferredColumnWidth: preferredColumnWidth,
+          configuration: _DateGridLayout(
+            availableWidth: constraints.maxWidth,
+            dateStyle: dateStyle,
+            textScaler: MediaQuery.textScalerOf(context),
+            textDirection: Directionality.of(context),
+            horizontalDatePadding: horizontalDatePadding,
+            verticalDatePadding: verticalDatePadding,
+            columnGap: columnGap,
+            preferredColumnWidth: preferredColumnWidth,
+          ),
           child: child,
         ),
       ),
@@ -49,8 +51,8 @@ class CalendarDateGridViewport extends StatelessWidget {
   );
 }
 
-class _DateGridWidth extends SingleChildRenderObjectWidget {
-  const _DateGridWidth({
+class _DateGridLayout {
+  const _DateGridLayout({
     required this.availableWidth,
     required this.dateStyle,
     required this.textScaler,
@@ -59,7 +61,6 @@ class _DateGridWidth extends SingleChildRenderObjectWidget {
     required this.verticalDatePadding,
     required this.columnGap,
     required this.preferredColumnWidth,
-    required super.child,
   });
 
   final double availableWidth;
@@ -70,45 +71,80 @@ class _DateGridWidth extends SingleChildRenderObjectWidget {
   final double verticalDatePadding;
   final double columnGap;
   final double? preferredColumnWidth;
+}
+
+class _DateGridWidth extends SingleChildRenderObjectWidget {
+  const _DateGridWidth({required this.configuration, required super.child});
+
+  final _DateGridLayout configuration;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderDateGridWidth(this);
+      _RenderDateGridWidth(configuration);
 
   @override
   void updateRenderObject(BuildContext context, _RenderDateGridWidth object) =>
-      object.configuration = this;
+      object.configuration = configuration;
 }
 
-class _RenderDateGridWidth extends RenderProxyBox {
+class _RenderDateGridWidth extends RenderProxyBox
+    with RelayoutWhenSystemFontsChangeMixin {
   _RenderDateGridWidth(this._configuration);
 
-  _DateGridWidth _configuration;
+  _DateGridLayout _configuration;
+  Size? _labelSize;
 
-  set configuration(_DateGridWidth value) {
+  set configuration(_DateGridLayout value) {
+    final previous = _configuration;
+    if (previous.dateStyle != value.dateStyle ||
+        previous.textDirection != value.textDirection ||
+        previous.textScaler != value.textScaler) {
+      _labelSize = null;
+    } else if (previous.availableWidth == value.availableWidth &&
+        previous.horizontalDatePadding == value.horizontalDatePadding &&
+        previous.verticalDatePadding == value.verticalDatePadding &&
+        previous.columnGap == value.columnGap &&
+        previous.preferredColumnWidth == value.preferredColumnWidth) {
+      return;
+    }
     _configuration = value;
     markNeedsLayout();
   }
 
-  double _gridWidth() {
+  @override
+  void systemFontsDidChange() {
+    _labelSize = null;
+    super.systemFontsDidChange();
+  }
+
+  Size _measureLabels() {
     final configuration = _configuration;
     final painter = TextPainter(
       textDirection: configuration.textDirection,
       textScaler: configuration.textScaler,
     );
-    double labelWidth = 0;
-    double labelHeight = 0;
-    for (var day = 1; day <= 31; day++) {
-      painter
-        ..text = TextSpan(text: '$day', style: configuration.dateStyle)
-        ..layout();
-      labelWidth = math.max(labelWidth, painter.width);
-      labelHeight = math.max(labelHeight, painter.height);
+    try {
+      double labelWidth = 0;
+      double labelHeight = 0;
+      for (var day = 1; day <= 31; day++) {
+        painter
+          ..text = TextSpan(text: '$day', style: configuration.dateStyle)
+          ..layout();
+        labelWidth = math.max(labelWidth, painter.width);
+        labelHeight = math.max(labelHeight, painter.height);
+      }
+      return Size(labelWidth, labelHeight);
+    } finally {
+      painter.dispose();
     }
-    painter.dispose();
+  }
+
+  double _gridWidth() {
+    final configuration = _configuration;
+    final label = _labelSize ??= _measureLabels();
     final columnWidth = math.max(
-      labelWidth + configuration.horizontalDatePadding,
-      labelHeight + configuration.verticalDatePadding,
+      label.width + configuration.horizontalDatePadding,
+      label.height + configuration.verticalDatePadding,
     );
     final gaps = configuration.columnGap * (DateTime.daysPerWeek - 1);
     final requiredWidth = columnWidth * DateTime.daysPerWeek + gaps;

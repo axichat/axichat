@@ -2736,21 +2736,12 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
         inputKeyHash: inputKey.profileHash,
         details: error.runtimeType.toString(),
       );
-      if (widget.contentMode == EmailHtmlContentMode.originalPassive) {
-        preparedHtmlData = _buildOriginalPassiveEmailHtmlShell(
-          html: widget.html,
-          allowRemoteImages: widget.allowRemoteImages,
-          themeStyle: themeStyle,
-        );
-      } else {
-        final fallbackHtml = HtmlContentCodec.prepareEmailHtmlForWebView(
-          widget.html,
-          allowRemoteImages: widget.allowRemoteImages,
-        );
-        preparedHtmlData = _wrapEmailHtmlScaleRoot(
-          _injectEmailThemeStyle(fallbackHtml, themeStyle),
-        );
-      }
+      preparedHtmlData = buildEmailHtmlDataForWebView(
+        contentMode: widget.contentMode,
+        html: widget.html,
+        allowRemoteImages: widget.allowRemoteImages,
+        themeStyle: themeStyle,
+      );
       _traceMeasurement(
         'prepare-fallback-complete',
         elapsedMs: prepareTimer.elapsedMilliseconds,

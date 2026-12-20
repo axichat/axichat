@@ -7,7 +7,6 @@ import 'package:moxxmpp/moxxmpp.dart' as mox;
 
 final class PubSubNodeSession {
   DateTime? _lastEnsureAttempt;
-  bool _ensureInFlight = false;
   bool _ensurePending = false;
   bool _nodeReady = false;
   bool _nodeUsableWithoutConfig = false;
@@ -26,12 +25,12 @@ final class PubSubNodeSession {
     _subscriptionRevision++;
   }
 
-  bool get ensureInFlight => _ensureInFlight;
+  bool get ensureInFlight => _ensureCompleter != null;
   Future<void>? get activeEnsure => _ensureCompleter?.future;
   Future<void>? get activeSubscribe => _subscribeCompleter?.future;
 
   bool shouldAttemptEnsure(Duration backoff) {
-    if (_ensureInFlight || nodeReady) {
+    if (ensureInFlight || nodeReady) {
       return false;
     }
     final lastAttempt = _lastEnsureAttempt;
@@ -44,13 +43,11 @@ final class PubSubNodeSession {
   Completer<void> beginEnsure() {
     final completer = Completer<void>();
     _ensureCompleter = completer;
-    _ensureInFlight = true;
     _lastEnsureAttempt = DateTime.timestamp();
     return completer;
   }
 
   void completeEnsure(Completer<void> completer) {
-    _ensureInFlight = false;
     _ensureCompleter = null;
     if (!completer.isCompleted) {
       completer.complete();

@@ -10572,41 +10572,22 @@ WHERE chat_jid = ? AND stanza_i_d = ?
   }
 
   Future<bool> _isFileMetadataReferenced(String id) async {
-    final messageAttachmentRefs =
-        await (selectOnly(messageAttachments)
-              ..addColumns([messageAttachments.fileMetadataId])
-              ..where(messageAttachments.fileMetadataId.equals(id)))
-            .get();
-    if (messageAttachmentRefs.isNotEmpty) return true;
-
-    final draftAttachmentRows =
-        await (selectOnly(draftAttachmentRefs)
-              ..addColumns([draftAttachmentRefs.fileMetadataId])
-              ..where(draftAttachmentRefs.fileMetadataId.equals(id)))
-            .get();
-    if (draftAttachmentRows.isNotEmpty) return true;
-
-    final draftReplicaAttachmentRows =
-        await (selectOnly(draftReplicaAttachmentRefs)
-              ..addColumns([draftReplicaAttachmentRefs.fileMetadataId])
-              ..where(draftReplicaAttachmentRefs.fileMetadataId.equals(id)))
-            .get();
-    if (draftReplicaAttachmentRows.isNotEmpty) return true;
-
-    final messageRefs =
-        await (selectOnly(messages)
-              ..addColumns([messages.fileMetadataID])
-              ..where(messages.fileMetadataID.equals(id)))
-            .get();
-    if (messageRefs.isNotEmpty) return true;
-
-    final stickerRefs =
-        await (selectOnly(stickers)
-              ..addColumns([stickers.fileMetadataID])
-              ..where(stickers.fileMetadataID.equals(id)))
-            .get();
-    if (stickerRefs.isNotEmpty) return true;
-
+    final references = <(TableInfo<Table, Object?>, GeneratedColumn<String>)>[
+      (messageAttachments, messageAttachments.fileMetadataId),
+      (draftAttachmentRefs, draftAttachmentRefs.fileMetadataId),
+      (draftReplicaAttachmentRefs, draftReplicaAttachmentRefs.fileMetadataId),
+      (messages, messages.fileMetadataID),
+      (stickers, stickers.fileMetadataID),
+    ];
+    for (final (table, column) in references) {
+      final match =
+          await (selectOnly(table)
+                ..addColumns([column])
+                ..where(column.equals(id))
+                ..limit(1))
+              .getSingleOrNull();
+      if (match != null) return true;
+    }
     return false;
   }
 
