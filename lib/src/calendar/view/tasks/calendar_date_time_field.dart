@@ -362,12 +362,8 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
               }
 
               void handleDaySelected(DateTime date) {
-                if (!_isDateWithinBounds(date)) return;
-                final baseTime = _currentValue ?? _clockNow;
-                final newValue = widget.showTimeSelectors
-                    ? _clockAt(date, baseTime.hour, baseTime.minute)
-                    : DateTime(date.year, date.month, date.day);
-                if (!_acceptsDateTime(newValue)) return;
+                final newValue = _validatedDay(date);
+                if (newValue == null) return;
                 setSheetState(() {
                   _currentValue = newValue;
                   _visibleMonth = _monthStart(date);
@@ -375,26 +371,14 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
               }
 
               void handleHourSelected(int hour) {
-                if (!widget.enabled ||
-                    !widget.showTimeSelectors ||
-                    !widget.timeSelectionEnabled) {
-                  return;
-                }
-                final value = _currentValue ?? _clockNow;
-                final updated = _clockAt(value, hour, value.minute);
-                if (!_acceptsDateTime(updated)) return;
+                final updated = _validatedTime(hour: hour);
+                if (updated == null) return;
                 setSheetState(() => _currentValue = updated);
               }
 
               void handleMinuteSelected(int minute) {
-                if (!widget.enabled ||
-                    !widget.showTimeSelectors ||
-                    !widget.timeSelectionEnabled) {
-                  return;
-                }
-                final value = _currentValue ?? _clockNow;
-                final updated = _clockAt(value, value.hour, minute);
-                if (!_acceptsDateTime(updated)) return;
+                final updated = _validatedTime(minute: minute);
+                if (updated == null) return;
                 setSheetState(() => _currentValue = updated);
               }
 
@@ -544,13 +528,29 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     return true;
   }
 
-  void _onDaySelected(DateTime date) {
-    if (!_isDateWithinBounds(date)) return;
+  DateTime? _validatedDay(DateTime date) {
+    if (!_isDateWithinBounds(date)) return null;
     final baseTime = _currentValue ?? _clockNow;
-    final newValue = widget.showTimeSelectors
+    final value = widget.showTimeSelectors
         ? _clockAt(date, baseTime.hour, baseTime.minute)
         : DateTime(date.year, date.month, date.day);
-    if (!_acceptsDateTime(newValue)) return;
+    return _acceptsDateTime(value) ? value : null;
+  }
+
+  DateTime? _validatedTime({int? hour, int? minute}) {
+    if (!widget.enabled ||
+        !widget.showTimeSelectors ||
+        !widget.timeSelectionEnabled) {
+      return null;
+    }
+    final value = _currentValue ?? _clockNow;
+    final updated = _clockAt(value, hour ?? value.hour, minute ?? value.minute);
+    return _acceptsDateTime(updated) ? updated : null;
+  }
+
+  void _onDaySelected(DateTime date) {
+    final newValue = _validatedDay(date);
+    if (newValue == null) return;
     setState(() {
       _currentValue = newValue;
       _visibleMonth = _monthStart(date);
@@ -559,29 +559,13 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     _markOverlayNeedsBuild();
   }
 
-  void _onHourSelected(int hour) {
-    if (!widget.enabled ||
-        !widget.showTimeSelectors ||
-        !widget.timeSelectionEnabled) {
-      return;
-    }
-    final value = _currentValue ?? _clockNow;
-    final updated = _clockAt(value, hour, value.minute);
-    if (!_acceptsDateTime(updated)) return;
-    setState(() => _currentValue = updated);
-    if (!widget.commitOnDone) widget.onChanged(updated);
-    _markOverlayNeedsBuild();
-  }
+  void _onHourSelected(int hour) => _applyTime(_validatedTime(hour: hour));
 
-  void _onMinuteSelected(int minute) {
-    if (!widget.enabled ||
-        !widget.showTimeSelectors ||
-        !widget.timeSelectionEnabled) {
-      return;
-    }
-    final value = _currentValue ?? _clockNow;
-    final updated = _clockAt(value, value.hour, minute);
-    if (!_acceptsDateTime(updated)) return;
+  void _onMinuteSelected(int minute) =>
+      _applyTime(_validatedTime(minute: minute));
+
+  void _applyTime(DateTime? updated) {
+    if (updated == null) return;
     setState(() => _currentValue = updated);
     if (!widget.commitOnDone) widget.onChanged(updated);
     _markOverlayNeedsBuild();
@@ -1176,13 +1160,13 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
 
   DateTime _clampDate(DateTime value) {
     final date = _dateOnly(value);
-    final minDate = widget.minDate;
-    if (minDate != null && date.isBefore(_dateOnly(minDate))) {
-      return _dateOnly(minDate);
+    if (widget.minDate case final minimum?) {
+      final minDate = _dateOnly(minimum);
+      if (date.isBefore(minDate)) return minDate;
     }
-    final maxDate = widget.maxDate;
-    if (maxDate != null && date.isAfter(_dateOnly(maxDate))) {
-      return _dateOnly(maxDate);
+    if (widget.maxDate case final maximum?) {
+      final maxDate = _dateOnly(maximum);
+      if (date.isAfter(maxDate)) return maxDate;
     }
     return date;
   }

@@ -12,7 +12,6 @@ class _MessageSelectionToolbar extends StatelessWidget {
     required this.shareStatus,
     required this.onAddToCalendar,
     this.onForward,
-    this.onReactionSelected,
   });
 
   final int count;
@@ -22,13 +21,11 @@ class _MessageSelectionToolbar extends StatelessWidget {
   final RequestStatus shareStatus;
   final VoidCallback? onForward;
   final VoidCallback onAddToCalendar;
-  final ValueChanged<String>? onReactionSelected;
 
   @override
   Widget build(BuildContext context) {
     final textScaler = MediaQuery.of(context).textScaler;
     final l10n = context.l10n;
-    final onReactionSelected = this.onReactionSelected;
     final spacing = context.spacing;
     final sizing = context.sizing;
     final composerHorizontalInset = spacing.m;
@@ -77,42 +74,8 @@ class _MessageSelectionToolbar extends StatelessWidget {
               ),
             ],
           ),
-          if (onReactionSelected != null)
-            _MultiSelectReactionPanel(onEmojiSelected: onReactionSelected),
         ],
       ),
-    );
-  }
-}
-
-class _MultiSelectReactionPanel extends StatelessWidget {
-  const _MultiSelectReactionPanel({required this.onEmojiSelected});
-
-  final ValueChanged<String> onEmojiSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final spacing = context.spacing;
-    return Column(
-      crossAxisAlignment: .stretch,
-      mainAxisSize: .min,
-      children: [
-        SizedBox(height: spacing.m),
-        Text(context.l10n.chatActionReact, style: context.textTheme.muted),
-        SizedBox(height: spacing.s),
-        Wrap(
-          spacing: spacing.s,
-          runSpacing: spacing.s,
-          alignment: WrapAlignment.start,
-          children: [
-            for (final emoji in _reactionQuickChoices)
-              _ReactionQuickButton(
-                emoji: emoji,
-                onPressed: () => onEmojiSelected(emoji),
-              ),
-          ],
-        ),
-      ],
     );
   }
 }

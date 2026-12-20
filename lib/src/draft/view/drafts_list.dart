@@ -658,8 +658,9 @@ class _DraftListTileState extends State<_DraftListTile> {
         DraftReplicaKind.discarded =>
           context.l10n.draftConflictDiscardedVersion,
       };
-    } else if (draft.recipients.jids.isNotEmpty) {
-      title = draft.recipients.jids.join(', ');
+    } else if (draft.recipients.jids case final addresses
+        when addresses.isNotEmpty) {
+      title = addresses.join(', ');
     } else if (draft.subject?.trim().isNotEmpty == true ||
         draft.body?.trim().isNotEmpty == true ||
         draft.quoteTarget != null ||
@@ -703,16 +704,15 @@ class _DraftListTileState extends State<_DraftListTile> {
       timestampPainter.dispose();
     }
     final cutoutScale = textScaler.scale(1);
-    final actionLabel = _actionsExpanded && !desktop
+    final showClose = _actionsExpanded && !desktop;
+    final actionLabel = showClose
         ? context.l10n.commonClose
         : context.l10n.commonMoreOptions;
     final more = AxiIconButton.raw(
       variant: widget.inlineActions
           ? AxiIconButtonVariant.ghost
           : AxiIconButtonVariant.primary,
-      iconData: _actionsExpanded && !desktop
-          ? LucideIcons.x
-          : LucideIcons.ellipsisVertical,
+      iconData: showClose ? LucideIcons.x : LucideIcons.ellipsisVertical,
       semanticLabel: actionLabel,
       tooltip: actionLabel,
       loading: widget.retrying,

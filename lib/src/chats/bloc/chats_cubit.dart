@@ -1596,16 +1596,8 @@ class ChatsCubit extends Cubit<ChatsState> {
     }
   }
 
-  Future<void> toggleHidden({
-    required String jid,
-    required bool hidden,
-    bool waitForConfirmation = true,
-  }) async {
-    await _chatsService.toggleChatHidden(
-      jid: jid,
-      hidden: hidden,
-      waitForConfirmation: waitForConfirmation,
-    );
+  Future<void> toggleHidden({required String jid, required bool hidden}) async {
+    await _chatsService.toggleChatHidden(jid: jid, hidden: hidden);
     if (hidden && state.openJid == jid) {
       await closeAllChats();
     }
@@ -1688,7 +1680,7 @@ class ChatsCubit extends Cubit<ChatsState> {
     final chat = await _xmppService.loadChat(jid);
     if (chat == null) return;
     if (!deleteMessages) {
-      await toggleHidden(jid: jid, hidden: true, waitForConfirmation: false);
+      await toggleHidden(jid: jid, hidden: true);
       return;
     }
     final emailMessages = <Message>[];

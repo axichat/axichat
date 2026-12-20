@@ -135,10 +135,9 @@ class _CalendarAvailabilityShareViewerScreenState
     final l10n = context.l10n;
     final colors = context.colorScheme;
     final share = widget.share;
-    final rangeStart = share.overlay.rangeStart.displayIn(
-      context.displayTimeZone,
-    );
-    final rangeEnd = share.overlay.rangeEnd.displayIn(context.displayTimeZone);
+    final zone = context.displayTimeZone;
+    final rangeStart = share.overlay.rangeStart.displayIn(zone);
+    final rangeEnd = share.overlay.rangeEnd.displayIn(zone);
     final ownerLabel = _resolveOwnerLabel(
       l10n: l10n,
       overrideLabel: widget.ownerLabel,
@@ -495,18 +494,15 @@ class _AvailabilityViewerGridContent extends StatelessWidget {
         final height = constraints.maxHeight.isFinite
             ? constraints.maxHeight
             : _freeBusyGridFallbackHeight;
+        final zone = context.displayTimeZone;
         return CalendarFreeBusyEditor.preview(
-          rangeStart: overlay.rangeStart.displayIn(context.displayTimeZone),
-          rangeEnd: overlay.rangeEnd.displayIn(context.displayTimeZone),
+          rangeStart: overlay.rangeStart.displayIn(zone),
+          rangeEnd: overlay.rangeEnd.displayIn(zone),
           intervals: [
             for (final interval in intervals)
               interval.copyWith(
-                start: CalendarDateTime(
-                  value: interval.start.displayIn(context.displayTimeZone),
-                ),
-                end: CalendarDateTime(
-                  value: interval.end.displayIn(context.displayTimeZone),
-                ),
+                start: CalendarDateTime(value: interval.start.displayIn(zone)),
+                end: CalendarDateTime(value: interval.end.displayIn(zone)),
               ),
           ],
           onIntervalTapped: onRequest == null

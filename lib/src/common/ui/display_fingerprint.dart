@@ -14,7 +14,6 @@ class DisplayFingerprint extends StatelessWidget {
 
   static const blockLength = 8;
   static const _columns = 2;
-  static const _colorSaturation = 100.0;
   static final _fingerprintPattern = RegExp(r'^(?:05)?[0-9a-f]{64}$');
 
   final String fingerprint;
@@ -83,7 +82,7 @@ class DisplayFingerprint extends StatelessWidget {
                     style: context.textTheme.small.copyWith(
                       color: stringToColor(
                         chunk,
-                        saturation: _colorSaturation,
+                        saturation: fingerprintColorSaturation,
                         lightness: lightness,
                       ),
                     ),

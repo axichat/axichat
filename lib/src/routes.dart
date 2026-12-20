@@ -217,22 +217,6 @@ class HomeRoute extends TransitionGoRouteData
   bool get authenticationRequired => true;
 
   @override
-  String get location => GoRouteData.$location(path);
-
-  @override
-  void go(BuildContext context) => context.go(location);
-
-  @override
-  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
-
-  @override
-  void pushReplacement(BuildContext context) =>
-      context.pushReplacement(location);
-
-  @override
-  void replace(BuildContext context) => context.replace(location);
-
-  @override
   Widget build(BuildContext context, GoRouterState state) =>
       ServiceAdvisoryOverlay(child: HomeScreen(key: screenKey));
 }
@@ -288,22 +272,6 @@ class ProfileRoute extends TransitionGoRouteData
 
   @override
   bool get authenticationRequired => true;
-
-  @override
-  String get location => GoRouteData.$location(path);
-
-  @override
-  void go(BuildContext context) => context.go(location);
-
-  @override
-  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
-
-  @override
-  void pushReplacement(BuildContext context) =>
-      context.pushReplacement(location);
-
-  @override
-  void replace(BuildContext context) => context.replace(location);
 
   @override
   Widget build(BuildContext context, GoRouterState state) =>
@@ -369,22 +337,6 @@ class AvatarEditorRoute extends TransitionGoRouteData
   bool get authenticationRequired => true;
 
   @override
-  String get location => GoRouteData.$location(path);
-
-  @override
-  void go(BuildContext context) => context.go(location);
-
-  @override
-  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
-
-  @override
-  void pushReplacement(BuildContext context) =>
-      context.pushReplacement(location);
-
-  @override
-  void replace(BuildContext context) => context.replace(location);
-
-  @override
   Widget build(BuildContext context, GoRouterState state) =>
       AvatarEditorScreen(locate: _resolveLocate(context, state));
 }
@@ -399,22 +351,6 @@ class ArchivesRoute extends TransitionGoRouteData
   bool get authenticationRequired => true;
 
   @override
-  String get location => GoRouteData.$location(path);
-
-  @override
-  void go(BuildContext context) => context.go(location);
-
-  @override
-  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
-
-  @override
-  void pushReplacement(BuildContext context) =>
-      context.pushReplacement(location);
-
-  @override
-  void replace(BuildContext context) => context.replace(location);
-
-  @override
   Widget build(BuildContext context, GoRouterState state) =>
       ArchivesScreen(locate: _resolveLocate(context, state));
 }
@@ -427,22 +363,6 @@ class BlocklistRoute extends TransitionGoRouteData
 
   @override
   bool get authenticationRequired => true;
-
-  @override
-  String get location => GoRouteData.$location(path);
-
-  @override
-  void go(BuildContext context) => context.go(location);
-
-  @override
-  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
-
-  @override
-  void pushReplacement(BuildContext context) =>
-      context.pushReplacement(location);
-
-  @override
-  void replace(BuildContext context) => context.replace(location);
 
   @override
   Widget build(BuildContext context, GoRouterState state) =>
@@ -461,24 +381,6 @@ class ArchivedChatRoute extends TransitionGoRouteData
   bool get authenticationRequired => true;
 
   @override
-  String get location => GoRouteData.$location(
-    '/profile/archives/chat/${Uri.encodeComponent(jid)}',
-  );
-
-  @override
-  void go(BuildContext context) => context.go(location);
-
-  @override
-  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
-
-  @override
-  void pushReplacement(BuildContext context) =>
-      context.pushReplacement(location);
-
-  @override
-  void replace(BuildContext context) => context.replace(location);
-
-  @override
   Widget build(BuildContext context, GoRouterState state) =>
       ArchivedChatScreen(locate: _resolveLocate(context, state), chatId: jid);
 }
@@ -490,22 +392,6 @@ class GuestCalendarRoute extends TransitionGoRouteData
 
   @override
   bool get authenticationRequired => false;
-
-  @override
-  String get location => GoRouteData.$location('/guest-calendar');
-
-  @override
-  void go(BuildContext context) => context.go(location);
-
-  @override
-  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
-
-  @override
-  void pushReplacement(BuildContext context) =>
-      context.pushReplacement(location);
-
-  @override
-  void replace(BuildContext context) => context.replace(location);
 
   @override
   Widget build(BuildContext context, GoRouterState state) =>
@@ -522,22 +408,6 @@ class EmailDemoRoute extends TransitionGoRouteData
   bool get authenticationRequired => true;
 
   @override
-  String get location => GoRouteData.$location(path);
-
-  @override
-  void go(BuildContext context) => context.go(location);
-
-  @override
-  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
-
-  @override
-  void pushReplacement(BuildContext context) =>
-      context.pushReplacement(location);
-
-  @override
-  void replace(BuildContext context) => context.replace(location);
-
-  @override
   Widget build(BuildContext context, GoRouterState state) =>
       const EmailDemoScreen();
 }
@@ -551,22 +421,6 @@ class LoginRoute extends TransitionGoRouteData
 
   @override
   bool get authenticationRequired => false;
-
-  @override
-  String get location => GoRouteData.$location('/login');
-
-  @override
-  void go(BuildContext context) => context.go(location);
-
-  @override
-  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
-
-  @override
-  void pushReplacement(BuildContext context) =>
-      context.pushReplacement(location);
-
-  @override
-  void replace(BuildContext context) => context.replace(location);
 
   @override
   Widget build(BuildContext context, GoRouterState state) =>

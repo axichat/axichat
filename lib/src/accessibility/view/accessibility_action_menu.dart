@@ -797,8 +797,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     _emit(
       state.copyWith(
         busy: busy,
-        statusMessage: busy ? null : state.statusMessage,
-        errorMessage: busy ? null : state.errorMessage,
+        feedback: busy ? (status: null, error: null) : null,
       ),
     );
   }
@@ -807,7 +806,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     AccessibilityActionStatus? status,
     AccessibilityActionError? error,
   }) {
-    _emit(state.copyWith(statusMessage: status, errorMessage: error));
+    _emit(state.copyWith(feedback: (status: status, error: error)));
   }
 
   void _handleStateChange(_AccessibilityMenuState previous) {
@@ -829,8 +828,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
       stack: const [_AccessibilityStepEntry(kind: AccessibilityStepKind.root)],
       composerText: '',
       newContactInput: '',
-      statusMessage: null,
-      errorMessage: null,
+      feedback: (status: null, error: null),
       discardWarningActive: false,
     );
     _emit(nextState);
@@ -851,8 +849,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
       ..removeLast();
     final nextState = state.copyWith(
       stack: nextStack,
-      statusMessage: null,
-      errorMessage: null,
+      feedback: (status: null, error: null),
       composerText: _composerEntryIndex(nextStack) == -1
           ? ''
           : state.composerText,
@@ -877,8 +874,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
         newContactInput: nextStack.last.kind == AccessibilityStepKind.newContact
             ? state.newContactInput
             : '',
-        statusMessage: null,
-        errorMessage: null,
+        feedback: (status: null, error: null),
         discardWarningActive: false,
       ),
     );
@@ -925,8 +921,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     _emit(
       state.copyWith(
         composerText: value,
-        statusMessage: null,
-        errorMessage: null,
+        feedback: (status: null, error: null),
         discardWarningActive: false,
       ),
     );
@@ -949,8 +944,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     _emit(
       state.copyWith(
         stack: nextStack,
-        statusMessage: null,
-        errorMessage: null,
+        feedback: (status: null, error: null),
         discardWarningActive: false,
       ),
     );
@@ -970,8 +964,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
         : entry.recipients;
     nextStack[index] = entry.copyWith(
       recipients: recipients,
-      draftId: null,
-      draftCausalToken: null,
+      draft: (id: null, token: null),
       authoritativeDraftRecipients:
           const <ComposerRecipientKey, DraftRecipientData>{},
       mayHaveBeenSent: false,
@@ -985,8 +978,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
         stack: nextStack,
         composerText: '',
         busy: false,
-        statusMessage: status,
-        errorMessage: error,
+        feedback: (status: status, error: error),
         discardWarningActive: false,
       ),
     );
@@ -1040,7 +1032,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     _emit(
       state.copyWith(
         newContactInput: value,
-        errorMessage: null,
+        feedback: (status: state.statusMessage, error: null),
         discardWarningActive: false,
       ),
     );
@@ -1049,9 +1041,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
   Future<void> _confirmNewContact(MessageTransport transport) async {
     final trimmed = state.newContactInput.trim();
     if (!transport.acceptsRecipientAddress(trimmed)) {
-      _emit(
-        state.copyWith(errorMessage: AccessibilityActionError.jidInputInvalid),
-      );
+      _emit(state.withError(AccessibilityActionError.jidInputInvalid));
       return;
     }
     final contact = AccessibilityContact(
@@ -1079,8 +1069,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
         .map((recipient) => recipient.recipientKey)
         .toList(growable: false);
     nextStack[index] = entry.copyWith(
-      draftId: draft.id,
-      draftCausalToken: draft.causalToken,
+      draft: (id: draft.id, token: draft.causalToken),
       mayHaveBeenSent: draft.mayHaveBeenSent,
       savedComposerText: draft.body ?? '',
       savedRecipientKeys: checkpoint.recipientsSaved ? recipientKeys : const [],
@@ -1089,8 +1078,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
       state.copyWith(
         stack: nextStack,
         busy: false,
-        statusMessage: status,
-        errorMessage: error,
+        feedback: (status: status, error: error),
       ),
     );
   }
@@ -1122,8 +1110,10 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     _emit(
       state.copyWith(
         discardWarningActive: true,
-        statusMessage: AccessibilityActionStatus.discardWarning,
-        errorMessage: null,
+        feedback: (
+          status: AccessibilityActionStatus.discardWarning,
+          error: null,
+        ),
       ),
     );
     return true;
@@ -1139,8 +1129,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     _emit(
       state.copyWith(
         stack: nextStack,
-        statusMessage: null,
-        errorMessage: null,
+        feedback: (status: null, error: null),
         discardWarningActive: false,
       ),
     );
@@ -1227,8 +1216,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
       stack: nextStack,
       composerText: draft.body ?? '',
       newContactInput: '',
-      statusMessage: AccessibilityActionStatus.draftLoaded,
-      errorMessage: null,
+      feedback: (status: AccessibilityActionStatus.draftLoaded, error: null),
       discardWarningActive: false,
     );
     _emit(nextState);
@@ -1245,8 +1233,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
             purpose: AccessibilityFlowPurpose.sendMessage,
           ),
         ],
-        statusMessage: null,
-        errorMessage: null,
+        feedback: (status: null, error: null),
       ),
     );
   }
@@ -1315,8 +1302,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
       state.copyWith(
         stack: nextStack,
         newContactInput: '',
-        statusMessage: null,
-        errorMessage: null,
+        feedback: (status: null, error: null),
         discardWarningActive: false,
       ),
     );
@@ -1357,16 +1343,12 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     } on XmppException {
       if (!mounted || state.composerRevision != revision) return;
       _emit(
-        state.copyWith(
-          errorMessage: AccessibilityActionError.draftRecipientsUnavailable,
-        ),
+        state.withError(AccessibilityActionError.draftRecipientsUnavailable),
       );
     } on FormatException {
       if (!mounted || state.composerRevision != revision) return;
       _emit(
-        state.copyWith(
-          errorMessage: AccessibilityActionError.draftRecipientsUnavailable,
-        ),
+        state.withError(AccessibilityActionError.draftRecipientsUnavailable),
       );
     } finally {
       if (mounted && state.composerRevision == revision) {
@@ -1380,7 +1362,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
   ) async {
     if (state.busy) return;
     final revision = state.composerRevision;
-    _emit(state.copyWith(busy: true, statusMessage: null, errorMessage: null));
+    _emit(state.copyWith(busy: true, feedback: (status: null, error: null)));
     try {
       await context.read<AccessibilityActionBloc>().decideInvite(
         action.invite,
@@ -1390,9 +1372,12 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
       _emit(
         state.copyWith(
           busy: false,
-          statusMessage: action.accept
-              ? AccessibilityActionStatus.inviteAccepted
-              : AccessibilityActionStatus.inviteDismissed,
+          feedback: (
+            status: action.accept
+                ? AccessibilityActionStatus.inviteAccepted
+                : AccessibilityActionStatus.inviteDismissed,
+            error: state.errorMessage,
+          ),
         ),
       );
     } on XmppException {
@@ -1400,16 +1385,15 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
       _emit(
         state.copyWith(
           busy: false,
-          errorMessage: AccessibilityActionError.inviteUpdateFailed,
+          feedback: (
+            status: state.statusMessage,
+            error: AccessibilityActionError.inviteUpdateFailed,
+          ),
         ),
       );
     } on FormatException {
       if (!mounted || state.composerRevision != revision) return;
-      _emit(
-        state.copyWith(
-          errorMessage: AccessibilityActionError.inviteUpdateFailed,
-        ),
-      );
+      _emit(state.withError(AccessibilityActionError.inviteUpdateFailed));
     } finally {
       if (mounted && state.composerRevision == revision) {
         _emit(state.copyWith(busy: false));
@@ -1422,9 +1406,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     final chatId = contact.chatId;
     if (chatId == null) {
       _emit(
-        state.copyWith(
-          errorMessage: AccessibilityActionError.draftRecipientsUnavailable,
-        ),
+        state.withError(AccessibilityActionError.draftRecipientsUnavailable),
       );
       return;
     }
@@ -1463,24 +1445,19 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
       final nextState = state.copyWith(
         stack: nextStack,
         busy: false,
-        statusMessage: null,
-        errorMessage: null,
+        feedback: (status: null, error: null),
         discardWarningActive: false,
       );
       _emit(nextState);
     } on XmppException {
       if (!mounted || state.composerRevision != revision) return;
       _emit(
-        state.copyWith(
-          errorMessage: AccessibilityActionError.draftRecipientsUnavailable,
-        ),
+        state.withError(AccessibilityActionError.draftRecipientsUnavailable),
       );
     } on FormatException {
       if (!mounted || state.composerRevision != revision) return;
       _emit(
-        state.copyWith(
-          errorMessage: AccessibilityActionError.draftRecipientsUnavailable,
-        ),
+        state.withError(AccessibilityActionError.draftRecipientsUnavailable),
       );
     } finally {
       if (mounted && state.composerRevision == revision) {
@@ -1609,12 +1586,9 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
                     child: LayoutBuilder(
                       builder: (context, safeConstraints) {
                         final spacing = context.spacing;
-                        final modalMinHeightValue =
-                            context.sizing.menuItemHeight * 7;
-                        final modalMaxWidthValue =
-                            context.sizing.dialogMaxWidth;
-                        final modalVerticalMargin =
-                            context.sizing.menuItemHeight * 2;
+                        final sizing = context.sizing;
+                        final modalMinHeightValue = sizing.menuItemHeight * 7;
+                        final modalVerticalMargin = sizing.menuItemHeight * 2;
                         final availableHeight = safeConstraints.maxHeight;
                         final modalMinHeight =
                             availableHeight < modalMinHeightValue
@@ -1627,7 +1601,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
                             .toDouble();
                         return ConstrainedBox(
                           constraints: BoxConstraints(
-                            maxWidth: modalMaxWidthValue,
+                            maxWidth: sizing.dialogMaxWidth,
                           ),
                           child: SizedBox(
                             height: modalHeight,
@@ -2301,7 +2275,7 @@ class _BreadcrumbChain extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (labels.isEmpty) return const SizedBox.shrink();
-    final connectorStyle = context.textTheme.muted;
+    final textTheme = context.textTheme;
     final spacing = context.spacing;
     return Wrap(
       spacing: spacing.xs,
@@ -2315,7 +2289,7 @@ class _BreadcrumbChain extends StatelessWidget {
             total: labels.length,
             onSelected: onSelected,
           ),
-          if (i < labels.length - 1) Text('>', style: connectorStyle),
+          if (i < labels.length - 1) Text('>', style: textTheme.muted),
         ],
       ],
     );
@@ -2551,7 +2525,7 @@ class _ShortcutLegendEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final textStyle = context.textTheme.muted;
+    final textTheme = context.textTheme;
     final description = '$label, ${shortcutLabel(context, shortcut)}';
     return Focus(
       focusNode: focusNode,
@@ -2585,7 +2559,7 @@ class _ShortcutLegendEntry extends StatelessWidget {
                   runSpacing: spacing.xxs,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(label, style: textStyle),
+                    Text(label, style: textTheme.muted),
                     ShortcutHint(shortcut: shortcut),
                   ],
                 ),
@@ -3459,7 +3433,7 @@ class _AccessibilityTextField extends StatefulWidget {
     this.minLines = 1,
     this.maxLines = 1,
     this.enabled = true,
-    this.focusNode,
+    required this.focusNode,
     this.autofocus = false,
   });
 
@@ -3475,7 +3449,7 @@ class _AccessibilityTextField extends StatefulWidget {
   final int minLines;
   final int maxLines;
   final bool enabled;
-  final FocusNode? focusNode;
+  final FocusNode focusNode;
   final bool autofocus;
 
   @override
@@ -3486,10 +3460,7 @@ class _AccessibilityTextField extends StatefulWidget {
 class _AccessibilityTextFieldState extends State<_AccessibilityTextField> {
   late final TextEditingController _controller =
       widget.controller ?? TextEditingController(text: widget.text);
-  late FocusNode _focusNode =
-      widget.focusNode ??
-      FocusNode(debugLabel: 'accessibility-text-${widget.label}');
-  late bool _ownsFocusNode = widget.focusNode == null;
+  late FocusNode _focusNode = widget.focusNode;
   bool _didAutofocus = false;
 
   @override
@@ -3505,13 +3476,9 @@ class _AccessibilityTextFieldState extends State<_AccessibilityTextField> {
     if (oldWidget.autofocus != widget.autofocus) {
       _maybeRequestAutofocus();
     }
-    if (oldWidget.focusNode != widget.focusNode && widget.focusNode != null) {
+    if (oldWidget.focusNode != widget.focusNode) {
       _focusNode.removeListener(_onFocusChanged);
-      if (_ownsFocusNode) {
-        _focusNode.dispose();
-      }
-      _focusNode = widget.focusNode!;
-      _ownsFocusNode = false;
+      _focusNode = widget.focusNode;
       _focusNode.addListener(_onFocusChanged);
       _didAutofocus = false;
     }
@@ -3527,9 +3494,6 @@ class _AccessibilityTextFieldState extends State<_AccessibilityTextField> {
   void dispose() {
     if (widget.controller == null) _controller.dispose();
     _focusNode.removeListener(_onFocusChanged);
-    if (_ownsFocusNode) {
-      _focusNode.dispose();
-    }
     super.dispose();
   }
 

@@ -1107,7 +1107,14 @@ class BlocklistCubit extends Cubit<BlocklistState>
       return;
     }
     final visibleItems = _applyFilters(items);
-    emit(_stateWithVisible(state, visibleItems));
+    final current = state;
+    emit(
+      _stateWithLists(
+        current,
+        visibleItems: visibleItems,
+        candidateChats: current.candidateChats,
+      ),
+    );
   }
 
   void _handleXmppBlocklist(
@@ -1123,7 +1130,14 @@ class BlocklistCubit extends Cubit<BlocklistState>
   }
 
   void _handleCandidateChats(List<Chat> items) {
-    emit(_stateWithCandidateChats(state, List<Chat>.unmodifiable(items)));
+    final current = state;
+    emit(
+      _stateWithLists(
+        current,
+        visibleItems: current.visibleItems,
+        candidateChats: List<Chat>.unmodifiable(items),
+      ),
+    );
   }
 
   void _handleAddressBlockSyncUpdate(anti_abuse.AddressBlockSyncUpdate update) {
@@ -1214,54 +1228,16 @@ class BlocklistCubit extends Cubit<BlocklistState>
     );
   }
 
-  BlocklistState _stateWithVisible(
-    BlocklistState current,
-    List<BlocklistEntry> visibleItems,
-  ) {
-    final items = current.items;
-    return switch (current) {
-      BlocklistAvailable() => BlocklistAvailable(
-        items: items,
-        emailRuleIds: current.emailRuleIds,
-        visibleItems: visibleItems,
-        candidateChats: current.candidateChats,
-      ),
-      BlocklistLoading() => BlocklistLoading(
-        sessionEpoch: current.sessionEpoch,
-        operation: current.operation,
-        items: items,
-        emailRuleIds: current.emailRuleIds,
-        visibleItems: visibleItems,
-        candidateChats: current.candidateChats,
-      ),
-      BlocklistSuccess() => BlocklistSuccess(
-        current.notice,
-        operation: current.operation,
-        items: items,
-        emailRuleIds: current.emailRuleIds,
-        visibleItems: visibleItems,
-        candidateChats: current.candidateChats,
-      ),
-      BlocklistFailure() => BlocklistFailure(
-        current.notice,
-        operation: current.operation,
-        items: items,
-        emailRuleIds: current.emailRuleIds,
-        visibleItems: visibleItems,
-        candidateChats: current.candidateChats,
-      ),
-    };
-  }
-
-  BlocklistState _stateWithCandidateChats(
-    BlocklistState current,
-    List<Chat> candidateChats,
-  ) {
+  BlocklistState _stateWithLists(
+    BlocklistState current, {
+    required List<BlocklistEntry>? visibleItems,
+    required List<Chat> candidateChats,
+  }) {
     return switch (current) {
       BlocklistAvailable() => BlocklistAvailable(
         items: current.items,
         emailRuleIds: current.emailRuleIds,
-        visibleItems: current.visibleItems,
+        visibleItems: visibleItems,
         candidateChats: candidateChats,
       ),
       BlocklistLoading() => BlocklistLoading(
@@ -1269,7 +1245,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         operation: current.operation,
         items: current.items,
         emailRuleIds: current.emailRuleIds,
-        visibleItems: current.visibleItems,
+        visibleItems: visibleItems,
         candidateChats: candidateChats,
       ),
       BlocklistSuccess() => BlocklistSuccess(
@@ -1277,7 +1253,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         operation: current.operation,
         items: current.items,
         emailRuleIds: current.emailRuleIds,
-        visibleItems: current.visibleItems,
+        visibleItems: visibleItems,
         candidateChats: candidateChats,
       ),
       BlocklistFailure() => BlocklistFailure(
@@ -1285,7 +1261,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         operation: current.operation,
         items: current.items,
         emailRuleIds: current.emailRuleIds,
-        visibleItems: current.visibleItems,
+        visibleItems: visibleItems,
         candidateChats: candidateChats,
       ),
     };

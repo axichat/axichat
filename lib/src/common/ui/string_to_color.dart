@@ -7,6 +7,8 @@ import 'package:crypto/crypto.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hsluv/extensions.dart';
 
+const double fingerprintColorSaturation = 100.0;
+
 Color stringToColor(String string, {double? saturation, double? lightness}) {
   final bytes = sha1.convert(utf8.encode(string)).bytes;
   const minSaturation = 60.0;

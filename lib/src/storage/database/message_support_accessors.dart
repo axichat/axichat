@@ -17,15 +17,11 @@ class MessageAttachmentsAccessor
     table,
   )..where((tbl) => tbl.id.equals(value as int))).getSingleOrNull();
 
-  Future<List<MessageAttachmentData>> selectForMessage(
-    String messageId, {
-    required String chatId,
-  }) =>
+  Future<List<MessageAttachmentData>> _selectOrdered(
+    Expression<bool> Function($MessageAttachmentsTable) matches,
+  ) =>
       (select(table)
-            ..where(
-              (tbl) =>
-                  (tbl.chatId.equals(chatId) & tbl.messageId.equals(messageId)),
-            )
+            ..where(matches)
             ..orderBy([
               (tbl) => OrderingTerm(
                 expression: tbl.sortOrder,
@@ -34,21 +30,22 @@ class MessageAttachmentsAccessor
             ]))
           .get();
 
+  Future<List<MessageAttachmentData>> selectForMessage(
+    String messageId, {
+    required String chatId,
+  }) => _selectOrdered(
+    (tbl) => tbl.chatId.equals(chatId) & tbl.messageId.equals(messageId),
+  );
+
   Future<List<MessageAttachmentData>> selectForMessages(
     Iterable<String> messageIds, {
     required String chatId,
   }) {
     final ids = messageIds.toList(growable: false);
     if (ids.isEmpty) return Future.value(const []);
-    return (select(table)
-          ..where(
-            (tbl) => (tbl.chatId.equals(chatId) & tbl.messageId.isIn(ids)),
-          )
-          ..orderBy([
-            (tbl) =>
-                OrderingTerm(expression: tbl.sortOrder, mode: OrderingMode.asc),
-          ]))
-        .get();
+    return _selectOrdered(
+      (tbl) => tbl.chatId.equals(chatId) & tbl.messageId.isIn(ids),
+    );
   }
 
   Future<void> deleteForMessages(
@@ -66,20 +63,11 @@ class MessageAttachmentsAccessor
   Future<List<MessageAttachmentData>> selectForGroup(
     String transportGroupId, {
     required String chatId,
-  }) =>
-      (select(table)
-            ..where(
-              (tbl) =>
-                  tbl.chatId.equals(chatId) &
-                  tbl.transportGroupId.equals(transportGroupId),
-            )
-            ..orderBy([
-              (tbl) => OrderingTerm(
-                expression: tbl.sortOrder,
-                mode: OrderingMode.asc,
-              ),
-            ]))
-          .get();
+  }) => _selectOrdered(
+    (tbl) =>
+        tbl.chatId.equals(chatId) &
+        tbl.transportGroupId.equals(transportGroupId),
+  );
 
   Future<int> nextSortOrder(String messageId, {required String chatId}) async {
     final query = selectOnly(table)
@@ -210,33 +198,23 @@ class ReactionsAccessor extends DatabaseAccessor<XmppDrift>
     with _$ReactionsAccessorMixin {
   ReactionsAccessor(super.attachedDatabase);
 
-  Stream<List<Reaction>> watchChat(String jid) {
-    final query = select(reactions).join([
-      innerJoin(
-        messages,
-        (messages.chatId.equalsExp(reactions.chatId) &
-            messages.stanzaID.equalsExp(reactions.messageID)),
-      ),
-    ])..where(messages.chatId.equals(jid));
-    return query.watch().map(
-      (rows) => rows.map((row) => row.readTable(reactions)).toList(),
-    );
-  }
+  Selectable<TypedResult> _chatReactionsQuery(String jid) =>
+      select(reactions).join([
+        innerJoin(
+          messages,
+          (messages.chatId.equalsExp(reactions.chatId) &
+              messages.stanzaID.equalsExp(reactions.messageID)),
+        ),
+      ])..where(messages.chatId.equals(jid));
 
-  Future<List<Reaction>> selectByChat(String jid) {
-    final query = select(reactions).join([
-      innerJoin(
-        messages,
-        (messages.chatId.equalsExp(reactions.chatId) &
-            messages.stanzaID.equalsExp(reactions.messageID)),
-      ),
-    ])..where(messages.chatId.equals(jid));
-    return _mapReactions(query);
-  }
+  Stream<List<Reaction>> watchChat(String jid) => _chatReactionsQuery(
+    jid,
+  ).watch().map((rows) => rows.map((row) => row.readTable(reactions)).toList());
 
-  Future<List<Reaction>> _mapReactions(
-    JoinedSelectStatement<HasResultSet, dynamic> query,
-  ) async {
+  Future<List<Reaction>> selectByChat(String jid) =>
+      _mapReactions(_chatReactionsQuery(jid));
+
+  Future<List<Reaction>> _mapReactions(Selectable<TypedResult> query) async {
     final rows = await query.get();
     return rows.map((row) => row.readTable(reactions)).toList();
   }

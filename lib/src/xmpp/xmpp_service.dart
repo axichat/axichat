@@ -3614,12 +3614,9 @@ class XmppService extends XmppBase
         if (messages.length < 2) continue;
 
         final existingReactions = await db.getReactionsForChat(chat.chatId);
-        bool hasReactionsForMessage(String messageId) {
-          for (final reaction in existingReactions) {
-            if (reaction.messageID == messageId) return true;
-          }
-          return false;
-        }
+        final reactedMessageIds = {
+          for (final reaction in existingReactions) reaction.messageID,
+        };
 
         if (chat.type == ChatType.groupChat) {
           final franklinMessage = messages
@@ -3630,7 +3627,7 @@ class XmppService extends XmppBase
               )
               .firstOrNull;
           if (franklinMessage != null &&
-              !hasReactionsForMessage(franklinMessage.stanzaID)) {
+              !reactedMessageIds.contains(franklinMessage.stanzaID)) {
             const reactors = _demoFounderBareJids;
             final reactionCount = math.min(reactors.length, 2);
             for (var i = 0; i < reactionCount; i += 1) {
@@ -3649,7 +3646,7 @@ class XmppService extends XmppBase
               .where((message) => message.stanzaID == 'demo-group-banner-1')
               .firstOrNull;
           if (groupBannerMessage != null &&
-              !hasReactionsForMessage(groupBannerMessage.stanzaID)) {
+              !reactedMessageIds.contains(groupBannerMessage.stanzaID)) {
             await db.replaceReactions(
               messageId: groupBannerMessage.stanzaID,
               senderJid: kDemoSelfJid,
@@ -3669,7 +3666,7 @@ class XmppService extends XmppBase
               ? madisonMessages.elementAt(1)
               : null;
           if (madisonSecondMessage != null &&
-              !hasReactionsForMessage(madisonSecondMessage.stanzaID)) {
+              !reactedMessageIds.contains(madisonSecondMessage.stanzaID)) {
             await db.replaceReactions(
               messageId: madisonSecondMessage.stanzaID,
               senderJid: kDemoSelfJid,
@@ -3691,7 +3688,7 @@ class XmppService extends XmppBase
         }
 
         final targetMessage = messages[messages.length - 2];
-        if (hasReactionsForMessage(targetMessage.stanzaID)) continue;
+        if (reactedMessageIds.contains(targetMessage.stanzaID)) continue;
 
         final senderBare = _safeBareJid(targetMessage.senderJid);
         final reactor = senderBare == kDemoSelfJid ? chat.chatId : kDemoSelfJid;
@@ -3790,6 +3787,11 @@ class XmppService extends XmppBase
     await _dbOp<XmppDatabase>((db) async {
       for (final script in scripts) {
         if (script.attachments.isEmpty) continue;
+        final messagesByAttachment = <String, Message>{};
+        for (final message in script.messages) {
+          final id = message.fileMetadataID;
+          if (id != null) messagesByAttachment.putIfAbsent(id, () => message);
+        }
         for (final attachment in script.attachments) {
           var metadata = await db.getFileMetadata(attachment.id);
           final path = metadata?.path;
@@ -3799,9 +3801,7 @@ class XmppService extends XmppBase
           if (metadata != null) {
             await db.saveFileMetadata(metadata);
           }
-          final messageWithAttachment = script.messages
-              .where((message) => message.fileMetadataID == attachment.id)
-              .firstOrNull;
+          final messageWithAttachment = messagesByAttachment[attachment.id];
           if (messageWithAttachment == null) continue;
           final existing = await db.getMessageByStanzaID(
             messageWithAttachment.stanzaID,

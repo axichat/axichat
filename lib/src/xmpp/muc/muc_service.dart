@@ -38,17 +38,6 @@ const _mucJoinOwnDataIgnoredLog =
     'MUC own data ignored; missing self presence.';
 const _mucJoinCompletedLog = 'MUC join completed.';
 const _mucJoinTimeoutLog = 'Timed out waiting for room join to complete.';
-const _mucJoinLogSeparator = ' ';
-const _mucJoinAttemptIdLabel = 'attempt=';
-const _mucJoinHasSelfPresenceLabel = 'has_self_presence=';
-const _mucJoinJoinCompleterActiveLabel = 'join_completer_active=';
-const _mucJoinInFlightLabel = 'join_in_flight=';
-const _mucJoinIsErrorLabel = 'is_error=';
-const _mucJoinIsAvailableLabel = 'is_available=';
-const _mucJoinIsNickChangeLabel = 'is_nick_change=';
-const _mucJoinStatusCountLabel = 'status_count=';
-const _mucJoinHasSelfStatusLabel = 'has_self_status=';
-const _mucJoinErrorLabel = 'error=';
 const _mucJoinManagerJoinTimeoutLog =
     'moxxmpp joinRoom future lagged after room readiness.';
 const _mucJoinManagerTimeoutBeforeReadyLog =
@@ -107,8 +96,6 @@ const _mucBookmarkBaselineUnavailableLog =
 const _mucCreateRollbackFailedLog =
     'Failed to leave room after rejected create attempt.';
 const _roomAffiliationQueryTimeoutLog = 'Room affiliation query timed out.';
-const bool _mucAvatarSupportEnabled = true;
-const bool _mucSendAllowRejoin = true;
 const int _roomAvatarVerificationAttempts = 3;
 const Duration _roomAvatarVerificationDelay = Duration(milliseconds: 350);
 const Set<String> _emptyStatusCodes = <String>{};
@@ -1108,7 +1095,11 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   @override
   Future<List<String>?> _roomAuthorFeatures(String roomJid) async {
     final epoch = lifecycleEpoch;
-    final query = await _fetchRoomDiscoQuery(roomJid, requireRoomSender: true);
+    final query = await _fetchRoomQuery(
+      roomJid,
+      xmlns: _discoInfoXmlns,
+      requireRoomSender: true,
+    );
     if (epoch != lifecycleEpoch) throw XmppAbortedException();
     if (query == null) return null;
     final features = [
@@ -2813,10 +2804,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     }
 
     try {
-      await ensureJoined(
-        roomJid: normalizedRoom,
-        allowRejoin: _mucSendAllowRejoin,
-      );
+      await ensureJoined(roomJid: normalizedRoom, allowRejoin: true);
     } on Exception {
       // Join failures are surfaced by the follow-up presence check.
     }
@@ -2928,40 +2916,21 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     bool? hasSelfStatus,
     bool? error,
   }) {
-    final parts = <String>[message];
-    if (attemptId != null) {
-      parts.add(_mucJoinAttemptIdLabel + attemptId.toString());
-    }
-    if (hasSelfPresence != null) {
-      parts.add(_mucJoinHasSelfPresenceLabel + hasSelfPresence.toString());
-    }
-    if (joinCompleterActive != null) {
-      parts.add(
-        _mucJoinJoinCompleterActiveLabel + joinCompleterActive.toString(),
-      );
-    }
-    if (joinInFlight != null) {
-      parts.add(_mucJoinInFlightLabel + joinInFlight.toString());
-    }
-    if (isErrorPresence != null) {
-      parts.add(_mucJoinIsErrorLabel + isErrorPresence.toString());
-    }
-    if (isAvailablePresence != null) {
-      parts.add(_mucJoinIsAvailableLabel + isAvailablePresence.toString());
-    }
-    if (isNickChange != null) {
-      parts.add(_mucJoinIsNickChangeLabel + isNickChange.toString());
-    }
-    if (statusCount != null) {
-      parts.add(_mucJoinStatusCountLabel + statusCount.toString());
-    }
-    if (hasSelfStatus != null) {
-      parts.add(_mucJoinHasSelfStatusLabel + hasSelfStatus.toString());
-    }
-    if (error != null) {
-      parts.add(_mucJoinErrorLabel + error.toString());
-    }
-    _mucLog.fine(parts.join(_mucJoinLogSeparator));
+    final parts = <String>[
+      message,
+      if (attemptId != null) 'attempt=$attemptId',
+      if (hasSelfPresence != null) 'has_self_presence=$hasSelfPresence',
+      if (joinCompleterActive != null)
+        'join_completer_active=$joinCompleterActive',
+      if (joinInFlight != null) 'join_in_flight=$joinInFlight',
+      if (isErrorPresence != null) 'is_error=$isErrorPresence',
+      if (isAvailablePresence != null) 'is_available=$isAvailablePresence',
+      if (isNickChange != null) 'is_nick_change=$isNickChange',
+      if (statusCount != null) 'status_count=$statusCount',
+      if (hasSelfStatus != null) 'has_self_status=$hasSelfStatus',
+      if (error != null) 'error=$error',
+    ];
+    _mucLog.fine(parts.join(' '));
   }
 
   void _seedRoomSelfOccupantJid({
@@ -3685,7 +3654,11 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       requireCurrentOwnerPresence();
       if (!usesHostedRoomDefaults) {
         if (!createdNow &&
-            await _fetchRoomConfiguration(key, requireRoomSender: true) ==
+            await _fetchRoomQuery(
+                  key,
+                  xmlns: _mucOwnerXmlns,
+                  requireRoomSender: true,
+                ) ==
                 null) {
           throw XmppMessageException();
         }
@@ -4884,18 +4857,19 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   }
 
   Future<mox.XMLNode?> _fetchRoomInfoForm(String roomJid) async {
-    final query = await _fetchRoomDiscoQuery(roomJid);
+    final query = await _fetchRoomQuery(roomJid, xmlns: _discoInfoXmlns);
     return query?.firstTag(_dataFormTag, xmlns: _dataFormXmlns);
   }
 
-  Future<mox.XMLNode?> _fetchRoomDiscoQuery(
+  Future<mox.XMLNode?> _fetchRoomQuery(
     String roomJid, {
+    required String xmlns,
     bool requireRoomSender = false,
   }) async {
     final stanza = mox.Stanza.iq(
       type: _iqTypeGet,
       to: roomJid,
-      children: [mox.XMLNode.xmlns(tag: _queryTag, xmlns: _discoInfoXmlns)],
+      children: [mox.XMLNode.xmlns(tag: _queryTag, xmlns: xmlns)],
     );
     final mox.XMLNode? result;
     try {
@@ -4910,38 +4884,14 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       return null;
     }
     if (requireRoomSender && result.attributes['from'] != roomJid) return null;
-    return result.firstTag(_queryTag, xmlns: _discoInfoXmlns);
+    return result.firstTag(_queryTag, xmlns: xmlns);
   }
 
   Future<mox.XMLNode?> fetchRoomConfigurationForm(String roomJid) async =>
-      (await _fetchRoomConfiguration(
+      (await _fetchRoomQuery(
         roomJid,
+        xmlns: _mucOwnerXmlns,
       ))?.firstTag('x', xmlns: mox.dataFormsXmlns);
-
-  Future<mox.XMLNode?> _fetchRoomConfiguration(
-    String roomJid, {
-    bool requireRoomSender = false,
-  }) async {
-    final stanza = mox.Stanza.iq(
-      type: _iqTypeGet,
-      to: roomJid,
-      children: [mox.XMLNode.xmlns(tag: _queryTag, xmlns: _mucOwnerXmlns)],
-    );
-    final mox.XMLNode? result;
-    try {
-      result = await _connection
-          .sendStanza(mox.StanzaDetails(stanza, shouldEncrypt: false))
-          .timeout(_roomQueryTimeout);
-    } on TimeoutException {
-      return null;
-    }
-    if (result == null) return null;
-    if (result.attributes[_iqTypeAttr]?.toString() != _iqTypeResult) {
-      return null;
-    }
-    if (requireRoomSender && result.attributes['from'] != roomJid) return null;
-    return result.firstTag(_queryTag, xmlns: _mucOwnerXmlns);
-  }
 
   Future<bool> submitRoomConfiguration({
     required String roomJid,
@@ -4995,7 +4945,6 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     required String roomJid,
     required AvatarUploadPayload avatar,
   }) async {
-    if (!_mucAvatarSupportEnabled) return false;
     final normalizedRoomJid = _roomKey(roomJid);
     final resolvedHash = _resolveRoomAvatarHash(avatar);
     final encodedAvatar = _base64EncodeAvatarPublishPayload(avatar.bytes);
@@ -5590,7 +5539,6 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     String roomJid, {
     String? expectedHash,
   }) async {
-    if (!_mucAvatarSupportEnabled) return;
     final normalizedRoom = _roomKey(roomJid);
     try {
       if (await _roomAvatarMatchesStoredHash(normalizedRoom, expectedHash)) {

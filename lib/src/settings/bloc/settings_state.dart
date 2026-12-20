@@ -397,14 +397,15 @@ extension SettingsStateSync on SettingsState {
         settingsSyncPendingPatch[key] == syncedSettingsJson[key];
   }
 
-  bool isGlobalSettingNotSynced(GlobalSettingId settingId) {
+  bool isGlobalSettingNotSynced(
+    GlobalSettingId settingId, {
+    RequestStatus? statusOverride,
+  }) {
     final key = settingId.jsonKey;
-    if (!settingId.isSynced ||
-        key == null ||
-        isGlobalSettingLoading(settingId)) {
-      return false;
-    }
-    return globalSettingStatuses[settingId] == RequestStatus.failure ||
+    if (!settingId.isSynced || key == null) return false;
+    final status = statusOverride ?? globalSettingStatuses[settingId];
+    if (status == RequestStatus.loading) return false;
+    return status == RequestStatus.failure ||
         settingsSyncPendingPatch.containsKey(key);
   }
 

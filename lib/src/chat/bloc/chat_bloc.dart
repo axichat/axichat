@@ -107,27 +107,6 @@ const _xmppDraftSaveFailedLogMessage = 'Failed to save XMPP draft.';
 const _emptyPinnedMessageItems = <PinnedMessageItem>[];
 const _emptyPinnedAttachmentIds = <String>[];
 
-EventTransformer<ChatMessageResendRequested> _dedupeConcurrentResendRequests() {
-  final activeMessageIds = <String>{};
-  return (events, mapper) => events
-      .where((event) {
-        final messageId = event.message.stanzaID;
-        if (activeMessageIds.contains(messageId)) {
-          return false;
-        }
-        activeMessageIds.add(messageId);
-        return true;
-      })
-      .concurrentAsyncExpand((event) async* {
-        final messageId = event.message.stanzaID;
-        try {
-          yield* mapper(event);
-        } finally {
-          activeMessageIds.remove(messageId);
-        }
-      });
-}
-
 EventTransformer<ChatMessageSent> _dedupeConcurrentChatMessageSends() {
   var sendInFlight = false;
   return (events, mapper) => events
@@ -501,7 +480,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<ChatForwardDraftConsumed>(_onChatForwardDraftConsumed);
     on<ChatMessageResendRequested>(
       _onChatMessageResendRequested,
-      transformer: _dedupeConcurrentResendRequests(),
+      transformer: dedupeConcurrentBy((event) => event.message.stanzaID),
     );
     on<ChatInviteRequested>(_onChatInviteRequested);
     on<ChatModerationActionRequested>(_onChatModerationActionRequested);
@@ -3960,7 +3939,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _ChatPresentationHydrationRequested(
         messageReferenceIds: messageReferenceIds,
         deltaMessageIds: deltaMessageIds,
-        missingQuoteIds: Set<String>.unmodifiable(missingQuoteIds),
         metadataIds: Set<String>.unmodifiable(metadataIds),
         renderedMessages: renderedMessages,
         hydrateEmailContent: hydrateEmailContent,

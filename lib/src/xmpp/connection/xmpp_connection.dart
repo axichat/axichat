@@ -236,13 +236,11 @@ class XmppConnection extends mox.XmppConnection {
       case == mox.DiscoManager:
         return getManagerById(mox.discoManager);
       case == mox.PubSubManager:
-        return getManagerById(mox.pubsubManager);
       case == PubSubManager:
         return getManagerById(mox.pubsubManager);
       case == XmppPresenceManager:
         return getManagerById(mox.presenceManager);
       case == XmppStreamManagementManager:
-        return getManagerById(mox.smManager);
       case == mox.StreamManagementManager:
         return getManagerById(mox.smManager);
       case == XmppKeepAliveManager:
@@ -269,22 +267,6 @@ class XmppConnection extends mox.XmppConnection {
         return getManagerById(mox.vcardManager);
       case == PubSubHubManager:
         return pubSubHubManager as T?;
-      case == BookmarksManager:
-        return pubSubHubManager?.getDelegate<BookmarksManager>() as T?;
-      case == ConversationIndexManager:
-        return pubSubHubManager?.getDelegate<ConversationIndexManager>() as T?;
-      case == ConversationAnnotationsManager:
-        return pubSubHubManager?.getDelegate<ConversationAnnotationsManager>()
-            as T?;
-      case == DraftsPubSubManager:
-        return pubSubHubManager?.getDelegate<DraftsPubSubManager>() as T?;
-      case == MessageCollectionsPubSubManager:
-        return pubSubHubManager?.getDelegate<MessageCollectionsPubSubManager>()
-            as T?;
-      case == ContactsPubSubManager:
-        return pubSubHubManager?.getDelegate<ContactsPubSubManager>() as T?;
-      case == AddressBlockPubSubManager:
-        return pubSubHubManager?.getDelegate<AddressBlockPubSubManager>() as T?;
       default:
         return pubSubHubManager?.getDelegate<T>();
     }
@@ -758,13 +740,7 @@ enum ReconnectTrigger {
     ReconnectTrigger.autoFailure => false,
   };
 
-  bool get shouldResetAttemptCounter => switch (this) {
-    ReconnectTrigger.resume => true,
-    ReconnectTrigger.immediateRetry => true,
-    ReconnectTrigger.foregroundMigration => true,
-    ReconnectTrigger.networkAvailable => true,
-    ReconnectTrigger.autoFailure => false,
-  };
+  bool get shouldResetAttemptCounter => shouldBypassBackoff;
 
   bool get keepsAutomaticReconnectPaused => switch (this) {
     ReconnectTrigger.networkAvailable => true,
@@ -774,13 +750,7 @@ enum ReconnectTrigger {
     ReconnectTrigger.foregroundMigration => false,
   };
 
-  bool get clearsAutomaticReconnectPause => switch (this) {
-    ReconnectTrigger.resume => true,
-    ReconnectTrigger.immediateRetry => true,
-    ReconnectTrigger.foregroundMigration => true,
-    ReconnectTrigger.networkAvailable => false,
-    ReconnectTrigger.autoFailure => false,
-  };
+  bool get clearsAutomaticReconnectPause => !keepsAutomaticReconnectPaused;
 }
 
 enum ReconnectRequestOutcome {
@@ -810,13 +780,7 @@ enum XmppReconnectActivity {
     XmppReconnectActivity.awaitingNegotiation => false,
   };
 
-  bool get shouldClearStaleConnecting => switch (this) {
-    XmppReconnectActivity.inactive ||
-    XmppReconnectActivity.scheduledBackoff ||
-    XmppReconnectActivity.awaitingSocket ||
-    XmppReconnectActivity.awaitingNegotiation => true,
-    XmppReconnectActivity.dispatching => false,
-  };
+  bool get shouldClearStaleConnecting => !shouldKeepConnectingWatchdogAlive;
 }
 
 class XmppReconnectionPolicy implements mox.ReconnectionPolicy {
@@ -1157,7 +1121,6 @@ class XmppReconnectionPolicy implements mox.ReconnectionPolicy {
       return;
     }
     _clearReconnectCycle(resetAttempts: false);
-    // _shouldReconnect = false;
   }
 
   Future<void> completeReconnect() async {
@@ -1217,7 +1180,7 @@ class XmppConnectivityManager extends mox.ConnectivityManager {
   final Future<bool> Function()? shouldContinue;
 
   final Duration _pollInterval;
-  final Duration? _waitTimeout;
+  final Duration _waitTimeout;
 
   static final _log = Logger('XmppConnectivityManager');
   static const Duration _defaultPollInterval = Duration(seconds: 1);
@@ -1262,10 +1225,9 @@ class XmppConnectivityManager extends mox.ConnectivityManager {
       if (await hasConnection()) {
         return;
       }
-      final timeout = _waitTimeout;
-      if (timeout != null && stopwatch.elapsed >= timeout) {
+      if (stopwatch.elapsed >= _waitTimeout) {
         _log.warning(
-          'Connectivity still unavailable after ${timeout.inSeconds} seconds. Continuing to XMPP socket attempt.',
+          'Connectivity still unavailable after ${_waitTimeout.inSeconds} seconds. Continuing to XMPP socket attempt.',
         );
         return;
       }

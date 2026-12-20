@@ -4,8 +4,6 @@
 part of 'accessibility_action_menu.dart';
 
 class _AccessibilityMenuState extends Equatable {
-  static const Object _unset = Object();
-
   const _AccessibilityMenuState({
     required this.data,
     required this.stack,
@@ -47,14 +45,17 @@ class _AccessibilityMenuState extends Equatable {
 
   _AccessibilityStepEntry get currentEntry => stack.last;
 
+  _AccessibilityMenuState withError(AccessibilityActionError error) =>
+      copyWith(feedback: (status: statusMessage, error: error));
+
   _AccessibilityMenuState copyWith({
     AccessibilityActionState? data,
     List<_AccessibilityStepEntry>? stack,
     String? composerText,
     String? newContactInput,
     bool? busy,
-    Object? statusMessage = _unset,
-    Object? errorMessage = _unset,
+    ({AccessibilityActionStatus? status, AccessibilityActionError? error})?
+    feedback,
     bool? discardWarningActive,
     int? composerRevision,
   }) => _AccessibilityMenuState(
@@ -63,12 +64,8 @@ class _AccessibilityMenuState extends Equatable {
     composerText: composerText ?? this.composerText,
     newContactInput: newContactInput ?? this.newContactInput,
     busy: busy ?? this.busy,
-    statusMessage: statusMessage == _unset
-        ? this.statusMessage
-        : statusMessage as AccessibilityActionStatus?,
-    errorMessage: errorMessage == _unset
-        ? this.errorMessage
-        : errorMessage as AccessibilityActionError?,
+    statusMessage: feedback == null ? statusMessage : feedback.status,
+    errorMessage: feedback == null ? errorMessage : feedback.error,
     discardWarningActive: discardWarningActive ?? this.discardWarningActive,
     composerRevision:
         composerRevision ??
@@ -92,8 +89,6 @@ class _AccessibilityMenuState extends Equatable {
 }
 
 class _AccessibilityStepEntry extends Equatable {
-  static const Object _unset = Object();
-
   const _AccessibilityStepEntry({
     required this.kind,
     this.purpose,
@@ -131,28 +126,23 @@ class _AccessibilityStepEntry extends Equatable {
   }
 
   _AccessibilityStepEntry copyWith({
-    AccessibilityStepKind? kind,
-    AccessibilityFlowPurpose? purpose,
     String? conversationId,
     List<AccessibilityContact>? recipients,
-    Object? draftId = _unset,
-    Object? draftCausalToken = _unset,
+    ({int? id, DraftCausalToken? token})? draft,
     Map<ComposerRecipientKey, DraftRecipientData>? authoritativeDraftRecipients,
     bool? mayHaveBeenSent,
     String? savedComposerText,
     List<String>? savedRecipientKeys,
   }) => _AccessibilityStepEntry(
-    kind: kind ?? this.kind,
-    purpose: purpose ?? this.purpose,
+    kind: kind,
+    purpose: purpose,
     conversationId: switch (conversationId) {
       final value? => value,
       null => this.conversationId,
     },
     recipients: recipients ?? this.recipients,
-    draftId: draftId == _unset ? this.draftId : draftId as int?,
-    draftCausalToken: draftCausalToken == _unset
-        ? this.draftCausalToken
-        : draftCausalToken as DraftCausalToken?,
+    draftId: draft == null ? draftId : draft.id,
+    draftCausalToken: draft == null ? draftCausalToken : draft.token,
     authoritativeDraftRecipients:
         authoritativeDraftRecipients ?? this.authoritativeDraftRecipients,
     mayHaveBeenSent: mayHaveBeenSent ?? this.mayHaveBeenSent,

@@ -76,9 +76,6 @@ class _AxiAttachmentDropTargetState extends State<AxiAttachmentDropTarget> {
     }
     _setDragging(false);
     final result = droppedAttachmentSourcesFromItems(details.files);
-    if (!mounted) {
-      return;
-    }
     await widget.onDropped?.call(result);
   }
 

@@ -746,17 +746,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                   return message.referenceIds.any(importantMessageIds.contains);
                 }
 
-                final selectedMessages = loadingMessages
-                    ? const <Message>[]
-                    : owner._collectSelectedMessages(filteredItems);
-                if (!loadingMessages &&
-                    owner._multiSelectActive &&
-                    selectedMessages.isEmpty) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (!owner.mounted) return;
-                    owner._clearMultiSelection();
-                  });
-                }
                 const bubbleWidthFraction = 0.8;
                 const selectionExtrasPreferredMaxWidth = 500.0;
                 final selectionCutoutDepth = spacing.m;
@@ -1025,46 +1014,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                     state.typing == true || typingAvatars.isNotEmpty;
                 Widget? composerOverlayBanner;
                 final Widget bottomContent;
-                if (owner._multiSelectActive && selectedMessages.isNotEmpty) {
-                  final targets = List<Message>.of(
-                    selectedMessages,
-                    growable: false,
-                  );
-                  final chat = state.chat;
-                  final canReact =
-                      chat != null &&
-                      targets.every(
-                        (message) => message.canSendXmppReaction(
-                          chatDefaultTransport: chat.defaultTransport,
-                        ),
-                      );
-                  final canForward =
-                      targets.length == 1 &&
-                      targets.single.pseudoMessageType == null;
-                  composerOverlayBanner = _MessageSelectionToolbar(
-                    count: targets.length,
-                    onClear: owner._clearMultiSelection,
-                    onCopy: () =>
-                        owner._copySelectedMessages(List<Message>.of(targets)),
-                    onShare: () =>
-                        owner._shareSelectedMessages(List<Message>.of(targets)),
-                    shareStatus: owner._shareRequestStatus,
-                    onForward: canForward
-                        ? () => owner._forwardSelectedMessages(
-                            List<Message>.of(targets),
-                          )
-                        : null,
-                    onAddToCalendar: () =>
-                        owner._addSelectedToCalendar(List<Message>.of(targets)),
-                    onReactionSelected: canReact
-                        ? (emoji) => owner._toggleQuickReactionForMessages(
-                            targets,
-                            emoji,
-                          )
-                        : null,
-                  );
-                  bottomContent = const SizedBox.shrink();
-                } else if (owner._chatRoute.isSearch ||
+                if (owner._chatRoute.isSearch ||
                     chatEntity?.isAxiImServerAnnouncementThread == true) {
                   bottomContent = const _ChatBottomSafeAreaSpacer();
                 } else if (readOnly) {
@@ -1408,7 +1358,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                   readOnly: readOnly,
                   active: owner.widget.active,
                   isWelcomeChat: isWelcomeChat,
-                  multiSelectActive: owner._multiSelectActive,
                   selectedMessageId: owner._selectedMessageId,
                   normalizedXmppSelfJid: normalizedXmppSelfJid,
                   normalizedEmailSelfJid: normalizedEmailSelfJid,
@@ -1499,7 +1448,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                   onRevokeInviteRequested:
                       owner._handleInviteRevocationRequested,
                   onBubbleTapRequested: owner._handleTimelineBubbleTap,
-                  onToggleMultiSelectRequested: owner._toggleMultiSelectMessage,
                   onToggleQuickReactionRequested: owner._toggleQuickReaction,
                   onReactionSelectionRequested: owner._handleReactionSelection,
                   onBubbleSizeChanged: owner._updateMessageBubbleWidth,

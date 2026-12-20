@@ -178,7 +178,7 @@ class DraftFormState extends State<DraftForm> {
   late bool _attachmentHydrationComplete;
   late bool _forwardAttachmentCloneComplete;
 
-  late var id = widget.id;
+  late int? id = widget.id;
   late DraftCausalToken? _baseCausalToken = widget.causalToken;
   bool _loadingAttachments = false;
   bool _addingAttachment = false;
@@ -724,7 +724,6 @@ class DraftFormState extends State<DraftForm> {
                           !_savingDraft &&
                           !_discardingDraft &&
                           !_duplicatingDraft;
-                      final editable = enabled;
                       final existingBanner = _partialSendNoticeVisible
                           ? _DraftPartialSendBanner(banner: widget.banner)
                           : widget.banner;
@@ -745,33 +744,23 @@ class DraftFormState extends State<DraftForm> {
                       final hasEmailRecipients =
                           activeRecipients.hasEmailRecipients;
                       final hasContent = _hasContent();
-                      final recipientCount = activeRecipients.length;
-                      var effectiveRecipientCount =
-                          recipientCount - widget.recipientCountAdjustment;
-                      if (effectiveRecipientCount < 0) {
-                        effectiveRecipientCount = 0;
-                      }
-                      final recipientOnlyDraftAllowed =
-                          effectiveRecipientCount > 0;
+                      final effectiveRecipientCount =
+                          activeRecipients.length -
+                          widget.recipientCountAdjustment;
+                      late final hasDraftInput =
+                          effectiveRecipientCount > 0 ||
+                          _hasMeaningfulBodyText(bodyText) ||
+                          subjectText.isNotEmpty ||
+                          hasQuoteTarget ||
+                          hasAttachments ||
+                          hasForwardedBlocks;
                       final canSave =
-                          editable &&
+                          enabled &&
                           _recipientMove == null &&
                           _recipients.canSaveDraft &&
-                          (recipientOnlyDraftAllowed ||
-                              _hasMeaningfulBodyText(bodyText) ||
-                              subjectText.isNotEmpty ||
-                              hasQuoteTarget ||
-                              hasAttachments ||
-                              hasForwardedBlocks);
+                          hasDraftInput;
                       final canDiscard =
-                          enabled &&
-                          (id != null ||
-                              recipientOnlyDraftAllowed ||
-                              _hasMeaningfulBodyText(bodyText) ||
-                              subjectText.isNotEmpty ||
-                              hasQuoteTarget ||
-                              hasAttachments ||
-                              hasForwardedBlocks);
+                          enabled && (id != null || hasDraftInput);
                       final sendBlocker =
                           activeRecipients.any((recipient) => recipient.isRoom)
                           ? l10n.recipientOpenGroupChat
@@ -797,13 +786,15 @@ class DraftFormState extends State<DraftForm> {
                           sendBlocker != null &&
                           sendBlocker != l10n.draftNoRecipients;
                       final sendErrorMessage = _sendErrorMessage;
-                      final readyToSend =
-                          editable &&
-                          sendBlocker == null &&
-                          _recipientMove == null &&
+                      final canAcceptAttachments =
+                          enabled &&
                           !_addingAttachment &&
                           !_loadingAttachments &&
                           !hasPreparingAttachments;
+                      final readyToSend =
+                          canAcceptAttachments &&
+                          sendBlocker == null &&
+                          _recipientMove == null;
                       final showAutosaveHint =
                           _autosaveEnabled &&
                           _lastAutosaveAt != null &&
@@ -833,7 +824,7 @@ class DraftFormState extends State<DraftForm> {
                             ? DraftComposerPresentation.standalone
                             : DraftComposerPresentation.standaloneMobile,
                         minimumContentHeight: widget.minimumContentHeight,
-                        enabled: editable,
+                        enabled: enabled,
                         showValidationMessages: _showValidationMessages,
                         recipients: _recipients,
                         recipientInputController: _recipientInputController,
@@ -872,7 +863,7 @@ class DraftFormState extends State<DraftForm> {
                                 onRetry: (block) =>
                                     unawaited(_loadForward(block)),
                                 onRemove: _removeForwardedText,
-                                enabled: editable,
+                                enabled: enabled,
                                 baseFontSize:
                                     settingsState.messageTextSize.fontSize,
                                 showImages: _forwardPreviewShowImages,
@@ -896,11 +887,7 @@ class DraftFormState extends State<DraftForm> {
                         attachments: _pendingAttachments,
                         addingAttachment: _addingAttachment,
                         onAddAttachment: _handleAttachmentAdded,
-                        onAttachmentsDropped:
-                            editable &&
-                                !_addingAttachment &&
-                                !_loadingAttachments &&
-                                !hasPreparingAttachments
+                        onAttachmentsDropped: canAcceptAttachments
                             ? _handleAttachmentsDropped
                             : null,
                         onAttachmentRetry: _handlePendingAttachmentRetry,
@@ -931,11 +918,7 @@ class DraftFormState extends State<DraftForm> {
                         onDiscardPressed: _handleDiscard,
                         onSavePressed: _handleSaveDraft,
                         onDuplicatePressed: _handleDuplicateDraft,
-                        onTaskDropped:
-                            editable &&
-                                !_addingAttachment &&
-                                !_loadingAttachments &&
-                                !hasPreparingAttachments
+                        onTaskDropped: canAcceptAttachments
                             ? _handleTaskDrop
                             : null,
                         tapRegionGroup: _recipientTextInputTapRegionGroup,
@@ -1382,15 +1365,7 @@ class DraftFormState extends State<DraftForm> {
     try {
       await operation;
     } finally {
-      if (_attachmentPreparationOperation == operation) {
-        _attachmentPreparationOperation = null;
-      }
-      if (identical(_attachmentPreparationCancellation, cancellation)) {
-        _attachmentPreparationCancellation = null;
-      }
-      if (!cancellation.isCompleted && !cancellation.isCanceled) {
-        cancellation.complete();
-      }
+      _finishAttachmentPreparation(operation, cancellation);
     }
   }
 
@@ -1419,15 +1394,22 @@ class DraftFormState extends State<DraftForm> {
     try {
       await operation;
     } finally {
-      if (_attachmentPreparationOperation == operation) {
-        _attachmentPreparationOperation = null;
-      }
-      if (identical(_attachmentPreparationCancellation, cancellation)) {
-        _attachmentPreparationCancellation = null;
-      }
-      if (!cancellation.isCompleted && !cancellation.isCanceled) {
-        cancellation.complete();
-      }
+      _finishAttachmentPreparation(operation, cancellation);
+    }
+  }
+
+  void _finishAttachmentPreparation(
+    Future<void> operation,
+    CancelableCompleter<void> cancellation,
+  ) {
+    if (_attachmentPreparationOperation == operation) {
+      _attachmentPreparationOperation = null;
+    }
+    if (identical(_attachmentPreparationCancellation, cancellation)) {
+      _attachmentPreparationCancellation = null;
+    }
+    if (!cancellation.isCompleted && !cancellation.isCanceled) {
+      cancellation.complete();
     }
   }
 
@@ -1466,15 +1448,10 @@ class DraftFormState extends State<DraftForm> {
           ),
         );
       }
-      if (sources.isEmpty) {
-        if (hasInvalidPath && mounted && !cancellation.isCanceled) {
-          _showToast(attachmentInaccessibleMessage);
-        }
-        return;
-      }
       if (hasInvalidPath && mounted && !cancellation.isCanceled) {
         _showToast(attachmentInaccessibleMessage);
       }
+      if (sources.isEmpty) return;
       await _prepareDraftAttachments(sources, cancellation: cancellation);
     } on PlatformException catch (error) {
       if (!mounted || cancellation.isCanceled) return;
@@ -1595,15 +1572,15 @@ class DraftFormState extends State<DraftForm> {
       _latestEmailRecipientStatuses = const {};
       _pendingAttachments = [..._pendingAttachments, ...placeholders];
     });
-    await _mapDraftAttachmentEntries(entries, (entry) {
+    await _processDraftAttachmentEntries(entries, (entry) {
       if (!mounted || cancellation.isCanceled) {
         _removeDraftPendingAttachmentPlaceholder(entry.pendingId);
-        return Future<bool>.value(false);
+        return Future<void>.value();
       }
       if (!_pendingAttachments.any(
         (pending) => pending.id == entry.pendingId,
       )) {
-        return Future<bool>.value(false);
+        return Future<void>.value();
       }
       final stagedFuture = context.read<DraftCubit>().stageComposerAttachment(
         source: entry.source,
@@ -1618,12 +1595,11 @@ class DraftFormState extends State<DraftForm> {
     });
   }
 
-  Future<List<T>> _mapDraftAttachmentEntries<E, T>(
+  Future<void> _processDraftAttachmentEntries<E>(
     List<E> entries,
-    Future<T> Function(E entry) resolve,
+    Future<void> Function(E entry) resolve,
   ) async {
     const concurrency = 3;
-    final results = List<T?>.filled(entries.length, null);
     var nextIndex = 0;
     final workers = <Future<void>>[];
     for (
@@ -1635,15 +1611,14 @@ class DraftFormState extends State<DraftForm> {
         while (nextIndex < entries.length) {
           final index = nextIndex;
           nextIndex += 1;
-          results[index] = await resolve(entries[index]);
+          await resolve(entries[index]);
         }
       }());
     }
     await Future.wait(workers);
-    return results.cast<T>();
   }
 
-  Future<bool> _resolveDraftAttachmentSource({
+  Future<void> _resolveDraftAttachmentSource({
     required String pendingId,
     required Future<ComposerAttachmentStage> stagedFuture,
     required CancelableCompleter<void> cancellation,
@@ -1659,20 +1634,20 @@ class DraftFormState extends State<DraftForm> {
       if (mounted && !cancellation.isCanceled) {
         _showToast(context.l10n.draftAttachmentFailed);
       }
-      return false;
+      return;
     }
     if (stagedResult.canceled) {
       _removeDraftPendingAttachmentPlaceholder(pendingId);
-      return false;
+      return;
     }
     final staged = stagedResult.stage;
     if (staged == null) {
       _removeDraftPendingAttachmentPlaceholder(pendingId);
-      return false;
+      return;
     }
     if (!mounted) {
       await deleteComposerStagedAttachment(staged.staged);
-      return false;
+      return;
     }
     final replaced = _replaceDraftPendingAttachment(
       PendingAttachment(
@@ -1683,9 +1658,7 @@ class DraftFormState extends State<DraftForm> {
     );
     if (!replaced) {
       await deleteComposerStagedAttachment(staged.staged);
-      return false;
     }
-    return true;
   }
 
   bool _replaceDraftPendingAttachment(PendingAttachment pending) {
@@ -2461,13 +2434,7 @@ class DraftFormState extends State<DraftForm> {
     final subject = _subjectTextController.text.trim();
     final hasAttachments = _pendingAttachments.isNotEmpty;
     final recipientCount = _recipients.includedRecipients.length;
-    var effectiveRecipientCount =
-        recipientCount - widget.recipientCountAdjustment;
-    if (effectiveRecipientCount < 0) {
-      effectiveRecipientCount = 0;
-    }
-    final hasRecipients = effectiveRecipientCount > 0;
-    return hasRecipients ||
+    return recipientCount - widget.recipientCountAdjustment > 0 ||
         _hasMeaningfulBodyText(body) ||
         subject.isNotEmpty ||
         widget.quoteTarget != null ||
@@ -3436,10 +3403,7 @@ class DraftFormState extends State<DraftForm> {
         _subjectTextController.text.trim().isNotEmpty ||
         widget.quoteTarget != null ||
         _forwardedBlocks.any((block) => block.hasContent) ||
-        _pendingAttachments.isNotEmpty ||
-        _pendingAttachments.any(
-          (attachment) => attachment.status == PendingAttachmentStatus.queued,
-        );
+        _pendingAttachments.isNotEmpty;
   }
 
   bool _hasMeaningfulBodyText(String body) =>

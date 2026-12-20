@@ -60,8 +60,8 @@ class CalendarAvailabilityEditorSheet extends StatefulWidget {
 
 class _CalendarAvailabilityEditorSheetState
     extends State<CalendarAvailabilityEditorSheet> {
-  late CalendarAvailability? _baseAvailability;
-  late String _availabilityId;
+  late final CalendarAvailability? _baseAvailability;
+  late final String _availabilityId;
   late final List<_AvailabilityWindowDraft> _windowDrafts = [
     if (_baseAvailability case final availability?)
       for (final window in _availabilityWindowsFor(availability))
@@ -498,8 +498,10 @@ CalendarAvailability? _resolvePrimaryAvailability(
   if (availability.isEmpty) {
     return null;
   }
-  final ids = availability.keys.toList()..sort();
-  return availability[ids.first];
+  final firstId = availability.keys.reduce(
+    (first, next) => first.compareTo(next) <= 0 ? first : next,
+  );
+  return availability[firstId];
 }
 
 List<CalendarAvailabilityWindow> _availabilityWindowsFor(

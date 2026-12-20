@@ -1101,15 +1101,18 @@ class _SettingsControlsState extends State<SettingsControls> {
     }
   }
 
+  ContactExportLabels _contactExportLabels(AppLocalizations l10n) =>
+      ContactExportLabels(
+        csvHeaderName: l10n.profileExportCsvHeaderName,
+        csvHeaderAddress: l10n.profileExportCsvHeaderAddress,
+        fallbackLabel: l10n.profileExportContactsFilenameFallback,
+      );
+
   Future<void> _handleXmppContactsExport(
     BuildContext context,
     ContactExportFormat format,
   ) async {
-    final labels = ContactExportLabels(
-      csvHeaderName: context.l10n.profileExportCsvHeaderName,
-      csvHeaderAddress: context.l10n.profileExportCsvHeaderAddress,
-      fallbackLabel: context.l10n.profileExportContactsFilenameFallback,
-    );
+    final labels = _contactExportLabels(context.l10n);
     final locate = context.read;
     await _runExport(
       (report) => locate<ProfileExportCubit>().exportXmppContacts(
@@ -1126,11 +1129,7 @@ class _SettingsControlsState extends State<SettingsControls> {
     BuildContext context,
     ContactExportFormat format,
   ) async {
-    final labels = ContactExportLabels(
-      csvHeaderName: context.l10n.profileExportCsvHeaderName,
-      csvHeaderAddress: context.l10n.profileExportCsvHeaderAddress,
-      fallbackLabel: context.l10n.profileExportContactsFilenameFallback,
-    );
+    final labels = _contactExportLabels(context.l10n);
     final locate = context.read;
     await _runExport(
       (report) => locate<ProfileExportCubit>().exportEmailContacts(
@@ -1351,6 +1350,23 @@ class _EmailSenderDisplayNameDialogState
     );
   }
 
+  void _finishSubmission(
+    bool applied,
+    ModalRoute<Object?>? route,
+    NavigatorState navigator,
+  ) {
+    if (!mounted) return;
+    if (!applied) {
+      setState(() => _failure = _EmailSenderDisplayNameFailure.application);
+      return;
+    }
+    if (route?.isCurrent == true) {
+      navigator.pop();
+    } else if (route?.isActive == true) {
+      navigator.removeRoute(route!);
+    }
+  }
+
   Future<void> _save() async {
     if (context.explainDisabledEdit(context.settingOfflineReason)) return;
     if (!isEmailSenderDisplayNameWithinLimit(_controller.text)) {
@@ -1367,20 +1383,7 @@ class _EmailSenderDisplayNameDialogState
       final applied = await context
           .read<SettingsCubit>()
           .updateEmailSenderDisplayName(_controller.text);
-      if (!mounted) {
-        return;
-      }
-      if (!applied) {
-        setState(() {
-          _failure = _EmailSenderDisplayNameFailure.application;
-        });
-        return;
-      }
-      if (route?.isCurrent == true) {
-        navigator.pop();
-      } else if (route?.isActive == true) {
-        navigator.removeRoute(route!);
-      }
+      _finishSubmission(applied, route, navigator);
     } on ArgumentError {
       if (mounted) {
         setState(() {
@@ -1407,20 +1410,7 @@ class _EmailSenderDisplayNameDialogState
       final applied = await context
           .read<SettingsCubit>()
           .resetEmailSenderDisplayName();
-      if (!mounted) {
-        return;
-      }
-      if (!applied) {
-        setState(() {
-          _failure = _EmailSenderDisplayNameFailure.application;
-        });
-        return;
-      }
-      if (route?.isCurrent == true) {
-        navigator.pop();
-      } else if (route?.isActive == true) {
-        navigator.removeRoute(route!);
-      }
+      _finishSubmission(applied, route, navigator);
     } finally {
       if (mounted) {
         setState(() {
@@ -1892,6 +1882,7 @@ class _SettingsControlRow extends StatelessWidget {
     required this.trailing,
     required this.chats,
     this.onSave,
+    this.statusOverride,
     this.titleChipLabel,
     this.titleChipTone = AxiStatusChipTone.neutral,
     this.subtitle,
@@ -1904,6 +1895,7 @@ class _SettingsControlRow extends StatelessWidget {
   final Widget trailing;
   final List<Chat> chats;
   final VoidCallback? onSave;
+  final RequestStatus? statusOverride;
   final String? titleChipLabel;
   final AxiStatusChipTone titleChipTone;
   final String? subtitle;
@@ -1915,7 +1907,11 @@ class _SettingsControlRow extends StatelessWidget {
     final overrideChats = chatSettingId == null
         ? const <Chat>[]
         : _chatOverridesFor(chatSettingId, chats);
-    final statusKind = _settingsStatusKind(state, settingId);
+    final status =
+        statusOverride ??
+        state.globalSettingStatuses[settingId] ??
+        RequestStatus.none;
+    final statusKind = _settingsStatusKind(state, settingId, status);
     final text = AxiSettingsRow(
       title: title,
       titleAccessory: titleChipLabel == null
@@ -1927,7 +1923,7 @@ class _SettingsControlRow extends StatelessWidget {
             ),
       description: subtitle,
       descriptionHighlight: subtitleHighlight,
-      loading: onSave == null && state.isGlobalSettingLoading(settingId),
+      loading: onSave == null && status.isLoading,
       control: trailing,
       status: statusKind == null || onSave != null
           ? null
@@ -1948,7 +1944,7 @@ class _SettingsControlRow extends StatelessWidget {
               children: [
                 AxiButton.outline(
                   size: AxiButtonSize.sm,
-                  loading: state.isGlobalSettingLoading(settingId),
+                  loading: status.isLoading,
                   disabledReason: context.settingOfflineReason,
                   onPressed: context.canEditSynced ? onSave : null,
                   child: Text(context.l10n.commonSave),
@@ -2109,37 +2105,29 @@ class _SettingsSwitchRow extends StatelessWidget {
     return BlocSelector<SettingsCubit, SettingsState, RequestStatus?>(
       selector: (current) => current.globalSettingStatuses[settingId],
       builder: (context, status) {
-        final statuses = Map<GlobalSettingId, RequestStatus>.of(
-          state.globalSettingStatuses,
-        );
-        if (status == null) {
-          statuses.remove(settingId);
-        } else {
-          statuses[settingId] = status;
-        }
-        final current = state.copyWith(globalSettingStatuses: statuses);
+        final selectedStatus = status ?? RequestStatus.none;
+        final switchEnabled = enabled && !selectedStatus.isLoading;
         return _SettingsControlRow(
           title: title,
           subtitle: subtitle,
           subtitleHighlight: subtitleHighlight,
-          state: current,
+          state: state,
+          statusOverride: selectedStatus,
           settingId: settingId,
           chats: chats,
-          onSave: enabled && current.hasPendingDisplayedValue(settingId)
+          onSave: enabled && state.hasPendingDisplayedValue(settingId)
               ? () => context.read<SettingsCubit>().saveDisplayedSetting(
                   settingId,
                 )
               : null,
           trailing: Semantics(
-            enabled: enabled && !current.isGlobalSettingLoading(settingId),
+            enabled: switchEnabled,
             child: ExcludeFocus(
               excluding: !enabled,
               child: AxiSwitch(
                 value: value,
-                enabled: enabled && !current.isGlobalSettingLoading(settingId),
-                onChanged: enabled && !current.isGlobalSettingLoading(settingId)
-                    ? onChanged
-                    : null,
+                enabled: switchEnabled,
+                onChanged: switchEnabled ? onChanged : null,
               ),
             ),
           ),
@@ -2152,17 +2140,18 @@ class _SettingsSwitchRow extends StatelessWidget {
 _SettingsStatusKind? _settingsStatusKind(
   SettingsState state,
   GlobalSettingId settingId,
+  RequestStatus status,
 ) {
-  if (state.isGlobalSettingLoading(settingId)) {
+  if (status.isLoading) {
     return null;
   }
-  if (state.globalSettingStatuses[settingId] == RequestStatus.failure) {
+  if (status.isFailure) {
     return _SettingsStatusKind.notSaved;
   }
   if (settingId.isDeviceOnly) {
     return _SettingsStatusKind.deviceOnly;
   }
-  if (state.isGlobalSettingNotSynced(settingId)) {
+  if (state.isGlobalSettingNotSynced(settingId, statusOverride: status)) {
     return _SettingsStatusKind.notSynced;
   }
   return null;
@@ -2475,6 +2464,8 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
               buildWhen: (previous, current) =>
                   previous.sendStatus != current.sendStatus,
               builder: (context, emailState) {
+                final canAct =
+                    _pendingAction == null && !emailState.sendStatus.isLoading;
                 return Column(
                   crossAxisAlignment: .stretch,
                   spacing: spacing.s,
@@ -2486,30 +2477,18 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
                       ),
                       loading: emailState.sendStatus.isLoading,
                       busy: _pendingAction != null,
-                      onPressed:
-                          _pendingAction == null &&
-                              !emailState.sendStatus.isLoading
-                          ? _sendFeedback
-                          : null,
+                      onPressed: canAct ? _sendFeedback : null,
                       child: Text(l10n.commonSend),
                     ),
                     if (widget.promptActionsVisible) ...[
                       AxiButton.outline(
                         busy: _pendingAction != null,
-                        onPressed:
-                            _pendingAction == null &&
-                                !emailState.sendStatus.isLoading
-                            ? _confirmAlreadyResponded
-                            : null,
+                        onPressed: canAct ? _confirmAlreadyResponded : null,
                         child: Text(l10n.profileFeedbackAlreadyResponded),
                       ),
                       AxiButton.secondary(
                         busy: _pendingAction != null,
-                        onPressed:
-                            _pendingAction == null &&
-                                !emailState.sendStatus.isLoading
-                            ? _hide
-                            : null,
+                        onPressed: canAct ? _hide : null,
                         child: Text(l10n.profileFeedbackHide),
                       ),
                       Align(
@@ -2517,9 +2496,7 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
                         child: IntrinsicWidth(
                           child: AxiCheckboxFormField(
                             initialValue: _dontAskAgain,
-                            enabled:
-                                _pendingAction == null &&
-                                !emailState.sendStatus.isLoading,
+                            enabled: canAct,
                             inputLabel: Text(l10n.profileFeedbackDontAskAgain),
                             onChanged: (value) {
                               setState(() {

@@ -112,7 +112,7 @@ String _accountJidForUnreadMessage({
   throw StateError('XMPP chat ${chat.chatId} has no owning account.');
 }
 
-String? _peerJidForUnreadMessage({
+String _peerJidForUnreadMessage({
   required Message message,
   required Chat? chat,
 }) {
@@ -206,11 +206,11 @@ final class _LegacyReplyReferenceMessage {
   final int? deltaAccountId;
   final int? deltaChatId;
 
-  String? get trimmedStanzaId => _trimmedReferenceValue(stanzaId);
+  String? get trimmedStanzaId => _trimmedNonEmpty(stanzaId);
 
-  String? get trimmedOriginId => _trimmedReferenceValue(originId);
+  String? get trimmedOriginId => _trimmedNonEmpty(originId);
 
-  String? get trimmedMucStanzaId => _trimmedReferenceValue(mucStanzaId);
+  String? get trimmedMucStanzaId => _trimmedNonEmpty(mucStanzaId);
 
   bool get hasStableContent =>
       body?.trim().isNotEmpty == true ||
@@ -3798,20 +3798,10 @@ ORDER BY
       '''
       SELECT m.*
       FROM messages m
-      $_timelineCopyJoinSql
-      LEFT JOIN message_shares ms ON ms.share_id = mc.share_id
-      LEFT JOIN message_participants mp
-        ON mp.share_id = mc.share_id AND mp.contact_jid = ?
+      $_timelineParticipantJoinsSql
       WHERE (${conversation.sql})
         AND ${_visibleMessageSqlPredicate('m')}
-        AND ${_providerSpamVisibleSql('m')}
-        AND (
-          CASE WHEN ? = 0 THEN
-            (mc.share_id IS NULL OR COALESCE(ms.participant_count, 0) <= 2)
-          ELSE
-            (mc.share_id IS NULL OR mp.contact_jid IS NOT NULL)
-          END
-        )
+        AND $_timelineVisibilitySql
       ${_timelineOrderSql(alias(messages, 'm'), newestFirst: true)}
       LIMIT ?
       OFFSET ?
@@ -3835,17 +3825,20 @@ ORDER BY
     return query.map((row) => messages.map(row.data));
   }
 
+  Expression<bool> _timelineMessagePredicate(
+    String jid,
+    MessageTimelineFilter filter,
+  ) =>
+      _timelineConversation(jid, filter, table: messages) &
+      _timelineDisplayableMessageExpression(messages) &
+      _timelineShareFilterExpression(filter);
+
   JoinedSelectStatement<HasResultSet, dynamic> _chatMessagesCountJoin({
     required String jid,
     required MessageTimelineFilter filter,
   }) {
-    final query = selectOnly(messages).join(_chatMessageShareJoins(jid))
-      ..where(
-        _timelineConversation(jid, filter, table: messages) &
-            _timelineDisplayableMessageExpression(messages) &
-            _timelineShareFilterExpression(filter),
-      );
-    return query;
+    return selectOnly(messages).join(_chatMessageShareJoins(jid))
+      ..where(_timelineMessagePredicate(jid, filter));
   }
 
   Selectable<Message> _chatMessagesBeforeSelectable({
@@ -3876,13 +3869,8 @@ ORDER BY
     required String jid,
     required MessageTimelineFilter filter,
   }) {
-    final query = select(messages).join(_chatMessageShareJoins(jid))
-      ..where(
-        _timelineConversation(jid, filter, table: messages) &
-            _timelineDisplayableMessageExpression(messages) &
-            _timelineShareFilterExpression(filter),
-      );
-    return query;
+    return select(messages).join(_chatMessageShareJoins(jid))
+      ..where(_timelineMessagePredicate(jid, filter));
   }
 
   Expression<bool> _copyLocator(
@@ -3908,6 +3896,25 @@ ORDER BY
     $MessageCopiesTable copy,
     $MessagesTable message,
   ) => _copyLocator(copy, message) & _sentByChatAccount(message);
+
+  static const _timelineSubjectSql =
+      "COALESCE(NULLIF(TRIM(m.subject), ''), ms.subject)";
+
+  String get _timelineShareJoinsSql => '''$_timelineCopyJoinSql
+      LEFT JOIN message_shares ms ON ms.share_id = mc.share_id''';
+
+  String get _timelineParticipantJoinsSql => '''$_timelineShareJoinsSql
+      LEFT JOIN message_participants mp
+        ON mp.share_id = mc.share_id AND mp.contact_jid = ?''';
+
+  String get _timelineVisibilitySql => '''${_providerSpamVisibleSql('m')}
+        AND (
+          CASE WHEN ? = 0 THEN
+            (mc.share_id IS NULL OR COALESCE(ms.participant_count, 0) <= 2)
+          ELSE
+            (mc.share_id IS NULL OR mp.contact_jid IS NOT NULL)
+          END
+        )''';
 
   String get _timelineCopyJoinSql {
     final context = GenerationContext.fromDb(this)..hasMultipleTables = true;
@@ -4662,8 +4669,6 @@ ORDER BY
         contactDirectoryAddressKey(record.addressKey),
       ),
     );
-    const subjectExpression =
-        "COALESCE(NULLIF(TRIM(m.subject), ''), ms.subject)";
     final ftsQuery = hasQuery ? _escapeFtsQuery(normalizedQuery) : '';
     final filterValue = filter.index;
     final orderClause = ascending ? 'ASC' : 'DESC';
@@ -4757,29 +4762,19 @@ ORDER BY
       SELECT $selectedColumns
       FROM messages m
       $ftsJoin
-      $_timelineCopyJoinSql
-      LEFT JOIN message_shares ms ON ms.share_id = mc.share_id
-      LEFT JOIN message_participants mp
-        ON mp.share_id = mc.share_id AND mp.contact_jid = ?
+      $_timelineParticipantJoinsSql
       WHERE (${conversation.sql})
         $ftsClause
         AND m.retracted = 0
         $collectionClause
         ${!hasAddressFilter ? '' : 'AND (${recipientContext.sql})'}
-        AND ${_providerSpamVisibleSql('m')}
-        AND (
-          CASE WHEN ? = 0 THEN
-            (mc.share_id IS NULL OR COALESCE(ms.participant_count, 0) <= 2)
-          ELSE
-            (mc.share_id IS NULL OR mp.contact_jid IS NOT NULL)
-          END
-        )
+        AND $_timelineVisibilitySql
         AND (
           CASE WHEN ? = 0 THEN 1
                WHEN ? = 1 THEN
-                 COALESCE(LOWER(TRIM($subjectExpression)), '') NOT LIKE ? ESCAPE '\\'
+                 COALESCE(LOWER(TRIM($_timelineSubjectSql)), '') NOT LIKE ? ESCAPE '\\'
                ELSE
-                 LOWER(TRIM($subjectExpression)) LIKE ? ESCAPE '\\'
+                 LOWER(TRIM($_timelineSubjectSql)) LIKE ? ESCAPE '\\'
           END
         )
       ${hasAddressFilter ? '' : 'ORDER BY ${alias(messages, 'm')._instantMicros.content} $orderClause, m.stanza_i_d $orderClause LIMIT ?'}
@@ -4839,23 +4834,20 @@ ORDER BY
 
   @override
   Future<List<String>> subjectsForChat(String chatId) async {
-    const subjectExpression =
-        "COALESCE(NULLIF(TRIM(m.subject), ''), ms.subject)";
     final conversation = _timelineConversationSql(
       chatId,
       MessageTimelineFilter.allWithContact,
     );
     final selectable = customSelect(
       '''
-      SELECT DISTINCT TRIM($subjectExpression) AS subject
+      SELECT DISTINCT TRIM($_timelineSubjectSql) AS subject
       FROM messages m
-      $_timelineCopyJoinSql
-      LEFT JOIN message_shares ms ON ms.share_id = mc.share_id
+      $_timelineShareJoinsSql
       WHERE (${conversation.sql})
         AND m.retracted = 0
-        AND $subjectExpression IS NOT NULL
-        AND TRIM($subjectExpression) <> ''
-      ORDER BY LOWER(TRIM($subjectExpression)) ASC
+        AND $_timelineSubjectSql IS NOT NULL
+        AND TRIM($_timelineSubjectSql) <> ''
+      ORDER BY LOWER(TRIM($_timelineSubjectSql)) ASC
       ''',
       variables: conversation.introducedVariables,
       readsFrom: {
@@ -8902,12 +8894,16 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         .get();
   }
 
+  Selectable<TypedResult> _conversationMessageCountQuery(
+    Expression<int> count,
+  ) => selectOnly(messages)
+    ..addColumns([count])
+    ..where(messages.pseudoMessageType.isNull());
+
   @override
   Stream<int> watchConversationMessageCount() {
     final countExpression = messages.stanzaID.count();
-    final query = selectOnly(messages)
-      ..addColumns([countExpression])
-      ..where(messages.pseudoMessageType.isNull());
+    final query = _conversationMessageCountQuery(countExpression);
     return query.watchSingle().map((row) => row.read(countExpression) ?? 0);
   }
 
@@ -8950,9 +8946,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
   @override
   Future<int> getConversationMessageCount() async {
     final countExpression = messages.stanzaID.count();
-    final query = selectOnly(messages)
-      ..addColumns([countExpression])
-      ..where(messages.pseudoMessageType.isNull());
+    final query = _conversationMessageCountQuery(countExpression);
     final row = await query.getSingle();
     return row.read(countExpression) ?? 0;
   }
@@ -10826,24 +10820,37 @@ WHERE chat_jid = ? AND stanza_i_d = ?
 
   @override
   Stream<List<MessageCollectionMembershipEntry>>
-  watchMessageCollectionMemberships(String collectionId, {String? chatId}) {
-    final query = select(messageCollectionMemberships)
-      ..where(
-        (tbl) =>
-            tbl.collectionId.equals(collectionId) & tbl.active.equals(true),
-      )
-      ..orderBy([
-        (tbl) => OrderingTerm(expression: tbl.addedAt, mode: OrderingMode.desc),
-        (tbl) => OrderingTerm(
-          expression: tbl.messageReferenceId,
-          mode: OrderingMode.desc,
-        ),
-      ]);
-    final normalizedChatJid = chatId?.trim();
-    if (normalizedChatJid != null && normalizedChatJid.isNotEmpty) {
-      query.where((tbl) => tbl.chatId.equals(normalizedChatJid));
+  watchMessageCollectionMemberships(String collectionId, {String? chatId}) =>
+      _membershipQuery(
+        collectionId: collectionId,
+        chatId: chatId,
+        includeInactive: false,
+      ).watch();
+
+  Selectable<MessageCollectionMembershipEntry> _membershipQuery({
+    String? collectionId,
+    String? chatId,
+    required bool includeInactive,
+  }) {
+    final query = select(messageCollectionMemberships);
+    if (collectionId != null) {
+      query.where((tbl) => tbl.collectionId.equals(collectionId));
     }
-    return query.watch();
+    query.orderBy([
+      (tbl) => OrderingTerm(expression: tbl.addedAt, mode: OrderingMode.desc),
+      (tbl) => OrderingTerm(
+        expression: tbl.messageReferenceId,
+        mode: OrderingMode.desc,
+      ),
+    ]);
+    if (!includeInactive) {
+      query.where((tbl) => tbl.active.equals(true));
+    }
+    final normalizedChatId = chatId?.trim();
+    if (normalizedChatId != null && normalizedChatId.isNotEmpty) {
+      query.where((tbl) => tbl.chatId.equals(normalizedChatId));
+    }
+    return query;
   }
 
   @override
@@ -10878,25 +10885,11 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     String collectionId, {
     String? chatId,
     bool includeInactive = false,
-  }) {
-    final query = select(messageCollectionMemberships)
-      ..where((tbl) => tbl.collectionId.equals(collectionId))
-      ..orderBy([
-        (tbl) => OrderingTerm(expression: tbl.addedAt, mode: OrderingMode.desc),
-        (tbl) => OrderingTerm(
-          expression: tbl.messageReferenceId,
-          mode: OrderingMode.desc,
-        ),
-      ]);
-    if (!includeInactive) {
-      query.where((tbl) => tbl.active.equals(true));
-    }
-    final normalizedChatJid = chatId?.trim();
-    if (normalizedChatJid != null && normalizedChatJid.isNotEmpty) {
-      query.where((tbl) => tbl.chatId.equals(normalizedChatJid));
-    }
-    return query.get();
-  }
+  }) => _membershipQuery(
+    collectionId: collectionId,
+    chatId: chatId,
+    includeInactive: includeInactive,
+  ).get();
 
   @override
   Future<List<FolderMessageItem>> getFolderMessageItems(
@@ -10931,44 +10924,18 @@ WHERE chat_jid = ? AND stanza_i_d = ?
 
   @override
   Future<List<MessageCollectionMembershipEntry>>
-  getAllMessageCollectionMemberships({bool includeInactive = false}) {
-    final query = select(messageCollectionMemberships)
-      ..orderBy([
-        (tbl) => OrderingTerm(expression: tbl.addedAt, mode: OrderingMode.desc),
-        (tbl) => OrderingTerm(
-          expression: tbl.messageReferenceId,
-          mode: OrderingMode.desc,
-        ),
-      ]);
-    if (!includeInactive) {
-      query.where((tbl) => tbl.active.equals(true));
-    }
-    return query.get();
-  }
+  getAllMessageCollectionMemberships({bool includeInactive = false}) =>
+      _membershipQuery(includeInactive: includeInactive).get();
 
   @override
   Stream<List<MessageCollectionMembershipEntry>>
   watchAllMessageCollectionMemberships({
     bool includeInactive = false,
     String? chatId,
-  }) {
-    final query = select(messageCollectionMemberships)
-      ..orderBy([
-        (tbl) => OrderingTerm(expression: tbl.addedAt, mode: OrderingMode.desc),
-        (tbl) => OrderingTerm(
-          expression: tbl.messageReferenceId,
-          mode: OrderingMode.desc,
-        ),
-      ]);
-    if (!includeInactive) {
-      query.where((tbl) => tbl.active.equals(true));
-    }
-    final normalizedChatJid = chatId?.trim();
-    if (normalizedChatJid != null && normalizedChatJid.isNotEmpty) {
-      query.where((tbl) => tbl.chatId.equals(normalizedChatJid));
-    }
-    return query.watch();
-  }
+  }) => _membershipQuery(
+    chatId: chatId,
+    includeInactive: includeInactive,
+  ).watch();
 
   @override
   JoinedSelectStatement<HasResultSet, dynamic> _folderMessageItemsQuery(
@@ -11290,35 +11257,25 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     });
   }
 
-  @override
-  Stream<List<PinnedMessageEntry>> watchPinnedMessages(String chatId) {
-    final query = select(pinnedMessages)
-      ..where((tbl) => tbl.chatId.equals(chatId) & tbl.active.equals(true))
-      ..orderBy([
-        (tbl) =>
-            OrderingTerm(expression: tbl.pinnedAt, mode: OrderingMode.desc),
-        (tbl) => OrderingTerm(
-          expression: tbl.messageStanzaId,
-          mode: OrderingMode.desc,
-        ),
-      ]);
-    return query.watch();
-  }
+  Selectable<PinnedMessageEntry> _pinnedMessagesQuery(String chatId) =>
+      select(pinnedMessages)
+        ..where((tbl) => tbl.chatId.equals(chatId) & tbl.active.equals(true))
+        ..orderBy([
+          (tbl) =>
+              OrderingTerm(expression: tbl.pinnedAt, mode: OrderingMode.desc),
+          (tbl) => OrderingTerm(
+            expression: tbl.messageStanzaId,
+            mode: OrderingMode.desc,
+          ),
+        ]);
 
   @override
-  Future<List<PinnedMessageEntry>> getPinnedMessages(String chatId) {
-    final query = select(pinnedMessages)
-      ..where((tbl) => tbl.chatId.equals(chatId) & tbl.active.equals(true))
-      ..orderBy([
-        (tbl) =>
-            OrderingTerm(expression: tbl.pinnedAt, mode: OrderingMode.desc),
-        (tbl) => OrderingTerm(
-          expression: tbl.messageStanzaId,
-          mode: OrderingMode.desc,
-        ),
-      ]);
-    return query.get();
-  }
+  Stream<List<PinnedMessageEntry>> watchPinnedMessages(String chatId) =>
+      _pinnedMessagesQuery(chatId).watch();
+
+  @override
+  Future<List<PinnedMessageEntry>> getPinnedMessages(String chatId) =>
+      _pinnedMessagesQuery(chatId).get();
 
   Selectable<QueryRow> _pinnedMessageAggregateRows({
     required String chatId,
@@ -11358,7 +11315,7 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
     );
   }
 
-  PinnedMessageAggregate? _pinnedMessageAggregateFromRow(QueryRow row) {
+  PinnedMessageAggregate _pinnedMessageAggregateFromRow(QueryRow row) {
     return PinnedMessageAggregate(
       chatId: row.read<String>('chat_id'),
       messageReferenceId: row.read<String>('message_reference_id'),
@@ -11382,10 +11339,8 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
         )
         .watch()
         .map(
-          (rows) => rows
-              .map(_pinnedMessageAggregateFromRow)
-              .nonNulls
-              .toList(growable: false),
+          (rows) =>
+              rows.map(_pinnedMessageAggregateFromRow).toList(growable: false),
         )
         .distinct(listEquals);
   }
@@ -11399,10 +11354,7 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
       chatId: chatId,
       selfPinnerJid: selfPinnerJid,
     ).get();
-    return rows
-        .map(_pinnedMessageAggregateFromRow)
-        .nonNulls
-        .toList(growable: false);
+    return rows.map(_pinnedMessageAggregateFromRow).toList(growable: false);
   }
 
   @override
@@ -12078,22 +12030,29 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
   @override
   Future<Chat?> getOpenChat() => chatsAccessor.selectOpen();
 
+  Selectable<TypedResult> _chatByDeltaChatIdQuery(
+    int deltaChatId, {
+    required int accountId,
+  }) =>
+      select(chats).join([
+        innerJoin(
+          emailChatAccounts,
+          emailChatAccounts.chatId.equalsExp(chats.chatId),
+        ),
+      ])..where(
+        emailChatAccounts.deltaChatId.equals(deltaChatId) &
+            emailChatAccounts.deltaAccountId.equals(accountId),
+      );
+
   @override
   Future<Chat?> getChatByDeltaChatId(
     int deltaChatId, {
     required int accountId,
   }) async {
-    final query =
-        select(chats).join([
-          innerJoin(
-            emailChatAccounts,
-            emailChatAccounts.chatId.equalsExp(chats.chatId),
-          ),
-        ])..where(
-          emailChatAccounts.deltaChatId.equals(deltaChatId) &
-              emailChatAccounts.deltaAccountId.equals(accountId),
-        );
-    final row = await query.getSingleOrNull();
+    final row = await _chatByDeltaChatIdQuery(
+      deltaChatId,
+      accountId: accountId,
+    ).getSingleOrNull();
     return row == null ? null : _sessionChat(row.readTable(chats));
   }
 
@@ -12101,21 +12060,9 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
   Stream<Chat?> watchChatByDeltaChatId(
     int deltaChatId, {
     required int accountId,
-  }) {
-    final query =
-        select(chats).join([
-          innerJoin(
-            emailChatAccounts,
-            emailChatAccounts.chatId.equalsExp(chats.chatId),
-          ),
-        ])..where(
-          emailChatAccounts.deltaChatId.equals(deltaChatId) &
-              emailChatAccounts.deltaAccountId.equals(accountId),
-        );
-    return query.watchSingleOrNull().map(
-      (row) => row == null ? null : _sessionChat(row.readTable(chats)),
-    );
-  }
+  }) => _chatByDeltaChatIdQuery(deltaChatId, accountId: accountId)
+      .watchSingleOrNull()
+      .map((row) => row == null ? null : _sessionChat(row.readTable(chats)));
 
   @override
   Future<void> upsertEmailChatAccount({
@@ -15468,15 +15415,13 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     );
   }
 
+  Set<String> _normalizeBlocklistJids(List<String> jids) => {
+    for (final jid in jids) ?_normalizeBlocklistJid(jid),
+  };
+
   @override
   Future<void> blockJids(List<String> jids) async {
-    final normalizedJids = <String>{};
-    for (final jid in jids) {
-      final normalized = _normalizeBlocklistJid(jid);
-      if (normalized != null) {
-        normalizedJids.add(normalized);
-      }
-    }
+    final normalizedJids = _normalizeBlocklistJids(jids);
     if (normalizedJids.isEmpty) {
       return;
     }
@@ -15505,13 +15450,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
 
   @override
   Future<void> unblockJids(List<String> jids) async {
-    final normalizedJids = <String>{};
-    for (final jid in jids) {
-      final normalized = _normalizeBlocklistJid(jid);
-      if (normalized != null) {
-        normalizedJids.add(normalized);
-      }
-    }
+    final normalizedJids = _normalizeBlocklistJids(jids);
     if (normalizedJids.isEmpty) {
       return;
     }
@@ -15563,13 +15502,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   @override
   Future<void> replaceBlocklist(List<String> blocks) async {
     _log.info('Replacing blocklist...');
-    final normalizedBlocks = <String>{};
-    for (final blocked in blocks) {
-      final normalized = _normalizeBlocklistJid(blocked);
-      if (normalized != null) {
-        normalizedBlocks.add(normalized);
-      }
-    }
+    final normalizedBlocks = _normalizeBlocklistJids(blocks);
     await transaction(() async {
       final existingKeys = await _canonicalizeBlocklistKeys();
       final toDelete = existingKeys.difference(normalizedBlocks).toList();
@@ -15945,8 +15878,8 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   }) {
     return manual ||
         favorited ||
-        _trimmedContactValue(displayNameOverride) != null ||
-        _trimmedContactValue(folderCollectionId) != null;
+        _trimmedNonEmpty(displayNameOverride) != null ||
+        _trimmedNonEmpty(folderCollectionId) != null;
   }
 
   Future<PrivateContactRecord> _writePrivateContactRecord({
@@ -15972,8 +15905,8 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       active: active,
       manual: manual,
       favorited: favorited,
-      displayNameOverride: _trimmedContactValue(displayNameOverride),
-      folderCollectionId: _trimmedContactValue(folderCollectionId),
+      displayNameOverride: _trimmedNonEmpty(displayNameOverride),
+      folderCollectionId: _trimmedNonEmpty(folderCollectionId),
       activeUpdatedAt: activeUpdatedAt?.toUtc() ?? existing?.activeUpdatedAt,
       manualUpdatedAt: manualUpdatedAt?.toUtc() ?? existing?.manualUpdatedAt,
       favoriteUpdatedAt:
@@ -15984,7 +15917,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
           folderRuleUpdatedAt?.toUtc() ?? existing?.folderRuleUpdatedAt,
       createdAt: existing?.createdAt.toUtc() ?? normalizedUpdatedAt,
       updatedAt: normalizedUpdatedAt,
-      sourceId: _trimmedContactValue(sourceId ?? existing?.sourceId),
+      sourceId: _trimmedNonEmpty(sourceId ?? existing?.sourceId),
     );
     await into(
       privateContactRecords,
@@ -16191,15 +16124,13 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       manual: true,
       favorited: existing?.favorited ?? false,
       displayNameOverride:
-          _trimmedContactValue(displayName) ?? existing?.displayNameOverride,
+          _trimmedNonEmpty(displayName) ?? existing?.displayNameOverride,
       folderCollectionId: existing?.folderCollectionId,
       updatedAt: now,
       activeUpdatedAt: now,
       manualUpdatedAt: now,
       favoriteUpdatedAt: null,
-      displayNameUpdatedAt: _trimmedContactValue(displayName) == null
-          ? null
-          : now,
+      displayNameUpdatedAt: _trimmedNonEmpty(displayName) == null ? null : now,
       folderRuleUpdatedAt: null,
     );
   });
@@ -16390,12 +16321,12 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       addressKey: key,
       fieldId: normalizedFieldId,
       kind: kind,
-      label: _trimmedContactValue(label),
+      label: _trimmedNonEmpty(label),
       value: normalizedValue,
       sortOrder: sortOrder,
       active: active,
       updatedAt: normalizedUpdatedAt,
-      sourceId: _trimmedContactValue(sourceId),
+      sourceId: _trimmedNonEmpty(sourceId),
     );
     if (entry == existing) return existing;
     await into(privateContactDetailFields).insertOnConflictUpdate(entry);
@@ -17133,7 +17064,7 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
     if (chat.type != ChatType.chat) {
       continue;
     }
-    final alias = _trimmedContactValue(chat.contactDisplayName);
+    final alias = _trimmedNonEmpty(chat.contactDisplayName);
     final peer = chat.peerJid;
     if (peer != null &&
         chat.transport.isEmail &&
@@ -17220,7 +17151,7 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
               ),
         emailDisplayName: email?.displayName,
         displayNameOverride: privateContact?.displayNameOverride,
-        folderCollectionId: _trimmedContactValue(
+        folderCollectionId: _trimmedNonEmpty(
           privateContact?.folderCollectionId,
         ),
         favorited: privateContact?.favorited ?? false,
@@ -17231,7 +17162,7 @@ List<ContactDirectoryEntry> _mergeContactDirectoryEntries(
                 .toList(growable: false) ??
             const <ContactDetailFieldEntry>[],
         avatarPath:
-            _trimmedContactValue(roster?.avatarPath) ??
+            _trimmedNonEmpty(roster?.avatarPath) ??
             avatarPathsByAddress[address],
         subscription: roster?.subscription,
         rosterAccountJid: roster == null ? null : principalAccountJid,
@@ -17300,19 +17231,11 @@ class _EmailContactAggregate {
 }
 
 String? _preferredContactAvatarPath(Chat chat) {
-  return _trimmedContactValue(chat.avatarPath) ??
-      _trimmedContactValue(chat.contactAvatarPath);
+  return _trimmedNonEmpty(chat.avatarPath) ??
+      _trimmedNonEmpty(chat.contactAvatarPath);
 }
 
-String? _trimmedContactValue(String? value) {
-  final trimmed = value?.trim();
-  if (trimmed == null || trimmed.isEmpty) {
-    return null;
-  }
-  return trimmed;
-}
-
-String? _trimmedReferenceValue(String? value) {
+String? _trimmedNonEmpty(String? value) {
   final trimmed = value?.trim();
   if (trimmed == null || trimmed.isEmpty) {
     return null;

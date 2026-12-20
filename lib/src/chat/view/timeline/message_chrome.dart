@@ -360,7 +360,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
     required this.isEmailChat,
     required this.isWelcomeChat,
     required this.attachmentsBlockedForChat,
-    required this.multiSelectActive,
     required this.selectedMessageId,
     required this.canTogglePins,
     required this.normalizedXmppSelfJid,
@@ -407,7 +406,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
     required this.onPinToggleRequested,
     required this.onRevokeInviteRequested,
     required this.onBubbleTapRequested,
-    required this.onToggleMultiSelectRequested,
     required this.onToggleQuickReactionRequested,
     required this.onReactionSelectionRequested,
     required this.onBubbleSizeChanged,
@@ -431,7 +429,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
   final bool isEmailChat;
   final bool isWelcomeChat;
   final bool attachmentsBlockedForChat;
-  final bool multiSelectActive;
   final String? selectedMessageId;
   final bool canTogglePins;
   final String? normalizedXmppSelfJid;
@@ -497,8 +494,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
     bool requiresMucReference,
     bool loadingMucReference,
     bool isSingleSelection,
-    bool isMultiSelection,
-    bool isSelected,
     bool showCompactReactions,
     bool isInviteMessage,
     bool isInviteRevocationMessage,
@@ -595,7 +590,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
   onPinToggleRequested;
   final Future<void> Function(Message message) onRevokeInviteRequested;
   final void Function(Message message) onBubbleTapRequested;
-  final void Function(Message message) onToggleMultiSelectRequested;
   final void Function(Message message, String emoji)
   onToggleQuickReactionRequested;
   final Future<void> Function(Message message) onReactionSelectionRequested;
@@ -645,8 +639,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
       requiresMucReference: requiresMucReference,
       loadingMucReference: loadingMucReference,
       isSingleSelection: isSingleSelection,
-      isMultiSelection: isMultiSelection,
-      isSelected: isSelected,
       showCompactReactions: showCompactReactions,
       isInviteMessage: isInviteMessage,
       isInviteRevocationMessage: isInviteRevocationMessage,
@@ -714,7 +706,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
       currentUserId: currentUserId,
       readOnly: readOnly,
       isGroupChat: isGroupChat,
-      multiSelectActive: multiSelectActive,
       selectedMessageId: selectedMessageId,
       canTogglePins: canTogglePins,
       shareRequestStatus: shareRequestStatus,
@@ -752,8 +743,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
         requiresMucReference: requiresMucReference,
         loadingMucReference: loadingMucReference,
         isSingleSelection: isSingleSelection,
-        isMultiSelection: isMultiSelection,
-        isSelected: isSelected,
         showCompactReactions: showCompactReactions,
         isInviteMessage: isInviteMessage,
         isInviteRevocationMessage: isInviteRevocationMessage,
@@ -782,7 +771,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
       onRevokeInviteRequested: onRevokeInviteRequested,
       onBubbleTapRequested: onBubbleTapRequested,
       onTapOutsideRequested: onTapOutsideRequested,
-      onToggleMultiSelectRequested: onToggleMultiSelectRequested,
       onToggleQuickReactionRequested: onToggleQuickReactionRequested,
       onReactionSelectionRequested: onReactionSelectionRequested,
       onBubbleSizeChanged: onBubbleSizeChanged,
@@ -804,7 +792,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
     required this.currentUserId,
     required this.readOnly,
     required this.isGroupChat,
-    required this.multiSelectActive,
     required this.selectedMessageId,
     required this.canTogglePins,
     required this.shareRequestStatus,
@@ -841,7 +828,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
     required this.onRevokeInviteRequested,
     required this.onBubbleTapRequested,
     required this.onTapOutsideRequested,
-    required this.onToggleMultiSelectRequested,
     required this.onToggleQuickReactionRequested,
     required this.onReactionSelectionRequested,
     required this.onBubbleSizeChanged,
@@ -861,7 +847,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
   final String? currentUserId;
   final bool readOnly;
   final bool isGroupChat;
-  final bool multiSelectActive;
   final String? selectedMessageId;
   final bool canTogglePins;
   final RequestStatus shareRequestStatus;
@@ -900,8 +885,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
     bool requiresMucReference,
     bool loadingMucReference,
     bool isSingleSelection,
-    bool isMultiSelection,
-    bool isSelected,
     bool showCompactReactions,
     bool isInviteMessage,
     bool isInviteRevocationMessage,
@@ -956,7 +939,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
   final Future<void> Function(Message message) onRevokeInviteRequested;
   final void Function(Message message) onBubbleTapRequested;
   final TapRegionCallback onTapOutsideRequested;
-  final void Function(Message message) onToggleMultiSelectRequested;
   final void Function(Message message, String emoji)
   onToggleQuickReactionRequested;
   final Future<void> Function(Message message) onReactionSelectionRequested;
@@ -1015,7 +997,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       readOnly: readOnly,
       self: viewData.self,
       alignRight: alignRight,
-      multiSelectActive: multiSelectActive,
       canTogglePins: canTogglePins,
       pinPending:
           pinReference != null &&
@@ -1051,8 +1032,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       onToggleQuickReactionRequested: onToggleQuickReactionRequested,
       onReactionSelectionRequested: onReactionSelectionRequested,
     );
-    final onTapOutside =
-        !multiSelectActive && selectedMessageId == messageModel.stanzaID
+    final onTapOutside = selectedMessageId == messageModel.stanzaID
         ? onTapOutsideRequested
         : null;
     final Widget Function(Widget child)? bubbleWrapper = showEmailWebViewTip
@@ -1073,7 +1053,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       messageUser: messageUser,
       readOnly: readOnly,
       isGroupChat: isGroupChat,
-      multiSelectActive: multiSelectActive,
       bubbleRegionRegistry: bubbleRegionRegistry,
       bubbleTopAnchorRegistry: bubbleTopAnchorRegistry,
       selectionTapRegionGroup: selectionTapRegionGroup,
@@ -1094,7 +1073,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       contextMenuActions: contextMenuActions,
       reactionManager: reactionManager,
       bubbleWrapper: bubbleWrapper,
-      onToggleMultiSelectRequested: onToggleMultiSelectRequested,
       onToggleQuickReactionRequested: onToggleQuickReactionRequested,
       onBubbleTap: onBubbleTap,
       onTapOutside: onTapOutside,
@@ -1135,8 +1113,6 @@ class _EmailWebViewTipTarget extends StatelessWidget {
   Widget? recipientOverlay,
   CutoutStyle? recipientStyle,
   ChatBubbleCutoutAnchor recipientAnchor,
-  Widget? selectionOverlay,
-  CutoutStyle? selectionStyle,
   Widget? reactionOverlay,
   CutoutStyle? reactionStyle,
   double reactionBubbleInset,
@@ -1146,11 +1122,6 @@ class _EmailWebViewTipTarget extends StatelessWidget {
   double reactionCornerClearance,
   double recipientBubbleInset,
   double recipientCutoutDepth,
-  bool selectionOverlayVisible,
-  double selectionOuterInset,
-  double selectionBubbleVerticalInset,
-  double selectionBubbleInboundSpacing,
-  double selectionBubbleOutboundSpacing,
   bool hasAvatarSlot,
   double avatarOuterInset,
   double avatarContentInset,
@@ -1163,16 +1134,13 @@ _resolveTimelineMessageCutoutData({
   required ChatTimelineMessageItem timelineMessageItem,
   required Message messageModel,
   required bool self,
-  required bool isSingleSelection,
   required bool isEmailMessage,
   required bool isGroupChat,
-  required bool multiSelectActive,
   required bool canReact,
   required bool showCompactReactions,
   required bool showRecipientCutout,
   required List<ReactionPreview> reactions,
   required List<chat_models.Chat> recipientCutoutParticipants,
-  required void Function(Message message) onToggleMultiSelectRequested,
   required void Function(Message message, String emoji)
   onToggleQuickReactionRequested,
 }) {
@@ -1206,30 +1174,6 @@ _resolveTimelineMessageCutoutData({
   );
   final recipientCutoutMinThickness = spacing.xl;
   final recipientBubbleInset = recipientCutoutDepth;
-  final selectionCutoutDepth = spacing.m;
-  final selectionCutoutRadius = spacing.m;
-  final selectionCutoutPadding = EdgeInsets.fromLTRB(
-    spacing.xs,
-    spacing.s,
-    spacing.xs,
-    spacing.s,
-  );
-  final selectionCutoutOffset = Offset(-(spacing.xs), 0);
-  final selectionCutoutThickness = SelectionIndicator.size(context) + spacing.s;
-  final selectionBubbleInteriorInset = selectionCutoutDepth + spacing.s;
-  final selectionBubbleVerticalInset = spacing.xs;
-  final selectionOuterInset =
-      selectionCutoutDepth + (SelectionIndicator.size(context) / 2);
-  final selectionIndicatorInset = spacing.xxs;
-  final selectionBubbleInboundExtraGap = spacing.xs;
-  final selectionBubbleOutboundExtraGap = spacing.s;
-  final selectionBubbleOutboundSpacingBoost = spacing.s;
-  final selectionBubbleInboundSpacing =
-      selectionBubbleInteriorInset + selectionBubbleInboundExtraGap;
-  final selectionBubbleOutboundSpacing =
-      selectionBubbleInteriorInset +
-      selectionBubbleOutboundExtraGap +
-      selectionBubbleOutboundSpacingBoost;
   final requiresAvatarHeadroom = isGroupChat && !isEmailMessage && !self;
   final hasAvatarSlot = requiresAvatarHeadroom;
   Widget? recipientOverlay;
@@ -1245,26 +1189,6 @@ _resolveTimelineMessageCutoutData({
       padding: recipientCutoutPadding,
       offset: Offset.zero,
       minThickness: recipientCutoutMinThickness,
-    );
-  }
-  Widget? selectionOverlay;
-  CutoutStyle? selectionStyle;
-  if (multiSelectActive) {
-    selectionOverlay = Padding(
-      padding: .only(left: selectionIndicatorInset),
-      child: SelectionIndicator(
-        visible: true,
-        selected: isSingleSelection,
-        onPressed: () => onToggleMultiSelectRequested(messageModel),
-      ),
-    );
-    selectionStyle = CutoutStyle(
-      depth: selectionCutoutDepth,
-      cornerRadius: selectionCutoutRadius,
-      padding: selectionCutoutPadding,
-      offset: selectionCutoutOffset,
-      minThickness: selectionCutoutThickness,
-      cornerClearance: 0.0,
     );
   }
   final reactionOverlay = showCompactReactions
@@ -1305,8 +1229,6 @@ _resolveTimelineMessageCutoutData({
     recipientOverlay: recipientOverlay,
     recipientStyle: recipientStyle,
     recipientAnchor: recipientAnchor,
-    selectionOverlay: selectionOverlay,
-    selectionStyle: selectionStyle,
     reactionOverlay: reactionOverlay,
     reactionStyle: reactionStyle,
     reactionBubbleInset: reactionBubbleInset,
@@ -1316,11 +1238,6 @@ _resolveTimelineMessageCutoutData({
     reactionCornerClearance: reactionCornerClearance,
     recipientBubbleInset: recipientBubbleInset,
     recipientCutoutDepth: recipientCutoutDepth,
-    selectionOverlayVisible: selectionOverlay != null,
-    selectionOuterInset: selectionOuterInset,
-    selectionBubbleVerticalInset: selectionBubbleVerticalInset,
-    selectionBubbleInboundSpacing: selectionBubbleInboundSpacing,
-    selectionBubbleOutboundSpacing: selectionBubbleOutboundSpacing,
     hasAvatarSlot: hasAvatarSlot,
     avatarOuterInset: avatarOuterInset,
     avatarContentInset: avatarContentInset,
@@ -1361,11 +1278,6 @@ _resolveTimelineMessageBubbleLayout({
   required double messageRowMaxWidth,
   required List<Widget> bubbleExtraChildren,
   required List<ReactionPreview> reactions,
-  required bool selectionOverlayVisible,
-  required double selectionOuterInset,
-  required double selectionBubbleVerticalInset,
-  required double selectionBubbleInboundSpacing,
-  required double selectionBubbleOutboundSpacing,
   required double reactionBubbleInset,
   required double reactionCutoutDepth,
   required double reactionCutoutMinThickness,
@@ -1390,17 +1302,6 @@ _resolveTimelineMessageBubbleLayout({
       EdgeInsets.only(bottom: bubbleBottomInset),
     );
   }
-  if (selectionOverlayVisible) {
-    bubblePadding = bubblePadding.add(
-      EdgeInsets.only(
-        left: alignRight ? selectionBubbleOutboundSpacing : 0,
-        right: alignRight ? 0 : selectionBubbleInboundSpacing,
-      ),
-    );
-    bubblePadding = bubblePadding.add(
-      EdgeInsets.symmetric(vertical: selectionBubbleVerticalInset),
-    );
-  }
   final chainedPrevious = chatTimelineItemsShouldChain(currentItem, previous);
   final showAvatarContentInset = hasAvatarSlot && !chainedPrevious;
   if (showAvatarContentInset) {
@@ -1421,13 +1322,9 @@ _resolveTimelineMessageBubbleLayout({
     isSelected: isSelected,
     flattenBottom: hasBubbleExtras,
   );
-  final selectionAllowance = selectionOverlayVisible
-      ? selectionOuterInset
-      : 0.0;
   final cappedBubbleWidth = math.min(
     bubbleMaxWidth,
-    (self ? outboundClampedBubbleWidth : inboundClampedBubbleWidth) +
-        selectionAllowance,
+    self ? outboundClampedBubbleWidth : inboundClampedBubbleWidth,
   );
   final combinedReactionCornerClearance =
       bubbleCornerClearance + reactionCornerClearance;
@@ -1455,7 +1352,7 @@ _resolveTimelineMessageBubbleLayout({
   );
   final fullWidthBubbleMax = math.max(
     0.0,
-    messageRowMaxWidth - outerPadding.horizontal - selectionAllowance,
+    messageRowMaxWidth - outerPadding.horizontal,
   );
   final bubbleMaxWidthForLayout = isSingleSelection
       ? math.max(cappedBubbleWidth, fullWidthBubbleMax)
@@ -1592,8 +1489,6 @@ _resolveTimelineMessageShellData({
     bool requiresMucReference,
     bool loadingMucReference,
     bool isSingleSelection,
-    bool isMultiSelection,
-    bool isSelected,
     bool showCompactReactions,
     bool isInviteMessage,
     bool isInviteRevocationMessage,
@@ -1602,7 +1497,6 @@ _resolveTimelineMessageShellData({
   })
   interactionData,
   required bool isGroupChat,
-  required bool multiSelectActive,
   required double inboundClampedBubbleWidth,
   required double outboundClampedBubbleWidth,
   required double messageRowMaxWidth,
@@ -1612,7 +1506,6 @@ _resolveTimelineMessageShellData({
     List<Widget> bubbleExtraChildren,
   })
   bubbleContentData,
-  required void Function(Message message) onToggleMultiSelectRequested,
   required void Function(Message message, String emoji)
   onToggleQuickReactionRequested,
 }) {
@@ -1623,16 +1516,13 @@ _resolveTimelineMessageShellData({
     timelineMessageItem: timelineMessageItem,
     messageModel: messageModel,
     self: self,
-    isSingleSelection: interactionData.isSingleSelection,
     isEmailMessage: viewData.isEmailMessage,
     isGroupChat: isGroupChat,
-    multiSelectActive: multiSelectActive,
     canReact: interactionData.canReact,
     showCompactReactions: interactionData.showCompactReactions,
     showRecipientCutout: interactionData.showRecipientCutout,
     reactions: interactionData.reactions,
     recipientCutoutParticipants: interactionData.recipientCutoutParticipants,
-    onToggleMultiSelectRequested: onToggleMultiSelectRequested,
     onToggleQuickReactionRequested: onToggleQuickReactionRequested,
   );
   final hasAvatarSlot = cutoutData.hasAvatarSlot;
@@ -1653,7 +1543,7 @@ _resolveTimelineMessageShellData({
     next: next,
     self: self,
     alignRight: alignRight,
-    isSelected: interactionData.isSelected,
+    isSelected: interactionData.isSingleSelection,
     isSingleSelection: interactionData.isSingleSelection,
     showCompactReactions: interactionData.showCompactReactions,
     showRecipientCutout: interactionData.showRecipientCutout,
@@ -1666,11 +1556,6 @@ _resolveTimelineMessageShellData({
     messageRowMaxWidth: messageRowMaxWidth,
     bubbleExtraChildren: bubbleContentData.bubbleExtraChildren,
     reactions: interactionData.reactions,
-    selectionOverlayVisible: cutoutData.selectionOverlayVisible,
-    selectionOuterInset: cutoutData.selectionOuterInset,
-    selectionBubbleVerticalInset: cutoutData.selectionBubbleVerticalInset,
-    selectionBubbleInboundSpacing: cutoutData.selectionBubbleInboundSpacing,
-    selectionBubbleOutboundSpacing: cutoutData.selectionBubbleOutboundSpacing,
     reactionBubbleInset: cutoutData.reactionBubbleInset,
     reactionCutoutDepth: cutoutData.reactionCutoutDepth,
     reactionCutoutMinThickness: cutoutData.reactionCutoutMinThickness,
@@ -1698,7 +1583,7 @@ _resolveTimelineMessageShellData({
   );
   final bubble = _ChatTimelineBubbleView(
     alignRight: alignRight,
-    isSelected: interactionData.isSelected,
+    isSelected: interactionData.isSingleSelection,
     showBubbleSurface: showBubbleSurface,
     bubbleSurfaceColor: bubbleSurfaceColor,
     bubbleSurfaceBorder: bubbleSurfaceBorder,
@@ -1715,8 +1600,6 @@ _resolveTimelineMessageShellData({
     avatarOverlay: chainedPrevious ? null : cutoutData.avatarOverlay,
     avatarStyle: chainedPrevious ? null : cutoutData.avatarStyle,
     avatarAnchor: cutoutData.avatarAnchor,
-    selectionOverlay: cutoutData.selectionOverlay,
-    selectionStyle: cutoutData.selectionStyle,
   );
   return (
     bubble: bubble,

@@ -2251,6 +2251,7 @@ class _RecipientChip extends StatelessWidget {
         ? removalColor
         : (included ? accentColor : Colors.transparent);
 
+    final label = _label(context);
     final chip = _SquircleChipButton(
       backgroundColor: effectiveBackground,
       foregroundColor: effectiveForeground,
@@ -2265,7 +2266,7 @@ class _RecipientChip extends StatelessWidget {
           : null,
       selected: false,
       semanticLabel: {
-        _label(context),
+        label,
         ?recipient.target.composeAddress,
         if (recipient.target.configuredTransport case final method?)
           method.protocolLabel(context.l10n),
@@ -2284,11 +2285,7 @@ class _RecipientChip extends StatelessWidget {
           SizedBox(width: spacing.xxs),
           Flexible(
             child: ExcludeSemantics(
-              child: Text(
-                _label(context),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
           ),
           if (!recipient.available) SizedBox(width: spacing.xxs),
@@ -2306,7 +2303,7 @@ class _RecipientChip extends StatelessWidget {
             _RecipientChipDeleteButton(
               color: effectiveForeground,
               onPressed: onRemove!,
-              recipientLabel: _label(context),
+              recipientLabel: label,
             ),
         ],
       ),
@@ -2328,10 +2325,9 @@ class _RecipientChip extends StatelessWidget {
     final label = showAddress
         ? recipient.target.composeAddress
         : recipient.target.localizedDisplayName(context.l10n).trim();
-    final name = label == null || label.isEmpty
+    return label == null || label.isEmpty
         ? context.l10n.recipientsFallbackLabel
         : label;
-    return name;
   }
 
   Color _chipColor(ShadColorScheme colors, bool colorfulAvatars) {
@@ -2345,7 +2341,6 @@ class _RecipientChip extends StatelessWidget {
   Color _foregroundColor(Color background, ShadColorScheme scheme) {
     final brightness = ThemeData.estimateBrightnessForColor(background);
     if (brightness == Brightness.dark) return Colors.white;
-    if (brightness == Brightness.light) return scheme.foreground;
     return scheme.foreground;
   }
 }

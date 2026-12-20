@@ -338,8 +338,6 @@ class _ChatTimelineBubbleView extends StatelessWidget {
     this.avatarOverlay,
     this.avatarStyle,
     this.avatarAnchor = ChatBubbleCutoutAnchor.left,
-    this.selectionOverlay,
-    this.selectionStyle,
   });
 
   final bool alignRight;
@@ -360,8 +358,6 @@ class _ChatTimelineBubbleView extends StatelessWidget {
   final Widget? avatarOverlay;
   final CutoutStyle? avatarStyle;
   final ChatBubbleCutoutAnchor avatarAnchor;
-  final Widget? selectionOverlay;
-  final CutoutStyle? selectionStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -402,8 +398,6 @@ class _ChatTimelineBubbleView extends StatelessWidget {
             avatarOverlay: avatarOverlay,
             avatarStyle: avatarStyle,
             avatarAnchor: avatarAnchor,
-            selectionOverlay: selectionOverlay,
-            selectionStyle: selectionStyle,
             selectionFollowsAlignmentEdge: false,
           ),
         );

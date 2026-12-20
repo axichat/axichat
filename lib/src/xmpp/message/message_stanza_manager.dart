@@ -5,13 +5,10 @@ part of 'package:axichat/src/xmpp/xmpp_service.dart';
 
 const _calendarFragmentXmlns = 'urn:axichat:calendar-fragment:1';
 const _calendarFragmentTag = 'calendar-fragment';
-const _calendarFragmentPayloadTag = 'payload';
 const _calendarTaskIcsXmlns = 'urn:axichat:calendar-task-ics:1';
 const _calendarTaskIcsTag = 'calendar-task-ics';
-const _calendarTaskIcsPayloadTag = 'payload';
 const _calendarAvailabilityXmlns = 'urn:axichat:calendar-availability:1';
 const _calendarAvailabilityTag = 'calendar-availability';
-const _calendarAvailabilityPayloadTag = 'payload';
 const _pinMutationXmlns = 'urn:axichat:pins:1';
 const _pinMutationTag = 'pin';
 const _pinMutationVersionAttr = 'version';
@@ -47,9 +44,6 @@ const _axiInviteReasonAttr = 'reason';
 const _axiInvitePasswordAttr = 'password';
 const int _inviteFieldMaxLength = 512;
 const int _inviteRoomJidMaxLength = 1024;
-const int _calendarFragmentPayloadMaxLength = 200000;
-const int _calendarTaskIcsPayloadMaxLength = 200000;
-const int _calendarAvailabilityPayloadMaxLength = 200000;
 const int _pinMutationMessageIdMaxLength = 1024;
 const int _pinMutationTimestampMaxLength = 64;
 const String _xmlNamespaceAttr = 'xmlns';
@@ -68,8 +62,6 @@ const String _replyXmlns = 'urn:xmpp:reply:0';
 const String _fallbackXmlns = 'urn:xmpp:fallback:0';
 const String _legacyFallbackXmlns = 'urn:xmpp:feature-fallback:0';
 const int _outgoingMessageHandlerPriority = 120;
-
-int _utf8ByteLength(String value) => utf8.encode(value).length;
 
 final class DirectMucInviteData implements mox.StanzaHandlerExtension {
   const DirectMucInviteData({
@@ -495,6 +487,22 @@ final class InboundGroupchatMucStanzaIdEvent extends mox.XmppEvent {
   final String mucStanzaId;
 }
 
+String? _legacyCalendarPayload(
+  mox.Stanza stanza, {
+  required String tag,
+  required String xmlns,
+}) {
+  const maxBytes = 200000;
+  final node = stanza.firstTag(tag, xmlns: xmlns);
+  if (node == null) return null;
+  final payloadNode = node.firstTag('payload');
+  final text = payloadNode?.innerText().trim() ?? node.innerText().trim();
+  if (text.isEmpty || !isWithinUtf8ByteLimit(text, maxBytes: maxBytes)) {
+    return null;
+  }
+  return text;
+}
+
 final class LegacyInboundCalendarFragmentData
     implements mox.StanzaHandlerExtension {
   const LegacyInboundCalendarFragmentData._({required this.fragment});
@@ -502,21 +510,12 @@ final class LegacyInboundCalendarFragmentData
   final CalendarFragment fragment;
 
   static LegacyInboundCalendarFragmentData? _fromStanza(mox.Stanza stanza) {
-    final node = stanza.firstTag(
-      _calendarFragmentTag,
+    final payloadText = _legacyCalendarPayload(
+      stanza,
+      tag: _calendarFragmentTag,
       xmlns: _calendarFragmentXmlns,
     );
-    if (node == null) return null;
-    final payloadNode = node.firstTag(_calendarFragmentPayloadTag);
-    final payloadText =
-        payloadNode?.innerText().trim() ?? node.innerText().trim();
-    if (payloadText.isEmpty) {
-      return null;
-    }
-    final payloadLength = _utf8ByteLength(payloadText);
-    if (payloadLength > _calendarFragmentPayloadMaxLength) {
-      return null;
-    }
+    if (payloadText == null) return null;
     try {
       final decoded = jsonDecode(payloadText);
       if (decoded is! Map<String, dynamic>) {
@@ -538,21 +537,12 @@ final class LegacyInboundCalendarTaskIcsData
   final String ics;
 
   static LegacyInboundCalendarTaskIcsData? _fromStanza(mox.Stanza stanza) {
-    final node = stanza.firstTag(
-      _calendarTaskIcsTag,
+    final payloadText = _legacyCalendarPayload(
+      stanza,
+      tag: _calendarTaskIcsTag,
       xmlns: _calendarTaskIcsXmlns,
     );
-    if (node == null) return null;
-    final payloadNode = node.firstTag(_calendarTaskIcsPayloadTag);
-    final payloadText =
-        payloadNode?.innerText().trim() ?? node.innerText().trim();
-    if (payloadText.isEmpty) {
-      return null;
-    }
-    final payloadLength = _utf8ByteLength(payloadText);
-    if (payloadLength > _calendarTaskIcsPayloadMaxLength) {
-      return null;
-    }
+    if (payloadText == null) return null;
     return LegacyInboundCalendarTaskIcsData._(ics: payloadText);
   }
 }
@@ -564,21 +554,12 @@ final class LegacyInboundCalendarAvailabilityData
   final CalendarAvailabilityMessage message;
 
   static LegacyInboundCalendarAvailabilityData? _fromStanza(mox.Stanza stanza) {
-    final node = stanza.firstTag(
-      _calendarAvailabilityTag,
+    final payloadText = _legacyCalendarPayload(
+      stanza,
+      tag: _calendarAvailabilityTag,
       xmlns: _calendarAvailabilityXmlns,
     );
-    if (node == null) return null;
-    final payloadNode = node.firstTag(_calendarAvailabilityPayloadTag);
-    final payloadText =
-        payloadNode?.innerText().trim() ?? node.innerText().trim();
-    if (payloadText.isEmpty) {
-      return null;
-    }
-    final payloadLength = _utf8ByteLength(payloadText);
-    if (payloadLength > _calendarAvailabilityPayloadMaxLength) {
-      return null;
-    }
+    if (payloadText == null) return null;
     try {
       final decoded = jsonDecode(payloadText);
       if (decoded is! Map<String, dynamic>) {

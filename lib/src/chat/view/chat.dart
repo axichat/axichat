@@ -973,7 +973,6 @@ class _ChatState extends State<_ChatSession> {
       if (!mounted || !current() || confirmed != true) return;
       await delete(viewerId: viewerId, selected: message);
       if (!mounted || !current()) return;
-      _clearMultiSelection();
       FeedbackSystem.showInfo(context, context.l10n.chatDeletionSuccess);
     } on XmppMessageException {
       if (mounted && current()) {
@@ -1060,8 +1059,6 @@ class _ChatState extends State<_ChatSession> {
   int _pendingWebViewAutoScrollRequestId = 0;
   String? _pendingWebViewCloseFallbackMessageId;
   int? _pendingWebViewCloseFallbackRequestId;
-  final _multiSelectedMessageIds = <String>{};
-  final _selectedMessageSnapshots = <String, Message>{};
   final _pendingReactionPreviewsByMessageId =
       <String, ({List<ReactionPreview> base, List<ReactionPreview> preview})>{};
   final _unreadDividerKey = GlobalKey();
@@ -1157,8 +1154,6 @@ class _ChatState extends State<_ChatSession> {
   ComposerHandoff? _principalHandoff;
   Future<_InlineComposerCloseAction?>? _inlineCloseRequest;
   var _handledPendingOpenMessageRequestId = 0;
-
-  bool get _multiSelectActive => false;
 
   ChatSettingsSnapshot _settingsSnapshotFromState(SettingsState settings) =>
       ChatSettingsSnapshot(
@@ -1258,7 +1253,6 @@ class _ChatState extends State<_ChatSession> {
         setState(() => _originalEmailContentKeys.remove(contentKey));
       }
       if (messageId != null) {
-        _clearMultiSelection();
         _recordAndArmWebViewAutoScrollTarget(
           messageId,
           previousMessageId: _selectedMessageId,
@@ -1275,7 +1269,6 @@ class _ChatState extends State<_ChatSession> {
       _originalEmailContentKeys.add(contentKey);
     });
     if (messageId != null) {
-      _clearMultiSelection();
       _recordAndArmWebViewAutoScrollTarget(
         messageId,
         previousMessageId: _selectedMessageId,
@@ -1746,8 +1739,7 @@ class _ChatState extends State<_ChatSession> {
       !_inlineSendDispatching &&
       !_savingInlineDraft &&
       !_discardingInlineDraft &&
-      _conversationAccountSelection == null &&
-      !_multiSelectActive;
+      _conversationAccountSelection == null;
 
   void _prepareAxichatInvitation() {
     final state = context.read<ChatBloc>().state;
@@ -2828,7 +2820,6 @@ class _ChatState extends State<_ChatSession> {
         : EmailHtmlContentMode.safe;
     final loadMessageId = sourceMessageId;
     void revealImages() {
-      _clearMultiSelection();
       _recordAndArmWebViewAutoScrollTarget(
         timelineMessageId,
         previousMessageId: _selectedMessageId,
@@ -3057,15 +3048,13 @@ class _ChatState extends State<_ChatSession> {
               HtmlContentCodec.normalizeHtml(block.resolvedHtmlBody) != null,
         )
         .toList(growable: false);
-    final selected =
-        isSingleSelection ||
-        _multiSelectedMessageIds.contains(timelineMessageId);
     final quotedHistoryExpanded =
-        selected || _expandedEmailQuoteMessageIds.contains(timelineMessageId);
+        isSingleSelection ||
+        _expandedEmailQuoteMessageIds.contains(timelineMessageId);
     var showQuoteToggle = false;
     for (var index = 0; index < visibleBlocks.length; index += 1) {
       final block = visibleBlocks[index];
-      final collapsibleBody = selected ? null : block.emailDisplayBody;
+      final collapsibleBody = isSingleSelection ? null : block.emailDisplayBody;
       final quotedPreparedHtml = collapsibleBody?.quotedPreparedHtml;
       if (index > 0) {
         bubbleTextChildren.add(SizedBox(height: context.spacing.s));
@@ -3104,7 +3093,7 @@ class _ChatState extends State<_ChatSession> {
       final blockDetails = !showQuoteToggle && index == visibleBlocks.length - 1
           ? messageDetails
           : const <InlineSpan>[];
-      final displayMessageText = !selected && quotedHistoryExpanded
+      final displayMessageText = !isSingleSelection && quotedHistoryExpanded
           ? (block.emailDisplayBody?.expandedText ?? renderedText)
           : renderedText;
       if (shouldRenderHtmlBody) {
@@ -3268,13 +3257,10 @@ class _ChatState extends State<_ChatSession> {
         _MessageSubjectBanner(subject: subjectText, textColor: textColor),
       );
     }
-    final selected =
-        isSingleSelection ||
-        _multiSelectedMessageIds.contains(messageModel.stanzaID);
     final quotedHistoryExpanded =
-        selected ||
+        isSingleSelection ||
         _expandedEmailQuoteMessageIds.contains(messageModel.stanzaID);
-    final collapsibleBody = selected || meetingNote != null
+    final collapsibleBody = isSingleSelection || meetingNote != null
         ? null
         : timelineMessageItem.emailDisplayBody;
     final quotedPreparedHtml = collapsibleBody?.quotedPreparedHtml;
@@ -3325,7 +3311,7 @@ class _ChatState extends State<_ChatSession> {
         );
     final displayMessageText =
         meetingNote ??
-        (!selected && quotedHistoryExpanded
+        (!isSingleSelection && quotedHistoryExpanded
             ? (timelineMessageItem.emailDisplayBody?.expandedText ??
                   messageText)
             : messageText);
@@ -3690,30 +3676,18 @@ class _ChatState extends State<_ChatSession> {
         ? outboundMessageRowMaxWidth
         : inboundMessageRowMaxWidth;
     final isError = timelineMessageItem.messageModel.hasTimelineError;
-    final extraStyle = self && !isError
+    final useAccent = self && !isError;
+    final extraStyle = useAccent
         ? context.textTheme.messageAnnotationOnAccent
         : context.textTheme.messageAnnotation;
-    final bubbleColor = isError
-        ? colors.card
-        : isError
-        ? colors.destructive
-        : self
-        ? colors.primary
-        : colors.card;
+    final bubbleColor = useAccent ? colors.primary : colors.card;
     final borderColor = isError
         ? colors.destructive
-        : self || isError
+        : self
         ? Colors.transparent
         : chatTokens.recvEdge;
-    final textColor = isError
-        ? colors.foreground
-        : isError
-        ? colors.destructiveForeground
-        : self
-        ? colors.primaryForeground
-        : colors.foreground;
-    final selectionFontDelta =
-        !_multiSelectActive && _selectedMessageId == detailId
+    final textColor = useAccent ? colors.primaryForeground : colors.foreground;
+    final selectionFontDelta = _selectedMessageId == detailId
         ? context.sizing.progressIndicatorStrokeWidth
         : 0.0;
     final baseTextStyle = context.textTheme.small.copyWith(
@@ -3722,7 +3696,7 @@ class _ChatState extends State<_ChatSession> {
       height: context.textTheme.body.height,
     );
     final linkStyle = baseTextStyle.copyWith(
-      color: self && !(isError) ? colors.primaryForeground : colors.primary,
+      color: useAccent ? colors.primaryForeground : colors.primary,
       decoration: TextDecoration.underline,
       fontWeight: FontWeight.w600,
     );
@@ -3906,8 +3880,6 @@ class _ChatState extends State<_ChatSession> {
     bool requiresMucReference,
     bool loadingMucReference,
     bool isSingleSelection,
-    bool isMultiSelection,
-    bool isSelected,
     bool showCompactReactions,
     bool isInviteMessage,
     bool isInviteRevocationMessage,
@@ -3943,12 +3915,7 @@ class _ChatState extends State<_ChatSession> {
       selfJid: selfXmppJid,
       myOccupantJid: myOccupantJid,
     );
-    final isSingleSelection =
-        !_multiSelectActive && _selectedMessageId == messageModel.stanzaID;
-    final isMultiSelection =
-        _multiSelectActive &&
-        _multiSelectedMessageIds.contains(messageModel.stanzaID);
-    final isSelected = isSingleSelection || isMultiSelection;
+    final isSingleSelection = _selectedMessageId == messageModel.stanzaID;
     final showCompactReactions = reactions.isNotEmpty;
     final isInviteMessage = timelineMessageItem.isInvite;
     final isInviteRevocationMessage = timelineMessageItem.isInviteRevocation;
@@ -3965,8 +3932,6 @@ class _ChatState extends State<_ChatSession> {
       requiresMucReference: requiresMucReference,
       loadingMucReference: loadingMucReference,
       isSingleSelection: isSingleSelection,
-      isMultiSelection: isMultiSelection,
-      isSelected: isSelected,
       showCompactReactions: showCompactReactions,
       isInviteMessage: isInviteMessage,
       isInviteRevocationMessage: isInviteRevocationMessage,
@@ -4501,7 +4466,6 @@ class _ChatState extends State<_ChatSession> {
           return;
         }
         if (!_chatRoute.isMain) _returnToMainRoute();
-        if (_multiSelectActive) _clearMultiSelection();
       } else {
         final seed = await prepareMessageReplyDraft(
           context,
@@ -4516,7 +4480,6 @@ class _ChatState extends State<_ChatSession> {
             widget.readOnly ||
             !_chatRoute.isMain ||
             !_inlineComposerController.hasEditableField ||
-            _multiSelectActive ||
             _hasRecipientInput ||
             _composerEditRequest != null ||
             !seed.matchesReplyRecipients(chat, _recipients)) {
@@ -5215,21 +5178,10 @@ class _ChatState extends State<_ChatSession> {
       }
       return;
     }
-    if (currentText == legacyWatermarkSuffix) {
-      _inlineComposerController.setTextValue(
-        TextEditingValue(
-          text: watermarkSuffix,
-          selection: const TextSelection.collapsed(offset: 0),
-          composing: TextRange.empty,
-        ),
-        notify: false,
-      );
-      return;
-    }
     if (currentText == watermarkSuffix) {
       return;
     }
-    if (currentText == watermarkLabel) {
+    if (currentText == legacyWatermarkSuffix || currentText == watermarkLabel) {
       _inlineComposerController.setTextValue(
         TextEditingValue(
           text: watermarkSuffix,
@@ -7061,10 +7013,6 @@ class _ChatState extends State<_ChatSession> {
   Future<void> _toggleMessageSelection(Message message) async {
     if (widget.readOnly) return;
     final messageId = message.stanzaID;
-    if (_multiSelectActive) {
-      _toggleMultiSelectMessage(message);
-      return;
-    }
     if (_selectedMessageId == messageId) {
       await _clearMessageSelection();
     } else {
@@ -7221,28 +7169,18 @@ class _ChatState extends State<_ChatSession> {
     }
   }
 
-  void _toggleMultiSelectMessage(Message message) {
-    _clearMultiSelection();
-  }
-
   void _syncSelectionCaches(
     ChatState state, {
     Iterable<Message> extraMessages = const [],
     bool notify = true,
   }) {
     if (!mounted) return;
-    final messageById = <String, Message>{
-      for (final item in state.items) item.stanzaID: item,
-      ...state.quotedMessagesById,
+    final availableIds = <String>{
+      for (final item in state.items) item.stanzaID,
+      ...state.quotedMessagesById.keys,
+      for (final message in extraMessages) message.stanzaID,
     };
-    for (final message in extraMessages) {
-      messageById[message.stanzaID] = message;
-    }
-    final availableIds = messageById.keys.toSet();
     final removedKeys = _messageKeys.keys
-        .where((id) => !availableIds.contains(id))
-        .toList(growable: false);
-    final removedSelections = _multiSelectedMessageIds
         .where((id) => !availableIds.contains(id))
         .toList(growable: false);
     var didChange = false;
@@ -7259,22 +7197,6 @@ class _ChatState extends State<_ChatSession> {
     for (final id in availableIds) {
       if (!_messageKeys.containsKey(id)) {
         _messageKeys[id] = GlobalKey();
-        didChange = true;
-      }
-    }
-    if (removedSelections.isNotEmpty) {
-      _multiSelectedMessageIds.removeAll(removedSelections);
-      for (final id in removedSelections) {
-        _selectedMessageSnapshots.remove(id);
-      }
-      didChange = true;
-    }
-    if (_multiSelectedMessageIds.isNotEmpty) {
-      for (final id in _multiSelectedMessageIds) {
-        final message = messageById[id];
-        if (message == null) continue;
-        if (_selectedMessageSnapshots[id] == message) continue;
-        _selectedMessageSnapshots[id] = message;
         didChange = true;
       }
     }
@@ -7456,38 +7378,6 @@ class _ChatState extends State<_ChatSession> {
   void _handleTimelineItemUnmounted(String itemId) {
     _mountedTimelineItemIds.remove(itemId);
     _maybeSchedulePendingWebViewCloseFallbackForUnmountedItem(itemId);
-  }
-
-  void _clearMultiSelection() {
-    if (_multiSelectedMessageIds.isEmpty) return;
-    setState(() {
-      _multiSelectedMessageIds.clear();
-      _selectedMessageSnapshots.clear();
-    });
-  }
-
-  List<Message> _collectSelectedMessages(List<Message> orderedMessages) {
-    if (_multiSelectedMessageIds.isEmpty) return const [];
-    final selected = <Message>[];
-    final presentIds = <String>{};
-    for (final message in orderedMessages) {
-      final id = message.stanzaID;
-      if (_multiSelectedMessageIds.contains(id)) {
-        selected.add(message);
-        presentIds.add(id);
-      }
-    }
-    if (selected.length == _multiSelectedMessageIds.length) {
-      return selected;
-    }
-    for (final id in _multiSelectedMessageIds) {
-      if (presentIds.contains(id)) continue;
-      final snapshot = _selectedMessageSnapshots[id];
-      if (snapshot != null) {
-        selected.add(snapshot);
-      }
-    }
-    return selected;
   }
 
   Future<void> _selectMessage(String messageId) async {
@@ -8876,7 +8766,6 @@ class _ChatState extends State<_ChatSession> {
                     forwardedSourceAttachmentMetadataIds:
                         draft.attachmentMetadataIds,
                   );
-                  _clearMultiSelection();
                   context.read<ChatBloc>().add(
                     const ChatForwardDraftConsumed(),
                   );
@@ -9439,15 +9328,6 @@ class _ChatState extends State<_ChatSession> {
     await _applyQuickReaction(message, selected);
   }
 
-  void _toggleQuickReactionForMessages(
-    Iterable<Message> messages,
-    String emoji,
-  ) {
-    for (final message in messages) {
-      _toggleQuickReaction(message, emoji);
-    }
-  }
-
   Future<void> _handleForward(Message message) =>
       _openIndependentDraft(() => _openForwardDraft(message));
 
@@ -9500,7 +9380,6 @@ class _ChatState extends State<_ChatSession> {
               return _returnToHistoryItem(sourceItemKey);
             },
     );
-    _clearMultiSelection();
   }
 
   Future<void> _handleInviteTap(
@@ -9730,16 +9609,6 @@ class _ChatState extends State<_ChatSession> {
     return normalized.isEmpty ? null : normalized;
   }
 
-  String displayTextForMessage(Message message) {
-    final body = message.readableText;
-    if (message.error.isNotNone) {
-      final l10n = context.l10n;
-      final label = message.error.label(l10n);
-      return body.isEmpty ? label : l10n.chatMessageErrorWithBody(label, body);
-    }
-    return body;
-  }
-
   String plainTextForMessage({
     required String fallbackText,
     required Message model,
@@ -9747,22 +9616,6 @@ class _ChatState extends State<_ChatSession> {
     final plainText = model.readableText;
     if (plainText.isNotEmpty) return plainText;
     return fallbackText.trim();
-  }
-
-  String joinedMessageText(
-    List<Message> messages, {
-    bool includeInvitationBody = false,
-  }) {
-    final buffer = StringBuffer();
-    for (final message in messages) {
-      final text = includeInvitationBody
-          ? _groupedInvitationText(message) ?? displayTextForMessage(message)
-          : displayTextForMessage(message);
-      if (text.isEmpty) continue;
-      if (buffer.isNotEmpty) buffer.write('\n\n');
-      buffer.write(text);
-    }
-    return buffer.toString();
   }
 
   String _forwardDraftSubject(AppLocalizations l10n, ChatForwardDraft draft) {
@@ -9773,84 +9626,6 @@ class _ChatState extends State<_ChatSession> {
       return prefix;
     }
     return '$prefix $originalSubject';
-  }
-
-  Future<void> _copySelectedMessages(List<Message> messages) async {
-    final l10n = context.l10n;
-    final joined = joinedMessageText(messages, includeInvitationBody: true);
-    if (joined.isEmpty) {
-      _showSnackbar(l10n.chatCopyNoText);
-      return;
-    }
-    final successMessage = l10n.chatCopySuccessMessage;
-    await Clipboard.setData(ClipboardData(text: joined));
-    if (!mounted) return;
-    FeedbackSystem.showSuccess(context, successMessage);
-    _clearMultiSelection();
-  }
-
-  Future<void> _shareSelectedMessages(List<Message> messages) async {
-    await _runShareAction(() async {
-      final l10n = context.l10n;
-      final joined = joinedMessageText(
-        messages,
-        includeInvitationBody: true,
-      ).trim();
-      if (joined.isEmpty) {
-        _showSnackbar(l10n.chatShareSelectedNoText);
-        return;
-      }
-      await shareMessageText(context, joined);
-      _clearMultiSelection();
-    });
-  }
-
-  void _forwardSelectedMessages(List<Message> messages) {
-    if (messages.length != 1) return;
-    unawaited(_handleForward(messages.single));
-  }
-
-  Future<void> _addSelectedToCalendar(List<Message> messages) async {
-    final l10n = context.l10n;
-    if (messages.length == 1 && messages.single.calendarTaskIcs != null) {
-      final copiedTaskId = await _copyTaskToPersonalCalendar(
-        messages.single.calendarTaskIcs!,
-        messages.single.calendarTaskIcsMessage?.collection,
-      );
-      if (copiedTaskId != null) {
-        _clearMultiSelection();
-      }
-      return;
-    }
-    final calendarAvailable = context
-        .read<CalendarStorageManager>()
-        .isAuthStorageReady;
-    final joined = joinedMessageText(messages).trim();
-    if (joined.isEmpty) {
-      _showSnackbar(l10n.chatAddToCalendarNoText);
-      return;
-    }
-    if (!calendarAvailable) {
-      _showSnackbar(l10n.chatCalendarUnavailable);
-      return;
-    }
-    final calendarText = await pickCalendarSeed(joined);
-    if (!mounted || calendarText == null) {
-      return;
-    }
-    final locationHelper = LocationAutocompleteHelper.fromState(
-      context.read<CalendarBloc>().state,
-    );
-    await showQuickAddModal(
-      context: context,
-      prefilledText: calendarText,
-      locationHelper: locationHelper,
-      locateCalendarBloc: () => context.read<CalendarBloc>(),
-      onTaskAdded: (task, queuedCriticalPathIds) => context
-          .read<CalendarBloc>()
-          .createTask(task, queuedCriticalPathIds: queuedCriticalPathIds),
-    );
-    _clearMultiSelection();
   }
 
   void _showMessageDetailsById(String messageId) {
@@ -10060,25 +9835,9 @@ class _ChatState extends State<_ChatSession> {
     );
   }
 
-  void _togglePinnedMessages() {
-    if (!mounted) return;
-    final isChatCalendarOpen = context
-        .read<ChatsCubit>()
-        .state
-        .openChatCalendar;
-    if (!_chatRoute.isMain || isChatCalendarOpen) {
-      _returnToMainRoute();
-    }
-    setState(() {
-      _pinnedPanelVisible = !_pinnedPanelVisible;
-      if (_inlineComposerController.hasTextFocus) {
-        _inlineComposerController.unfocus();
-      }
-    });
-    _updateChatRouteHistoryEntry();
-  }
+  void _togglePinnedMessages() => _openPinnedMessages(toggle: true);
 
-  void _openPinnedMessages() {
+  void _openPinnedMessages({bool toggle = false}) {
     if (!mounted) return;
     final isChatCalendarOpen = context
         .read<ChatsCubit>()
@@ -10088,7 +9847,7 @@ class _ChatState extends State<_ChatSession> {
       _returnToMainRoute();
     }
     setState(() {
-      _pinnedPanelVisible = true;
+      _pinnedPanelVisible = toggle ? !_pinnedPanelVisible : true;
       if (_inlineComposerController.hasTextFocus) {
         _inlineComposerController.unfocus();
       }

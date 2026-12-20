@@ -163,7 +163,6 @@ final class _ChatPresentationHydrationRequested extends ChatEvent {
   const _ChatPresentationHydrationRequested({
     required this.messageReferenceIds,
     required this.deltaMessageIds,
-    required this.missingQuoteIds,
     required this.metadataIds,
     required this.hydrateEmailContent,
     required this.syncFileMetadata,
@@ -173,7 +172,6 @@ final class _ChatPresentationHydrationRequested extends ChatEvent {
 
   final Set<String> messageReferenceIds;
   final Set<int> deltaMessageIds;
-  final Set<String> missingQuoteIds;
   final Set<String> metadataIds;
   final List<Message> renderedMessages;
   final bool hydrateEmailContent;
@@ -184,7 +182,6 @@ final class _ChatPresentationHydrationRequested extends ChatEvent {
   List<Object?> get props => [
     messageReferenceIds,
     deltaMessageIds,
-    missingQuoteIds,
     metadataIds,
     renderedMessages,
     hydrateEmailContent,

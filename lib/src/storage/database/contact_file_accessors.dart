@@ -33,20 +33,20 @@ class FileMetadataAccessor
   Stream<List<FileMetadataData>> watchAll() =>
       select(table).watch().asyncMap(_resolveRows);
 
+  static const int _maxInClauseItems = 900;
+
+  Selectable<FileMetadataData> _fileMetadataForIds(List<String> ids) =>
+      select(table)..where((table) => table.id.isIn(ids));
+
   Future<List<FileMetadataData>> selectForIds(List<String> ids) async {
     final normalizedIds = _normalizedUniqueIds(ids);
     if (normalizedIds.isEmpty) return const [];
-    const maxInClauseItems = 900;
-    if (normalizedIds.length <= maxInClauseItems) {
-      return _resolveRows(
-        await (select(
-          table,
-        )..where((table) => table.id.isIn(normalizedIds))).get(),
-      );
+    if (normalizedIds.length <= _maxInClauseItems) {
+      return _resolveRows(await _fileMetadataForIds(normalizedIds).get());
     }
     return _selectForIdsChunked(
       ids: normalizedIds,
-      chunkSize: maxInClauseItems,
+      chunkSize: _maxInClauseItems,
     );
   }
 
@@ -55,11 +55,8 @@ class FileMetadataAccessor
     if (normalizedIds.isEmpty) {
       return Stream.value(const <FileMetadataData>[]);
     }
-    const maxInClauseItems = 900;
-    if (normalizedIds.length <= maxInClauseItems) {
-      return (select(table)..where((table) => table.id.isIn(normalizedIds)))
-          .watch()
-          .asyncMap(_resolveRows);
+    if (normalizedIds.length <= _maxInClauseItems) {
+      return _fileMetadataForIds(normalizedIds).watch().asyncMap(_resolveRows);
     }
     final trackedIds = normalizedIds.toSet();
     return select(table).watch().asyncMap(
@@ -123,9 +120,7 @@ class FileMetadataAccessor
           ? start + chunkSize
           : ids.length;
       final chunk = ids.sublist(start, end);
-      final rows = await (select(
-        table,
-      )..where((table) => table.id.isIn(chunk))).get();
+      final rows = await _fileMetadataForIds(chunk).get();
       for (final metadata in await _resolveRows(rows)) {
         byId[metadata.id] = metadata;
       }

@@ -57,14 +57,6 @@ class ShareAttachmentPayload {
 }
 
 extension SharedAttachmentTypeExtensions on SharedAttachmentType {
-  bool get isImage => this == SharedAttachmentType.image;
-
-  bool get isVideo => this == SharedAttachmentType.video;
-
-  bool get isAudio => this == SharedAttachmentType.audio;
-
-  bool get isFile => this == SharedAttachmentType.file;
-
   String get mimeTypeFallback => switch (this) {
     SharedAttachmentType.image => 'image/*',
     SharedAttachmentType.video => 'video/*',
@@ -83,10 +75,6 @@ class SharePayload {
   final String? text;
   final String? conversationIdentifier;
   final List<ShareAttachmentPayload> attachments;
-
-  bool get hasText => text != null && text!.isNotEmpty;
-
-  bool get hasAttachments => attachments.isNotEmpty;
 }
 
 class ShareIntentCubit extends Cubit<ShareIntentState> {

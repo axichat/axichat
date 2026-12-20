@@ -192,7 +192,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.readOnly,
     required this.active,
     required this.isWelcomeChat,
-    required this.multiSelectActive,
     required this.selectedMessageId,
     required this.normalizedXmppSelfJid,
     required this.normalizedEmailSelfJid,
@@ -253,7 +252,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.onPinToggleRequested,
     required this.onRevokeInviteRequested,
     required this.onBubbleTapRequested,
-    required this.onToggleMultiSelectRequested,
     required this.onToggleQuickReactionRequested,
     required this.onReactionSelectionRequested,
     required this.onBubbleSizeChanged,
@@ -291,7 +289,6 @@ class _ChatMainConversationSection extends StatelessWidget {
   final bool readOnly;
   final bool active;
   final bool isWelcomeChat;
-  final bool multiSelectActive;
   final String? selectedMessageId;
   final String? normalizedXmppSelfJid;
   final String? normalizedEmailSelfJid;
@@ -371,8 +368,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     bool requiresMucReference,
     bool loadingMucReference,
     bool isSingleSelection,
-    bool isMultiSelection,
-    bool isSelected,
     bool showCompactReactions,
     bool isInviteMessage,
     bool isInviteRevocationMessage,
@@ -469,7 +464,6 @@ class _ChatMainConversationSection extends StatelessWidget {
   onPinToggleRequested;
   final Future<void> Function(Message message) onRevokeInviteRequested;
   final void Function(Message message) onBubbleTapRequested;
-  final void Function(Message message) onToggleMultiSelectRequested;
   final void Function(Message message, String emoji)
   onToggleQuickReactionRequested;
   final Future<void> Function(Message message) onReactionSelectionRequested;
@@ -541,7 +535,6 @@ class _ChatMainConversationSection extends StatelessWidget {
             isEmailChat: isEmailChat,
             isWelcomeChat: isWelcomeChat,
             attachmentsBlockedForChat: attachmentsBlockedForChat,
-            multiSelectActive: multiSelectActive,
             selectedMessageId: selectedMessageId,
             canTogglePins: canTogglePins,
             normalizedXmppSelfJid: normalizedXmppSelfJid,
@@ -592,7 +585,6 @@ class _ChatMainConversationSection extends StatelessWidget {
             onPinToggleRequested: onPinToggleRequested,
             onRevokeInviteRequested: onRevokeInviteRequested,
             onBubbleTapRequested: onBubbleTapRequested,
-            onToggleMultiSelectRequested: onToggleMultiSelectRequested,
             onToggleQuickReactionRequested: onToggleQuickReactionRequested,
             onReactionSelectionRequested: onReactionSelectionRequested,
             onBubbleSizeChanged: onBubbleSizeChanged,

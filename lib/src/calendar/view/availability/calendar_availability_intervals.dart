@@ -83,11 +83,6 @@ List<_AvailabilitySegment> _segmentsForOverlay(
   sorted.sort((a, b) => a.start.compareTo(b.start));
   final segments = <_AvailabilitySegment>[];
   var cursor = rangeStart;
-  if (sorted.isEmpty) {
-    return <_AvailabilitySegment>[
-      _AvailabilitySegment(start: rangeStart, end: rangeEnd, type: gapType),
-    ];
-  }
   for (final interval in sorted) {
     final start = interval.start;
     final end = interval.end;

@@ -142,7 +142,7 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
            removeTaskDataCallback ?? _defaultRemoveTaskDataCallback,
        _sendDataToTask = sendDataToTask ?? _defaultSendDataToTask;
 
-  final Map<String, int> _usageCounts = {};
+  final _activeClients = <String>{};
   final Map<String, ForegroundTaskMessageHandler> _listeners = {};
   final Future<bool> Function() _isRunningService;
   final Future<void> Function(ForegroundServiceConfig config)
@@ -165,9 +165,6 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
   static const Duration _defaultStopServiceTimeout = Duration(seconds: 15);
   static final Logger _log = Logger('ForegroundTaskBridge');
 
-  int get _totalUsage =>
-      _usageCounts.values.fold(0, (previous, element) => previous + element);
-
   @override
   void registerListener(String clientId, ForegroundTaskMessageHandler handler) {
     _listeners[clientId] = handler;
@@ -177,7 +174,7 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
   @override
   void unregisterListener(String clientId) {
     _listeners.remove(clientId);
-    if (_listeners.isEmpty && _totalUsage == 0) {
+    if (_listeners.isEmpty && _activeClients.isEmpty) {
       _detachCallbackIfUnused();
     }
   }
@@ -219,33 +216,19 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
     ForegroundServiceConfig? config,
   }) async {
     _attachCallbackIfNeeded();
-    final addedClient = !_usageCounts.containsKey(clientId);
-    final totalBefore = _totalUsage;
-    if (addedClient) {
-      _usageCounts[clientId] = 1;
-    }
-    if (totalBefore > 0) {
-      final pendingStart = _startFuture;
-      if (pendingStart != null) {
-        try {
-          await pendingStart;
-        } on Exception {
-          if (addedClient && _usageCounts.containsKey(clientId)) {
-            _decrementUsage(clientId);
-            if (_totalUsage == 0) await _stopService();
-          }
-          _detachCallbackIfUnused();
-          rethrow;
-        }
-        return;
-      }
-    }
+    final pendingStart = _activeClients.isEmpty ? null : _startFuture;
+    final addedClient = _activeClients.add(clientId);
     try {
-      await _startService(config ?? _defaultConfig());
+      if (pendingStart != null) {
+        await pendingStart;
+      } else {
+        await _startService(config ?? _defaultConfig());
+      }
     } on Exception {
-      if (addedClient && _usageCounts.containsKey(clientId)) {
-        _decrementUsage(clientId);
-        if (_totalUsage == 0) await _stopService();
+      if (addedClient &&
+          _activeClients.remove(clientId) &&
+          _activeClients.isEmpty) {
+        await _stopService();
       }
       _detachCallbackIfUnused();
       rethrow;
@@ -254,23 +237,23 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
 
   @override
   Future<void> release(String clientId) async {
-    if (!_usageCounts.containsKey(clientId)) {
+    if (!_activeClients.contains(clientId)) {
       _log.fine(
         'Foreground service release ignored for inactive client: '
-        'clientId=$clientId totalUsage=$_totalUsage',
+        'clientId=$clientId totalUsage=${_activeClients.length}',
       );
       _detachCallbackIfUnused();
       return;
     }
     _log.info(
       'Foreground service release requested: '
-      'clientId=$clientId totalUsageBefore=$_totalUsage',
+      'clientId=$clientId totalUsageBefore=${_activeClients.length}',
     );
-    _decrementUsage(clientId);
-    if (_totalUsage != 0) {
+    _activeClients.remove(clientId);
+    if (_activeClients.isNotEmpty) {
       _log.info(
         'Foreground service release retained active leases: '
-        'clientId=$clientId totalUsageAfter=$_totalUsage',
+        'clientId=$clientId totalUsageAfter=${_activeClients.length}',
       );
       return;
     }
@@ -282,10 +265,10 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
         'clientId=$clientId',
       );
       await _waitForStartupBeforeStop(pendingStart);
-      if (_totalUsage != 0) {
+      if (_activeClients.isNotEmpty) {
         _log.info(
           'Foreground service release retained lease after pending start: '
-          'clientId=$clientId totalUsageAfter=$_totalUsage',
+          'clientId=$clientId totalUsageAfter=${_activeClients.length}',
         );
         return;
       }
@@ -293,7 +276,7 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
     await _stopService(forceStop: startupWasInFlight);
     _log.info(
       'Foreground service release completed: '
-      'clientId=$clientId totalUsageAfter=$_totalUsage',
+      'clientId=$clientId totalUsageAfter=${_activeClients.length}',
     );
   }
 
@@ -308,13 +291,13 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
     }
     final running = await _isRunningService();
     if (!running) {
-      _usageCounts.clear();
+      _activeClients.clear();
       _listeners.clear();
       _resetTaskReady();
       _detachCallbackIfUnused();
       return false;
     }
-    _usageCounts.clear();
+    _activeClients.clear();
     try {
       await _stopService(forceStop: true);
     } finally {
@@ -322,18 +305,6 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
       _detachCallbackIfUnused();
     }
     return true;
-  }
-
-  void _decrementUsage(String clientId) {
-    final current = _usageCounts[clientId];
-    if (current == null) {
-      return;
-    }
-    if (current <= 1) {
-      _usageCounts.remove(clientId);
-    } else {
-      _usageCounts[clientId] = current - 1;
-    }
   }
 
   Future<void> _waitForStartupBeforeStop(Future<void> startup) async {
@@ -376,7 +347,7 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
     try {
       _log.info('Stopping foreground service: forceStop=$forceStop');
       final serviceRunning = forceStop ? true : await _isRunningService();
-      if (!forceStop && _totalUsage != 0) return;
+      if (!forceStop && _activeClients.isNotEmpty) return;
       if (!serviceRunning) {
         _log.fine(
           'Skipping foreground service stop because the service is not running.',
@@ -441,7 +412,7 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
   }
 
   void _detachCallbackIfUnused() {
-    if (_callbackRegistered && _listeners.isEmpty && _totalUsage == 0) {
+    if (_callbackRegistered && _listeners.isEmpty && _activeClients.isEmpty) {
       _removeTaskDataCallback(_handleTaskData);
       AndroidMessagingRuntime.instance.workerGeneration.removeListener(
         _handleNativeWorkerChange,
@@ -976,7 +947,7 @@ class ForegroundSocket extends TaskHandler {
   }
 
   @override
-  Future<void> onDestroy(DateTime timestamp, _) async {
+  Future<void> onDestroy(DateTime timestamp, bool _) async {
     _destroyed = true;
     _attemptId = null;
     await _socket?.closeStreams();

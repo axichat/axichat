@@ -141,16 +141,13 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
             as List<RosterItem>?) ??
         const <RosterItem>[];
     final chatsSelfJid = context.select((ChatsCubit cubit) => cubit.selfJid);
-    final profileJid = context.watch<ProfileCubit>().state.jid;
-    final resolvedProfileJid = profileJid.trim();
+    final profile = context.watch<ProfileCubit>().state;
+    final resolvedProfileJid = profile.jid.trim();
     final selfJid = resolvedProfileJid.isNotEmpty ? resolvedProfileJid : null;
     final selfIdentity = SelfAvatar(
       jid: selfJid,
-      avatar: Avatar.tryParse(
-        path: context.watch<ProfileCubit>().state.avatarPath,
-        hash: null,
-      ),
-      hydrating: context.watch<ProfileCubit>().state.avatarHydrating,
+      avatar: Avatar.tryParse(path: profile.avatarPath, hash: null),
+      hydrating: profile.avatarHydrating,
     );
     const messageMinLines = 2;
     const messageMaxLines = 4;
@@ -321,10 +318,7 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
   Future<void> _prepareAndSend() async {
     final route = ModalRoute.of(context);
     final navigator = Navigator.of(context);
-    final includedRecipients = _recipients
-        .where((recipient) => recipient.included)
-        .toList(growable: false);
-    if (includedRecipients.isEmpty) {
+    if (!_recipients.any((recipient) => recipient.included)) {
       _showError(context.l10n.calendarTaskShareMissingRecipient);
       FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
         _xmppRecipientFocus.context != null

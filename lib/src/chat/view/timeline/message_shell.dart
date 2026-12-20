@@ -24,7 +24,6 @@ _resolveTimelineMessageChromeActions({
   required bool readOnly,
   required bool self,
   required bool alignRight,
-  required bool multiSelectActive,
   required bool canTogglePins,
   required bool pinPending,
   required bool canReact,
@@ -129,60 +128,55 @@ _resolveTimelineMessageChromeActions({
               : l10n.chatMucReferenceUnavailable,
         )
       : null;
-  final contextMenuActions = multiSelectActive
-      ? const <AxiMenuAction>[]
-      : messageActions(
-          context,
-          message: messageModel,
-          detailId: detailId,
-          self: self,
-          readOnly: readOnly,
-          canDelete: canDelete,
-          watchMailboxDeletion:
-              chatEntity != null &&
-                  messageModel.requiresMailboxDeletion(chatEntity)
-              ? () =>
-                    context.read<ChatBloc>().watchMailboxDeletion(messageModel)
-              : null,
-          deletionPending: deletionPending,
-          providerSpamUpdating: providerSpamUpdating,
-          providerSpamFailed: providerSpamFailed,
-          onSpamRequested: ({required bool spam}) =>
-              context.read<ChatBloc>().add(
-                ChatProviderSpamRequested(
-                  chatId: messageModel.chatId,
-                  stanzaId: messageModel.stanzaID,
-                  spam: spam,
-                ),
-              ),
-          onDelete: () => unawaited(onDeleteRequested(messageModel)),
-          onReply: callbacks.onReply,
-          onReplyAll:
-              messageModel.isEmailBacked &&
-                  (callbacks.onReply != null || callbacks.replyLoading)
-              ? () => onReplyRequested(messageModel, replyAll: true)
-              : null,
-          replyLoading: callbacks.replyLoading,
-          replyEnabled: replyEnabled,
-          onForward: callbacks.onForward,
-          onResend: callbacks.onResend,
-          resendLoading: callbacks.resendLoading,
-          resendUsesSendAgainLabel: callbacks.resendUsesSendAgainLabel,
-          onEdit: callbacks.onEdit,
-          onAddToFolder: callbacks.onAddToFolder,
-          onPinToggle: callbacks.onPinToggle,
-          pinLoading: callbacks.pinLoading,
-          pinDisabled: callbacks.pinDisabled,
-          isPinActionActive: isPinActionActive,
-          onRevokeInvite: callbacks.onRevokeInvite,
-          onCopy: callbacks.onCopy,
-          onCopySubject: callbacks.onCopySubject,
-          copyEnabled: copyEnabled,
-          onShare: callbacks.onShare,
-          shareLoading: shareRequestStatus.isLoading,
-          onAddToCalendar: callbacks.onAddToCalendar,
-          onDetails: callbacks.onDetails,
-        );
+  final contextMenuActions = messageActions(
+    context,
+    message: messageModel,
+    detailId: detailId,
+    self: self,
+    readOnly: readOnly,
+    canDelete: canDelete,
+    watchMailboxDeletion:
+        chatEntity != null && messageModel.requiresMailboxDeletion(chatEntity)
+        ? () => context.read<ChatBloc>().watchMailboxDeletion(messageModel)
+        : null,
+    deletionPending: deletionPending,
+    providerSpamUpdating: providerSpamUpdating,
+    providerSpamFailed: providerSpamFailed,
+    onSpamRequested: ({required bool spam}) => context.read<ChatBloc>().add(
+      ChatProviderSpamRequested(
+        chatId: messageModel.chatId,
+        stanzaId: messageModel.stanzaID,
+        spam: spam,
+      ),
+    ),
+    onDelete: () => unawaited(onDeleteRequested(messageModel)),
+    onReply: callbacks.onReply,
+    onReplyAll:
+        messageModel.isEmailBacked &&
+            (callbacks.onReply != null || callbacks.replyLoading)
+        ? () => onReplyRequested(messageModel, replyAll: true)
+        : null,
+    replyLoading: callbacks.replyLoading,
+    replyEnabled: replyEnabled,
+    onForward: callbacks.onForward,
+    onResend: callbacks.onResend,
+    resendLoading: callbacks.resendLoading,
+    resendUsesSendAgainLabel: callbacks.resendUsesSendAgainLabel,
+    onEdit: callbacks.onEdit,
+    onAddToFolder: callbacks.onAddToFolder,
+    onPinToggle: callbacks.onPinToggle,
+    pinLoading: callbacks.pinLoading,
+    pinDisabled: callbacks.pinDisabled,
+    isPinActionActive: isPinActionActive,
+    onRevokeInvite: callbacks.onRevokeInvite,
+    onCopy: callbacks.onCopy,
+    onCopySubject: callbacks.onCopySubject,
+    copyEnabled: copyEnabled,
+    onShare: callbacks.onShare,
+    shareLoading: shareRequestStatus.isLoading,
+    onAddToCalendar: callbacks.onAddToCalendar,
+    onDetails: callbacks.onDetails,
+  );
   return (
     actionBar: AxiMenu.inline(
       actions: contextMenuActions,
@@ -304,7 +298,6 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
     required this.messageUser,
     required this.readOnly,
     required this.isGroupChat,
-    required this.multiSelectActive,
     required this.bubbleRegionRegistry,
     required this.bubbleTopAnchorRegistry,
     required this.selectionTapRegionGroup,
@@ -325,7 +318,6 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
     required this.contextMenuActions,
     required this.reactionManager,
     required this.bubbleWrapper,
-    required this.onToggleMultiSelectRequested,
     required this.onToggleQuickReactionRequested,
     required this.onBubbleTap,
     required this.onTapOutside,
@@ -342,7 +334,6 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
   final ChatUser messageUser;
   final bool readOnly;
   final bool isGroupChat;
-  final bool multiSelectActive;
   final _BubbleRegionRegistry bubbleRegionRegistry;
   final _BubbleRegionRegistry bubbleTopAnchorRegistry;
   final Object selectionTapRegionGroup;
@@ -374,8 +365,6 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
     bool requiresMucReference,
     bool loadingMucReference,
     bool isSingleSelection,
-    bool isMultiSelection,
-    bool isSelected,
     bool showCompactReactions,
     bool isInviteMessage,
     bool isInviteRevocationMessage,
@@ -395,7 +384,6 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
   final List<AxiMenuAction> contextMenuActions;
   final Widget? reactionManager;
   final Widget Function(Widget child)? bubbleWrapper;
-  final void Function(Message message) onToggleMultiSelectRequested;
   final void Function(Message message, String emoji)
   onToggleQuickReactionRequested;
   final VoidCallback? onBubbleTap;
@@ -417,12 +405,10 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
       viewData: viewData,
       interactionData: interactionData,
       isGroupChat: isGroupChat,
-      multiSelectActive: multiSelectActive,
       inboundClampedBubbleWidth: inboundClampedBubbleWidth,
       outboundClampedBubbleWidth: outboundClampedBubbleWidth,
       messageRowMaxWidth: messageRowMaxWidth,
       bubbleContentData: bubbleContentData,
-      onToggleMultiSelectRequested: onToggleMultiSelectRequested,
       onToggleQuickReactionRequested: onToggleQuickReactionRequested,
     );
     return _ChatTimelineMessageDecorationsView(
@@ -433,7 +419,7 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
       readOnly: readOnly,
       self: self,
       alignRight: alignRight,
-      isSelected: interactionData.isSelected,
+      isSelected: interactionData.isSingleSelection,
       isSingleSelection: interactionData.isSingleSelection,
       canReact: interactionData.canReact,
       showRecipientCutout: interactionData.showRecipientCutout,

@@ -98,12 +98,13 @@ class VerificationSheet extends StatelessWidget {
                   width: double.infinity,
                   child: VerificationSelector(device: device),
                 ),
-              if (state.inactiveDevices.isNotEmpty) ...[
+              if (state.inactiveDevices case final inactive
+                  when inactive.isNotEmpty) ...[
                 Text(
                   l10n.verificationInactiveDevices,
                   style: context.textTheme.h4,
                 ),
-                for (final device in state.inactiveDevices)
+                for (final device in inactive)
                   SizedBox(
                     width: double.infinity,
                     child: VerificationSelector(device: device),

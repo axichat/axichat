@@ -618,11 +618,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         _isCompleted = value;
       }),
     );
-    final occurrence = _EditTaskOccurrenceScopeSection(
-      scope: _occurrenceScope,
-
-      onChanged: (scope) => setState(() => _occurrenceScope = scope),
-    );
     final priority = TaskPriorityToggles(
       isImportant: _isImportant,
       isUrgent: _isUrgent,
@@ -661,7 +656,13 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
           ],
         ),
       ),
-      if (showOccurrenceScope) AxiSheetSection(child: occurrence),
+      if (showOccurrenceScope)
+        AxiSheetSection(
+          child: _EditTaskOccurrenceScopeSection(
+            scope: _occurrenceScope,
+            onChanged: (scope) => setState(() => _occurrenceScope = scope),
+          ),
+        ),
       AxiSheetSection(
         child: Column(
           crossAxisAlignment: .stretch,

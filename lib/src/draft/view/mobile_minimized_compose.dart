@@ -171,6 +171,15 @@ class _MobileMinimizedDraftRowState extends State<_MobileMinimizedDraftRow> {
     _syncCalendarHover();
   }
 
+  ResolvedDraft? _resolveOpenResult(DraftOpenResult result) {
+    if (result is DraftReadyForEditing) return result.draft;
+    if (result == DraftNotOpened.deleted) widget.onDismiss(widget.draft.id);
+    if (result != DraftNotOpened.cancelled) {
+      _showFailure(context.l10n.chatDraftUnavailable);
+    }
+    return null;
+  }
+
   Future<void> _restore() async {
     if (!_available) {
       return;
@@ -181,17 +190,9 @@ class _MobileMinimizedDraftRowState extends State<_MobileMinimizedDraftRow> {
         context,
         widget.draft.id,
       );
-      if (!mounted) {
-        return;
-      }
-      if (result is! DraftReadyForEditing) {
-        if (result == DraftNotOpened.deleted) widget.onDismiss(widget.draft.id);
-        if (result != DraftNotOpened.cancelled) {
-          _showFailure(context.l10n.chatDraftUnavailable);
-        }
-        return;
-      }
-      final composeDraft = result.draft;
+      if (!mounted) return;
+      final composeDraft = _resolveOpenResult(result);
+      if (composeDraft == null) return;
       widget.onRestore(
         ComposeDraftSeed.fromResolvedDraft(
           composeDraft,
@@ -225,14 +226,9 @@ class _MobileMinimizedDraftRowState extends State<_MobileMinimizedDraftRow> {
         widget.draft.id,
       );
       if (!mounted) return;
-      if (result is! DraftReadyForEditing) {
-        if (result == DraftNotOpened.deleted) widget.onDismiss(widget.draft.id);
-        if (result != DraftNotOpened.cancelled) {
-          _showFailure(context.l10n.chatDraftUnavailable);
-        }
-        return;
-      }
-      final causalToken = result.draft.draft.causalToken;
+      final composeDraft = _resolveOpenResult(result);
+      if (composeDraft == null) return;
+      final causalToken = composeDraft.draft.causalToken;
       if (causalToken == null) {
         _showFailure(context.l10n.chatDraftUnavailable);
         return;
