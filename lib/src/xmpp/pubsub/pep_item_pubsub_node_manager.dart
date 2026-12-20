@@ -127,8 +127,8 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       'newest': String? newest,
       'oldest': String? oldest,
       'exhausted': bool exhausted,
-      'checked': List checked,
-      'retry': List retry,
+      'checked': List<Object?> checked,
+      'retry': List<Object?> retry,
     }) {
       position.newest = newest;
       position.oldest = oldest;

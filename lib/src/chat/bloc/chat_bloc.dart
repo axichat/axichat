@@ -5693,27 +5693,27 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       final invitee = data['invitee'];
       final password = data['password'];
       if (rawRoom is! String ||
-          (roomName != null && roomName is! String) ||
-          (inviteToken != null && inviteToken is! String) ||
-          (inviter != null && inviter is! String) ||
-          (invitee != null && invitee is! String) ||
-          (password != null && password is! String)) {
+          roomName is! String? ||
+          inviteToken is! String? ||
+          inviter is! String? ||
+          invitee is! String? ||
+          password is! String?) {
         return;
       }
       final roomJid = validatedMucRoomAddress(rawRoom);
       if (roomJid == null ||
-          (inviteToken is String &&
+          (inviteToken != null &&
               (inviteToken.isEmpty || inviteToken.trim() != inviteToken)) ||
           (invitee != null && !sameBareAddress(invitee, accountJid))) {
         return;
       }
       await _mucService.acceptRoomInvite(
         roomJid: roomJid,
-        roomName: roomName as String?,
-        inviteToken: inviteToken as String?,
-        inviterJid: inviter as String?,
-        inviteeJid: invitee as String?,
-        password: password as String?,
+        roomName: roomName,
+        inviteToken: inviteToken,
+        inviterJid: inviter,
+        inviteeJid: invitee,
+        password: password,
       );
       if (_mucService.roomStateFor(roomJid)?.isReadyForMessaging != true) {
         return;

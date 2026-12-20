@@ -3918,7 +3918,7 @@ ORDER BY
     return 'LEFT JOIN message_copies mc ON ${context.sql}';
   }
 
-  List<Join> _chatMessageShareJoins(String jid) {
+  List<Join<HasResultSet, Object?>> _chatMessageShareJoins(String jid) {
     return [
       leftOuterJoin(messageCopies, _sentMessageCopy(messageCopies, messages)),
       leftOuterJoin(
@@ -14850,7 +14850,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       );
     final peers = (await rooms.map((row) => row.read(chats.peerJid)!).get())
         .toSet();
-    return (peer) =>
+    return (String peer) =>
         peers.contains(RosterItem.addressKeyFor(peer)) ||
         isXmppMucServiceAddress(peer, accountJid: accountJid);
   }

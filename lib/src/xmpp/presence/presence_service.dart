@@ -418,7 +418,7 @@ class XmppPresenceManager extends mox.PresenceManager {
     for (final child in stanza.children.where((node) => node.tag == 'status')) {
       final text = child.text?.trim();
       if (text == null || text.isEmpty) continue;
-      final lang = child.attributes['xml:lang'] ?? '';
+      final lang = (child.attributes['xml:lang'] as String?) ?? '';
       map[lang] = text;
     }
     return map;

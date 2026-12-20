@@ -133,7 +133,7 @@ class _AxichatState extends State<Axichat> {
             if (!Hive.isAdapterRegistered(1)) {
               Hive.registerAdapter(PresenceAdapter());
             }
-            await Hive.openBoxWithRetry(
+            await Hive.openBoxWithRetry<dynamic>(
               XmppStateStore.boxName,
               encryptionCipher: HiveAesCipher(utf8.encode(passphrase)),
               logger: logger,

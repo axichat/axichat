@@ -238,7 +238,7 @@ extension AttachmentGalleryQueries on XmppDrift {
     final messageAttachmentsTable = messageAttachments;
     final fileMetadataTable = fileMetadata;
     final chatsTable = chats;
-    final joins = <Join>[
+    final joins = <Join<HasResultSet, Object?>>[
       leftOuterJoin(
         messageAttachmentsTable,
         messageAttachmentsTable.chatId.equalsExp(messagesTable.chatId) &

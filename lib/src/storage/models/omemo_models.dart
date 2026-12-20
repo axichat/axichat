@@ -49,7 +49,7 @@ extension OmemoPublicKey on omemo.OmemoPublicKey {
   static omemo.OmemoPublicKey fromJson(String json) {
     final data = jsonDecode(json);
     return omemo.OmemoPublicKey.fromBytes(
-      base64Decode(data['publicKey']),
+      base64Decode(data['publicKey'] as String),
       keyPairTypes[data['type']]!,
     );
   }
@@ -70,11 +70,13 @@ extension OmemoPublicKey on omemo.OmemoPublicKey {
 // List<int> injectDjbType(List<int> bytes) => [djbType, ...bytes];
 
 extension OmemoKeyPair on omemo.OmemoKeyPair {
-  static omemo.OmemoKeyPair fromJson(String json) {
-    final data = jsonDecode(json);
+  static omemo.OmemoKeyPair fromJson(String json) =>
+      _fromDecoded(jsonDecode(json));
+
+  static omemo.OmemoKeyPair _fromDecoded(dynamic data) {
     return omemo.OmemoKeyPair.fromBytes(
-      base64Decode(data['publicKey']),
-      base64Decode(data['secretKey']),
+      base64Decode(data['publicKey'] as String),
+      base64Decode(data['secretKey'] as String),
       keyPairTypes[data['type']]!,
     );
   }
@@ -107,13 +109,13 @@ class SignedPreKey extends omemo.OmemoKeyPair implements AsyncJsonSerializable {
 
   factory SignedPreKey.fromJson(String json) {
     final data = jsonDecode(json);
-    final keyPair = OmemoKeyPair.fromJson(json);
+    final keyPair = OmemoKeyPair._fromDecoded(data);
     return SignedPreKey(
       keyPair.pk,
       keyPair.sk,
       keyPair.type,
-      id: data['id'],
-      signature: List<int>.from(data['signature']),
+      id: data['id'] as int?,
+      signature: List<int>.from(data['signature'] as List<Object?>),
     );
   }
 
@@ -339,7 +341,7 @@ class OmemoDevice extends omemo.OmemoDevice {
   }
 
   static Map<int, omemo.OmemoKeyPair> onetimePreKeysFromJson(String json) {
-    final data = Map<String, String>.from(jsonDecode(json));
+    final data = const MapStringStringConverter().fromSql(json);
     return <int, omemo.OmemoKeyPair>{
       for (final entry in data.entries)
         int.parse(entry.key): OmemoKeyPair.fromJson(entry.value),

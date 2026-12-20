@@ -1110,11 +1110,15 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
       final peer = json_rpc.Peer.withoutJson(
         channel,
         onUnhandledError: (error, stackTrace) {
-          _log.warning('Delta worker channel error.', error, stackTrace);
+          _log.warning(
+            'Delta worker channel error.',
+            error,
+            stackTrace as StackTrace?,
+          );
         },
       );
       peer.registerMethod(_emailDeltaRpcAuthorizeSubmissionMethod, (
-        params,
+        json_rpc.Parameters params,
       ) async {
         final values = _decodedRpcParams(params);
         final requestId = values['requestId'];
@@ -1141,7 +1145,9 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
         };
       });
       peer.registerMethod(_emailDeltaRpcEventMethod, _handleWorkerEvent);
-      peer.registerMethod(_emailDeltaRpcShutdownProgressMethod, (params) {
+      peer.registerMethod(_emailDeltaRpcShutdownProgressMethod, (
+        json_rpc.Parameters params,
+      ) {
         final phase = _decodedRpcParams(params)['phase'];
         if (phase is String) {
           Logger(
@@ -1150,7 +1156,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
         }
       });
       peer.registerMethod(_emailDeltaRpcStorageRelocationMethod, (
-        params,
+        json_rpc.Parameters params,
       ) async {
         try {
           final values = _decodedRpcParams(params);

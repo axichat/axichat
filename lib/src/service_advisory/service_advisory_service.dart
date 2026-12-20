@@ -268,7 +268,7 @@ List<ServiceAdvisory>? parseServiceAdvisories(
       reportRelationships?['status_updates'],
     );
     final relevantUpdates = <ServiceAdvisoryUpdate>[];
-    for (final updateReference in updateReferences ?? const []) {
+    for (final updateReference in updateReferences) {
       if (updateReference.type != 'status_update') continue;
       final update =
           includedByReference[_referenceKey(
@@ -357,16 +357,16 @@ ServiceAdvisorySeverity? _severityForReport(
   return severity;
 }
 
-List<({String type, String id})>? _relationshipReferences(Object? value) {
+List<({String type, String id})> _relationshipReferences(Object? value) {
   final relationship = _stringMap(value);
   final data = relationship?['data'];
-  if (relationship == null || data is! List<Object?>) return null;
+  if (data is! List<Object?>) return const [];
   final references = <({String type, String id})>[];
   for (final item in data) {
     final reference = _stringMap(item);
     final type = _nonEmptyString(reference?['type']);
     final id = _identifier(reference?['id']);
-    if (type == null || id == null) return null;
+    if (type == null || id == null) return const [];
     references.add((type: type, id: id));
   }
   return references;

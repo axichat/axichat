@@ -8,7 +8,7 @@ import 'package:moxxmpp/moxxmpp.dart' as mox;
 
 class JsonConverter<V> extends TypeConverter<Map<String, V>, String> {
   @override
-  Map<String, V> fromSql(String fromDb) => jsonDecode(fromDb);
+  Map<String, V> fromSql(String fromDb) => jsonDecode(fromDb) as Map<String, V>;
 
   @override
   String toSql(Map<String, V> value) => jsonEncode(value);
@@ -30,7 +30,8 @@ class HashesConverter
 class ListConverter<T> extends TypeConverter<List<T>, String> {
   const ListConverter();
   @override
-  List<T> fromSql(String fromDb) => List<T>.from(jsonDecode(fromDb));
+  List<T> fromSql(String fromDb) =>
+      List<T>.from(jsonDecode(fromDb) as List<Object?>);
 
   @override
   String toSql(List<T> value) => jsonEncode(value);
@@ -41,7 +42,8 @@ class MapStringDynamicConverter
   const MapStringDynamicConverter();
 
   @override
-  Map<String, dynamic> fromSql(String fromDb) => jsonDecode(fromDb);
+  Map<String, dynamic> fromSql(String fromDb) =>
+      jsonDecode(fromDb) as Map<String, dynamic>;
 
   @override
   String toSql(Map<String, dynamic> value) => jsonEncode(value);
@@ -53,7 +55,7 @@ class MapStringStringConverter
 
   @override
   Map<String, String> fromSql(String fromDb) =>
-      Map<String, String>.from(jsonDecode(fromDb));
+      Map<String, String>.from(jsonDecode(fromDb) as Map<String, Object?>);
 
   @override
   String toSql(Map<String, String> value) => jsonEncode(value);

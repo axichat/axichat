@@ -64,12 +64,12 @@ mox.XMLNode _sanitizeXmlNodeForMoxWire(mox.XMLNode node) {
 }
 
 Map<String, dynamic> _escapeXmlAttributesForMoxWire(
-  Map<String, dynamic> attributes,
+  Map<String, Object?> attributes,
 ) {
   return {
     for (final entry in attributes.entries)
-      if (entry.value != null)
-        entry.key: _escapeXmlAttributeValueForMoxWire(entry.value!),
+      if (entry.value case final value?)
+        entry.key: _escapeXmlAttributeValueForMoxWire(value),
   };
 }
 

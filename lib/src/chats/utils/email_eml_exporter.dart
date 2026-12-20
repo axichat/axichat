@@ -946,7 +946,8 @@ Future<List<FileMetadataData>> _attachmentsForExportItem({
   final attachments = <FileMetadataData>[];
   final seenMetadataIds = <String>{};
   for (final message in item.messages) {
-    for (final ref in refsByMessageId[message.stanzaID] ?? const []) {
+    for (final ref
+        in refsByMessageId[message.stanzaID] ?? const <_EmailAttachmentRef>[]) {
       if (!seenMetadataIds.add(ref.fileMetadataId)) {
         continue;
       }

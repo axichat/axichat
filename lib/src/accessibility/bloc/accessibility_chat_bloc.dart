@@ -187,7 +187,7 @@ class AccessibilityChatBloc
               messages: messages,
             ),
           ),
-          onError: (error, stackTrace) {
+          onError: (Object error, StackTrace stackTrace) {
             _log.safeWarning(
               'Message stream error for $_conversationId',
               error,

@@ -124,10 +124,10 @@ class CalendarTaskFocusRequest {
 
 class CalendarGrid<T extends BaseCalendarBloc> extends StatefulWidget {
   final CalendarState state;
-  final Function(DateTime, Offset)? onEmptySlotTapped;
+  final void Function(DateTime date, Offset position)? onEmptySlotTapped;
   final ValueChanged<DateTime>? onQuickAddTask;
   final ValueChanged<DateTime>? onQuickAddMeeting;
-  final Function(CalendarTask, DateTime)? onTaskDragEnd;
+  final void Function(CalendarTask task, DateTime date)? onTaskDragEnd;
   final void Function(DateTime date) onDateSelected;
   final void Function(CalendarView view) onViewChanged;
   final CalendarTaskFocusRequest? focusRequest;

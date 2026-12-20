@@ -9742,7 +9742,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   DateTime? _lastSeenPinnedMessageAtFromRaw(Object? raw) {
     final rawSeenAt = switch (raw) {
       String value => value.trim(),
-      Map value => value['pinnedAt']?.toString().trim(),
+      Map<Object?, Object?> value => value['pinnedAt']?.toString().trim(),
       _ => null,
     };
     if (rawSeenAt == null || rawSeenAt.isEmpty) {
@@ -10506,12 +10506,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       jsonEncode([row.collectionId, row.chatId, row.messageReferenceId]);
 
   Future<MessageCollectionMembershipEntry?> _queuedFolderMembership(
-    List parts,
+    List<String> parts,
   ) => _dbOpReturning<XmppDatabase, MessageCollectionMembershipEntry?>(
     (db) => db.getMessageCollectionMembership(
-      collectionId: parts[0] as String,
-      chatId: parts[1] as String,
-      messageReferenceId: parts[2] as String,
+      collectionId: parts[0],
+      chatId: parts[1],
+      messageReferenceId: parts[2],
     ),
   );
 
@@ -20520,7 +20520,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     var currentMessageIds = initialMessages
         .map((message) => message.stanzaID)
         .toSet();
-    var reactionReset = Future.value();
+    var reactionReset = Future<void>.value();
     var reactionGeneration = 0;
 
     void emit() {

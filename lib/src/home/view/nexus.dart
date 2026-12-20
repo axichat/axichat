@@ -643,7 +643,7 @@ class _NexusHeaderBody extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             header,
-            if (!groupFits && action?.id == HomeTab.chats)
+            if (!groupFits && action.id == HomeTab.chats)
               _ActiveChatFilters(inset: inset),
           ],
         );

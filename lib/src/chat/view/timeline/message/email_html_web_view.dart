@@ -4060,7 +4060,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
     widget.onLinkTap(safeUrl);
   }
 
-  void _handleEmbeddedWheel(Map<dynamic, dynamic> value) {
+  void _handleEmbeddedWheel(Map<Object?, Object?> value) {
     if (!mounted) {
       return;
     }
@@ -4131,7 +4131,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
     }
   }
 
-  double _parseFiniteDouble(dynamic value) {
+  double _parseFiniteDouble(Object? value) {
     final parsed = switch (value) {
       num number => number.toDouble(),
       String text => double.tryParse(text.trim()),
@@ -4140,7 +4140,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
     return parsed == null || !parsed.isFinite ? 0 : parsed;
   }
 
-  double? _parseFiniteOptionalDouble(dynamic value) {
+  double? _parseFiniteOptionalDouble(Object? value) {
     final parsed = switch (value) {
       num number => number.toDouble(),
       String text => double.tryParse(text.trim()),
@@ -4149,7 +4149,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
     return parsed != null && parsed.isFinite ? parsed : null;
   }
 
-  double? _parsePositiveDouble(dynamic value) {
+  double? _parsePositiveDouble(Object? value) {
     return switch (value) {
       num number when number > 0 => number.toDouble(),
       String text => double.tryParse(text.trim()),
@@ -4157,7 +4157,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
     };
   }
 
-  int _parseNonNegativeInt(dynamic value) {
+  int _parseNonNegativeInt(Object? value) {
     return switch (value) {
       num number when number >= 0 => number.floor(),
       String text => math.max(int.tryParse(text.trim()) ?? 0, 0),
@@ -4165,7 +4165,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
     };
   }
 
-  bool _parseBool(dynamic value) {
+  bool _parseBool(Object? value) {
     return switch (value) {
       bool flag => flag,
       num number => number != 0,
@@ -4177,7 +4177,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
     };
   }
 
-  String? _parseTraceString(dynamic value) {
+  String? _parseTraceString(Object? value) {
     if (value is! String || value.isEmpty) {
       return null;
     }
@@ -4286,7 +4286,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
               if (_usesHeightBridge) {
                 controller.addJavaScriptHandler(
                   handlerName: _heightHandlerName,
-                  callback: (arguments) {
+                  callback: (List<Object?> arguments) {
                     if (!_canUseController(controller, webViewGeneration)) {
                       return null;
                     }
@@ -4294,7 +4294,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
                       return null;
                     }
                     final value = arguments.first;
-                    if (value is Map) {
+                    if (value is Map<Object?, Object?>) {
                       final measuredHeight = _parsePositiveDouble(
                         value['measuredHeight'],
                       );
@@ -4384,7 +4384,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
               }
               controller.addJavaScriptHandler(
                 handlerName: _linkHandlerName,
-                callback: (arguments) {
+                callback: (List<Object?> arguments) {
                   if (!_canUseController(controller, webViewGeneration)) {
                     return null;
                   }
@@ -4401,13 +4401,13 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
               if (!widget._usesInternalScroll) {
                 controller.addJavaScriptHandler(
                   handlerName: _wheelHandlerName,
-                  callback: (arguments) {
+                  callback: (List<Object?> arguments) {
                     if (!_canUseController(controller, webViewGeneration) ||
                         arguments.isEmpty) {
                       return null;
                     }
                     final value = arguments.first;
-                    if (value is Map) {
+                    if (value is Map<Object?, Object?>) {
                       _handleEmbeddedWheel(value);
                     }
                     return null;

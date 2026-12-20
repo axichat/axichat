@@ -103,7 +103,7 @@ mixin _RosterChatProjection on _$XmppDrift {
   Expression<bool> _rosterMatchesChat($ChatsTable chat) =>
       _principalRosterChat(chat) & _rosterContactMatchesPeer(chat);
 
-  Join _joinChatRoster($ChatsTable chat) =>
+  Join<HasResultSet, Object?> _joinChatRoster($ChatsTable chat) =>
       leftOuterJoin(roster, _rosterMatchesChat(chat));
 
   Expression<bool> _linkedRosterMatchesChat($ChatsTable chat) =>
@@ -430,7 +430,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       'char(9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,'
       '8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279)';
 
-  Set<TableInfo> get _previewTables => {
+  Set<TableInfo<Table, Object?>> get _previewTables => {
     attachedDatabase.messageCopies,
     attachedDatabase.messageParticipants,
     attachedDatabase.messageShares,
@@ -445,7 +445,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
 
   late final _previewMessage = alias(attachedDatabase.messages, 'chat_preview');
 
-  Join get _joinPreviewMessage => leftOuterJoin(
+  Join<HasResultSet, Object?> get _joinPreviewMessage => leftOuterJoin(
     _previewMessage,
     _previewMessage.rowId.equalsExp(_previewRowId),
     useColumns: false,

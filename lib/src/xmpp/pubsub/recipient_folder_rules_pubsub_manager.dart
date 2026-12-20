@@ -51,6 +51,7 @@ final class RecipientFolderRulesSnapshot {
 
     final version = node.attributes['version'];
     if (node.tag != 'recipient-rules' ||
+        version is! String ||
         node.attributes['xmlns'] != RecipientFolderRulesPubSubManager.node ||
         (version != '1' &&
             version != '2' &&

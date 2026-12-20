@@ -3953,7 +3953,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       if (attempts >= maxAttempts || elapsed >= maxDuration) {
         return _ProvisioningStatus.blockedTransient;
       }
-      await Future.delayed(delay);
+      await Future<void>.delayed(delay);
       final nextDelayMs = delay.inMilliseconds * 2;
       delay = Duration(
         milliseconds: nextDelayMs.clamp(

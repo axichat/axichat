@@ -198,7 +198,7 @@ abstract class BaseTaskTileState<
 
   void _showDeleteConfirmation(BuildContext context) {
     final locate = context.read;
-    showFadeScaleDialog(
+    showFadeScaleDialog<void>(
       context: context,
       useRootNavigator: _calendarUseRootNavigator,
       builder: (dialogContext) => AxiDialog(

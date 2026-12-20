@@ -57,7 +57,7 @@ class DesktopShortcutsCubit extends HydratedCubit<DesktopShortcutsState> {
   @override
   DesktopShortcutsState? fromJson(Map<String, dynamic> json) {
     final overrides = <DesktopCommand, ShortcutKey?>{};
-    if (json['bindings'] case final Map bindings) {
+    if (json['bindings'] case final Map<Object?, Object?> bindings) {
       for (final command in DesktopCommand.values) {
         if (!command.availableOn(platform) ||
             !bindings.containsKey(command.name)) {

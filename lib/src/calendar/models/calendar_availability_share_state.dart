@@ -253,10 +253,10 @@ ChatType _chatTypeFromString(String? value) {
   return _availabilityShareDefaultChatType;
 }
 
-Map<String, dynamic> _normalizeJsonMap(Map raw) {
+Map<String, dynamic> _normalizeJsonMap(Map<Object?, Object?> raw) {
   final normalized = <String, dynamic>{};
   for (final entry in raw.entries) {
-    final Object? key = entry.key;
+    final key = entry.key;
     if (key == null) {
       continue;
     }

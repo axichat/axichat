@@ -2500,7 +2500,9 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       if (migrated.containsKey('attachment_auto_download_settings')) {
         const defaultState = SettingsState();
         final settings = migrated['attachment_auto_download_settings'];
-        final parsed = settings is Map ? settings : const {};
+        final parsed = settings is Map<Object?, Object?>
+            ? settings
+            : const <Object?, Object?>{};
         final imagesValue = parsed['images_enabled'];
         final videosValue = parsed['videos_enabled'];
         final documentsValue = parsed['documents_enabled'];

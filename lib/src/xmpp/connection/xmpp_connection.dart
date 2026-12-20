@@ -1269,7 +1269,7 @@ class XmppConnectivityManager extends mox.ConnectivityManager {
         );
         return;
       }
-      await Future.delayed(_pollInterval);
+      await Future<void>.delayed(_pollInterval);
     }
   }
 

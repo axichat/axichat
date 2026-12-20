@@ -49,6 +49,8 @@ class XmppStateStore implements KeyValueDatabase<RegisteredStateKey, Object> {
 
   bool get initialized => Hive.isBoxOpen(boxName);
 
+  Box<dynamic> get _box => Hive.box<dynamic>(boxName);
+
   static const int _keyCacheMaxSize = 2048;
   static final LinkedHashMap<String, RegisteredStateKey> _keyCache =
       LinkedHashMap<String, RegisteredStateKey>();
@@ -87,13 +89,13 @@ class XmppStateStore implements KeyValueDatabase<RegisteredStateKey, Object> {
 
   Stream<S>? watch<S>({required RegisteredStateKey key}) {
     if (!initialized) return null;
-    return Hive.box(boxName).watch(key: key.value).map<S>((e) => e.value as S);
+    return _box.watch(key: key.value).map<S>((e) => e.value as S);
   }
 
   @override
   Object? read({required RegisteredStateKey key}) {
     if (!initialized) return null;
-    return Hive.box(boxName).get(key.value);
+    return _box.get(key.value);
   }
 
   @override
@@ -102,14 +104,14 @@ class XmppStateStore implements KeyValueDatabase<RegisteredStateKey, Object> {
     required Object? value,
   }) async {
     if (!initialized) return false;
-    await Hive.box(boxName).put(key.value, value);
+    await _box.put(key.value, value);
     return true;
   }
 
   @override
   Future<bool> delete({required RegisteredStateKey key}) async {
     if (!initialized) return false;
-    await Hive.box(boxName).delete(key.value);
+    await _box.delete(key.value);
     return true;
   }
 
@@ -117,8 +119,7 @@ class XmppStateStore implements KeyValueDatabase<RegisteredStateKey, Object> {
   Map<String, Object?> readAll() {
     final result = <String, Object?>{};
     if (!initialized) return result;
-    final box = Hive.box(boxName);
-    for (final entry in box.toMap().entries) {
+    for (final entry in _box.toMap().entries) {
       result[entry.key.toString()] = entry.value;
     }
     return result;
@@ -129,23 +130,23 @@ class XmppStateStore implements KeyValueDatabase<RegisteredStateKey, Object> {
     required Map<RegisteredStateKey, Object?> data,
   }) async {
     if (!initialized) return false;
-    await Hive.box(boxName).putAll(data.map((k, v) => MapEntry(k.value, v)));
+    await _box.putAll(data.map((k, v) => MapEntry(k.value, v)));
     return true;
   }
 
   @override
   Future<bool> deleteAll() async {
     if (!initialized) return false;
-    await Hive.box(
-      boxName,
-    ).deleteAll(RegisteredStateKey._registeredKeys.map((k) => k.value));
+    await _box.deleteAll(
+      RegisteredStateKey._registeredKeys.map((k) => k.value),
+    );
     return true;
   }
 
   @override
   Future<void> close() async {
     if (!initialized) return;
-    await Hive.box(boxName).close();
+    await _box.close();
     _instance = null;
   }
 }

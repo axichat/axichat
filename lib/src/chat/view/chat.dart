@@ -5222,7 +5222,9 @@ class _ChatState extends State<_ChatSession> {
       html: resolvedHtmlBody,
       shouldLoadImages: _loadedEmailImageMessageIds.contains(messageDatabaseId),
     );
-    for (final block in timelineItem?.emailBodyBlocks ?? const []) {
+    for (final block
+        in timelineItem?.emailBodyBlocks ??
+            const <ChatTimelineEmailBodyBlock>[]) {
       addStages(
         prefix: 'email-block-${block.sourceMessageId}',
         html: block.resolvedHtmlBody,
@@ -9453,8 +9455,6 @@ class _ChatState extends State<_ChatSession> {
                   final show = showToast;
                   if (toast == null || show == null) return;
                   final l10n = context.l10n;
-                  const actionLabel = null;
-                  const VoidCallback? onAction = null;
                   final toastTitle =
                       toast.title ??
                       switch (toast.variant) {
@@ -9474,20 +9474,14 @@ class _ChatState extends State<_ChatSession> {
                     ChatToastVariant.destructive => FeedbackToast.error(
                       title: toastTitle,
                       message: toastMessage,
-                      actionLabel: actionLabel,
-                      onAction: onAction,
                     ),
                     ChatToastVariant.warning => FeedbackToast.warning(
                       title: toastTitle,
                       message: toastMessage,
-                      actionLabel: actionLabel,
-                      onAction: onAction,
                     ),
                     ChatToastVariant.info => FeedbackToast.success(
                       title: toastTitle,
                       message: toastMessage,
-                      actionLabel: actionLabel,
-                      onAction: onAction,
                     ),
                   };
                   show(toastWidget);

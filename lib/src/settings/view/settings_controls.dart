@@ -376,7 +376,7 @@ class _SettingsControlsState extends State<SettingsControls> {
                   label: context.l10n.profileArchives,
                   onPressed:
                       widget.onArchives ??
-                      () => const ArchivesRoute().push(context),
+                      () => const ArchivesRoute().push<void>(context),
                 ),
                 _SettingsActionButton(
                   iconData: LucideIcons.history,

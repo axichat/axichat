@@ -151,7 +151,7 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
       !message.providerSpam &&
       message.warning != MessageWarning.emailSpamQuarantined;
 
-  Set<ResultSetImplementation> get _recipientReadTables => {
+  Set<TableInfo<Table, Object?>> get _recipientReadTables => {
     messages,
     chats,
     emailRecipients,
@@ -168,8 +168,8 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
 
   Stream<T> _watchRecipientReadModel<T>(
     Future<T> Function() read, {
-    Iterable<ResultSetImplementation>? tables,
-    Set<TableInfo> alsoWatch = const {},
+    Iterable<ResultSetImplementation<Object?, Object?>>? tables,
+    Set<TableInfo<Table, Object?>> alsoWatch = const {},
   }) {
     final updates = tableUpdates(
       TableUpdateQuery.onAllTables({
@@ -416,7 +416,7 @@ WHERE chat_jid = ? AND stanza_i_d = ? AND delta_account_id = ?
     bool bySender = false,
     bool includeFrom = false,
     EmailRecipientFilter? sender,
-    List<Join> additionalJoins = const [],
+    List<Join<HasResultSet, Object?>> additionalJoins = const [],
     bool includeMessageData = true,
   }) {
     final joins = [

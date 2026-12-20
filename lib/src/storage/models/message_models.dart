@@ -1490,7 +1490,7 @@ extension MessageContent on Message {
 
   List<String> get addressedEmailSubaddresses =>
       switch (pseudoMessageData?['emailDisplayMetadata']) {
-        {'subaddresses': final List addresses} =>
+        {'subaddresses': final List<Object?> addresses} =>
           addresses.whereType<String>().toList(growable: false),
         _ => const [],
       };

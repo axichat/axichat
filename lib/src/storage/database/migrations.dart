@@ -1152,7 +1152,7 @@ ORDER BY jid
         Variable<int>(MessageTransport.xmpp.index),
         Variable<int>(ChatType.note.index),
       ],
-      readsFrom: <ResultSetImplementation>{chats},
+      readsFrom: {chats},
     ).get();
     final chatsByPeer = <String, List<String>>{};
     for (final row in rows) {
@@ -1177,7 +1177,7 @@ ORDER BY jid
           Variable<String>(peerJid),
           Variable<String>(chatId),
         ],
-        updates: <ResultSetImplementation>{chats},
+        updates: {chats},
       );
     }
     return mergedChatIds;
@@ -1297,7 +1297,7 @@ LIMIT 1
         Variable<int>(MessageTransport.xmpp.index),
         Variable<int>(ChatType.note.index),
       ],
-      readsFrom: <ResultSetImplementation>{chats},
+      readsFrom: {chats},
     ).getSingleOrNull();
     if (inconsistent != null) {
       throw StateError(
