@@ -1139,7 +1139,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       if (!isKeyTransport) {
         state.extensions.set(
           LegacyOmemoEnvelopeDigest(
-            crypto.sha256
+            sha256
                 .convert(utf8.encode(_codec.encode(envelope).toXml()))
                 .toString(),
           ),

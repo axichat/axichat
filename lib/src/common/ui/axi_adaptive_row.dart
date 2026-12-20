@@ -213,11 +213,15 @@ class _RenderAdaptiveRow extends RenderBox
     );
   }
 
-  @override
-  Size computeDryLayout(BoxConstraints constraints) {
-    final childConstraints = BoxConstraints(maxWidth: constraints.maxWidth);
-    var trailingSize = lastChild!.getDryLayout(childConstraints);
-    var leadingSize = firstChild!.getDryLayout(
+  Size _layoutChildren(BoxConstraints constraints, ChildLayouter layoutChild) {
+    final leading = firstChild!;
+    final trailing = lastChild!;
+    var trailingSize = layoutChild(
+      trailing,
+      BoxConstraints(maxWidth: constraints.maxWidth),
+    );
+    var leadingSize = layoutChild(
+      leading,
       _leadingConstraints(constraints, trailingSize.width),
     );
     if (constraints.hasBoundedWidth &&
@@ -229,35 +233,21 @@ class _RenderAdaptiveRow extends RenderBox
         leadingSize,
         trailingSize,
       );
-      leadingSize = firstChild!.getDryLayout(rowConstraints.leading);
-      trailingSize = lastChild!.getDryLayout(rowConstraints.trailing);
+      leadingSize = layoutChild(leading, rowConstraints.leading);
+      trailingSize = layoutChild(trailing, rowConstraints.trailing);
     }
     return _rowSize(constraints, leadingSize, trailingSize);
   }
 
   @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _layoutChildren(constraints, ChildLayoutHelper.dryLayoutChild);
+
+  @override
   void performLayout() {
+    size = _layoutChildren(constraints, ChildLayoutHelper.layoutChild);
     final leading = firstChild!;
     final trailing = lastChild!;
-    final childConstraints = BoxConstraints(maxWidth: constraints.maxWidth);
-    trailing.layout(childConstraints, parentUsesSize: true);
-    leading.layout(
-      _leadingConstraints(constraints, trailing.size.width),
-      parentUsesSize: true,
-    );
-    if (constraints.hasBoundedWidth &&
-        (!_wrapWhenNeeded ||
-            _wrapWhenBothLong &&
-                !_shouldWrap(constraints, leading.size, trailing.size))) {
-      final rowConstraints = _singleLineConstraints(
-        constraints,
-        leading.size,
-        trailing.size,
-      );
-      leading.layout(rowConstraints.leading, parentUsesSize: true);
-      trailing.layout(rowConstraints.trailing, parentUsesSize: true);
-    }
-    size = _rowSize(constraints, leading.size, trailing.size);
     final wraps = _shouldWrap(constraints, leading.size, trailing.size);
     (leading.parentData! as _AdaptiveRowParentData).offset = Offset(
       _textDirection == TextDirection.ltr ? 0 : size.width - leading.size.width,

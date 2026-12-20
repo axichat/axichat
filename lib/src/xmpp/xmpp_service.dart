@@ -37,7 +37,6 @@ import 'package:axichat/src/calendar/sync/calendar_sync_eligibility.dart';
 import 'package:axichat/src/calendar/sync/calendar_sync_manager.dart';
 import 'package:axichat/src/calendar/sync/calendar_sync_state.dart';
 import 'package:axichat/src/calendar/sync/calendar_sync_dispatch.dart';
-import 'package:crypto/crypto.dart' as crypto;
 import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
@@ -380,12 +379,7 @@ final class XmppPingController {
 
   Duration _nextIdleDelay() {
     final now = DateTime.timestamp();
-    final tracker = _trafficTracker();
-    final lastTraffic = _latestTraffic(
-      tracker.lastIncomingAt,
-      tracker.lastOutgoingAt,
-      _lastPingSentAt,
-    );
+    final lastTraffic = _latestTraffic();
     if (lastTraffic == null) {
       return _idlePingInterval;
     }
@@ -400,31 +394,18 @@ final class XmppPingController {
     return remaining;
   }
 
-  DateTime? _latestTraffic(
-    DateTime? incoming,
-    DateTime? outgoing,
-    DateTime? pingSentAt,
-  ) {
-    if (incoming == null) {
-      if (outgoing == null) {
-        return pingSentAt;
-      }
-      if (pingSentAt == null) {
-        return outgoing;
-      }
-      return outgoing.isAfter(pingSentAt) ? outgoing : pingSentAt;
+  DateTime? _latestTraffic() {
+    DateTime? later(DateTime? first, DateTime? second) {
+      if (first == null) return second;
+      if (second == null || first.isAfter(second)) return first;
+      return second;
     }
-    if (outgoing == null) {
-      if (pingSentAt == null) {
-        return incoming;
-      }
-      return incoming.isAfter(pingSentAt) ? incoming : pingSentAt;
-    }
-    final candidate = incoming.isAfter(outgoing) ? incoming : outgoing;
-    if (pingSentAt == null) {
-      return candidate;
-    }
-    return candidate.isAfter(pingSentAt) ? candidate : pingSentAt;
+
+    final tracker = _trafficTracker();
+    return later(
+      later(tracker.lastIncomingAt, tracker.lastOutgoingAt),
+      _lastPingSentAt,
+    );
   }
 
   void _handleIdleCheck() {
@@ -433,12 +414,7 @@ final class XmppPingController {
       return;
     }
     final now = DateTime.timestamp();
-    final tracker = _trafficTracker();
-    final lastTraffic = _latestTraffic(
-      tracker.lastIncomingAt,
-      tracker.lastOutgoingAt,
-      _lastPingSentAt,
-    );
+    final lastTraffic = _latestTraffic();
     if (lastTraffic != null &&
         now.difference(lastTraffic) < _idlePingInterval) {
       _scheduleIdleCheck();

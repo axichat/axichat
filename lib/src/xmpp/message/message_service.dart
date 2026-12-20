@@ -8053,15 +8053,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String jid,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
     bool includePseudoMessages = true,
-  }) async {
-    return _dbOpReturning<XmppDatabase, int>(
-      (db) => db.countChatMessages(
-        jid,
-        filter: filter,
-        includePseudoMessages: includePseudoMessages,
-      ),
-    );
-  }
+  }) => countChatMessages(
+    jid,
+    filter: filter,
+    includePseudoMessages: includePseudoMessages,
+  );
 
   Future<void> _updateMamSupport(bool supported) async {
     final alreadyResolved = _mamSupportResolved;
@@ -8731,7 +8727,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   String _hashMamScope(String value) {
     final bytes = utf8.encode(value);
-    return crypto.sha256.convert(bytes).toString();
+    return sha256.convert(bytes).toString();
   }
 
   RegisteredStateKey _mamScopedKey(String baseName) {
@@ -17825,9 +17821,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       omemoFingerprint ?? '',
       ...?emojis,
     ].join('\u0000');
-    final mutationId = crypto.sha256
-        .convert(utf8.encode(mutationMaterial))
-        .toString();
+    final mutationId = sha256.convert(utf8.encode(mutationMaterial)).toString();
     final occurredAt = delayedAt ?? DateTime.timestamp().toUtc();
     await _dbOp<XmppDatabase>(
       (db) => db.saveLinkedXmppPendingMutation(
@@ -22258,7 +22252,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   String _draftAttachmentFileName(FileMetadataData metadata) {
-    final digest = crypto.sha256.convert(
+    final digest = sha256.convert(
       utf8.encode(
         jsonEncode([
           metadata.id,
@@ -23194,15 +23188,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       // Best-effort: real attachment errors are reflected on the message.
     }
   }
-
-  //   if (!(await Permission.storage.status).isGranted) return false;
-  //   if ((await _connection.getConnectionState()) !=
-  //       mox.XmppConnectionState.connected) return false;
-  //   var allowed = false;
-  //   await _dbOp<XmppDatabase>((db) async {
-  //   });
-  //   return allowed;
-  // }
 }
 
 final class _AttachmentCacheEntry {
