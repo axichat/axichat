@@ -4696,6 +4696,16 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     final key = _signupVerificationKey(jid);
     final previous = await _credentialStore.readResult(key: key);
     final servers = config.smtpEnabled ? _signupServers(config) : null;
+    if (servers != null &&
+        previous is CredentialReadAbsent &&
+        sameNormalizedAddressValue(await rememberedPrincipal(), jid)) {
+      _emitSubmissionFailure(
+        const AuthKeyMessage(AuthMessageKey.accountAlreadyExists),
+        config: config,
+        fromSignup: true,
+      );
+      return;
+    }
     const contactAdmin = AuthKeyMessage(AuthMessageKey.signupContactAdmin);
     if (previous is CredentialReadValue &&
         previous.value != _legacySignup &&
@@ -4739,13 +4749,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           .timeout(_authRequestTimeout);
       if (response.statusCode != 200 && response.statusCode != 201) {
         final rejected = _registrationRejected(response.statusCode);
-        if (changesMarker &&
-            (rejected ||
-                previous is CredentialReadAbsent &&
-                    sameNormalizedAddressValue(
-                      await rememberedPrincipal(),
-                      jid,
-                    ))) {
+        if (rejected && changesMarker) {
           final restored = previous is CredentialReadValue
               ? await _storeAndConfirm(key, previous.value)
               : await _deleteAndConfirm(key);
