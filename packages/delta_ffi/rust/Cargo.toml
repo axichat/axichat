@@ -9,8 +9,8 @@ crate-type = ["cdylib"]
 [dependencies]
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
-deltachat = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "e7e6b3c49c0a0546bb07fb1480597fbfd168a344", package = "deltachat_ffi", default-features = false, features = ["vendored"] }
-deltachat_core = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "e7e6b3c49c0a0546bb07fb1480597fbfd168a344", package = "deltachat", default-features = false, features = ["internals", "vendored"] }
+deltachat = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "696c1a8cf127d5cedba1ea8b422078d4fa03fd29", package = "deltachat_ffi", default-features = false, features = ["vendored"] }
+deltachat_core = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "696c1a8cf127d5cedba1ea8b422078d4fa03fd29", package = "deltachat", default-features = false, features = ["internals", "vendored"] }
 brotli = { version = "8", default-features = false, features = ["std"] }
 libc = "0.2"
 mailparse = "0.16.1"
@@ -29,7 +29,7 @@ debug = 0
 strip = "debuginfo"
 
 [patch.crates-io]
-hickory-proto = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "e7e6b3c49c0a0546bb07fb1480597fbfd168a344" }
-hickory-resolver = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "e7e6b3c49c0a0546bb07fb1480597fbfd168a344" }
-iroh-quinn-proto = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "e7e6b3c49c0a0546bb07fb1480597fbfd168a344" }
-rustls-webpki = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "e7e6b3c49c0a0546bb07fb1480597fbfd168a344" }
+hickory-proto = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "696c1a8cf127d5cedba1ea8b422078d4fa03fd29" }
+hickory-resolver = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "696c1a8cf127d5cedba1ea8b422078d4fa03fd29" }
+iroh-quinn-proto = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "696c1a8cf127d5cedba1ea8b422078d4fa03fd29" }
+rustls-webpki = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "696c1a8cf127d5cedba1ea8b422078d4fa03fd29" }
