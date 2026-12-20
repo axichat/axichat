@@ -4,7 +4,7 @@
 part of 'package:axichat/src/email/bloc/email_recipient_search_cubit.dart';
 
 class EmailRecipientSearchState extends Equatable {
-  const EmailRecipientSearchState({
+  EmailRecipientSearchState({
     this.suggestions = const [],
     this.suggestionsQuery = '',
     this.query = '',
@@ -37,13 +37,15 @@ class EmailRecipientSearchState extends Equatable {
     return EmailRecipientFilter(address: address, accountJid: scopeAccountJid);
   }
 
-  List<String> get matchingAddresses {
+  late final List<String> matchingAddresses = _matchingAddresses();
+
+  List<String> _matchingAddresses() {
     final query = suggestionsQuery.trim().toLowerCase();
     final addresses = {
       for (final suggestion in suggestions)
         if (suggestion.address.contains(query)) suggestion.address,
     };
-    return addresses.toList(growable: false);
+    return List.unmodifiable(addresses);
   }
 
   EmailRecipientSearchState copyWith({

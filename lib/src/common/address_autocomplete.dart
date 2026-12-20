@@ -37,132 +37,157 @@ List<String> addressAutocompleteSuggestions({
   List<String> preferredDomains = defaultAddressAutocompleteDomains,
   bool requireEmailAddress = true,
   int limit = 8,
-}) {
-  if (limit <= 0) {
-    return const <String>[];
-  }
-  final trimmed = input.trim();
-  final query = trimmed.toLowerCase();
-  final excluded = excludedAddresses
-      .map(normalizedAddressValue)
-      .whereType<String>()
-      .toSet();
-  final normalizedPrimaryDomain = _normalizedAutocompleteDomain(primaryDomain);
-  final knownDomainCounts = _knownDomainCounts(knownAddresses);
-  final results = <String>[];
-  final seen = <String>{};
+}) => AddressAutocompleteIndex(knownAddresses).suggestions(
+  input: input,
+  knownDomains: knownDomains,
+  excludedAddresses: excludedAddresses,
+  primaryDomain: primaryDomain,
+  preferredDomains: preferredDomains,
+  requireEmailAddress: requireEmailAddress,
+  limit: limit,
+);
 
-  bool add(String raw) {
-    final value = raw.trim();
-    if (value.isEmpty) {
-      return false;
-    }
-    final normalized = normalizedAddressValue(value);
-    if (normalized == null ||
-        normalized.isEmpty ||
-        excluded.contains(normalized) ||
-        seen.contains(normalized)) {
-      return false;
-    }
-    if (requireEmailAddress) {
-      if (!value.isValidEmailAddress) {
-        return false;
-      }
-    } else if (!value.isValidJid) {
-      return false;
-    }
-    results.add(value);
-    seen.add(normalized);
-    return results.length >= limit;
-  }
+final class AddressAutocompleteIndex {
+  AddressAutocompleteIndex(Iterable<String> addresses)
+    : _addresses = List.unmodifiable(addresses);
 
-  for (final address in knownAddresses) {
-    if (query.isEmpty || address.toLowerCase().startsWith(query)) {
-      if (add(address)) {
-        return List<String>.unmodifiable(results);
-      }
-    }
-  }
+  final List<String> _addresses;
+  late final Map<String, Set<String>> _byDomain = _addressesByDomain(
+    _addresses,
+  );
 
-  final parts = addressAutocompleteParts(trimmed);
-  if (parts != null) {
-    final typedDomain = parts.domainPart.toLowerCase();
-    final normalizedLocal = parts.localPart.toLowerCase();
-    final knownAddressKeys = knownAddresses
+  List<String> suggestions({
+    required String input,
+    required Iterable<String> knownDomains,
+    Iterable<String> excludedAddresses = const <String>[],
+    String? primaryDomain,
+    List<String> preferredDomains = defaultAddressAutocompleteDomains,
+    bool requireEmailAddress = true,
+    int limit = 8,
+  }) {
+    if (limit <= 0) {
+      return const <String>[];
+    }
+    final trimmed = input.trim();
+    final query = trimmed.toLowerCase();
+    final excluded = excludedAddresses
         .map(normalizedAddressValue)
         .whereType<String>()
         .toSet();
-    final candidateDomains = <String>{
-      ...knownDomains.map(_normalizedAutocompleteDomain).whereType<String>(),
-      ...knownDomainCounts.keys,
-      ?normalizedPrimaryDomain,
-    };
-    final domainEntries =
-        candidateDomains
-            .map(
-              (domain) => (
-                domain: domain,
-                knownCount: knownDomainCounts[domain] ?? 0,
-                hasExactAddress: knownAddressKeys.contains(
-                  '$normalizedLocal@$domain',
-                ),
-              ),
-            )
-            .where((entry) {
-              if (typedDomain.isEmpty) {
-                return entry.domain == normalizedPrimaryDomain ||
-                    entry.domain == EndpointConfig.defaultDomain ||
-                    entry.knownCount > 0 ||
-                    _preferredDomainRank(entry.domain, preferredDomains) !=
-                        null;
-              }
-              return entry.domain.startsWith(typedDomain);
-            })
-            .toList()
-          ..sort((a, b) {
-            if (a.hasExactAddress != b.hasExactAddress) {
-              return a.hasExactAddress ? -1 : 1;
-            }
-            final aSection = _domainAutocompleteSection(
-              domain: a.domain,
-              knownCount: a.knownCount,
-              primaryDomain: normalizedPrimaryDomain,
-              preferredDomains: preferredDomains,
-            );
-            final bSection = _domainAutocompleteSection(
-              domain: b.domain,
-              knownCount: b.knownCount,
-              primaryDomain: normalizedPrimaryDomain,
-              preferredDomains: preferredDomains,
-            );
-            if (aSection != bSection) {
-              return aSection.compareTo(bSection);
-            }
-            if (aSection == _AutocompleteDomainSection.known.index &&
-                a.knownCount != b.knownCount) {
-              return b.knownCount.compareTo(a.knownCount);
-            }
-            final aRank = _preferredDomainRank(a.domain, preferredDomains);
-            final bRank = _preferredDomainRank(b.domain, preferredDomains);
-            if (aRank != null || bRank != null) {
-              if (aRank == null) {
-                return 1;
-              }
-              if (bRank == null) {
-                return -1;
-              }
-              return aRank.compareTo(bRank);
-            }
-            return a.domain.compareTo(b.domain);
-          });
-    for (final entry in domainEntries) {
-      if (add('${parts.localPart}@${entry.domain}')) {
-        return List<String>.unmodifiable(results);
+    final normalizedPrimaryDomain = _normalizedAutocompleteDomain(
+      primaryDomain,
+    );
+    final results = <String>[];
+    final seen = <String>{};
+
+    bool add(String raw) {
+      final value = raw.trim();
+      if (value.isEmpty) {
+        return false;
+      }
+      final normalized = normalizedAddressValue(value);
+      if (normalized == null ||
+          normalized.isEmpty ||
+          excluded.contains(normalized) ||
+          seen.contains(normalized)) {
+        return false;
+      }
+      if (requireEmailAddress) {
+        if (!value.isValidEmailAddress) {
+          return false;
+        }
+      } else if (!value.isValidJid) {
+        return false;
+      }
+      results.add(value);
+      seen.add(normalized);
+      return results.length >= limit;
+    }
+
+    for (final address in _addresses) {
+      if (query.isEmpty || address.toLowerCase().startsWith(query)) {
+        if (add(address)) {
+          return List<String>.unmodifiable(results);
+        }
       }
     }
-  }
 
-  return List<String>.unmodifiable(results);
+    final parts = addressAutocompleteParts(trimmed);
+    if (parts != null) {
+      final typedDomain = parts.domainPart.toLowerCase();
+      final normalizedLocal = parts.localPart.toLowerCase();
+      final candidateDomains = <String>{
+        ...knownDomains.map(_normalizedAutocompleteDomain).whereType<String>(),
+        ..._byDomain.keys,
+        ?normalizedPrimaryDomain,
+      };
+      final domainEntries =
+          candidateDomains
+              .map(
+                (domain) => (
+                  domain: domain,
+                  knownCount: _byDomain[domain]?.length ?? 0,
+                  hasExactAddress:
+                      _byDomain[domain]?.contains('$normalizedLocal@$domain') ==
+                      true,
+                ),
+              )
+              .where((entry) {
+                if (typedDomain.isEmpty) {
+                  return entry.domain == normalizedPrimaryDomain ||
+                      entry.domain == EndpointConfig.defaultDomain ||
+                      entry.knownCount > 0 ||
+                      _preferredDomainRank(entry.domain, preferredDomains) !=
+                          null;
+                }
+                return entry.domain.startsWith(typedDomain);
+              })
+              .toList()
+            ..sort((a, b) {
+              if (a.hasExactAddress != b.hasExactAddress) {
+                return a.hasExactAddress ? -1 : 1;
+              }
+              final aSection = _domainAutocompleteSection(
+                domain: a.domain,
+                knownCount: a.knownCount,
+                primaryDomain: normalizedPrimaryDomain,
+                preferredDomains: preferredDomains,
+              );
+              final bSection = _domainAutocompleteSection(
+                domain: b.domain,
+                knownCount: b.knownCount,
+                primaryDomain: normalizedPrimaryDomain,
+                preferredDomains: preferredDomains,
+              );
+              if (aSection != bSection) {
+                return aSection.compareTo(bSection);
+              }
+              if (aSection == _AutocompleteDomainSection.known.index &&
+                  a.knownCount != b.knownCount) {
+                return b.knownCount.compareTo(a.knownCount);
+              }
+              final aRank = _preferredDomainRank(a.domain, preferredDomains);
+              final bRank = _preferredDomainRank(b.domain, preferredDomains);
+              if (aRank != null || bRank != null) {
+                if (aRank == null) {
+                  return 1;
+                }
+                if (bRank == null) {
+                  return -1;
+                }
+                return aRank.compareTo(bRank);
+              }
+              return a.domain.compareTo(b.domain);
+            });
+      for (final entry in domainEntries) {
+        if (add('${parts.localPart}@${entry.domain}')) {
+          return List<String>.unmodifiable(results);
+        }
+      }
+    }
+
+    return List<String>.unmodifiable(results);
+  }
 }
 
 int? _preferredDomainRank(String domain, List<String> preferredDomains) {
@@ -170,7 +195,7 @@ int? _preferredDomainRank(String domain, List<String> preferredDomains) {
   return index < 0 ? null : index;
 }
 
-Map<String, int> _knownDomainCounts(Iterable<String> knownAddresses) {
+Map<String, Set<String>> _addressesByDomain(Iterable<String> knownAddresses) {
   final addressesByDomain = <String, Set<String>>{};
   for (final address in knownAddresses) {
     final normalizedAddress = normalizedAddressValue(address);
@@ -183,10 +208,7 @@ Map<String, int> _knownDomainCounts(Iterable<String> knownAddresses) {
     }
     (addressesByDomain[domain] ??= <String>{}).add(normalizedAddress);
   }
-  return {
-    for (final entry in addressesByDomain.entries)
-      entry.key: entry.value.length,
-  };
+  return addressesByDomain;
 }
 
 String? _normalizedAutocompleteDomain(String? raw) {

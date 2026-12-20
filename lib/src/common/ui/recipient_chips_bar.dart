@@ -1107,6 +1107,8 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
 
     _ownNormalizedJid = _normalizeAddress(widget.selfJid);
     final pools = _computeSuggestionPools();
+    late final addresses = AddressAutocompleteIndex(pools.addresses);
+    late final contacts = pools.availableChats.recipientSuggestionContacts();
     _availableAutocompleteChats = pools.availableChats;
     _deliverySuggestions = pools.deliverySuggestions;
     _optionsBuilders = {
@@ -1118,7 +1120,8 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                 raw,
                 pools.availableChats,
                 pools.domains,
-                pools.addresses,
+                addresses,
+                contacts,
                 primaryDomain: domain,
                 excludedKeys: _excludedSuggestionKeys(),
               )
@@ -1178,36 +1181,6 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
         },
         ...widget.suggestionDomains,
       };
-      void addDomainFrom(String? address) {
-        if (_isRoomNick(address)) return;
-        if (_isExcludedMucServiceAddress(address)) return;
-        if (_isOwnAddress(address)) return;
-        if (_isWelcomeThreadAddress(address)) return;
-        final normalized = _normalizeAddress(address);
-        if (normalized != null && hiddenAddresses.contains(normalized)) return;
-        final domain = _extractDomain(address);
-        if (domain != null) {
-          domains.add(domain);
-        }
-      }
-
-      for (final suggestion in widget.suggestionAddresses) {
-        addDomainFrom(suggestion);
-      }
-      for (final suggestion in widget.databaseSuggestionAddresses) {
-        addDomainFrom(suggestion);
-      }
-      for (final chat in availableChats) {
-        for (final address in chat.identityAddresses) {
-          addDomainFrom(address);
-        }
-      }
-      for (final recipient in recipients) {
-        for (final address in recipient.target.identityAddresses) {
-          addDomainFrom(address);
-        }
-      }
-
       final addresses = <String>{};
       void addAddress(String? raw) {
         final value = raw?.trim();
@@ -1218,6 +1191,8 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
         if (_isWelcomeThreadAddress(value)) return;
         final normalized = _normalizeAddress(value);
         if (normalized != null && hiddenAddresses.contains(normalized)) return;
+        final domain = _extractDomain(value);
+        if (domain != null) domains.add(domain);
         if (_acceptsAddressSuggestion(value)) {
           addresses.add(value);
         }
@@ -1887,12 +1862,11 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     String raw,
     List<Chat> candidates,
     Set<String> knownDomains,
-    Set<String> knownAddresses, {
+    AddressAutocompleteIndex addresses,
+    List<Contact> targets, {
     required String primaryDomain,
     required Set<String> excludedKeys,
   }) {
-    final targets = candidates.recipientSuggestionContacts();
-
     final trimmed = raw.trim();
     final query = trimmed.toLowerCase();
     final results = <Contact>[];
@@ -1940,10 +1914,9 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       }
     }
 
-    for (final address in addressAutocompleteSuggestions(
+    for (final address in addresses.suggestions(
       input: trimmed,
       knownDomains: knownDomains,
-      knownAddresses: knownAddresses,
       excludedAddresses: excludedKeys,
       primaryDomain: primaryDomain,
       requireEmailAddress:
