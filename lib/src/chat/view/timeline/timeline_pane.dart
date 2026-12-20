@@ -202,9 +202,6 @@ class _ChatMainTimelineList extends StatelessWidget {
     required this.multiSelectActive,
     required this.selectedMessageId,
     required this.canTogglePins,
-    required this.availabilityActorId,
-    required this.availabilityShareOwnersById,
-    required this.availabilityCoordinator,
     required this.normalizedXmppSelfJid,
     required this.normalizedEmailSelfJid,
     required this.personalCalendarAvailable,
@@ -283,9 +280,6 @@ class _ChatMainTimelineList extends StatelessWidget {
   final bool multiSelectActive;
   final String? selectedMessageId;
   final bool canTogglePins;
-  final String? availabilityActorId;
-  final Map<String, String> availabilityShareOwnersById;
-  final CalendarAvailabilityShareCoordinator? availabilityCoordinator;
   final String? normalizedXmppSelfJid;
   final String? normalizedEmailSelfJid;
   final bool personalCalendarAvailable;
@@ -383,9 +377,6 @@ class _ChatMainTimelineList extends StatelessWidget {
     required String messageText,
     required bool self,
     required bool isError,
-    required bool isInviteMessage,
-    required bool isInviteRevocationMessage,
-    required bool inviteRevoked,
     required bool isEmailMessage,
     required bool isEmailChat,
     required bool isSingleSelection,
@@ -393,9 +384,6 @@ class _ChatMainTimelineList extends StatelessWidget {
     required bool attachmentsBlockedForChat,
     required bool showCompactReactions,
     required bool showRecipientCutout,
-    required String? availabilityActorId,
-    required Map<String, String> availabilityShareOwnersById,
-    required CalendarAvailabilityShareCoordinator? availabilityCoordinator,
     required String? normalizedXmppSelfJid,
     required String? normalizedEmailSelfJid,
     required bool personalCalendarAvailable,
@@ -521,9 +509,6 @@ class _ChatMainTimelineList extends StatelessWidget {
                 multiSelectActive: multiSelectActive,
                 selectedMessageId: selectedMessageId,
                 canTogglePins: canTogglePins,
-                availabilityActorId: availabilityActorId,
-                availabilityShareOwnersById: availabilityShareOwnersById,
-                availabilityCoordinator: availabilityCoordinator,
                 normalizedXmppSelfJid: normalizedXmppSelfJid,
                 normalizedEmailSelfJid: normalizedEmailSelfJid,
                 personalCalendarAvailable: personalCalendarAvailable,

@@ -201,7 +201,6 @@ const List<BlocklistEntry> _emptyBlocklistEntries = <BlocklistEntry>[];
 const int _chatBaseActionCount = 3;
 const String _composerShareSeparator = '\n\n';
 const String _emptyText = '';
-const List<InlineSpan> _emptyInlineSpans = <InlineSpan>[];
 const _bubbleFocusCurve = Curves.easeOutCubic;
 
 String _emailOriginalContentKeyForMessage(Message message) {
@@ -1986,7 +1985,6 @@ class _ChatState extends State<_ChatSession> {
     required CalendarAvailabilityShare share,
     required bool chatCalendarAvailable,
     required T Function<T>() locate,
-    String? requesterJid,
     String? ownerLabel,
     String? chatLabel,
   }) async {
@@ -2785,367 +2783,6 @@ class _ChatState extends State<_ChatSession> {
     return l10n.commonUnknownLabel;
   }
 
-  void _appendErrorBubbleContent({
-    required BuildContext context,
-    required bool showErrorLabel,
-    required Object bubbleContentKey,
-    required String messageText,
-    required Color textColor,
-    required TextStyle baseTextStyle,
-    required TextStyle linkStyle,
-    required List<InlineSpan> messageDetails,
-    required Map<int, double> detailOpticalOffsetFactors,
-    required List<Widget> bubbleTextChildren,
-  }) {
-    bubbleTextChildren.addAll([
-      if (showErrorLabel)
-        Text(
-          context.l10n.chatErrorLabel,
-          style: context.textTheme.destructiveAction,
-        ),
-      _ParsedMessageBody(
-        contentKey: bubbleContentKey,
-        text: messageText,
-        baseStyle: baseTextStyle,
-        linkStyle: linkStyle,
-        details: messageDetails,
-        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-        onLinkTap: _handleLinkTap,
-        onLinkLongPress: _handleLinkTap,
-      ),
-    ]);
-  }
-
-  void _appendInviteBubbleContent({
-    required BuildContext context,
-    required ChatTimelineMessageItem timelineMessageItem,
-    required bool alignRight,
-    required Message messageModel,
-    required String? selfXmppJid,
-    required Object bubbleContentKey,
-    required TextStyle baseTextStyle,
-    required List<InlineSpan> messageDetails,
-    required Map<int, double> detailOpticalOffsetFactors,
-    required List<Widget> bubbleTextChildren,
-    required _MessageBubbleExtraAdder addExtra,
-  }) {
-    final inviteActionFallbackLabel =
-        context.l10n.chatInviteActionFallbackLabel;
-    final inviteLabel = timelineMessageItem.inviteLabel;
-    final inviteActionLabel =
-        timelineMessageItem.inviteActionLabel.trim().isNotEmpty
-        ? timelineMessageItem.inviteActionLabel
-        : inviteActionFallbackLabel;
-    final inviteRoomName = timelineMessageItem.inviteRoomName?.trim() ?? '';
-    final inviteRoom = timelineMessageItem.inviteRoom?.trim() ?? '';
-    final inviteActionEnabled = timelineMessageItem.inviteJoinActionEnabled;
-    final inviteCardLabel =
-        timelineMessageItem.inviteAccepted || timelineMessageItem.inviteRevoked
-        ? inviteLabel
-        : inviteRoomName.isNotEmpty
-        ? inviteRoomName
-        : inviteRoom.isNotEmpty
-        ? inviteRoom
-        : inviteLabel;
-    final inviteCardDetail =
-        timelineMessageItem.inviteAccepted || timelineMessageItem.inviteRevoked
-        ? inviteRoomName.isNotEmpty
-              ? inviteRoomName
-              : inviteRoom
-        : inviteRoom.isNotEmpty
-        ? inviteRoom
-        : inviteLabel;
-    final inviteCardShape = _attachmentSurfaceShape(
-      context: context,
-      alignRight: alignRight,
-      chainedPrevious: bubbleTextChildren.isNotEmpty,
-      chainedNext: false,
-    );
-    if (!timelineMessageItem.inviteAccepted &&
-        !timelineMessageItem.inviteRevoked) {
-      bubbleTextChildren.add(
-        DynamicInlineText(
-          key: ValueKey<Object>(bubbleContentKey),
-          text: TextSpan(text: inviteLabel, style: baseTextStyle),
-          details: messageDetails,
-          detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-          onLinkTap: _handleLinkTap,
-          onLinkLongPress: _handleLinkTap,
-        ),
-      );
-    }
-    addExtra(
-      _InviteAttachmentCard(
-        shape: inviteCardShape,
-        enabled: inviteActionEnabled,
-        accepted: timelineMessageItem.inviteAccepted,
-        revoked: timelineMessageItem.inviteRevoked,
-        label: inviteCardLabel,
-        detailLabel: inviteCardDetail,
-        actionLabel: inviteActionLabel,
-        onPressed: () => _handleInviteTap(messageModel, selfJid: selfXmppJid),
-      ),
-      shape: inviteCardShape,
-      spacing: context.spacing.s,
-    );
-  }
-
-  void _appendAttachmentBubbleExtras({
-    required BuildContext context,
-    required List<String> attachmentIds,
-    required bool hasBubbleAnchor,
-    required bool chainsFromPreviousMessage,
-    required bool chainsIntoNextMessage,
-    required bool isSelfBubble,
-    required bool alignRight,
-    required bool isEmailChat,
-    required bool attachmentsBlockedForChat,
-    required String? renderedMeetingAttachmentId,
-    required String sourceText,
-    required Message messageModel,
-    required ChatState state,
-    required Object bubbleContentKey,
-    required List<InlineSpan> surfaceDetails,
-    required Map<int, double> detailOpticalOffsetFactors,
-    required _MessageBubbleExtraAdder addExtra,
-    Map<String, Message>? attachmentSources,
-  }) {
-    final settings = context.watch<SettingsCubit>().state;
-    final locate = context.read;
-    final visibleAttachmentIds = renderedMeetingAttachmentId == null
-        ? attachmentIds
-        : attachmentIds
-              .where(
-                (attachmentId) => attachmentId != renderedMeetingAttachmentId,
-              )
-              .toList(growable: false);
-    for (var index = 0; index < visibleAttachmentIds.length; index += 1) {
-      final attachmentId = visibleAttachmentIds[index];
-      final attachmentMessage = attachmentSources == null
-          ? messageModel
-          : attachmentSources[attachmentId]!;
-      final downloadResolution = resolveAttachmentDownloadResolution(
-        message: attachmentMessage,
-        metadataId: attachmentId,
-        chat: state.chat,
-        isEmailChat: isEmailChat,
-      );
-      final metadata = _metadataFor(state: state, metadataId: attachmentId);
-      final chat = state.chat;
-      final restriction = attachmentDownloadRestriction(
-        chat,
-        attachmentMessage,
-        blocked: downloadResolution == AttachmentDownloadResolution.attachment
-            ? attachmentsBlockedForChat
-            : context.select<BlocklistCubit?, bool?>(
-                (bloc) =>
-                    bloc?.state.blocksEmailContent(chat, attachmentMessage),
-              ),
-        l10n: context.l10n,
-      );
-      final needsImagePermission =
-          downloadResolution.needsEmailImagePermission(metadata) &&
-          !isSelfBubble &&
-          !_emailRemoteContentAllowed(state, settings) &&
-          !_loadedEmailImageMessageIds.contains(attachmentMessage.stanzaID);
-      final allowAttachment = restriction == null && !needsImagePermission;
-      final downloadDelegate = AttachmentDownloadDelegate(() async {
-        if (locate<ChatBloc>().state.chat?.chatId != attachmentMessage.chatId) {
-          return false;
-        }
-        if (downloadResolution.usesFullEmailDownload) {
-          return locate<ChatBloc>().downloadFullEmailMessage(attachmentMessage);
-        }
-        return locate<ChatBloc>().downloadInboundAttachment(
-          metadataId: attachmentId,
-          messageId: attachmentMessage.stanzaID,
-          chatId: attachmentMessage.chatId,
-        );
-      });
-      final metadataReloadDelegate = AttachmentMetadataReloadDelegate(
-        () => context.read<ChatBloc>().reloadFileMetadata(attachmentId),
-      );
-      final hasAttachmentAbove =
-          index > 0 ||
-          renderedMeetingAttachmentId != null ||
-          hasBubbleAnchor ||
-          chainsFromPreviousMessage;
-      final hasAttachmentBelow =
-          index < visibleAttachmentIds.length - 1 ||
-          (chainsIntoNextMessage && index == visibleAttachmentIds.length - 1);
-      final attachmentShape = _attachmentSurfaceShape(
-        context: context,
-        alignRight: alignRight,
-        chainedPrevious: hasAttachmentAbove,
-        chainedNext: hasAttachmentBelow,
-      );
-      final attachmentDetails = index == visibleAttachmentIds.length - 1
-          ? surfaceDetails
-          : const <InlineSpan>[];
-      final attachmentPreview = ChatAttachmentPreview(
-        key: ValueKey<String>(
-          '$bubbleContentKey-attachment-preview-$attachmentId',
-        ),
-        metadata: metadata,
-        metadataPending: _metadataPending(
-          state: state,
-          metadataId: attachmentId,
-        ),
-        allowed: allowAttachment,
-        downloadDelegate: downloadDelegate,
-        metadataReloadDelegate: metadataReloadDelegate,
-        restrictionReason: restriction,
-        imagePermission: restriction == null && needsImagePermission
-            ? AttachmentImagePermission(
-                onShowOnce: () =>
-                    _handleEmailImagesApproved(attachmentMessage.stanzaID),
-                onAlwaysShow:
-                    metadata?.canRememberRemoteImagePermission == true &&
-                        chat?.canRememberEmailImagesFor(attachmentMessage) ==
-                            true
-                    ? () => locate<ChatBloc>().allowSenderImages(
-                        attachmentMessage,
-                      )
-                    : null,
-              )
-            : null,
-        surfaceShape: attachmentShape,
-        messageDetails: attachmentDetails,
-        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-      );
-      final meetingSourceMessageId = messageModel.stanzaID;
-      addExtra(
-        attachmentSources == null &&
-                messageModel.deltaAccountId != null &&
-                metadata?.hasDeclaredMimeType('text/calendar') == true
-            ? MeetingSourceMessageCard(
-                chatId: messageModel.chatId,
-                deltaAccountId: messageModel.deltaAccountId!,
-                sourceMessageId: meetingSourceMessageId,
-                attachmentId: attachmentId,
-                actionsEnabled: !widget.readOnly,
-                sourceText: sourceText,
-                onOpen: (meeting) => showMeetingDetailsPage(
-                  context,
-                  meeting: meeting,
-                  openedFromChat: true,
-                ),
-                fallback: attachmentPreview,
-                messageFooter: attachmentDetails.isEmpty
-                    ? null
-                    : ChatInlineDetails(
-                        details: attachmentDetails,
-                        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-                      ),
-              )
-            : attachmentPreview,
-        shape: attachmentShape,
-        spacing: context.spacing.s,
-        key: ValueKey<String>(
-          '$bubbleContentKey-attachment-extra-$attachmentId',
-        ),
-      );
-    }
-  }
-
-  bool _emailRemoteContentAllowed(ChatState state, SettingsState settings) =>
-      state.chat?.allowsEmailRemoteImages(
-        globalEnabled: settings.autoLoadEmailImages,
-      ) ==
-      true;
-
-  EmailActionButtonRow? _emailActionButtonRow({
-    required VoidCallback? onLoadImages,
-    required Future<bool> Function()? onAlwaysLoadImages,
-    required EmailOriginalContentAction originalContentAction,
-    required Future<void> Function()? onViewOriginal,
-  }) {
-    if (onLoadImages == null &&
-        onAlwaysLoadImages == null &&
-        !originalContentAction.isVisible) {
-      return null;
-    }
-    return EmailActionButtonRow(
-      onLoadImages: onLoadImages,
-      onAlwaysLoadImages: onAlwaysLoadImages,
-      originalContentAction: originalContentAction,
-      onViewOriginal: onViewOriginal,
-    );
-  }
-
-  void _appendEmailActionButtonRow({
-    required List<Widget> bubbleTextChildren,
-    required EdgeInsets padding,
-    required VoidCallback? onLoadImages,
-    required Future<bool> Function()? onAlwaysLoadImages,
-    required EmailOriginalContentAction originalContentAction,
-    required Future<void> Function()? onViewOriginal,
-  }) {
-    final actionRow = _emailActionButtonRow(
-      onLoadImages: onLoadImages,
-      onAlwaysLoadImages: onAlwaysLoadImages,
-      originalContentAction: originalContentAction,
-      onViewOriginal: onViewOriginal,
-    );
-    if (actionRow == null) {
-      return;
-    }
-    bubbleTextChildren.add(Padding(padding: padding, child: actionRow));
-  }
-
-  void _appendCollapsedEmailPreviewBubbleContent({
-    required BuildContext context,
-    required String collapsedEmailPreviewText,
-    required TextStyle linkStyle,
-    required TextStyle baseTextStyle,
-    required List<InlineSpan> messageDetails,
-    required Map<int, double> detailOpticalOffsetFactors,
-    required List<Widget> bubbleTextChildren,
-    String? quotedTextHtml,
-    VoidCallback? onViewFullEmail,
-  }) {
-    final footer = messageDetails.isEmpty
-        ? null
-        : ChatInlineDetails(
-            details: messageDetails,
-            detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-          );
-    bubbleTextChildren.add(
-      ChatMessageFooterColumn(
-        spacing: context.spacing.xs,
-        footer: quotedTextHtml == null ? footer : null,
-        children: [
-          Text(
-            collapsedEmailPreviewText,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: baseTextStyle,
-          ),
-          if (onViewFullEmail != null)
-            AxiButton.ghost(
-              size: AxiButtonSize.sm,
-              foregroundColor: linkStyle.color,
-              onPressed: onViewFullEmail,
-              child: Text(context.l10n.chatEmailWebViewTipTitle),
-            ),
-          if (quotedTextHtml != null)
-            _MessageHtmlBody(
-              html: quotedTextHtml,
-              exceededBudget: false,
-              textStyle: baseTextStyle,
-              textColor: baseTextStyle.color ?? context.colorScheme.foreground,
-              linkColor: linkStyle.color ?? context.colorScheme.primary,
-              shouldLoadImages: false,
-              collapseQuotes: true,
-              showQuoteControlsOnly: true,
-              onLinkTap: _handleLinkTap,
-            ),
-          if (quotedTextHtml != null) ?footer,
-        ],
-      ),
-    );
-  }
-
   void _appendInlineEmailHtmlBubbleContent({
     required BuildContext context,
     required bool isSelfBubble,
@@ -3288,7 +2925,6 @@ class _ChatState extends State<_ChatSession> {
           details: messageDetails,
           detailOpticalOffsetFactors: detailOpticalOffsetFactors,
           onLinkTap: _handleLinkTap,
-          onLinkLongPress: _handleLinkTap,
         ),
       );
     }
@@ -3309,27 +2945,35 @@ class _ChatState extends State<_ChatSession> {
         shouldLoadImages: shouldLoadImagesInWebView,
         baseFontSize: webViewBaseFontSize,
       );
-      _appendEmailActionButtonRow(
-        bubbleTextChildren: bubbleTextChildren,
-        padding: .only(bottom: context.spacing.xs),
-        onLoadImages: shouldShowLoadImagesButton ? onLoadRequested : null,
-        onAlwaysLoadImages:
-            shouldRenderHtmlBody &&
-                hasRemoteHtmlImages &&
-                canShow &&
-                !autoLoadEmailImages &&
-                chat?.canRememberEmailImagesFor(sourceMessage) == true
-            ? () {
-                final save = context.read<ChatBloc>().allowSenderImages(
-                  sourceMessage,
-                );
-                revealImages();
-                return save;
-              }
-            : null,
-        originalContentAction: originalContentAction,
-        onViewOriginal: onViewOriginal,
-      );
+      final onLoadImages = shouldShowLoadImagesButton ? onLoadRequested : null;
+      final onAlwaysLoadImages =
+          hasRemoteHtmlImages &&
+              canShow &&
+              !autoLoadEmailImages &&
+              chat?.canRememberEmailImagesFor(sourceMessage) == true
+          ? () {
+              final save = context.read<ChatBloc>().allowSenderImages(
+                sourceMessage,
+              );
+              revealImages();
+              return save;
+            }
+          : null;
+      if (onLoadImages != null ||
+          onAlwaysLoadImages != null ||
+          originalContentAction.isVisible) {
+        bubbleTextChildren.add(
+          Padding(
+            padding: .only(bottom: context.spacing.xs),
+            child: EmailActionButtonRow(
+              onLoadImages: onLoadImages,
+              onAlwaysLoadImages: onAlwaysLoadImages,
+              originalContentAction: originalContentAction,
+              onViewOriginal: onViewOriginal,
+            ),
+          ),
+        );
+      }
       final footer = messageDetails.isEmpty
           ? null
           : ChatInlineDetails(
@@ -3503,19 +3147,18 @@ class _ChatState extends State<_ChatSession> {
           bubbleTextChildren: bubbleTextChildren,
         );
       } else {
-        _appendTextBodyBubbleContent(
-          context: context,
-          bubbleContentKey:
+        final body = _MessageTextBody(
+          contentKey:
               '${bubbleContentKey}_email_block_${block.sourceMessageId}',
-          displayMessageText: displayMessageText,
-          trimmedDisplayMessageText: displayMessageText.trim(),
-          quotedPreparedHtml: collapsibleBody?.quotedTextHtml,
-          baseTextStyle: baseTextStyle,
+          text: displayMessageText,
+          quotedTextHtml: collapsibleBody?.quotedTextHtml,
+          baseStyle: baseTextStyle,
           linkStyle: linkStyle,
-          messageDetails: blockDetails,
+          details: blockDetails,
           detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-          bubbleTextChildren: bubbleTextChildren,
+          onLinkTap: _handleLinkTap,
         );
+        if (body.hasContent) bubbleTextChildren.add(body);
       }
     }
     if (showQuoteToggle) {
@@ -3529,267 +3172,6 @@ class _ChatState extends State<_ChatSession> {
         ),
       );
     }
-  }
-
-  void _appendTextBodyBubbleContent({
-    required BuildContext context,
-    required Object bubbleContentKey,
-    required String displayMessageText,
-    required String trimmedDisplayMessageText,
-    required TextStyle baseTextStyle,
-    required TextStyle linkStyle,
-    required List<InlineSpan> messageDetails,
-    required Map<int, double> detailOpticalOffsetFactors,
-    required List<Widget> bubbleTextChildren,
-    String? quotedPreparedHtml,
-  }) {
-    if (quotedPreparedHtml != null) {
-      bubbleTextChildren.add(
-        _MessageHtmlBody(
-          key: ValueKey<Object>(bubbleContentKey),
-          footer: messageDetails.isEmpty
-              ? null
-              : ChatInlineDetails(
-                  details: messageDetails,
-                  detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-                ),
-          html: quotedPreparedHtml,
-          exceededBudget: false,
-          textStyle: baseTextStyle,
-          textColor: baseTextStyle.color ?? context.colorScheme.foreground,
-          linkColor: linkStyle.color ?? context.colorScheme.primary,
-          shouldLoadImages: false,
-          collapseQuotes: true,
-          onLinkTap: _handleLinkTap,
-        ),
-      );
-      return;
-    } else if (trimmedDisplayMessageText.isNotEmpty) {
-      bubbleTextChildren.add(
-        _ParsedMessageBody(
-          contentKey: bubbleContentKey,
-          text: displayMessageText,
-          baseStyle: baseTextStyle,
-          linkStyle: linkStyle,
-          details: messageDetails,
-          detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-          onLinkTap: _handleLinkTap,
-          onLinkLongPress: _handleLinkTap,
-        ),
-      );
-      return;
-    }
-    if (messageDetails.isEmpty) return;
-    bubbleTextChildren.add(
-      Padding(
-        padding: .only(top: context.spacing.xs),
-        child: ChatInlineDetails(
-          details: messageDetails,
-          detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-        ),
-      ),
-    );
-  }
-
-  ({bool hideFragmentText, bool hideAvailabilityText, bool hideTaskText})
-  _appendCalendarBubbleExtras({
-    required BuildContext context,
-    required chat_models.Chat? chatEntity,
-    required Message messageModel,
-    required RoomState? roomState,
-    required String trimmedRenderedText,
-    required String? availabilityActorId,
-    required Map<String, String> availabilityShareOwnersById,
-    required CalendarAvailabilityShareCoordinator? availabilityCoordinator,
-    required String? normalizedXmppSelfJid,
-    required String? normalizedEmailSelfJid,
-    required bool personalCalendarAvailable,
-    required bool chatCalendarAvailable,
-    required bool meetingActionsEnabled,
-    required CalendarTask? calendarTaskIcs,
-    required CalendarFragment? displayFragment,
-    required CalendarAvailabilityMessage? availabilityMessage,
-    required bool isSelfBubble,
-    required TextStyle surfaceDetailStyle,
-    required List<InlineSpan> surfaceDetails,
-    required _MessageBubbleExtraAdder addExtra,
-  }) {
-    final meetingSourceMessageId = messageModel.stanzaID;
-    final meetingSourceAttachmentId = messageModel.fileMetadataID;
-    final meetingDeltaAccountId = messageModel.deltaAccountId;
-    final attachment = messageModel.calendarTaskIcsMessage;
-    final previewTask = attachment?.previewTask ?? calendarTaskIcs;
-    final taskShareText = calendarTaskIcs?.toShareText(context.l10n).trim();
-    final fragmentFallbackText = displayFragment == null
-        ? null
-        : CalendarFragmentFormatter(
-            context.l10n,
-          ).describe(displayFragment).trim();
-    final hideFragmentText =
-        fragmentFallbackText != null &&
-        fragmentFallbackText.isNotEmpty &&
-        fragmentFallbackText == trimmedRenderedText;
-    final hideAvailabilityText =
-        availabilityMessage != null && messageModel.error.isNone;
-    final hideTaskText =
-        taskShareText != null && taskShareText == trimmedRenderedText;
-    final shareMetadataDetails = hideTaskText && previewTask != null
-        ? _calendarTaskShareMetadata(
-            previewTask.inDisplayTimeZone(context.displayTimeZone),
-            context.l10n,
-            surfaceDetailStyle,
-          )
-        : _emptyInlineSpans;
-    final fragmentFooterDetails = hideFragmentText
-        ? surfaceDetails
-        : _emptyInlineSpans;
-    final availabilityFooterDetails = hideAvailabilityText
-        ? surfaceDetails
-        : _emptyInlineSpans;
-    final taskFooterDetails = hideTaskText
-        ? <InlineSpan>[...surfaceDetails, ...shareMetadataDetails]
-        : _emptyInlineSpans;
-    CalendarAvailabilityShare? availabilityShare;
-    String? availabilityShareRequesterJid;
-
-    bool availabilityActorMatchesClaimedJid(String claimedJid) {
-      final currentActor = availabilityActorId;
-      if (currentActor == null) {
-        return false;
-      }
-      if (messageModel.effectiveSenderRealJid != null ||
-          messageModel.isMucOccupantSender) {
-        return messageModel.senderMatchesClaimedJid(claimedJid);
-      }
-      return sameBareAddress(currentActor, claimedJid);
-    }
-
-    final calendarMessageCardShape = ContinuousRectangleBorder(
-      borderRadius: BorderRadius.all(Radius.circular(context.spacing.m)),
-    );
-    if (availabilityMessage != null) {
-      availabilityMessage.map(
-        share: (value) {
-          final isOwner = availabilityActorMatchesClaimedJid(
-            value.share.overlay.owner,
-          );
-          availabilityShare = value.share;
-          availabilityShareRequesterJid = isOwner ? null : availabilityActorId;
-        },
-        request: (_) {},
-        response: (_) {},
-      );
-    }
-    if (availabilityMessage != null) {
-      addExtra(
-        Builder(
-          builder: (context) {
-            final resolvedShare = availabilityShare;
-            final resolvedOwnerLabel = _resolveAvailabilityOwnerLabel(
-              ownerJid: resolvedShare?.overlay.owner,
-              normalizedXmppSelfJid: normalizedXmppSelfJid,
-              normalizedEmailSelfJid: normalizedEmailSelfJid,
-              selfLabel: context.l10n.chatSenderYou,
-            );
-            final resolvedOnOpen = resolvedShare == null
-                ? null
-                : () => _openAvailabilityShareViewer(
-                    share: resolvedShare,
-                    requesterJid: availabilityShareRequesterJid,
-                    chatCalendarAvailable: chatCalendarAvailable,
-                    locate: context.read,
-                    ownerLabel: resolvedOwnerLabel,
-                    chatLabel: chatEntity?.localizedDisplayName(context.l10n),
-                  );
-            return CalendarAvailabilityMessageCard(
-              message: availabilityMessage,
-              footerDetails: availabilityFooterDetails,
-              onOpen: resolvedOnOpen,
-            );
-          },
-        ),
-        shape: calendarMessageCardShape,
-        spacing: context.spacing.s,
-      );
-    } else if (calendarTaskIcs != null && previewTask != null) {
-      final taskCard = CalendarFragmentCard(
-        fragment: CalendarFragment.task(task: previewTask),
-        footerDetails: taskFooterDetails,
-        onTap: () => _openCalendarTaskAttachment(
-          calendarTaskIcs,
-          previewTask: previewTask,
-          collection: attachment?.collection,
-        ),
-      );
-      addExtra(
-        meetingSourceAttachmentId == null || meetingDeltaAccountId == null
-            ? taskCard
-            : MeetingSourceMessageCard(
-                chatId: messageModel.chatId,
-                deltaAccountId: meetingDeltaAccountId,
-                sourceMessageId: meetingSourceMessageId,
-                attachmentId: meetingSourceAttachmentId,
-                actionsEnabled: meetingActionsEnabled,
-                sourceText: trimmedRenderedText,
-                onOpen: (meeting) => showMeetingDetailsPage(
-                  context,
-                  meeting: meeting,
-                  openedFromChat: true,
-                ),
-                fallback: taskCard,
-                messageFooter: taskFooterDetails.isEmpty
-                    ? null
-                    : ChatInlineDetails(details: taskFooterDetails),
-              ),
-        shape: calendarMessageCardShape,
-        spacing: context.spacing.s,
-      );
-    } else if (displayFragment != null) {
-      final fragmentCard = displayFragment.maybeMap(
-        criticalPath: (value) => ChatCalendarCriticalPathCard(
-          path: value.path,
-          tasks: value.tasks,
-          footerDetails: fragmentFooterDetails,
-          canAddToPersonal: personalCalendarAvailable,
-          canAddToChat: chatCalendarAvailable,
-          onCopyToPersonalCalendar: personalCalendarAvailable
-              ? _copyCriticalPathToPersonalCalendar
-              : null,
-        ),
-        orElse: () => CalendarFragmentCard(
-          fragment: displayFragment,
-          footerDetails: fragmentFooterDetails,
-        ),
-      );
-      addExtra(
-        meetingSourceAttachmentId == null || meetingDeltaAccountId == null
-            ? fragmentCard
-            : MeetingSourceMessageCard(
-                chatId: messageModel.chatId,
-                deltaAccountId: meetingDeltaAccountId,
-                sourceMessageId: meetingSourceMessageId,
-                attachmentId: meetingSourceAttachmentId,
-                actionsEnabled: meetingActionsEnabled,
-                sourceText: trimmedRenderedText,
-                onOpen: (meeting) => showMeetingDetailsPage(
-                  context,
-                  meeting: meeting,
-                  openedFromChat: true,
-                ),
-                fallback: fragmentCard,
-                messageFooter: fragmentFooterDetails.isEmpty
-                    ? null
-                    : ChatInlineDetails(details: fragmentFooterDetails),
-              ),
-        shape: calendarMessageCardShape,
-        spacing: context.spacing.s,
-      );
-    }
-    return (
-      hideFragmentText: hideFragmentText,
-      hideAvailabilityText: hideAvailabilityText,
-      hideTaskText: hideTaskText,
-    );
   }
 
   MeetingMessage? _meetingTimelineSource(
@@ -3850,14 +3232,10 @@ class _ChatState extends State<_ChatSession> {
     required bool isEmailMessage,
     required bool isSingleSelection,
     required bool isWelcomeChat,
-    required String? availabilityActorId,
-    required Map<String, String> availabilityShareOwnersById,
-    required CalendarAvailabilityShareCoordinator? availabilityCoordinator,
     required String? normalizedXmppSelfJid,
     required String? normalizedEmailSelfJid,
     required bool personalCalendarAvailable,
     required bool chatCalendarAvailable,
-    required bool meetingActionsEnabled,
     required Object bubbleContentKey,
     required Color bubbleColor,
     required Color textColor,
@@ -3876,9 +3254,6 @@ class _ChatState extends State<_ChatSession> {
   }) {
     final messageModel = timelineMessageItem.messageModel;
     final meetingEmail = timelineMessageItem.meetingEmail;
-    final displayFragment = timelineMessageItem.calendarFragment;
-    final calendarTaskIcs = timelineMessageItem.calendarTaskIcs;
-    final availabilityMessage = timelineMessageItem.availabilityMessage;
     final subjectText = timelineMessageItem.subjectLabel?.trim() ?? _emptyText;
     final showSubjectBanner =
         timelineMessageItem.showSubject &&
@@ -3962,36 +3337,92 @@ class _ChatState extends State<_ChatSession> {
               ? visibleSanitizedHtmlText!
               : displayMessageText)
         : displayMessageText;
-    final trimmedTextBubbleMessageText = textBubbleMessageText.trim();
-    final calendarExtras = meetingEmail == null
-        ? _appendCalendarBubbleExtras(
-            context: context,
-            chatEntity: state.chat,
-            messageModel: messageModel,
-            roomState: state.roomState,
-            trimmedRenderedText: trimmedRenderedText,
-            availabilityActorId: availabilityActorId,
-            availabilityShareOwnersById: availabilityShareOwnersById,
-            availabilityCoordinator: availabilityCoordinator,
-            normalizedXmppSelfJid: normalizedXmppSelfJid,
-            normalizedEmailSelfJid: normalizedEmailSelfJid,
-            personalCalendarAvailable: personalCalendarAvailable,
-            chatCalendarAvailable: chatCalendarAvailable,
-            meetingActionsEnabled: meetingActionsEnabled,
-            calendarTaskIcs: calendarTaskIcs,
-            displayFragment: displayFragment,
-            availabilityMessage: availabilityMessage,
-            isSelfBubble: isSelfBubble,
-            surfaceDetailStyle: surfaceDetailStyle,
-            surfaceDetails: surfaceDetails,
-            addExtra: addExtra,
-          )
-        : null;
+    final calendarItem = meetingEmail == null ? timelineMessageItem : null;
+    final task = calendarItem?.calendarTaskIcs;
+    final fragment = calendarItem?.calendarFragment;
+    final availability = calendarItem?.availabilityMessage;
+    final attachment = task == null
+        ? null
+        : messageModel.calendarTaskIcsMessage;
+    final previewTask = attachment?.previewTask ?? task;
+    final cardFragment = previewTask == null
+        ? fragment
+        : CalendarFragment.task(task: previewTask);
+    final fragmentText = fragment == null
+        ? null
+        : CalendarFragmentFormatter(context.l10n).describe(fragment).trim();
+    final hideFragmentText =
+        fragmentText != null &&
+        fragmentText.isNotEmpty &&
+        fragmentText == trimmedRenderedText;
+    final hideTaskText =
+        task?.toShareText(context.l10n).trim() == trimmedRenderedText;
+    final hideAvailabilityText =
+        availability != null && messageModel.error.isNone;
     final shouldRenderTextContent =
-        calendarExtras == null ||
-        !(calendarExtras.hideFragmentText ||
-            calendarExtras.hideAvailabilityText ||
-            calendarExtras.hideTaskText);
+        !hideFragmentText && !hideTaskText && !hideAvailabilityText;
+    Widget? calendarCard;
+    if (availability != null) {
+      calendarCard = Builder(
+        builder: (context) => CalendarAvailabilityMessageCard(
+          message: availability,
+          footerDetails: hideAvailabilityText ? surfaceDetails : const [],
+          onOpen: availability is CalendarAvailabilityShareMessage
+              ? () => _openAvailabilityShareViewer(
+                  share: availability.share,
+                  chatCalendarAvailable: chatCalendarAvailable,
+                  locate: context.read,
+                  ownerLabel: _resolveAvailabilityOwnerLabel(
+                    ownerJid: availability.share.overlay.owner,
+                    normalizedXmppSelfJid: normalizedXmppSelfJid,
+                    normalizedEmailSelfJid: normalizedEmailSelfJid,
+                    selfLabel: context.l10n.chatSenderYou,
+                  ),
+                  chatLabel: state.chat?.localizedDisplayName(context.l10n),
+                )
+              : null,
+        ),
+      );
+    } else if (cardFragment != null) {
+      calendarCard = _TimelineCalendarCard(
+        message: messageModel,
+        fragment: cardFragment,
+        sourceText: trimmedRenderedText,
+        actionsEnabled: !widget.readOnly,
+        footerDetails: hideTaskText && previewTask != null
+            ? [
+                ...surfaceDetails,
+                ..._calendarTaskShareMetadata(
+                  previewTask.inDisplayTimeZone(context.displayTimeZone),
+                  context.l10n,
+                  surfaceDetailStyle,
+                ),
+              ]
+            : hideFragmentText
+            ? surfaceDetails
+            : const [],
+        onTaskTap: task == null || previewTask == null
+            ? null
+            : () => _openCalendarTaskAttachment(
+                task,
+                previewTask: previewTask,
+                collection: attachment?.collection,
+              ),
+        canAddToChat: chatCalendarAvailable,
+        onCopyToPersonalCalendar: personalCalendarAvailable
+            ? _copyCriticalPathToPersonalCalendar
+            : null,
+      );
+    }
+    if (calendarCard != null) {
+      addExtra(
+        calendarCard,
+        shape: ContinuousRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(context.spacing.m)),
+        ),
+        spacing: context.spacing.s,
+      );
+    }
     final shouldRenderSelectedOriginalEmailHtmlBody =
         shouldRenderSelectedOriginalEmailHtmlBodyForTesting(
           isSingleSelection: isSingleSelection,
@@ -4012,8 +3443,8 @@ class _ChatState extends State<_ChatSession> {
               shouldRenderSelectedOriginalEmailHtmlBody,
           hasAttachments: attachmentIds.isNotEmpty,
         );
-    final fullEmailPreviewText = displayMessageText.trim().isNotEmpty
-        ? displayMessageText.trim()
+    final fullEmailPreviewText = trimmedDisplayMessageText.isNotEmpty
+        ? trimmedDisplayMessageText
         : (visibleSanitizedHtmlText?.trim() ?? _emptyText);
     final collapsedEmailPreviewText =
         ChatSubjectCodec.collapsedEmailPreviewText(fullEmailPreviewText);
@@ -4120,18 +3551,23 @@ class _ChatState extends State<_ChatSession> {
         emailBodyBlocks: groupedEmailBodyBlocks,
       );
     } else if (shouldCollapseEmailPreview) {
-      _appendCollapsedEmailPreviewBubbleContent(
-        context: context,
-        collapsedEmailPreviewText: collapsedEmailPreviewText,
-        quotedTextHtml: collapsibleBody?.quotedTextHtml,
-        onViewFullEmail: hasMeetingCard
-            ? () => _selectMessage(messageModel.stanzaID)
-            : null,
-        linkStyle: linkStyle,
-        baseTextStyle: baseTextStyle,
-        messageDetails: showQuoteToggle ? const [] : messageDetails,
-        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-        bubbleTextChildren: bubbleTextChildren,
+      bubbleTextChildren.add(
+        _CollapsedEmailPreview(
+          text: collapsedEmailPreviewText,
+          quotedTextHtml: collapsibleBody?.quotedTextHtml,
+          onViewFullEmail: hasMeetingCard
+              ? () => _selectMessage(messageModel.stanzaID)
+              : null,
+          onLinkTap: _handleLinkTap,
+          linkColor: linkStyle.color,
+          textStyle: baseTextStyle,
+          footer: showQuoteToggle || messageDetails.isEmpty
+              ? null
+              : ChatInlineDetails(
+                  details: messageDetails,
+                  detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+                ),
+        ),
       );
     } else if (usesInlineHtml) {
       final inlineEmailDerivation = emailDerivation;
@@ -4169,18 +3605,17 @@ class _ChatState extends State<_ChatSession> {
         );
       }
     } else if (shouldRenderTextContent && !showsAttachmentOnlySurface) {
-      _appendTextBodyBubbleContent(
-        context: context,
-        bubbleContentKey: bubbleContentKey,
-        displayMessageText: textBubbleMessageText,
-        trimmedDisplayMessageText: trimmedTextBubbleMessageText,
-        quotedPreparedHtml: collapsibleBody?.quotedTextHtml,
-        baseTextStyle: baseTextStyle,
+      final body = _MessageTextBody(
+        contentKey: bubbleContentKey,
+        text: textBubbleMessageText,
+        quotedTextHtml: collapsibleBody?.quotedTextHtml,
+        baseStyle: baseTextStyle,
         linkStyle: linkStyle,
-        messageDetails: showQuoteToggle ? const [] : messageDetails,
+        details: showQuoteToggle ? const [] : messageDetails,
         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-        bubbleTextChildren: bubbleTextChildren,
+        onLinkTap: _handleLinkTap,
       );
+      if (body.hasContent) bubbleTextChildren.add(body);
     }
     if (showQuoteToggle) {
       bubbleTextChildren.add(
@@ -4566,9 +4001,6 @@ class _ChatState extends State<_ChatSession> {
     required String messageText,
     required bool self,
     required bool isError,
-    required bool isInviteMessage,
-    required bool isInviteRevocationMessage,
-    required bool inviteRevoked,
     required bool isEmailMessage,
     required bool isEmailChat,
     required bool isSingleSelection,
@@ -4576,9 +4008,6 @@ class _ChatState extends State<_ChatSession> {
     required bool attachmentsBlockedForChat,
     required bool showCompactReactions,
     required bool showRecipientCutout,
-    required String? availabilityActorId,
-    required Map<String, String> availabilityShareOwnersById,
-    required CalendarAvailabilityShareCoordinator? availabilityCoordinator,
     required String? normalizedXmppSelfJid,
     required String? normalizedEmailSelfJid,
     required bool personalCalendarAvailable,
@@ -4597,11 +4026,8 @@ class _ChatState extends State<_ChatSession> {
     required bool chainsFromPreviousMessage,
     required bool chainsIntoNextMessage,
   }) {
-    final alignRight = context
-        .watch<SettingsCubit>()
-        .state
-        .messageAlignment
-        .alignsRight(isSelf: self);
+    final settings = context.watch<SettingsCubit>().state;
+    final alignRight = settings.messageAlignment.alignsRight(isSelf: self);
     final bubbleContentKey = detailId;
     final bubbleTextChildren = <Widget>[];
     final bubbleExtraChildren = <Widget>[];
@@ -4669,17 +4095,21 @@ class _ChatState extends State<_ChatSession> {
           ? messageText
           : (isEmailMessage ? MessageTransport.email : MessageTransport.xmpp)
                 .deliveryFailureText(l10n, messageModel.readableText);
-      _appendErrorBubbleContent(
-        context: context,
-        showErrorLabel: isError && deliveryExplanation == null,
-        bubbleContentKey: bubbleContentKey,
-        messageText: errorText,
-        textColor: textColor,
-        baseTextStyle: baseTextStyle,
-        linkStyle: linkStyle,
-        messageDetails: messageDetails,
-        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-        bubbleTextChildren: bubbleTextChildren,
+      if (isError && deliveryExplanation == null) {
+        bubbleTextChildren.add(
+          Text(l10n.chatErrorLabel, style: context.textTheme.destructiveAction),
+        );
+      }
+      bubbleTextChildren.add(
+        _ParsedMessageBody(
+          contentKey: bubbleContentKey,
+          text: errorText,
+          baseStyle: baseTextStyle,
+          linkStyle: linkStyle,
+          details: messageDetails,
+          detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+          onLinkTap: _handleLinkTap,
+        ),
       );
       final explanation =
           deliveryExplanation ??
@@ -4706,19 +4136,38 @@ class _ChatState extends State<_ChatSession> {
         bubbleTextChildren.add(_ChatEncryptionRecovery(message: messageModel));
       }
     } else if (meetingEmail == null &&
-        (isInviteMessage || isInviteRevocationMessage)) {
-      _appendInviteBubbleContent(
+        (timelineMessageItem.isInvite ||
+            timelineMessageItem.isInviteRevocation)) {
+      final shape = _attachmentSurfaceShape(
         context: context,
-        timelineMessageItem: timelineMessageItem,
         alignRight: alignRight,
-        messageModel: messageModel,
-        selfXmppJid: selfXmppJid,
-        bubbleContentKey: bubbleContentKey,
-        baseTextStyle: baseTextStyle,
-        messageDetails: messageDetails,
-        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-        bubbleTextChildren: bubbleTextChildren,
-        addExtra: addExtra,
+        chainedPrevious: bubbleTextChildren.isNotEmpty,
+        chainedNext: false,
+      );
+      if (!timelineMessageItem.inviteAccepted &&
+          !timelineMessageItem.inviteRevoked) {
+        bubbleTextChildren.add(
+          DynamicInlineText(
+            key: ValueKey<Object>(bubbleContentKey),
+            text: TextSpan(
+              text: timelineMessageItem.inviteLabel,
+              style: baseTextStyle,
+            ),
+            details: messageDetails,
+            detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+            onLinkTap: _handleLinkTap,
+            onLinkLongPress: _handleLinkTap,
+          ),
+        );
+      }
+      addExtra(
+        _InviteAttachmentCard(
+          invite: timelineMessageItem,
+          shape: shape,
+          onPressed: () => _handleInviteTap(messageModel, selfJid: selfXmppJid),
+        ),
+        shape: shape,
+        spacing: context.spacing.s,
       );
     } else {
       attachmentOwnsDetails = _appendRegularTimelineMessageBubbleContent(
@@ -4729,14 +4178,10 @@ class _ChatState extends State<_ChatSession> {
         isEmailMessage: isEmailMessage,
         isSingleSelection: isSingleSelection,
         isWelcomeChat: isWelcomeChat,
-        availabilityActorId: availabilityActorId,
-        availabilityShareOwnersById: availabilityShareOwnersById,
-        availabilityCoordinator: availabilityCoordinator,
         normalizedXmppSelfJid: normalizedXmppSelfJid,
         normalizedEmailSelfJid: normalizedEmailSelfJid,
         personalCalendarAvailable: personalCalendarAvailable,
         chatCalendarAvailable: chatCalendarAvailable,
-        meetingActionsEnabled: !widget.readOnly,
         bubbleContentKey: bubbleContentKey,
         bubbleColor: bubbleColor,
         textColor: textColor,
@@ -4808,42 +4253,78 @@ class _ChatState extends State<_ChatSession> {
       }
     }
     if (attachmentIds.isNotEmpty) {
-      final hasBubbleAnchor =
-          meetingEmail != null ||
-          hasBubbleText ||
-          showCompactReactions ||
-          showRecipientCutout;
-      _appendAttachmentBubbleExtras(
-        context: context,
-        attachmentIds: attachmentIds,
-        hasBubbleAnchor: hasBubbleAnchor,
-        chainsFromPreviousMessage: chainsFromPreviousMessage,
-        chainsIntoNextMessage: chainsIntoNextMessage,
-        isSelfBubble: self,
-        alignRight: alignRight,
-        isEmailChat: isEmailChat,
-        attachmentsBlockedForChat: attachmentsBlockedForChat,
-        renderedMeetingAttachmentId:
-            meetingEmail == null &&
-                (timelineMessageItem.calendarTaskIcs != null ||
-                    timelineMessageItem.calendarFragment != null)
-            ? messageModel.fileMetadataID
-            : null,
-        sourceText:
-            (isEmailMessage
-                    ? messageModel.emailBodyDisplayText(messageText)
-                    : messageText)
-                .trim(),
-        messageModel: messageModel,
-        state: state,
-        bubbleContentKey: bubbleContentKey,
-        surfaceDetails: meetingEmail == null && attachmentOwnsDetails
-            ? surfaceDetails
-            : const [],
-        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-        addExtra: addExtra,
-        attachmentSources: meetingEmail?.attachmentSources,
-      );
+      final renderedMeetingAttachmentId =
+          meetingEmail == null &&
+              (timelineMessageItem.calendarTaskIcs != null ||
+                  timelineMessageItem.calendarFragment != null)
+          ? messageModel.fileMetadataID
+          : null;
+      final visibleAttachmentIds = renderedMeetingAttachmentId == null
+          ? attachmentIds
+          : attachmentIds
+                .where((id) => id != renderedMeetingAttachmentId)
+                .toList(growable: false);
+      final sourceText =
+          (isEmailMessage
+                  ? messageModel.emailBodyDisplayText(messageText)
+                  : messageText)
+              .trim();
+      final allowRemoteImages =
+          self ||
+          state.chat?.allowsEmailRemoteImages(
+                globalEnabled: settings.autoLoadEmailImages,
+              ) ==
+              true;
+      for (final (index, attachmentId) in visibleAttachmentIds.indexed) {
+        final message = meetingEmail == null
+            ? messageModel
+            : meetingEmail.attachmentSources[attachmentId]!;
+        final last = index == visibleAttachmentIds.length - 1;
+        final shape = _attachmentSurfaceShape(
+          context: context,
+          alignRight: alignRight,
+          chainedPrevious:
+              index > 0 ||
+              renderedMeetingAttachmentId != null ||
+              meetingEmail != null ||
+              hasBubbleText ||
+              showCompactReactions ||
+              showRecipientCutout ||
+              chainsFromPreviousMessage,
+          chainedNext: !last || chainsIntoNextMessage,
+        );
+        addExtra(
+          _TimelineAttachment(
+            bubbleContentKey: bubbleContentKey,
+            attachmentId: attachmentId,
+            message: message,
+            chat: state.chat,
+            metadata: _metadataFor(state: state, metadataId: attachmentId),
+            metadataPending: _metadataPending(
+              state: state,
+              metadataId: attachmentId,
+            ),
+            isEmailChat: isEmailChat,
+            attachmentsBlockedForChat: attachmentsBlockedForChat,
+            imagesAllowed:
+                allowRemoteImages ||
+                _loadedEmailImageMessageIds.contains(message.stanzaID),
+            onShowImages: _handleEmailImagesApproved,
+            shape: shape,
+            details: last && meetingEmail == null && attachmentOwnsDetails
+                ? surfaceDetails
+                : const [],
+            detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+            meetingSourceText: meetingEmail == null ? sourceText : null,
+            actionsEnabled: !widget.readOnly,
+          ),
+          shape: shape,
+          spacing: context.spacing.s,
+          key: ValueKey<String>(
+            '$bubbleContentKey-attachment-extra-$attachmentId',
+          ),
+        );
+      }
     }
 
     return (
@@ -5652,8 +5133,6 @@ class _ChatState extends State<_ChatSession> {
       }
     }
   }
-
-  void _ensureRecipientBarHeightCleared() {}
 
   FileMetadataData? _metadataFor({
     required ChatState state,
@@ -9683,11 +9162,6 @@ class _ChatState extends State<_ChatSession> {
                 final myOccupant = state.roomState?.selfOccupant;
                 final selfNick = (myOccupant?.nick ?? chatEntity.myNickname)
                     ?.trim();
-                final availabilityActorId = isGroupChat
-                    ? state.roomState?.resolvedSelfJid(
-                        fallbackJid: currentUserId,
-                      )
-                    : currentUserId;
                 final roomBootstrapInProgress =
                     isGroupChat && _isRoomBootstrapInProgress(state);
                 final roomJoinFailureState = isGroupChat
@@ -9886,7 +9360,6 @@ class _ChatState extends State<_ChatSession> {
                   normalizedEmailSelfJid: normalizedEmailSelfJid,
                   resolvedEmailSelfJid: resolvedEmailSelfJid,
                   resolvedDirectChatDisplayName: resolvedDirectChatDisplayName,
-                  availabilityActorId: availabilityActorId,
                   accountJidForPins: currentUserId,
                   attachmentsBlockedForChat: attachmentsBlockedForChat,
                   searchFiltering: searchFiltering,

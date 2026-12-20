@@ -386,7 +386,6 @@ class _ChatScaffoldBody extends StatelessWidget {
     required this.normalizedEmailSelfJid,
     required this.resolvedEmailSelfJid,
     required this.resolvedDirectChatDisplayName,
-    required this.availabilityActorId,
     required this.accountJidForPins,
     required this.attachmentsBlockedForChat,
     required this.searchFiltering,
@@ -437,7 +436,6 @@ class _ChatScaffoldBody extends StatelessWidget {
   final String? normalizedEmailSelfJid;
   final String? resolvedEmailSelfJid;
   final String? resolvedDirectChatDisplayName;
-  final String? availabilityActorId;
   final String? accountJidForPins;
   final bool attachmentsBlockedForChat;
   final bool searchFiltering;
@@ -1088,20 +1086,14 @@ class _ChatScaffoldBody extends StatelessWidget {
                         : null,
                   );
                   bottomContent = const SizedBox.shrink();
-                } else if (owner._chatRoute.isSearch) {
-                  owner._ensureRecipientBarHeightCleared();
-                  bottomContent = const _ChatBottomSafeAreaSpacer();
-                } else if (chatEntity?.isAxiImServerAnnouncementThread ==
-                    true) {
-                  owner._ensureRecipientBarHeightCleared();
+                } else if (owner._chatRoute.isSearch ||
+                    chatEntity?.isAxiImServerAnnouncementThread == true) {
                   bottomContent = const _ChatBottomSafeAreaSpacer();
                 } else if (readOnly) {
-                  owner._ensureRecipientBarHeightCleared();
                   composerOverlayBanner = const _ReadOnlyComposerBanner();
                   bottomContent = const _ChatBottomSafeAreaSpacer();
                 } else if (isLinkedEmailChat &&
                     !state.emailChatSendingAvailable) {
-                  owner._ensureRecipientBarHeightCleared();
                   bottomContent = const _ChatBottomSafeAreaSpacer();
                   composerOverlayBanner = _LinkedEmailComposerBanner(
                     linkedAccountJid: chatEntity!.accountJid!,
@@ -1436,9 +1428,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                   shareContexts: shareContexts,
                   revokedInviteTokens: inviteLifecycle.revokedInviteTokens,
                   acceptedInviteTokens: inviteLifecycle.acceptedInviteTokens,
-                  availabilityCoordinator: availabilityCoordinator,
-                  availabilityShareOwnersById: availabilityShareOwnersById,
-                  availabilityActorId: availabilityActorId,
                   availableWidth: availableWidth,
                   inboundMessageRowMaxWidth: inboundMessageRowMaxWidth,
                   outboundMessageRowMaxWidth: outboundMessageRowMaxWidth,

@@ -44,6 +44,127 @@ class _MessageSubjectBanner extends StatelessWidget {
   }
 }
 
+class _CollapsedEmailPreview extends StatelessWidget {
+  const _CollapsedEmailPreview({
+    required this.text,
+    required this.textStyle,
+    required this.linkColor,
+    required this.onLinkTap,
+    this.quotedTextHtml,
+    this.onViewFullEmail,
+    this.footer,
+  });
+
+  final String text;
+  final TextStyle textStyle;
+  final Color? linkColor;
+  final ValueChanged<String> onLinkTap;
+  final String? quotedTextHtml;
+  final VoidCallback? onViewFullEmail;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    return ChatMessageFooterColumn(
+      spacing: context.spacing.xs,
+      footer: quotedTextHtml == null ? footer : null,
+      children: [
+        Text(
+          text,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: textStyle,
+        ),
+        if (onViewFullEmail != null)
+          AxiButton.ghost(
+            size: AxiButtonSize.sm,
+            foregroundColor: linkColor,
+            onPressed: onViewFullEmail,
+            child: Text(context.l10n.chatEmailWebViewTipTitle),
+          ),
+        if (quotedTextHtml case final html?) ...[
+          _MessageHtmlBody(
+            html: html,
+            exceededBudget: false,
+            textStyle: textStyle,
+            textColor: textStyle.color ?? context.colorScheme.foreground,
+            linkColor: linkColor ?? context.colorScheme.primary,
+            shouldLoadImages: false,
+            collapseQuotes: true,
+            showQuoteControlsOnly: true,
+            onLinkTap: onLinkTap,
+          ),
+          ?footer,
+        ],
+      ],
+    );
+  }
+}
+
+class _MessageTextBody extends StatelessWidget {
+  _MessageTextBody({
+    required this.contentKey,
+    required String text,
+    required this.quotedTextHtml,
+    required this.baseStyle,
+    required this.linkStyle,
+    required this.details,
+    required this.detailOpticalOffsetFactors,
+    required this.onLinkTap,
+  }) : text = quotedTextHtml == null && text.trim().isNotEmpty ? text : null;
+
+  final Object contentKey;
+  final String? text;
+  final String? quotedTextHtml;
+  final TextStyle baseStyle;
+  final TextStyle linkStyle;
+  final List<InlineSpan> details;
+  final Map<int, double> detailOpticalOffsetFactors;
+  final ValueChanged<String> onLinkTap;
+
+  bool get hasContent =>
+      quotedTextHtml != null || text != null || details.isNotEmpty;
+
+  @override
+  Widget build(BuildContext context) {
+    if (text case final body?) {
+      return _ParsedMessageBody(
+        contentKey: contentKey,
+        text: body,
+        baseStyle: baseStyle,
+        linkStyle: linkStyle,
+        details: details,
+        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+        onLinkTap: onLinkTap,
+      );
+    }
+    final footer = details.isEmpty
+        ? null
+        : ChatInlineDetails(
+            details: details,
+            detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+          );
+    if (quotedTextHtml case final html?) {
+      return _MessageHtmlBody(
+        key: ValueKey<Object>(contentKey),
+        footer: footer,
+        html: html,
+        exceededBudget: false,
+        textStyle: baseStyle,
+        textColor: baseStyle.color ?? context.colorScheme.foreground,
+        linkColor: linkStyle.color ?? context.colorScheme.primary,
+        shouldLoadImages: false,
+        collapseQuotes: true,
+        onLinkTap: onLinkTap,
+      );
+    }
+    return Padding(
+      padding: .only(top: context.spacing.xs),
+      child: footer,
+    );
+  }
+}
+
 class _ParsedMessageBody extends StatefulWidget {
   const _ParsedMessageBody({
     required this.text,
@@ -52,7 +173,6 @@ class _ParsedMessageBody extends StatefulWidget {
     required this.details,
     required this.onLinkTap,
     this.detailOpticalOffsetFactors = const <int, double>{},
-    this.onLinkLongPress,
     this.contentKey,
   });
 
@@ -62,7 +182,6 @@ class _ParsedMessageBody extends StatefulWidget {
   final List<InlineSpan> details;
   final Map<int, double> detailOpticalOffsetFactors;
   final ValueChanged<String> onLinkTap;
-  final ValueChanged<String>? onLinkLongPress;
   final Object? contentKey;
 
   @override
@@ -106,11 +225,6 @@ class _ParsedMessageBodyState extends State<_ParsedMessageBody> {
   Widget build(BuildContext context) {
     void handleLinkTap(String url) => widget.onLinkTap(url);
 
-    void handleLinkLongPress(String url) {
-      final linkLongPress = widget.onLinkLongPress ?? widget.onLinkTap;
-      linkLongPress(url);
-    }
-
     final textKey = widget.contentKey == null
         ? null
         : ValueKey(widget.contentKey);
@@ -123,7 +237,7 @@ class _ParsedMessageBodyState extends State<_ParsedMessageBody> {
         detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
         links: _parsed.links,
         onLinkTap: handleLinkTap,
-        onLinkLongPress: handleLinkLongPress,
+        onLinkLongPress: handleLinkTap,
       ),
     );
   }
@@ -508,7 +622,6 @@ class _EmailQuoteTextExtension extends html_widget.HtmlExtension {
         linkStyle: linkStyle,
         details: const [],
         onLinkTap: onLinkTap,
-        onLinkLongPress: onLinkTap,
       ),
     );
   }

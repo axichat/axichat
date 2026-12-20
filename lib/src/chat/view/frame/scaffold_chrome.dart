@@ -229,7 +229,6 @@ class _ChatScaffoldLayout extends StatelessWidget {
     required this.normalizedEmailSelfJid,
     required this.resolvedEmailSelfJid,
     required this.resolvedDirectChatDisplayName,
-    required this.availabilityActorId,
     required this.accountJidForPins,
     required this.attachmentsBlockedForChat,
     required this.searchFiltering,
@@ -289,7 +288,6 @@ class _ChatScaffoldLayout extends StatelessWidget {
   final String? normalizedEmailSelfJid;
   final String? resolvedEmailSelfJid;
   final String? resolvedDirectChatDisplayName;
-  final String? availabilityActorId;
   final String? accountJidForPins;
   final bool attachmentsBlockedForChat;
   final bool searchFiltering;
@@ -551,7 +549,6 @@ class _ChatScaffoldLayout extends StatelessWidget {
               normalizedEmailSelfJid: normalizedEmailSelfJid,
               resolvedEmailSelfJid: resolvedEmailSelfJid,
               resolvedDirectChatDisplayName: resolvedDirectChatDisplayName,
-              availabilityActorId: availabilityActorId,
               accountJidForPins: accountJidForPins,
               attachmentsBlockedForChat: attachmentsBlockedForChat,
               searchFiltering: searchFiltering,

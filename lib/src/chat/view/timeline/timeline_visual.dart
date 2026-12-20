@@ -176,23 +176,13 @@ class _RoomInviteDialogState extends State<_RoomInviteDialog> {
 
 class _InviteAttachmentCard extends StatelessWidget {
   const _InviteAttachmentCard({
+    required this.invite,
     required this.shape,
-    required this.enabled,
-    required this.accepted,
-    required this.revoked,
-    required this.label,
-    required this.detailLabel,
-    required this.actionLabel,
     required this.onPressed,
   });
 
+  final ChatTimelineMessageItem invite;
   final OutlinedBorder shape;
-  final bool enabled;
-  final bool accepted;
-  final bool revoked;
-  final String label;
-  final String detailLabel;
-  final String actionLabel;
   final VoidCallback onPressed;
 
   @override
@@ -205,7 +195,19 @@ class _InviteAttachmentCard extends StatelessWidget {
     final headerSpacing = spacing.xs;
     final accentWidth = spacing.xxs;
     final leadingInset = sizing.menuItemIconSize + headerSpacing;
-    final statusResolved = accepted || revoked;
+    final statusResolved = invite.inviteAccepted || invite.inviteRevoked;
+    final roomName = invite.inviteRoomName?.trim() ?? '';
+    final room = invite.inviteRoom?.trim() ?? '';
+    final roomLabel = roomName.isNotEmpty ? roomName : room;
+    final label = statusResolved || roomLabel.isEmpty
+        ? invite.inviteLabel
+        : roomLabel;
+    final detailLabel = statusResolved
+        ? roomLabel
+        : room.isNotEmpty
+        ? room
+        : invite.inviteLabel.trim();
+    final enabled = invite.inviteJoinActionEnabled;
     final accentColor = enabled || statusResolved
         ? colors.primary
         : colors.muted;
@@ -215,14 +217,13 @@ class _InviteAttachmentCard extends StatelessWidget {
     final iconColor = enabled || statusResolved
         ? colors.primary
         : colors.mutedForeground;
-    final icon = accepted
+    final icon = invite.inviteAccepted
         ? LucideIcons.check
-        : revoked
+        : invite.inviteRevoked
         ? LucideIcons.ban
         : LucideIcons.userPlus;
-    final trimmedDetailLabel = detailLabel.trim();
     final showDetailLabel =
-        trimmedDetailLabel.isNotEmpty && trimmedDetailLabel != label.trim();
+        detailLabel.isNotEmpty && detailLabel != label.trim();
     return ClipPath(
       clipper: ShapeBorderClipper(shape: shape),
       clipBehavior: Clip.antiAlias,
@@ -279,7 +280,7 @@ class _InviteAttachmentCard extends StatelessWidget {
                       Padding(
                         padding: .only(left: leadingInset),
                         child: _InviteAttachmentText(
-                          text: trimmedDetailLabel,
+                          text: detailLabel,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: context.textTheme.small.copyWith(
@@ -295,7 +296,9 @@ class _InviteAttachmentCard extends StatelessWidget {
                           child: AxiButton.outline(
                             onPressed: onPressed,
                             child: Text(
-                              actionLabel,
+                              invite.inviteActionLabel.trim().isNotEmpty
+                                  ? invite.inviteActionLabel
+                                  : context.l10n.chatInviteActionFallbackLabel,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               textAlign: .center,
@@ -310,6 +313,130 @@ class _InviteAttachmentCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _TimelineAttachment extends StatelessWidget {
+  const _TimelineAttachment({
+    required this.bubbleContentKey,
+    required this.attachmentId,
+    required this.message,
+    required this.chat,
+    required this.metadata,
+    required this.metadataPending,
+    required this.isEmailChat,
+    required this.attachmentsBlockedForChat,
+    required this.imagesAllowed,
+    required this.onShowImages,
+    required this.shape,
+    required this.details,
+    required this.detailOpticalOffsetFactors,
+    required this.meetingSourceText,
+    required this.actionsEnabled,
+  });
+
+  final Object bubbleContentKey;
+  final String attachmentId;
+  final Message message;
+  final chat_models.Chat? chat;
+  final FileMetadataData? metadata;
+  final bool metadataPending;
+  final bool isEmailChat;
+  final bool attachmentsBlockedForChat;
+  final bool imagesAllowed;
+  final ValueChanged<String> onShowImages;
+  final OutlinedBorder shape;
+  final List<InlineSpan> details;
+  final Map<int, double> detailOpticalOffsetFactors;
+  final String? meetingSourceText;
+  final bool actionsEnabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolution = resolveAttachmentDownloadResolution(
+      message: message,
+      metadataId: attachmentId,
+      chat: chat,
+      isEmailChat: isEmailChat,
+    );
+    final restriction = attachmentDownloadRestriction(
+      chat,
+      message,
+      blocked: resolution == AttachmentDownloadResolution.attachment
+          ? attachmentsBlockedForChat
+          : context.select<BlocklistCubit?, bool?>(
+              (bloc) => bloc?.state.blocksEmailContent(chat, message),
+            ),
+      l10n: context.l10n,
+    );
+    final needsPermission =
+        resolution.needsEmailImagePermission(metadata) && !imagesAllowed;
+    final locate = context.read;
+    final preview = ChatAttachmentPreview(
+      key: ValueKey<String>(
+        '$bubbleContentKey-attachment-preview-$attachmentId',
+      ),
+      metadata: metadata,
+      metadataPending: metadataPending,
+      allowed: restriction == null && !needsPermission,
+      downloadDelegate: AttachmentDownloadDelegate(() async {
+        if (locate<ChatBloc>().state.chat?.chatId != message.chatId) {
+          return false;
+        }
+        if (resolution.usesFullEmailDownload) {
+          return locate<ChatBloc>().downloadFullEmailMessage(message);
+        }
+        return locate<ChatBloc>().downloadInboundAttachment(
+          metadataId: attachmentId,
+          messageId: message.stanzaID,
+          chatId: message.chatId,
+        );
+      }),
+      metadataReloadDelegate: AttachmentMetadataReloadDelegate(
+        () => locate<ChatBloc>().reloadFileMetadata(attachmentId),
+      ),
+      restrictionReason: restriction,
+      imagePermission: restriction == null && needsPermission
+          ? AttachmentImagePermission(
+              onShowOnce: () => onShowImages(message.stanzaID),
+              onAlwaysShow:
+                  metadata?.canRememberRemoteImagePermission == true &&
+                      chat?.canRememberEmailImagesFor(message) == true
+                  ? () => locate<ChatBloc>().allowSenderImages(message)
+                  : null,
+            )
+          : null,
+      surfaceShape: shape,
+      messageDetails: details,
+      detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+    );
+    final sourceText = meetingSourceText;
+    final accountId = message.deltaAccountId;
+    if (sourceText == null ||
+        accountId == null ||
+        metadata?.hasDeclaredMimeType('text/calendar') != true) {
+      return preview;
+    }
+    return MeetingSourceMessageCard(
+      chatId: message.chatId,
+      deltaAccountId: accountId,
+      sourceMessageId: message.stanzaID,
+      attachmentId: attachmentId,
+      actionsEnabled: actionsEnabled,
+      sourceText: sourceText,
+      onOpen: (meeting) => showMeetingDetailsPage(
+        context,
+        meeting: meeting,
+        openedFromChat: true,
+      ),
+      fallback: preview,
+      messageFooter: details.isEmpty
+          ? null
+          : ChatInlineDetails(
+              details: details,
+              detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+            ),
     );
   }
 }

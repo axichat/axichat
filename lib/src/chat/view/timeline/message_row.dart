@@ -540,6 +540,69 @@ class _ChatTimelineMessageSelectionExtras extends StatelessWidget {
   }
 }
 
+class _TimelineCalendarCard extends StatelessWidget {
+  const _TimelineCalendarCard({
+    required this.message,
+    required this.fragment,
+    required this.sourceText,
+    required this.actionsEnabled,
+    required this.footerDetails,
+    required this.onTaskTap,
+    required this.canAddToChat,
+    required this.onCopyToPersonalCalendar,
+  });
+
+  final Message message;
+  final CalendarFragment fragment;
+  final String sourceText;
+  final bool actionsEnabled;
+  final List<InlineSpan> footerDetails;
+  final VoidCallback? onTaskTap;
+  final bool canAddToChat;
+  final Future<bool> Function(CalendarModel, String, Set<String>)?
+  onCopyToPersonalCalendar;
+
+  @override
+  Widget build(BuildContext context) {
+    final card = switch (fragment) {
+      CalendarCriticalPathFragment(:final path, :final tasks) =>
+        ChatCalendarCriticalPathCard(
+          path: path,
+          tasks: tasks,
+          footerDetails: footerDetails,
+          canAddToPersonal: onCopyToPersonalCalendar != null,
+          canAddToChat: canAddToChat,
+          onCopyToPersonalCalendar: onCopyToPersonalCalendar,
+        ),
+      _ => CalendarFragmentCard(
+        fragment: fragment,
+        footerDetails: footerDetails,
+        onTap: onTaskTap,
+      ),
+    };
+    final attachmentId = message.fileMetadataID;
+    final accountId = message.deltaAccountId;
+    if (attachmentId == null || accountId == null) return card;
+    return MeetingSourceMessageCard(
+      chatId: message.chatId,
+      deltaAccountId: accountId,
+      sourceMessageId: message.stanzaID,
+      attachmentId: attachmentId,
+      actionsEnabled: actionsEnabled,
+      sourceText: sourceText,
+      onOpen: (meeting) => showMeetingDetailsPage(
+        context,
+        meeting: meeting,
+        openedFromChat: true,
+      ),
+      fallback: card,
+      messageFooter: footerDetails.isEmpty
+          ? null
+          : ChatInlineDetails(details: footerDetails),
+    );
+  }
+}
+
 class _MeetingTimelineFooter extends StatelessWidget {
   const _MeetingTimelineFooter({
     required this.email,

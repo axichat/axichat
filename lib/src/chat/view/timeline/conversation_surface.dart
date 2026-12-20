@@ -193,9 +193,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.shareContexts,
     required this.revokedInviteTokens,
     required this.acceptedInviteTokens,
-    required this.availabilityCoordinator,
-    required this.availabilityShareOwnersById,
-    required this.availabilityActorId,
     required this.availableWidth,
     required this.inboundMessageRowMaxWidth,
     required this.outboundMessageRowMaxWidth,
@@ -315,9 +312,6 @@ class _ChatMainConversationSection extends StatelessWidget {
   final Map<String, ShareContext> shareContexts;
   final Set<String> revokedInviteTokens;
   final Set<String> acceptedInviteTokens;
-  final CalendarAvailabilityShareCoordinator? availabilityCoordinator;
-  final Map<String, String> availabilityShareOwnersById;
-  final String? availabilityActorId;
   final double availableWidth;
   final double inboundMessageRowMaxWidth;
   final double outboundMessageRowMaxWidth;
@@ -453,9 +447,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required String messageText,
     required bool self,
     required bool isError,
-    required bool isInviteMessage,
-    required bool isInviteRevocationMessage,
-    required bool inviteRevoked,
     required bool isEmailMessage,
     required bool isEmailChat,
     required bool isSingleSelection,
@@ -463,9 +454,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required bool attachmentsBlockedForChat,
     required bool showCompactReactions,
     required bool showRecipientCutout,
-    required String? availabilityActorId,
-    required Map<String, String> availabilityShareOwnersById,
-    required CalendarAvailabilityShareCoordinator? availabilityCoordinator,
     required String? normalizedXmppSelfJid,
     required String? normalizedEmailSelfJid,
     required bool personalCalendarAvailable,
@@ -608,9 +596,6 @@ class _ChatMainConversationSection extends StatelessWidget {
             multiSelectActive: multiSelectActive,
             selectedMessageId: selectedMessageId,
             canTogglePins: canTogglePins,
-            availabilityActorId: availabilityActorId,
-            availabilityShareOwnersById: availabilityShareOwnersById,
-            availabilityCoordinator: availabilityCoordinator,
             normalizedXmppSelfJid: normalizedXmppSelfJid,
             normalizedEmailSelfJid: normalizedEmailSelfJid,
             personalCalendarAvailable: personalCalendarAvailable,
