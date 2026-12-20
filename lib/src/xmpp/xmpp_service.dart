@@ -2995,7 +2995,9 @@ class XmppService extends XmppBase
     required bool Function() isCurrent,
   }) async {
     if (!isCurrent()) return;
-    if (message.displayed || message.isMailPushNotifyMarker) {
+    if (message.displayed ||
+        message.isMailPushNotifyMarker ||
+        message.isEmailBacked) {
       return;
     }
     final storedChat = await _dbOpReturning<XmppDatabase, Chat?>(
@@ -3009,8 +3011,7 @@ class XmppService extends XmppBase
         chat == null ||
         chat.accountJid == null ||
         chat.isDetachedArchive ||
-        chat.spam ||
-        !chat.defaultTransport.isXmpp) {
+        chat.spam) {
       return;
     }
     if (chat.ownsXmppAccount(principal) &&
