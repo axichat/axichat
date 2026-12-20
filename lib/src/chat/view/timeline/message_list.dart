@@ -924,13 +924,15 @@ class _ChatMessageListState extends State<_ChatMessageList>
               ) ??
               Positioned(
                 bottom: jumpInset,
-                child: AxiIconButton.outline(
+                child: AxiIconButton.raw(
                   key: const ValueKey('chat-jump-to-latest'),
+                  variant: AxiIconButtonVariant.frosted,
                   iconData: LucideIcons.arrowDown,
                   semanticLabel: context.l10n.chatHistoryLatest,
                   tooltip: context.l10n.chatHistoryLatest,
                   onPressed: () {
                     widget.onUserScrollIntent();
+                    _releaseRowFocus();
                     final layout = timeline.current;
                     if (items.isNotEmpty && layout != null) {
                       unawaited(layout.reveal(items.first.id, alignTop: false));
@@ -1185,8 +1187,15 @@ class _ChatMessageListState extends State<_ChatMessageList>
     }
   }
 
+  void _releaseRowFocus() {
+    final controller = _ChatHistoryScope.maybeOf(context)?.controller;
+    if (controller == null || !controller.hasFocus) return;
+    unawaited(controller.focusCurrent(reveal: false));
+  }
+
   bool _handleScrollNotification(ScrollNotification notification) {
     if (notification.depth != 0) return false;
+    if (notification is ScrollStartNotification) _releaseRowFocus();
     if (notification is ScrollStartNotification &&
         notification.dragDetails == null) {
       final timeline =

@@ -21,6 +21,7 @@ enum AxiIconButtonVariant {
   primary,
   secondary,
   outline,
+  frosted,
   ghost,
   destructive;
 
@@ -287,6 +288,9 @@ class _AxiIconButtonState extends State<AxiIconButton> {
                 ? Colors.transparent
                 : context.borderSide.color);
         final variantBackground = switch (widget.variant) {
+          AxiIconButtonVariant.frosted => context.colorScheme.card.withValues(
+            alpha: AppTheme.frostedControlOpacity,
+          ),
           AxiIconButtonVariant.outline => Colors.transparent,
           AxiIconButtonVariant.ghost => Colors.transparent,
           _ => context.colorScheme.card,
@@ -320,7 +324,8 @@ class _AxiIconButtonState extends State<AxiIconButton> {
           widget.tapTargetSize ?? context.sizing.iconButtonTapTarget,
         );
         final BorderSide restingBorder;
-        if (widget.variant == AxiIconButtonVariant.outline) {
+        final frosted = widget.variant == AxiIconButtonVariant.frosted;
+        if (widget.variant == AxiIconButtonVariant.outline || frosted) {
           restingBorder = context.borderSide.copyWith(
             color: baseBorder,
             width: widget.resolvedBorderWidth,
@@ -403,6 +408,21 @@ class _AxiIconButtonState extends State<AxiIconButton> {
                 )
               : restingBorder,
         );
+        Widget face = SizedBox.square(
+          dimension: buttonSize,
+          child: Center(child: iconWidget),
+        );
+        if (frosted) {
+          final sigma = context.spacing.xs;
+          face = BackdropFilter(
+            filterConfig: ImageFilterConfig.blur(
+              sigmaX: sigma,
+              sigmaY: sigma,
+              bounded: true,
+            ),
+            child: ColoredBox(color: background, child: face),
+          );
+        }
         Widget tappable = SizedBox(
           width: tapTargetSize,
           height: tapTargetSize,
@@ -428,14 +448,10 @@ class _AxiIconButtonState extends State<AxiIconButton> {
                 : null,
             child: Center(
               child: Material(
-                color: background,
+                color: frosted ? Colors.transparent : background,
                 shape: paintShape,
                 clipBehavior: Clip.antiAlias,
-                child: SizedBox(
-                  width: buttonSize,
-                  height: buttonSize,
-                  child: Center(child: iconWidget),
-                ),
+                child: face,
               ),
             ),
           ),

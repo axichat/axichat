@@ -108,6 +108,7 @@ class ChatThemeTokens extends ThemeExtension<ChatThemeTokens> {
 class AppTheme {
   const AppTheme._();
 
+  static const double frostedControlOpacity = 0.82;
   static const double _minimumTextContrast = 4.5;
   static const double _minimumControlContrast = 3;
 
