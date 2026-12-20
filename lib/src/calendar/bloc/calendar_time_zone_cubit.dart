@@ -19,7 +19,10 @@ class CalendarTimeZoneCubit extends Cubit<CalendarTimeZoneState> {
     search('');
   }
 
-  final List<CalendarTimeZoneChoice> _choices;
+  final List<_TimeZoneEntry> _choices;
+  late final Map<String, CalendarTimeZoneChoice> _zonesById = {
+    for (final entry in _choices) entry.choice.id: entry.choice,
+  };
   List<_TimeZoneCity> _cities = const [];
   CancelableOperation<List<_TimeZoneCity>>? _cityLoad;
   late final Future<void> _citiesLoaded = _loadCities();
@@ -70,23 +73,19 @@ class CalendarTimeZoneCubit extends Cubit<CalendarTimeZoneState> {
         .replaceAll('−', '-')
         .split(RegExp(r'\s+'));
     final results = <({String id, String city}), CalendarTimeZoneChoice>{};
-    for (final choice in _choices) {
-      final searchable = '${choice.id.replaceAll('_', ' ')} ${choice.utcOffset}'
-          .toLowerCase()
-          .replaceAll('−', '-');
-      if (terms.every(searchable.contains)) {
-        results[(id: choice.id, city: choice.city)] = choice;
+    for (final entry in _choices) {
+      if (terms.every(entry.searchable.contains)) {
+        results[(id: entry.choice.id, city: entry.city)] = entry.choice;
       }
     }
     final normalizedQuery = terms.join(' ');
     if (normalizedQuery.isNotEmpty) {
-      final zonesById = {for (final choice in _choices) choice.id: choice};
       final exactMatches = <CalendarTimeZoneChoice>[];
       final prefixMatches = <CalendarTimeZoneChoice>[];
       final cityMatches = <CalendarTimeZoneChoice>[];
       for (final city in _cities) {
         if (!terms.every(city.searchable.contains)) continue;
-        final zone = zonesById[city.zoneId];
+        final zone = _zonesById[city.zoneId];
         if (zone == null) continue;
         final choice = CalendarTimeZoneChoice(
           id: zone.id,
@@ -128,7 +127,7 @@ class CalendarTimeZoneCubit extends Cubit<CalendarTimeZoneState> {
     );
   }
 
-  static List<CalendarTimeZoneChoice> _choicesFor(DateTime wallTime) {
+  static List<_TimeZoneEntry> _choicesFor(DateTime wallTime) {
     ensureTimeZonesInitialized();
     return tz.timeZoneDatabase.locations.values
         .where((location) => displayTimeZoneId(location.name) == location.name)
@@ -141,9 +140,11 @@ class CalendarTimeZoneCubit extends Cubit<CalendarTimeZoneState> {
             wallTime.hour,
             wallTime.minute,
           );
-          return CalendarTimeZoneChoice(
-            id: location.name,
-            offset: date.timeZoneOffset,
+          return _TimeZoneEntry(
+            CalendarTimeZoneChoice(
+              id: location.name,
+              offset: date.timeZoneOffset,
+            ),
           );
         })
         .toList()
@@ -179,6 +180,18 @@ class CalendarTimeZoneChoice {
     );
     return 'UTC${offset.isNegative ? '−' : '+'}$hours:$remainder';
   }
+}
+
+final class _TimeZoneEntry {
+  _TimeZoneEntry(this.choice)
+    : city = choice.city,
+      searchable = '${choice.id.replaceAll('_', ' ')} ${choice.utcOffset}'
+          .toLowerCase()
+          .replaceAll('−', '-');
+
+  final CalendarTimeZoneChoice choice;
+  final String city;
+  final String searchable;
 }
 
 class _TimeZoneCity {

@@ -120,18 +120,23 @@ extension MessageTransportBehavior on MessageTransport {
     MessageTransport.email => validatedEmailAddress(address) != null,
   };
 
-  String? validatedAddress(String? address) => switch (this) {
-    MessageTransport.xmpp =>
-      addressAutocompleteParts(address)?.localPart.contains('/') == true ||
-              validatedEmailAddress(address) != null &&
-                  !sameNormalizedAddressValue(
-                    validatedBareAddress(address),
-                    address,
-                  )
-          ? null
-          : validatedBareAddress(address),
-    MessageTransport.email => validatedEmailAddress(address),
-  };
+  String? validatedAddress(String? address) {
+    switch (this) {
+      case MessageTransport.email:
+        return validatedEmailAddress(address);
+      case MessageTransport.xmpp:
+        if (addressAutocompleteParts(address)?.localPart.contains('/') ==
+            true) {
+          return null;
+        }
+        final email = validatedEmailAddress(address);
+        final bare = validatedBareAddress(address);
+        if (email != null && !sameNormalizedAddressValue(bare, address)) {
+          return null;
+        }
+        return bare;
+    }
+  }
 
   String? addressKey(String? address) =>
       validatedAddress(address)?.toLowerCase();
@@ -142,14 +147,6 @@ extension MessageTransportCodec on MessageTransport {
     MessageTransport.xmpp => _messageTransportXmppWireValue,
     MessageTransport.email => _messageTransportEmailWireValue,
   };
-
-  static MessageTransport fromWireValue(String value) {
-    final normalized = value.trim().toLowerCase();
-    return switch (normalized) {
-      _messageTransportEmailWireValue => MessageTransport.email,
-      _ => MessageTransport.xmpp,
-    };
-  }
 
   static MessageTransport? tryFromWireValue(Object? value) {
     if (value is! String) {

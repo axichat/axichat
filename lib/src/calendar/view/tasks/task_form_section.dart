@@ -16,7 +16,7 @@ import 'package:axichat/src/calendar/view/tasks/task_field_character_hint.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 
-enum TaskSectionLabelSize { small, medium, large }
+enum TaskSectionLabelSize { small, medium }
 
 class TaskFormSection extends StatelessWidget {
   const TaskFormSection({
@@ -378,9 +378,7 @@ class TaskTextFormField extends StatefulWidget {
     required this.controller,
     this.focusNode,
     this.labelText,
-    this.labelStyle,
     this.hintText,
-    this.hintStyle,
     this.minLines = 1,
     this.maxLines = 1,
     this.textInputAction,
@@ -391,24 +389,19 @@ class TaskTextFormField extends StatefulWidget {
     this.readOnly = false,
     this.onChanged,
     this.onFieldSubmitted,
-    this.onSaved,
     this.validator,
     this.autovalidateMode,
     this.contentPadding,
     this.trailingAction,
     this.variant = AxiInputVariant.outlined,
-    this.textStyle,
     this.errorText,
-    this.errorStyle,
     this.groupId,
   });
 
   final TextEditingController controller;
   final FocusNode? focusNode;
   final String? labelText;
-  final TextStyle? labelStyle;
   final String? hintText;
-  final TextStyle? hintStyle;
   final int minLines;
   final int? maxLines;
   final TextInputAction? textInputAction;
@@ -419,15 +412,12 @@ class TaskTextFormField extends StatefulWidget {
   final bool readOnly;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onFieldSubmitted;
-  final FormFieldSetter<String>? onSaved;
   final FormFieldValidator<String>? validator;
   final AutovalidateMode? autovalidateMode;
   final EdgeInsetsGeometry? contentPadding;
   final Widget? trailingAction;
   final AxiInputVariant variant;
-  final TextStyle? textStyle;
   final String? errorText;
-  final TextStyle? errorStyle;
   final Object? groupId;
 
   @override
@@ -480,7 +470,6 @@ class _TaskTextFormFieldState extends State<TaskTextFormField> {
       focusNode: _focusNode,
       initialValue: widget.controller.text,
       validator: widget.validator,
-      onSaved: widget.onSaved,
       autovalidateMode: widget.autovalidateMode,
       enabled: widget.enabled,
       builder: (state) {
@@ -501,16 +490,12 @@ class _TaskTextFormFieldState extends State<TaskTextFormField> {
             widget.onChanged?.call(value);
           },
           onSubmitted: widget.onFieldSubmitted,
-          textStyle: widget.textStyle,
           labelText: widget.labelText,
-          labelStyle: widget.labelStyle,
           hintText: widget.hintText,
-          hintStyle: widget.hintStyle,
           contentPadding: widget.contentPadding,
           trailingAction: widget.trailingAction,
           variant: widget.variant,
           errorText: errorText,
-          errorStyle: widget.errorStyle,
           groupId: widget.groupId,
         );
       },
@@ -532,9 +517,6 @@ class TaskTitleField extends StatelessWidget {
     this.validator,
     this.autovalidateMode,
     this.onChanged,
-    this.onSubmitted,
-    this.errorText,
-    this.errorStyle,
     this.variant,
     this.contentPadding,
   });
@@ -550,9 +532,6 @@ class TaskTitleField extends StatelessWidget {
   final FormFieldValidator<String>? validator;
   final AutovalidateMode? autovalidateMode;
   final ValueChanged<String>? onChanged;
-  final VoidCallback? onSubmitted;
-  final String? errorText;
-  final TextStyle? errorStyle;
   final AxiInputVariant? variant;
   final EdgeInsetsGeometry? contentPadding;
 
@@ -575,72 +554,13 @@ class TaskTitleField extends StatelessWidget {
       textCapitalization: .sentences,
       textInputAction: textInputAction ?? TextInputAction.done,
       onChanged: onChanged,
-      onFieldSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
       enabled: enabled,
       readOnly: readOnly,
       validator: validator,
       autovalidateMode: autovalidateMode,
-      errorText: errorText,
-      errorStyle: errorStyle,
       variant: variant ?? AxiInputVariant.outlined,
       contentPadding: contentPadding,
     );
-  }
-}
-
-class TaskToolbarButton extends StatelessWidget {
-  const TaskToolbarButton({
-    super.key,
-    required this.label,
-    required this.onPressed,
-    this.icon,
-    this.enabled = true,
-  });
-
-  final String label;
-  final VoidCallback? onPressed;
-  final IconData? icon;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    final allowPress = enabled && onPressed != null;
-    return AxiButton.outline(
-      onPressed: allowPress ? onPressed : null,
-      leading: icon == null
-          ? null
-          : Icon(icon, size: context.sizing.menuItemIconSize),
-      child: Text(label),
-    );
-  }
-}
-
-class TaskGhostIconButton extends StatelessWidget {
-  const TaskGhostIconButton({
-    super.key,
-    required this.semanticLabel,
-    required this.icon,
-    required this.onPressed,
-    this.tooltip,
-  });
-
-  final IconData icon;
-  final VoidCallback onPressed;
-  final String semanticLabel;
-  final String? tooltip;
-
-  @override
-  Widget build(BuildContext context) {
-    final button = AxiIconButton.ghost(
-      iconData: icon,
-      iconSize: context.sizing.menuItemIconSize,
-      buttonSize: context.sizing.buttonHeightRegular,
-      tapTargetSize: context.sizing.iconButtonTapTarget,
-      onPressed: onPressed,
-      semanticLabel: semanticLabel,
-      tooltip: tooltip,
-    );
-    return button;
   }
 }
 
@@ -900,213 +820,6 @@ class TaskRecurrenceSection extends StatelessWidget {
 }
 
 @immutable
-class TaskDateTimeToolbarField {
-  const TaskDateTimeToolbarField({
-    required this.onSelectDate,
-    required this.onSelectTime,
-    this.selectedDate,
-    this.selectedTime,
-    this.emptyDateLabel = '',
-    this.emptyTimeLabel = '',
-    this.dateIcon = Icons.calendar_today,
-    this.timeIcon = Icons.schedule,
-    this.dateLabelBuilder,
-    this.timeLabelBuilder,
-    this.enabled = true,
-    this.showTimeButton = true,
-  });
-
-  final DateTime? selectedDate;
-  final TimeOfDay? selectedTime;
-  final VoidCallback onSelectDate;
-  final VoidCallback onSelectTime;
-  final String emptyDateLabel;
-  final String emptyTimeLabel;
-  final IconData dateIcon;
-  final IconData timeIcon;
-  final String Function(BuildContext context, DateTime date)? dateLabelBuilder;
-  final String Function(BuildContext context, TimeOfDay time)? timeLabelBuilder;
-  final bool enabled;
-  final bool showTimeButton;
-
-  String dateLabel(BuildContext context) {
-    final date = selectedDate;
-    if (date == null) {
-      return emptyDateLabel.isEmpty
-          ? context.l10n.calendarPickDateLabel
-          : emptyDateLabel;
-    }
-    if (dateLabelBuilder != null) {
-      return dateLabelBuilder!(context, date);
-    }
-    final localizations = Localizations.of<MaterialLocalizations>(
-      context,
-      MaterialLocalizations,
-    );
-    if (localizations != null) {
-      return localizations.formatMediumDate(date);
-    }
-    final twoDigitMonth = date.month.toString().padLeft(2, '0');
-    final twoDigitDay = date.day.toString().padLeft(2, '0');
-    return '$twoDigitMonth/$twoDigitDay/${date.year}';
-  }
-
-  String timeLabel(BuildContext context) {
-    final time = selectedTime;
-    if (time == null) {
-      return emptyTimeLabel.isEmpty
-          ? context.l10n.calendarPickTimeLabel
-          : emptyTimeLabel;
-    }
-    if (timeLabelBuilder != null) {
-      return timeLabelBuilder!(context, time);
-    }
-    final localizations = Localizations.of<MaterialLocalizations>(
-      context,
-      MaterialLocalizations,
-    );
-    final use24Hour =
-        MediaQuery.maybeOf(context)?.alwaysUse24HourFormat ?? false;
-    if (localizations != null) {
-      return localizations.formatTimeOfDay(
-        time,
-        alwaysUse24HourFormat: use24Hour,
-      );
-    }
-    return time.format(context);
-  }
-}
-
-class TaskDateTimeToolbar extends StatelessWidget {
-  const TaskDateTimeToolbar({
-    super.key,
-    required this.primaryField,
-    this.secondaryField,
-    this.onClear,
-    this.padding = EdgeInsets.zero,
-    this.gap,
-    this.clearIcon = Icons.close,
-    this.clearTooltip,
-  });
-
-  final TaskDateTimeToolbarField primaryField;
-  final TaskDateTimeToolbarField? secondaryField;
-  final VoidCallback? onClear;
-  final EdgeInsetsGeometry padding;
-  final double? gap;
-  final IconData clearIcon;
-  final String? clearTooltip;
-
-  @override
-  Widget build(BuildContext context) {
-    final resolvedGap = gap ?? context.spacing.s;
-    final children = <Widget>[
-      Expanded(
-        child: _TaskDateTimeToolbarFields(
-          primaryField: primaryField,
-          secondaryField: secondaryField,
-          buttonGap: resolvedGap,
-        ),
-      ),
-      if (onClear != null)
-        TaskGhostIconButton(
-          semanticLabel: clearTooltip ?? context.l10n.calendarClearSchedule,
-          icon: clearIcon,
-          tooltip: clearTooltip,
-          onPressed: onClear!,
-        ),
-    ];
-
-    return TaskFormActionsRow(
-      padding: padding,
-      gap: resolvedGap,
-      children: children,
-    );
-  }
-}
-
-class _TaskDateTimeToolbarFields extends StatelessWidget {
-  const _TaskDateTimeToolbarFields({
-    required this.primaryField,
-    required this.buttonGap,
-    this.secondaryField,
-  });
-
-  final TaskDateTimeToolbarField primaryField;
-  final TaskDateTimeToolbarField? secondaryField;
-  final double buttonGap;
-
-  @override
-  Widget build(BuildContext context) {
-    final buttons = <Widget>[
-      ..._buttonsForField(primaryField),
-      if (secondaryField != null) ..._buttonsForField(secondaryField!),
-    ];
-
-    return Row(children: _withGap(buttons));
-  }
-
-  List<Widget> _buttonsForField(TaskDateTimeToolbarField field) {
-    final widgets = <Widget>[
-      _TaskDateTimeToolbarButton(
-        field: field,
-        type: _TaskDateTimeButtonType.date,
-      ),
-    ];
-    if (field.showTimeButton) {
-      widgets.add(
-        _TaskDateTimeToolbarButton(
-          field: field,
-          type: _TaskDateTimeButtonType.time,
-        ),
-      );
-    }
-    return widgets;
-  }
-
-  List<Widget> _withGap(List<Widget> source) {
-    if (source.length <= 1 || buttonGap <= 0) {
-      return source;
-    }
-    final spaced = <Widget>[];
-    for (var i = 0; i < source.length; i++) {
-      if (i != 0) {
-        spaced.add(SizedBox(width: buttonGap));
-      }
-      spaced.add(source[i]);
-    }
-    return spaced;
-  }
-}
-
-enum _TaskDateTimeButtonType { date, time }
-
-class _TaskDateTimeToolbarButton extends StatelessWidget {
-  const _TaskDateTimeToolbarButton({required this.field, required this.type});
-
-  final TaskDateTimeToolbarField field;
-  final _TaskDateTimeButtonType type;
-
-  @override
-  Widget build(BuildContext context) {
-    final isTime = type == _TaskDateTimeButtonType.time;
-    final label = isTime ? field.timeLabel(context) : field.dateLabel(context);
-    final icon = isTime ? field.timeIcon : field.dateIcon;
-    final VoidCallback onPressed = isTime
-        ? field.onSelectTime
-        : field.onSelectDate;
-
-    return Expanded(
-      child: TaskToolbarButton(
-        icon: icon,
-        label: label,
-        onPressed: field.enabled ? onPressed : null,
-        enabled: field.enabled,
-      ),
-    );
-  }
-}
-
 class TaskPrimaryButton extends StatelessWidget {
   const TaskPrimaryButton({
     super.key,
@@ -1271,13 +984,10 @@ class TaskDescriptionField extends StatelessWidget {
   const TaskDescriptionField({
     super.key,
     required this.controller,
-    this.focusNode,
     this.labelText,
     this.hintText,
     this.minLines = 3,
     this.maxLines,
-    this.textCapitalization = TextCapitalization.sentences,
-    this.autofocus = false,
     this.enabled = true,
     this.readOnly = false,
     this.onChanged,
@@ -1288,13 +998,10 @@ class TaskDescriptionField extends StatelessWidget {
   });
 
   final TextEditingController controller;
-  final FocusNode? focusNode;
   final String? labelText;
   final String? hintText;
   final int minLines;
   final int? maxLines;
-  final TextCapitalization textCapitalization;
-  final bool autofocus;
   final bool enabled;
   final bool readOnly;
   final ValueChanged<String>? onChanged;
@@ -1314,13 +1021,11 @@ class TaskDescriptionField extends StatelessWidget {
       children: [
         TaskTextFormField(
           controller: controller,
-          focusNode: focusNode,
           labelText: labelText,
           hintText: resolvedHint,
           minLines: minLines,
           maxLines: maxLines ?? minLines,
-          textCapitalization: textCapitalization,
-          autofocus: autofocus,
+          textCapitalization: .sentences,
           onChanged: onChanged,
           validator: validator,
           enabled: enabled,

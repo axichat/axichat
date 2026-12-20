@@ -95,14 +95,22 @@ class ChatCutoutComposer extends StatelessWidget {
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
+    var leftCount = 0;
+    var rightCount = 0;
+    for (final action in actions) {
+      switch (action.edge) {
+        case CutoutEdge.left:
+          leftCount++;
+        case CutoutEdge.right:
+          rightCount++;
+        case CutoutEdge.top || CutoutEdge.bottom:
+          break;
+      }
+    }
     final padding = EdgeInsets.fromLTRB(
-      actions.any((action) => action.edge == CutoutEdge.left)
-          ? spacing.l
-          : spacing.m,
+      leftCount > 0 ? spacing.l : spacing.m,
       spacing.s,
-      actions.any((action) => action.edge == CutoutEdge.right)
-          ? spacing.l
-          : spacing.m,
+      rightCount > 0 ? spacing.l : spacing.m,
       spacing.s,
     );
     final shortcuts = enabled && sendEnabled && sendOnEnter
@@ -132,20 +140,14 @@ class ChatCutoutComposer extends StatelessWidget {
     final defaultCutoutThickness = iconButtonSize + (cutoutGap * 2);
     final defaultCutoutDepth = (iconButtonSize / 2) + cutoutGap;
     final defaultCutoutCornerRadius = context.radii.squircle;
-    final edgeCounts = <CutoutEdge, int>{};
-    for (final action in actions) {
-      edgeCounts.update(action.edge, (count) => count + 1, ifAbsent: () => 1);
-    }
-    final sideActionCount = math.max(
-      edgeCounts[CutoutEdge.left] ?? 0,
-      edgeCounts[CutoutEdge.right] ?? 0,
-    );
+    final sideActionCount = math.max(leftCount, rightCount);
     final constraints = BoxConstraints(
       minHeight: sideActionCount > 1
           ? (sizing.iconButtonTapTarget + spacing.s) * sideActionCount
           : sizing.composerMinHeight,
     );
-    final edgePositions = <CutoutEdge, int>{};
+    var leftPosition = 0;
+    var rightPosition = 0;
 
     return FocusTraversalGroup(
       policy: OrderedTraversalPolicy(),
@@ -160,23 +162,21 @@ class ChatCutoutComposer extends StatelessWidget {
           ),
         ),
         cutouts: actions.map((action) {
-          final position = edgePositions.update(
-            action.edge,
-            (value) => value + 1,
-            ifAbsent: () => 0,
-          );
-          final alignment = _alignmentFor(action.edge);
+          final alignment = switch (action.edge) {
+            CutoutEdge.left => Alignment(
+              -1,
+              (leftPosition++ * 2 + 1) / leftCount - 1,
+            ),
+            CutoutEdge.right => Alignment(
+              1,
+              (rightPosition++ * 2 + 1) / rightCount - 1,
+            ),
+            CutoutEdge.top => Alignment.topCenter,
+            CutoutEdge.bottom => Alignment.bottomCenter,
+          };
           return CutoutSpec(
             edge: action.edge,
-            alignment:
-                action.alignment ??
-                switch (action.edge) {
-                  CutoutEdge.left || CutoutEdge.right => Alignment(
-                    alignment.x,
-                    (position * 2 + 1) / edgeCounts[action.edge]! - 1,
-                  ),
-                  CutoutEdge.top || CutoutEdge.bottom => alignment,
-                },
+            alignment: action.alignment ?? alignment,
             depth: action.depth ?? defaultCutoutDepth,
             thickness: action.thickness ?? defaultCutoutThickness,
             cornerRadius: action.cornerRadius ?? defaultCutoutCornerRadius,
@@ -268,19 +268,6 @@ class ChatCutoutComposer extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  Alignment _alignmentFor(CutoutEdge edge) {
-    switch (edge) {
-      case CutoutEdge.left:
-        return const Alignment(-1, 0);
-      case CutoutEdge.right:
-        return const Alignment(1, 0);
-      case CutoutEdge.top:
-        return const Alignment(0, -1);
-      case CutoutEdge.bottom:
-        return const Alignment(0, 1);
-    }
   }
 }
 

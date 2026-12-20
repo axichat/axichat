@@ -243,10 +243,7 @@ class AxiIconButton extends StatefulWidget {
 }
 
 class _AxiIconButtonState extends State<AxiIconButton> {
-  late final AxiTapBounceController _bounceController =
-      AxiTapBounceController();
-  final ValueNotifier<Set<WidgetState>> _states =
-      ValueNotifier<Set<WidgetState>>(<WidgetState>{});
+  final _gestures = AxiButtonGestureController();
 
   @override
   void initState() {
@@ -255,19 +252,9 @@ class _AxiIconButtonState extends State<AxiIconButton> {
   }
 
   void _handleHighlightModeChange(FocusHighlightMode mode) {
-    if (_states.value.contains(WidgetState.focused)) {
+    if (_gestures.value.contains(WidgetState.focused)) {
       setState(() {});
     }
-  }
-
-  void _updateState(WidgetState state, bool enabled) {
-    final next = Set<WidgetState>.from(_states.value);
-    if (enabled) {
-      next.add(state);
-    } else {
-      next.remove(state);
-    }
-    _states.value = next;
   }
 
   @override
@@ -275,14 +262,14 @@ class _AxiIconButtonState extends State<AxiIconButton> {
     FocusManager.instance.removeHighlightModeListener(
       _handleHighlightModeChange,
     );
-    _states.dispose();
+    _gestures.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<Set<WidgetState>>(
-      valueListenable: _states,
+      valueListenable: _gestures,
       builder: (context, states, _) {
         final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
         final quiet = desktop && widget.variant == AxiIconButtonVariant.ghost;
@@ -315,16 +302,9 @@ class _AxiIconButtonState extends State<AxiIconButton> {
         final VoidCallback? onTap = enabled
             ? withSelectionHaptic(widget.onPressed)
             : null;
-        final VoidCallback? handleLongPress = enabled
-            ? withSelectionHaptic(widget.onLongPress)
+        final onLongPress = enabled
+            ? _gestures.longPressAction(widget.onLongPress)
             : null;
-        final VoidCallback? onLongPress = handleLongPress == null
-            ? null
-            : () {
-                _updateState(WidgetState.pressed, false);
-                _bounceController.setPressed(false);
-                handleLongPress();
-              };
         final hovered = enabled && states.contains(WidgetState.hovered);
         final focused =
             states.contains(WidgetState.focused) &&
@@ -434,38 +414,17 @@ class _AxiIconButtonState extends State<AxiIconButton> {
                 : SystemMouseCursors.forbidden,
             behavior: HitTestBehavior.opaque,
             hoverStrategies: ShadTheme.of(context).hoverStrategies,
-            onHoverChange: (value) => _updateState(WidgetState.hovered, value),
+            onHoverChange: _gestures.hoverChanged,
             onTap: onTap,
             onLongPress: onLongPress,
-            onTapDown: enabled
-                ? (details) {
-                    _updateState(WidgetState.pressed, true);
-                    _bounceController.handleTapDown(details);
-                  }
-                : null,
-            onTapUp: enabled
-                ? (details) {
-                    _updateState(WidgetState.pressed, false);
-                    _bounceController.handleTapUp(details);
-                  }
-                : null,
-            onTapCancel: enabled
-                ? () {
-                    _updateState(WidgetState.pressed, false);
-                    _bounceController.handleTapCancel();
-                  }
-                : null,
+            onTapDown: enabled ? _gestures.tapDown : null,
+            onTapUp: enabled ? _gestures.tapUp : null,
+            onTapCancel: enabled ? _gestures.tapCancel : null,
             onLongPressStart: enabled
-                ? (_) {
-                    _updateState(WidgetState.pressed, true);
-                    _bounceController.setPressed(true);
-                  }
+                ? (_) => _gestures.setLongPress(true)
                 : null,
             onLongPressEnd: enabled
-                ? (_) {
-                    _updateState(WidgetState.pressed, false);
-                    _bounceController.setPressed(false);
-                  }
+                ? (_) => _gestures.setLongPress(false)
                 : null,
             child: Center(
               child: Material(
@@ -497,7 +456,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
         );
         tappable = AxiTapBounce(
           enabled: enabled,
-          controller: _bounceController,
+          controller: _gestures.bounce,
           scale: buttonSize < compactSizeThreshold
               ? context.motion.iconButtonCompactBounceScale
               : context.motion.iconButtonBounceScale,
@@ -523,7 +482,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
           focusNode: widget.focusNode,
           autofocus: widget.autofocus,
           skipTraversal: widget.skipTraversal,
-          onFocusChange: (value) => _updateState(WidgetState.focused, value),
+          onFocusChange: _gestures.focusChanged,
           selected: widget.selected,
           semanticLabel: widget.semanticLabel,
           onPressed: onTap,

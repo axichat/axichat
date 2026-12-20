@@ -405,7 +405,6 @@ class _ChatScaffoldBody extends StatelessWidget {
     required this.latestStatuses,
     required this.canRenameContact,
     required this.isChatBlocked,
-    required this.chatBlocklistEntry,
     required this.blockAddress,
     required this.isEmailBacked,
     required this.profileJid,
@@ -455,7 +454,6 @@ class _ChatScaffoldBody extends StatelessWidget {
   final Map<ComposerRecipientKey, FanOutRecipientState> latestStatuses;
   final bool canRenameContact;
   final bool isChatBlocked;
-  final BlocklistEntry? chatBlocklistEntry;
   final String? blockAddress;
   final bool isEmailBacked;
   final String? profileJid;
@@ -1058,16 +1056,10 @@ class _ChatScaffoldBody extends StatelessWidget {
                         : null,
                     onAddToCalendar: () =>
                         owner._addSelectedToCalendar(List<Message>.of(targets)),
-                    showReactions: canReact,
                     onReactionSelected: canReact
                         ? (emoji) => owner._toggleQuickReactionForMessages(
                             targets,
                             emoji,
-                          )
-                        : null,
-                    onReactionPicker: canReact
-                        ? () => owner._handleMultiReactionSelection(
-                            List<Message>.of(targets),
                           )
                         : null,
                   );
@@ -1528,9 +1520,6 @@ class _ChatScaffoldBody extends StatelessWidget {
           calendarAvailable: chatCalendarAvailable,
           state: state,
           focusedTimelineMessageItem: focusedTimelineMessageItem,
-          canRenameContact: canRenameContact,
-          isChatBlocked: isChatBlocked,
-          chatBlocklistEntry: chatBlocklistEntry,
           blockAddress: blockAddress,
           loadedEmailImageMessageIds: owner._loadedEmailImageMessageIds,
           onEmailImagesApproved: owner._handleEmailImagesApproved,

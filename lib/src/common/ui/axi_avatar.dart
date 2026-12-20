@@ -160,10 +160,7 @@ class AxiAvatar extends StatelessWidget {
                             context.sizing.iconButtonIconSize /
                             context.sizing.iconButtonTapTarget,
                         alignment: Alignment.bottomRight,
-                        child: PresenceIndicator(
-                          presence: presence!,
-                          status: status,
-                        ),
+                        child: PresenceIndicator(presence: presence!),
                       ),
                     ),
             ],

@@ -158,16 +158,19 @@ class _AxiToasterState extends State<ShadToaster>
     _elapsed.reset();
   }
 
+  bool get _expiryPaused =>
+      _accessibleNavigation ||
+      _heldPointers.isNotEmpty ||
+      _focusNode.hasFocus ||
+      _hovered;
+
   void _updateExpiry() {
     final front = _front;
     if (front == null ||
         !front.shown ||
         front.remaining == null ||
-        (front.expanded) ||
-        _accessibleNavigation ||
-        _heldPointers.isNotEmpty ||
-        _focusNode.hasFocus ||
-        _hovered) {
+        front.expanded ||
+        _expiryPaused) {
       _pauseExpiry();
       return;
     }
@@ -181,10 +184,7 @@ class _AxiToasterState extends State<ShadToaster>
         ..stop()
         ..reset();
       front.remaining = Duration.zero;
-      if (_accessibleNavigation ||
-          _heldPointers.isNotEmpty ||
-          _focusNode.hasFocus ||
-          _hovered) {
+      if (_expiryPaused) {
         return;
       }
       unawaited(_dismiss(front));

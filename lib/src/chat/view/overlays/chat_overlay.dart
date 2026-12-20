@@ -245,8 +245,6 @@ class _ChatSettingsOverlay extends StatelessWidget {
     required this.onViewFilterChanged,
     required this.onNotificationBehaviorChanged,
     required this.onRenameContact,
-    required this.isChatBlocked,
-    required this.blocklistEntry,
     required this.blockAddress,
   });
 
@@ -255,8 +253,6 @@ class _ChatSettingsOverlay extends StatelessWidget {
   final ValueChanged<MessageTimelineFilter> onViewFilterChanged;
   final ValueChanged<ChatNotificationBehavior?> onNotificationBehaviorChanged;
   final VoidCallback? onRenameContact;
-  final bool isChatBlocked;
-  final BlocklistEntry? blocklistEntry;
   final String? blockAddress;
 
   @override
@@ -356,14 +352,12 @@ class _ChatCalendarOverlay extends StatelessWidget {
     super.key,
     required this.chat,
     required this.calendarAvailable,
-    required this.surfacePopEnabled,
     required this.active,
     required this.onCanHandleBackChanged,
   });
 
   final chat_models.Chat? chat;
   final bool calendarAvailable;
-  final bool surfacePopEnabled;
   final bool active;
   final ValueChanged<bool> onCanHandleBackChanged;
 
@@ -379,8 +373,6 @@ class _ChatCalendarOverlay extends StatelessWidget {
         top: false,
         child: _ChatCalendarPanel(
           chat: currentChat,
-          calendarAvailable: calendarAvailable,
-          surfacePopEnabled: surfacePopEnabled,
           active: active,
           onCanHandleBackChanged: onCanHandleBackChanged,
         ),
@@ -505,9 +497,6 @@ class _ChatRouteOverlayStack extends StatelessWidget {
     required this.calendarAvailable,
     required this.state,
     required this.focusedTimelineMessageItem,
-    required this.canRenameContact,
-    required this.isChatBlocked,
-    required this.chatBlocklistEntry,
     required this.blockAddress,
     required this.loadedEmailImageMessageIds,
     required this.onEmailImagesApproved,
@@ -530,9 +519,6 @@ class _ChatRouteOverlayStack extends StatelessWidget {
   final bool calendarAvailable;
   final ChatState state;
   final ChatTimelineMessageItem? focusedTimelineMessageItem;
-  final bool canRenameContact;
-  final bool isChatBlocked;
-  final BlocklistEntry? chatBlocklistEntry;
   final String? blockAddress;
   final Set<String> loadedEmailImageMessageIds;
   final ValueChanged<String> onEmailImagesApproved;
@@ -580,30 +566,33 @@ class _ChatRouteOverlayStack extends StatelessWidget {
           },
           child: _ChatRouteOverlaySwitcher(
             currentRoute: currentRoute,
-            onCloseRoute: onCloseRoute,
-            chatEntity: chatEntity,
-            state: state,
-            focusedTimelineMessageItem: focusedTimelineMessageItem,
-            canRenameContact: canRenameContact,
-            isChatBlocked: isChatBlocked,
-            chatBlocklistEntry: chatBlocklistEntry,
-            blockAddress: blockAddress,
-            loadedEmailImageMessageIds: loadedEmailImageMessageIds,
-            onEmailImagesApproved: onEmailImagesApproved,
-            originalEmailContentKeys: originalEmailContentKeys,
-            onOriginalEmailContentRequested: onOriginalEmailContentRequested,
-            onAddRecipientFromChat: onAddRecipientFromChat,
-            onViewFilterChanged: onViewFilterChanged,
-            onNotificationBehaviorChanged: onNotificationBehaviorChanged,
-            onRenameContact: onRenameContact,
-            onImportantMessageSelected: onImportantMessageSelected,
-            chatRouteKey: chatRouteKey,
             isLeavingToMain: isLeavingToMain,
             isOverlaySwap: isOverlaySwap,
             isCalendarEnter: isCalendarEnter,
             isDesktopPlatform: isDesktopPlatform,
             platform: platform,
             overlayDuration: overlayDuration,
+            child: KeyedSubtree(
+              key: chatRouteKey,
+              child: _ChatRouteOverlayChild(
+                currentRoute: currentRoute,
+                onCloseRoute: onCloseRoute,
+                chatEntity: chatEntity,
+                state: state,
+                focusedTimelineMessageItem: focusedTimelineMessageItem,
+                blockAddress: blockAddress,
+                loadedEmailImageMessageIds: loadedEmailImageMessageIds,
+                onEmailImagesApproved: onEmailImagesApproved,
+                originalEmailContentKeys: originalEmailContentKeys,
+                onOriginalEmailContentRequested:
+                    onOriginalEmailContentRequested,
+                onAddRecipientFromChat: onAddRecipientFromChat,
+                onViewFilterChanged: onViewFilterChanged,
+                onNotificationBehaviorChanged: onNotificationBehaviorChanged,
+                onRenameContact: onRenameContact,
+                onImportantMessageSelected: onImportantMessageSelected,
+              ),
+            ),
           ),
         ),
         _ChatCalendarOverlayVisibility(
@@ -617,8 +606,6 @@ class _ChatRouteOverlayStack extends StatelessWidget {
             ),
             chat: chatEntity,
             calendarAvailable: calendarAvailable,
-            surfacePopEnabled:
-                chatCalendarSurfaceActive && currentRoute.isCalendar,
             active: chatCalendarSurfaceActive && currentRoute.isCalendar,
             onCanHandleBackChanged: onChatCalendarCanHandleBackChanged,
           ),
@@ -635,9 +622,6 @@ class _ChatRouteOverlayChild extends StatelessWidget {
     required this.chatEntity,
     required this.state,
     required this.focusedTimelineMessageItem,
-    required this.canRenameContact,
-    required this.isChatBlocked,
-    required this.chatBlocklistEntry,
     required this.blockAddress,
     required this.loadedEmailImageMessageIds,
     required this.onEmailImagesApproved,
@@ -655,9 +639,6 @@ class _ChatRouteOverlayChild extends StatelessWidget {
   final chat_models.Chat? chatEntity;
   final ChatState state;
   final ChatTimelineMessageItem? focusedTimelineMessageItem;
-  final bool canRenameContact;
-  final bool isChatBlocked;
-  final BlocklistEntry? chatBlocklistEntry;
   final String? blockAddress;
   final Set<String> loadedEmailImageMessageIds;
   final ValueChanged<String> onEmailImagesApproved;
@@ -689,9 +670,7 @@ class _ChatRouteOverlayChild extends StatelessWidget {
         state: state,
         onViewFilterChanged: onViewFilterChanged,
         onNotificationBehaviorChanged: onNotificationBehaviorChanged,
-        onRenameContact: canRenameContact ? onRenameContact : null,
-        isChatBlocked: isChatBlocked,
-        blocklistEntry: chatBlocklistEntry,
+        onRenameContact: onRenameContact,
         blockAddress: blockAddress,
       ),
       ChatRouteIndex.important => _ChatImportantOverlay(
@@ -710,24 +689,7 @@ class _ChatRouteOverlayChild extends StatelessWidget {
 class _ChatRouteOverlaySwitcher extends StatelessWidget {
   const _ChatRouteOverlaySwitcher({
     required this.currentRoute,
-    required this.onCloseRoute,
-    required this.chatEntity,
-    required this.state,
-    required this.focusedTimelineMessageItem,
-    required this.canRenameContact,
-    required this.isChatBlocked,
-    required this.chatBlocklistEntry,
-    required this.blockAddress,
-    required this.loadedEmailImageMessageIds,
-    required this.onEmailImagesApproved,
-    required this.originalEmailContentKeys,
-    required this.onOriginalEmailContentRequested,
-    required this.onAddRecipientFromChat,
-    required this.onViewFilterChanged,
-    required this.onNotificationBehaviorChanged,
-    required this.onRenameContact,
-    required this.onImportantMessageSelected,
-    required this.chatRouteKey,
+    required this.child,
     required this.isLeavingToMain,
     required this.isOverlaySwap,
     required this.isCalendarEnter,
@@ -737,25 +699,7 @@ class _ChatRouteOverlaySwitcher extends StatelessWidget {
   });
 
   final ChatRouteIndex currentRoute;
-  final VoidCallback onCloseRoute;
-  final chat_models.Chat? chatEntity;
-  final ChatState state;
-  final ChatTimelineMessageItem? focusedTimelineMessageItem;
-  final bool canRenameContact;
-  final bool isChatBlocked;
-  final BlocklistEntry? chatBlocklistEntry;
-  final String? blockAddress;
-  final Set<String> loadedEmailImageMessageIds;
-  final ValueChanged<String> onEmailImagesApproved;
-  final Set<String> originalEmailContentKeys;
-  final Future<void> Function(BuildContext context, String contentKey)
-  onOriginalEmailContentRequested;
-  final Future<bool> Function(chat_models.Chat chat)? onAddRecipientFromChat;
-  final ValueChanged<MessageTimelineFilter> onViewFilterChanged;
-  final ValueChanged<ChatNotificationBehavior?> onNotificationBehaviorChanged;
-  final Future<void> Function()? onRenameContact;
-  final ValueChanged<String> onImportantMessageSelected;
-  final ValueKey<ChatRouteIndex> chatRouteKey;
+  final Widget child;
   final bool isLeavingToMain;
   final bool isOverlaySwap;
   final bool isCalendarEnter;
@@ -785,29 +729,7 @@ class _ChatRouteOverlaySwitcher extends StatelessWidget {
           child: child,
         );
       },
-      child: KeyedSubtree(
-        key: chatRouteKey,
-        child: _ChatRouteOverlayChild(
-          currentRoute: currentRoute,
-          onCloseRoute: onCloseRoute,
-          chatEntity: chatEntity,
-          state: state,
-          focusedTimelineMessageItem: focusedTimelineMessageItem,
-          canRenameContact: canRenameContact,
-          isChatBlocked: isChatBlocked,
-          chatBlocklistEntry: chatBlocklistEntry,
-          blockAddress: blockAddress,
-          loadedEmailImageMessageIds: loadedEmailImageMessageIds,
-          onEmailImagesApproved: onEmailImagesApproved,
-          originalEmailContentKeys: originalEmailContentKeys,
-          onOriginalEmailContentRequested: onOriginalEmailContentRequested,
-          onAddRecipientFromChat: onAddRecipientFromChat,
-          onViewFilterChanged: onViewFilterChanged,
-          onNotificationBehaviorChanged: onNotificationBehaviorChanged,
-          onRenameContact: onRenameContact,
-          onImportantMessageSelected: onImportantMessageSelected,
-        ),
-      ),
+      child: child,
     );
   }
 }

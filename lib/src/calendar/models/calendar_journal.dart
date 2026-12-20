@@ -6,7 +6,6 @@ import 'package:hive_ce/hive.dart';
 
 import 'calendar_date_time.dart';
 import 'calendar_ics_meta.dart';
-import 'calendar_item.dart';
 
 part 'calendar_journal.freezed.dart';
 part 'calendar_journal.g.dart';
@@ -22,9 +21,7 @@ const int _calendarJournalIcsMetaField = 6;
 
 @freezed
 @HiveType(typeId: _calendarJournalTypeId)
-sealed class CalendarJournal
-    with _$CalendarJournal
-    implements CalendarItemBase {
+sealed class CalendarJournal with _$CalendarJournal {
   const factory CalendarJournal({
     @HiveField(_calendarJournalIdField) required String id,
     @HiveField(_calendarJournalTitleField) required String title,
@@ -37,9 +34,6 @@ sealed class CalendarJournal
   }) = _CalendarJournal;
 
   const CalendarJournal._();
-
-  @override
-  CalendarItemType get itemType => CalendarItemType.journal;
 
   factory CalendarJournal.fromJson(Map<String, dynamic> json) =>
       _$CalendarJournalFromJson(json);

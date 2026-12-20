@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:axichat/src/common/message_content_limits.dart';
@@ -44,41 +43,41 @@ List<String> resolveEmailReplyRecipients({
   Iterable<String> copiedAliases = const [],
 }) {
   if (validatedEmailAddress(accountJid) == null ||
-      utf8.encode(headers).length >= _emailRawHeadersMaxBytes) {
+      !isWithinUtf8ByteLimit(headers, maxBytes: _emailRawHeadersMaxBytes - 1)) {
     throw const FormatException('Reply recipients are unavailable.');
   }
-  final fields = <String, List<String>>{};
-  String? name;
+  final fields = <String, List<StringBuffer>>{};
+  StringBuffer? current;
   for (final line in headers.replaceAll('\r\n', '\n').split('\n')) {
     if (line.isEmpty) break;
     if (line.startsWith(' ') || line.startsWith('\t')) {
-      if (name == null) {
+      if (current == null) {
         throw const FormatException('Invalid folded mail header.');
       }
-      final values = fields[name]!;
-      values[values.length - 1] = '${values.last} ${line.trim()}';
+      current
+        ..write(' ')
+        ..write(line.trim());
       continue;
     }
     final separator = line.indexOf(':');
     if (separator <= 0) throw const FormatException('Invalid mail header.');
-    name = line.substring(0, separator).toLowerCase();
-    fields
-        .putIfAbsent(name, () => [])
-        .add(line.substring(separator + 1).trim());
+    final name = line.substring(0, separator).toLowerCase();
+    current = StringBuffer(line.substring(separator + 1).trim());
+    fields.putIfAbsent(name, () => []).add(current);
   }
-  final selected = <String>[];
+  final List<StringBuffer> selected;
   if (sentByAccount) {
-    selected.addAll(fields['to'] ?? const []);
+    selected = fields['to'] ?? const [];
   } else {
     final replyFields = fields.containsKey('reply-to')
-        ? fields['reply-to']!
+        ? fields['reply-to']
         : fields['from'];
     if (replyFields == null ||
         replyFields.length != 1 ||
         replyFields.single.isEmpty) {
       throw const FormatException('Missing or ambiguous reply address.');
     }
-    selected.add(replyFields.single);
+    selected = replyFields;
   }
   final result = selected.expand(_mailboxAddresses).toSet();
   if (replyAll) {
@@ -97,9 +96,9 @@ List<String> resolveEmailReplyRecipients({
   return List<String>.unmodifiable(result);
 }
 
-List<String> _mailboxAddresses(String value) {
+List<String> _mailboxAddresses(StringBuffer value) {
   final addresses = <String>[];
-  for (final mailbox in parseDeltaMailboxList(value)) {
+  for (final mailbox in parseDeltaMailboxList(value.toString())) {
     final valid = validatedEmailAddress(mailbox);
     if (valid == null) throw const FormatException('Invalid mailbox address.');
     addresses.add(valid.toLowerCase());
@@ -205,7 +204,7 @@ String? sanitizeEmailMimeType(String? value) {
   }
   final trimmed = value.trim();
   if (trimmed.isEmpty) return null;
-  if (utf8.encode(trimmed).length > _emailMimeTypeMaxBytes) {
+  if (!isWithinUtf8ByteLimit(trimmed, maxBytes: _emailMimeTypeMaxBytes)) {
     return null;
   }
   final ContentType contentType;
@@ -224,7 +223,7 @@ String? sanitizeEmailMimeType(String? value) {
     contentType.subType.toLowerCase(),
     parameters: contentType.parameters,
   ).toString();
-  return utf8.encode(normalized).length <= _emailMimeTypeMaxBytes
+  return isWithinUtf8ByteLimit(normalized, maxBytes: _emailMimeTypeMaxBytes)
       ? normalized
       : null;
 }

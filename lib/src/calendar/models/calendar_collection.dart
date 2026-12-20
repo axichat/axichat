@@ -83,10 +83,6 @@ enum CalendarMethod {
   bool get isRequest => this == CalendarMethod.request;
   bool get isReply => this == CalendarMethod.reply;
   bool get isCancel => this == CalendarMethod.cancel;
-  bool get isAdd => this == CalendarMethod.add;
-  bool get isRefresh => this == CalendarMethod.refresh;
-  bool get isCounter => this == CalendarMethod.counter;
-  bool get isDeclineCounter => this == CalendarMethod.declineCounter;
 
   bool get isMeetingSchedulingMethod => isRequest || isReply || isCancel;
 

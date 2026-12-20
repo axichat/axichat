@@ -186,6 +186,7 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final spacing = context.spacing;
     final enabled = widget.enabled;
     final resolvedValue = widget.value.normalized();
     void onChanged(ReminderPreferences preferences, ReminderAnchor anchor) {
@@ -226,7 +227,7 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
             title: widget.title ?? l10n.calendarRemindersSection,
             size: widget.headerSize,
           ),
-          SizedBox(height: context.spacing.s),
+          SizedBox(height: spacing.s),
         ],
         if (!widget.showBothAnchors &&
             !(widget.anchor.isDeadline
@@ -253,10 +254,6 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
                 ? l10n.calendarReminderInactiveDeadline
                 : l10n.calendarReminderInactiveStart,
             zeroLabel: zeroLabel,
-            chipPadding: .symmetric(
-              horizontal: context.spacing.m,
-              vertical: context.spacing.s,
-            ),
           )
         else ...[
           _ReminderSection(
@@ -278,12 +275,8 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
                 ? null
                 : l10n.calendarReminderInactiveStart,
             zeroLabel: l10n.calendarReminderAtStartLabel,
-            chipPadding: .symmetric(
-              horizontal: context.spacing.m,
-              vertical: context.spacing.s,
-            ),
           ),
-          SizedBox(height: context.spacing.m),
+          SizedBox(height: spacing.m),
           _ReminderSection(
             enabled: enabled,
             label: l10n.calendarDeadlineLabel,
@@ -307,14 +300,10 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
                 ? null
                 : l10n.calendarReminderInactiveDeadline,
             zeroLabel: l10n.calendarReminderAtDeadlineLabel,
-            chipPadding: .symmetric(
-              horizontal: context.spacing.m,
-              vertical: context.spacing.s,
-            ),
           ),
         ],
         if (allowAdvanced) ...[
-          SizedBox(height: context.spacing.m),
+          SizedBox(height: spacing.m),
           TaskSectionExpander(
             maintainState: true,
             title: l10n.calendarReminderAdvancedAlarms,
@@ -515,7 +504,6 @@ class _ReminderSection extends StatelessWidget {
     this.onPermissionRequested,
     this.inactiveLabel,
     this.mixed = false,
-    this.chipPadding,
   });
 
   final bool enabled;
@@ -527,7 +515,6 @@ class _ReminderSection extends StatelessWidget {
   final bool mixed;
   final String zeroLabel;
   final String? inactiveLabel;
-  final EdgeInsets? chipPadding;
 
   @override
   Widget build(BuildContext context) {

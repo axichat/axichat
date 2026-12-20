@@ -62,106 +62,6 @@ extension EmailForwardingProviderMetadata on EmailForwardingProvider {
   }
 }
 
-class EmailForwardingGuideTile extends StatelessWidget {
-  const EmailForwardingGuideTile({super.key});
-
-  Future<void> _showGuideDialog(BuildContext context) async {
-    final l10n = context.l10n;
-    final forwardingAddress = _resolveForwardingAddress(
-      context.read<XmppService>(),
-    );
-    await showFadeScaleDialog<void>(
-      context: context,
-      builder: (_) => EmailForwardingGuideDialog(
-        title: l10n.emailForwardingGuideTitle,
-        forwardingAddress: forwardingAddress,
-      ),
-    );
-    if (!context.mounted) {
-      return;
-    }
-    context.read<SettingsCubit>().markEmailForwardingGuideSeen();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return ListItemPadding(
-      child: AxiListTile(
-        leading: const Icon(LucideIcons.mail),
-        title: l10n.emailForwardingGuideTitle,
-        subtitle: l10n.emailForwardingGuideSubtitle,
-        onTap: () => _showGuideDialog(context),
-      ),
-    );
-  }
-}
-
-class EmailForwardingGuideActionButton extends StatelessWidget {
-  const EmailForwardingGuideActionButton({super.key, this.padding});
-
-  final EdgeInsetsGeometry? padding;
-
-  Future<void> _showGuideDialog(BuildContext context) async {
-    final forwardingAddress = _resolveForwardingAddress(
-      context.read<XmppService>(),
-    );
-    await showFadeScaleDialog<void>(
-      context: context,
-      builder: (_) => EmailForwardingGuideDialog(
-        title: context.l10n.emailForwardingGuideTitle,
-        forwardingAddress: forwardingAddress,
-      ),
-    );
-    if (!context.mounted) {
-      return;
-    }
-    context.read<SettingsCubit>().markEmailForwardingGuideSeen();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final spacing = context.spacing;
-    return Padding(
-      padding:
-          padding ??
-          EdgeInsets.symmetric(horizontal: spacing.l, vertical: spacing.xs),
-      child: AxiListButton(
-        leading: const Icon(LucideIcons.mail),
-        onPressed: () async => await _showGuideDialog(context),
-        child: Text(context.l10n.emailForwardingGuideTitle),
-      ),
-    );
-  }
-}
-
-class EmailForwardingGuideDialog extends StatelessWidget {
-  const EmailForwardingGuideDialog({
-    super.key,
-    required this.title,
-    required this.forwardingAddress,
-  });
-
-  final String title;
-  final String forwardingAddress;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return AxiInputDialog(
-      title: Text(title),
-      content: EmailForwardingGuideContent(
-        forwardingAddress: forwardingAddress,
-      ),
-      callbackText: l10n.commonDone,
-      callback: () => closeSheetWithKeyboardDismiss(
-        context,
-        () => Navigator.of(context).maybePop(),
-      ),
-    );
-  }
-}
-
 class AccountWelcomePage extends StatefulWidget {
   const AccountWelcomePage({
     super.key,
@@ -604,7 +504,6 @@ class AccountWelcomeGate extends StatefulWidget {
 }
 
 class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
-  final bool _debugAlwaysShowWelcome = false;
   String? _dialogShownForAccount;
   bool _dialogScheduled = false;
 
@@ -652,8 +551,7 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
     final accountJid = _welcomeAccount;
     if (accountJid == null) return;
     final settingsCubit = context.read<SettingsCubit>();
-    if (!_debugAlwaysShowWelcome &&
-        await settingsCubit.accountWelcomeShownFor(accountJid) != false) {
+    if (await settingsCubit.accountWelcomeShownFor(accountJid) != false) {
       return;
     }
     if (!mounted || _welcomeAccount != accountJid) return;
@@ -730,21 +628,4 @@ String _resolveForwardingAddress(XmppService service) {
     return '';
   }
   return bare;
-}
-
-Future<void> showEmailForwardingGuideDialog(BuildContext context) async {
-  final forwardingAddress = _resolveForwardingAddress(
-    context.read<XmppService>(),
-  );
-  await showFadeScaleDialog<void>(
-    context: context,
-    builder: (_) => EmailForwardingGuideDialog(
-      title: context.l10n.emailForwardingGuideTitle,
-      forwardingAddress: forwardingAddress,
-    ),
-  );
-  if (!context.mounted) {
-    return;
-  }
-  context.read<SettingsCubit>().markEmailForwardingGuideSeen();
 }

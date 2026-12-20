@@ -8,19 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class PresenceIndicator extends StatelessWidget {
-  const PresenceIndicator({super.key, required this.presence, this.status});
-
-  final Presence presence;
-  final String? status;
-
-  @override
-  Widget build(BuildContext context) {
-    return PresenceCircle(presence: presence);
-  }
-}
-
-class PresenceCircle extends StatelessWidget {
-  const PresenceCircle({super.key, required this.presence});
+  const PresenceIndicator({super.key, required this.presence});
 
   final Presence presence;
 
@@ -38,12 +26,7 @@ class PresenceCircle extends StatelessWidget {
       height: indicatorSize,
       width: indicatorSize,
       decoration: ShapeDecoration(
-        shape: CircleBorder(
-          side: BorderSide(
-            color: context.borderSide.color,
-            width: context.borderSide.width,
-          ),
-        ),
+        shape: CircleBorder(side: context.borderSide),
         color: presenceColor,
       ),
       child: presence.isDnd

@@ -9296,7 +9296,6 @@ class _ChatState extends State<_ChatSession> {
                   roomJoinFailureState: roomJoinFailureState,
                   latestStatuses: latestStatuses,
                   isChatBlocked: isChatBlocked,
-                  chatBlocklistEntry: chatBlocklistEntry,
                   blockAddress: blockAddress,
                   profileJid: profileJid,
                   avatarPathForBareJid: avatarPathForBareJid,
@@ -9313,7 +9312,6 @@ class _ChatState extends State<_ChatSession> {
                       : () => setState(() {
                           _clearQuotedDraft();
                         }),
-                  storageManager: storageManager,
                 );
                 return _ChatContentSurface(
                   chatEntity: chatEntity,
@@ -9448,13 +9446,6 @@ class _ChatState extends State<_ChatSession> {
     for (final message in messages) {
       _toggleQuickReaction(message, emoji);
     }
-  }
-
-  Future<void> _handleMultiReactionSelection(List<Message> messages) async {
-    if (messages.isEmpty) return;
-    final selected = await _pickEmoji();
-    if (!mounted || selected == null || selected.isEmpty) return;
-    _toggleQuickReactionForMessages(messages, selected);
   }
 
   Future<void> _handleForward(Message message) =>

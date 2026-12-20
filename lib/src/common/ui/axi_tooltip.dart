@@ -34,8 +34,11 @@ class AxiTooltip extends StatelessWidget {
     final textStyle = content is Text && content.style != null
         ? content.style!
         : context.textTheme.muted;
-    final plainText = _plainText(content);
-    final hasPlainText = plainText != null;
+    final plainText = switch (content) {
+      Text() => content.data ?? content.textSpan?.toPlainText(),
+      RichText() => content.text.toPlainText(),
+      _ => null,
+    };
     final spacing = context.spacing;
     final direction = Directionality.of(context);
     return Tooltip(
@@ -57,8 +60,8 @@ class AxiTooltip extends StatelessWidget {
             }
           : null,
       triggerMode: triggerMode,
-      richMessage: hasPlainText ? null : _richSpan(content, textStyle),
-      message: hasPlainText ? plainText : null,
+      richMessage: plainText == null ? WidgetSpan(child: content) : null,
+      message: plainText,
       preferBelow: true,
       verticalOffset: verticalOffset,
       padding: padding,
@@ -70,31 +73,5 @@ class AxiTooltip extends StatelessWidget {
       textStyle: textStyle,
       child: child,
     );
-  }
-
-  InlineSpan _richSpan(Widget content, TextStyle fallbackStyle) {
-    if (content is Text) {
-      if (content.textSpan != null) {
-        return content.textSpan!;
-      }
-      return TextSpan(
-        text: content.data ?? '',
-        style: content.style ?? fallbackStyle,
-      );
-    }
-    if (content is RichText) {
-      return content.text;
-    }
-    return WidgetSpan(child: content);
-  }
-
-  String? _plainText(Widget content) {
-    if (content is Text) {
-      return content.data ?? content.textSpan?.toPlainText();
-    }
-    if (content is RichText) {
-      return content.text.toPlainText();
-    }
-    return null;
   }
 }

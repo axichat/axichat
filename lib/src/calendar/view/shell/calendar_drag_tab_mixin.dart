@@ -33,7 +33,6 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
   int? _dayShiftDelta;
   bool _evaluatingSwitch = false;
   Offset? _lastGlobalPosition;
-  Offset? _dragStartGlobalPosition;
   double? _dragStartLocalDx;
   bool _dragStartInLeftZone = false;
   bool _dragStartInRightZone = false;
@@ -123,7 +122,6 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
   void handleGridDragSessionStarted() {
     _setGridDragActive(true);
     _lastGlobalPosition = null;
-    _dragStartGlobalPosition = null;
     _dragStartLocalDx = null;
     _dragStartInLeftZone = false;
     _dragStartInRightZone = false;
@@ -135,7 +133,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
   }
 
   void handleGridDragPositionChanged(Offset globalPosition) {
-    _recordPointerUpdate(globalPosition);
+    _lastGlobalPosition = globalPosition;
     _evaluateEdgeAutoSwitch();
   }
 
@@ -144,7 +142,6 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
     if (!_edgeDragActive) {
       _lastGlobalPosition = null;
     }
-    _dragStartGlobalPosition = null;
     _dragStartLocalDx = null;
     _dragStartInLeftZone = false;
     _dragStartInRightZone = false;
@@ -477,7 +474,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
     _setEdgeDragActive(true);
     final pointer = _pointerPositionForDetails(details);
     if (pointer != null) {
-      _recordPointerUpdate(pointer);
+      _lastGlobalPosition = pointer;
     } else if (_lastGlobalPosition == null) {
       _updateEdgeCue(null);
       _cancelSwitchTimer();
@@ -561,17 +558,13 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
     final double rightThreshold = width <= 0
         ? 0
         : math.min(_rightEdgeHotZoneWidth, width * 0.5);
-    _dragStartLocalDx ??= localPosition.dx;
-    if (_dragStartLocalDx != null &&
-        !_dragStartInLeftZone &&
-        !_dragStartInRightZone) {
-      _dragStartInLeftZone = _dragStartLocalDx! <= leftThreshold;
-      _dragStartInRightZone = _dragStartLocalDx! >= width - rightThreshold;
+    final startDx = _dragStartLocalDx ??= localPosition.dx;
+    if (!_dragStartInLeftZone && !_dragStartInRightZone) {
+      _dragStartInLeftZone = startDx <= leftThreshold;
+      _dragStartInRightZone = startDx >= width - rightThreshold;
     }
 
-    final double horizontalTravel = _dragStartLocalDx == null
-        ? 0
-        : (localPosition.dx - _dragStartLocalDx!).abs();
+    final horizontalTravel = (localPosition.dx - startDx).abs();
     if (!_edgeActivationUnlocked && horizontalTravel >= _edgeActivationSlop) {
       _edgeActivationUnlocked = true;
     }
@@ -831,11 +824,6 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
         local.dx <= size.width &&
         local.dy >= 0 &&
         local.dy <= size.height;
-  }
-
-  void _recordPointerUpdate(Offset position) {
-    _lastGlobalPosition = position;
-    _dragStartGlobalPosition ??= position;
   }
 
   bool _canSwitchTo(int index) {

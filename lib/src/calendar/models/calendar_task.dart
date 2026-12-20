@@ -15,7 +15,6 @@ import 'package:axichat/src/calendar/models/calendar_checklist_item.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
-import 'package:axichat/src/calendar/models/calendar_item.dart';
 import 'package:axichat/src/calendar/models/calendar_meeting.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 
@@ -439,9 +438,7 @@ enum TaskPriority {
 
 @freezed
 @HiveType(typeId: 30)
-abstract class CalendarTask
-    with _$CalendarTask, Reminder
-    implements CalendarItemBase {
+abstract class CalendarTask with _$CalendarTask, Reminder {
   const factory CalendarTask({
     @HiveField(0) required String id,
     @HiveField(1) required String title,
@@ -483,9 +480,6 @@ abstract class CalendarTask
       _$CalendarTaskFromJson(json);
 
   const CalendarTask._();
-
-  @override
-  CalendarItemType get itemType => CalendarItemType.task;
 
   @override
   String get reminderId => id;

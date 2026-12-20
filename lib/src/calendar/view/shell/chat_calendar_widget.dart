@@ -48,7 +48,6 @@ class _ChatCalendarWidgetState
   bool get usesCompactMonthGrid => true;
 
   bool _initialLayoutSyncDone = false;
-  bool _desktopInitialViewSynced = false;
   late final CalendarHoverTitleController _hoverTitleController =
       CalendarHoverTitleController();
   late final GlobalKey _calendarModalAnchorKey = GlobalKey(
@@ -110,19 +109,9 @@ class _ChatCalendarWidgetState
       return;
     }
     _initialLayoutSyncDone = true;
-    if (usesDesktopLayout) {
-      if (previousLayoutSizeClass != CalendarSizeClass.medium) {
-        _maybeSyncDesktopInitialView(state);
-      }
-    }
-  }
-
-  void _maybeSyncDesktopInitialView(CalendarState state) {
-    if (_desktopInitialViewSynced) {
-      return;
-    }
-    _desktopInitialViewSynced = true;
-    if (state.viewMode != CalendarView.day) {
+    if (!usesDesktopLayout ||
+        previousLayoutSizeClass == CalendarSizeClass.medium ||
+        state.viewMode != CalendarView.day) {
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -145,7 +134,6 @@ class _ChatCalendarWidgetState
         tabBar: SizedBox.shrink(),
         cancelBucket: SizedBox.shrink(),
         showTopBorder: false,
-        showDivider: false,
       );
     }
     final colors = context.colorScheme;
@@ -158,54 +146,18 @@ class _ChatCalendarWidgetState
   }
 
   @override
-  Widget? buildDesktopTopHeader(Widget navigation, Widget? errorBanner) {
-    return CalendarNavSurface(child: navigation);
-  }
-
-  @override
-  Widget? buildDesktopBodyHeader(Widget navigation, Widget? errorBanner) {
-    return errorBanner;
-  }
-
-  @override
-  Widget buildMobileHeader(
+  Widget buildMobileTaskHeader(
     BuildContext context,
     CalendarState state,
-    bool showingPrimary,
-    Widget navigation,
     Widget? errorBanner,
   ) {
-    final headerChildren = <Widget>[];
-    if (showingPrimary) {
-      Widget navContent = CalendarNavSurface(
-        child: Column(
-          crossAxisAlignment: .stretch,
-          mainAxisSize: .min,
-          children: [navigation, ?errorBanner],
-        ),
-      );
-      headerChildren.add(navContent);
-    } else {
-      headerChildren.add(
-        CalendarNavSurface(
-          child: CalendarTaskPageMobileHeader(
-            state: state,
-            onUndo: () => calendarBloc.add(const CalendarEvent.undoRequested()),
-            onRedo: () => calendarBloc.add(const CalendarEvent.redoRequested()),
-            onSearchRequested: openTaskSearch,
-            transferMenu: CalendarTransferMenu<ChatCalendarBloc>(state: state),
-            errorBanner: errorBanner,
-          ),
-        ),
-      );
-    }
-    if (headerChildren.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return Column(
-      crossAxisAlignment: .stretch,
-      mainAxisSize: .min,
-      children: headerChildren,
+    return CalendarTaskPageMobileHeader(
+      state: state,
+      onUndo: () => calendarBloc.add(const CalendarEvent.undoRequested()),
+      onRedo: () => calendarBloc.add(const CalendarEvent.redoRequested()),
+      onSearchRequested: openTaskSearch,
+      transferMenu: CalendarTransferMenu<ChatCalendarBloc>(state: state),
+      errorBanner: errorBanner,
     );
   }
 
@@ -285,9 +237,6 @@ class _ChatCalendarWidgetState
   @override
   Color resolveSurfaceColor(BuildContext context) =>
       CalendarNavSurface.backgroundColor(context);
-
-  @override
-  String get dragLogTag => 'chat-calendar';
 
   @override
   bool shouldUseDesktopLayout(

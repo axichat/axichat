@@ -2,7 +2,6 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/common/compose_recipient.dart';
-import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:equatable/equatable.dart';
@@ -31,25 +30,6 @@ final class FanOutRecipientTargetSnapshot extends Equatable {
   final String displayName;
   final String? sourceChatId;
   final String? nativeID;
-
-  Contact toContact() {
-    final sourceChatId = this.sourceChatId?.trim();
-    if (sourceChatId != null && sourceChatId.isNotEmpty) {
-      final label = displayName.trim();
-      final chat = Chat.email(chatId: sourceChatId, emailAddress: address)
-          .copyWith(
-            title: label.isNotEmpty ? label : address,
-            contactDisplayName: label.isNotEmpty ? label : null,
-          );
-      return Contact.chat(chat: chat);
-    }
-    return Contact.address(
-      nativeID: nativeID,
-      address: address,
-      displayName: displayName,
-      transport: MessageTransport.email,
-    );
-  }
 
   @override
   List<Object?> get props => [address, displayName, sourceChatId, nativeID];

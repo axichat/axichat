@@ -14,11 +14,7 @@ enum EmailHistoryImportPromptStatus {
   completed,
   failed;
 
-  bool get isVisible =>
-      this == visible ||
-      this == importing ||
-      this == completed ||
-      this == failed;
+  bool get isVisible => this != hidden;
 
   bool get isImporting => this == importing;
 

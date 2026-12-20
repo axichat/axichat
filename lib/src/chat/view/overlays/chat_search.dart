@@ -3,24 +3,6 @@
 
 part of '../chat.dart';
 
-class _MessageFilterOption {
-  const _MessageFilterOption(this.filter, this.label);
-
-  final MessageTimelineFilter filter;
-  final String label;
-}
-
-List<_MessageFilterOption> _messageFilterOptions(AppLocalizations l10n) => [
-  _MessageFilterOption(
-    MessageTimelineFilter.directOnly,
-    MessageTimelineFilter.directOnly.menuLabel(l10n),
-  ),
-  _MessageFilterOption(
-    MessageTimelineFilter.allWithContact,
-    MessageTimelineFilter.allWithContact.menuLabel(l10n),
-  ),
-];
-
 extension MessageTimelineFilterLabels on MessageTimelineFilter {
   String menuLabel(AppLocalizations l10n) => switch (this) {
     MessageTimelineFilter.directOnly => l10n.chatFilterDirectOnly,
@@ -130,7 +112,6 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
     final l10n = context.l10n;
     final spacing = context.spacing;
     final colors = context.colorScheme;
-    final messageFilterOptions = _messageFilterOptions(l10n);
     final historyLocation =
         '${l10n.settingsButtonLabel} > ${l10n.settingsSectionData}';
     return ExcludeFocus(
@@ -243,16 +224,14 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                               value: state.sort,
                               onChanged: (value) =>
                                   locate<ChatSearchCubit>().updateSort(value),
-                              options: SearchSortOrder.values
-                                  .map(
-                                    (order) =>
-                                        AxiDropdownOption<SearchSortOrder>(
-                                          value: order,
-                                          label: _sortLabel(order, l10n),
-                                          child: Text(_sortLabel(order, l10n)),
-                                        ),
-                                  )
-                                  .toList(),
+                              options: SearchSortOrder.values.map((order) {
+                                final label = _sortLabel(order, l10n);
+                                return AxiDropdownOption(
+                                  value: order,
+                                  label: label,
+                                  child: Text(label),
+                                );
+                              }).toList(),
                               selectedBuilder: (_, value) => Text(
                                 l10n.commonLabeledValue(
                                   l10n.commonSort,
@@ -264,31 +243,22 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                               value: state.filter,
                               onChanged: (value) =>
                                   locate<ChatSearchCubit>().updateFilter(value),
-                              options: messageFilterOptions
-                                  .map(
-                                    (option) =>
-                                        AxiDropdownOption<
-                                          MessageTimelineFilter
-                                        >(
-                                          value: option.filter,
-                                          label: option.label,
-                                          child: Text(option.label),
-                                        ),
-                                  )
-                                  .toList(),
-                              selectedBuilder: (_, value) {
-                                final label = messageFilterOptions
-                                    .firstWhere(
-                                      (option) => option.filter == value,
-                                    )
-                                    .label;
-                                return Text(
-                                  l10n.commonLabeledValue(
-                                    l10n.commonFilter,
-                                    label,
-                                  ),
+                              options: MessageTimelineFilter.values.map((
+                                filter,
+                              ) {
+                                final label = filter.menuLabel(l10n);
+                                return AxiDropdownOption(
+                                  value: filter,
+                                  label: label,
+                                  child: Text(label),
                                 );
-                              },
+                              }).toList(),
+                              selectedBuilder: (_, value) => Text(
+                                l10n.commonLabeledValue(
+                                  l10n.commonFilter,
+                                  value.menuLabel(l10n),
+                                ),
+                              ),
                             ),
                             AxiDropdown<String>(
                               value: state.subjectFilter ?? '',

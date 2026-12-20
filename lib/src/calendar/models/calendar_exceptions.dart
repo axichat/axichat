@@ -127,13 +127,3 @@ final class CalendarDayEventNotFoundException extends CalendarException {
   @override
   String get context => 'eventId=$_eventId';
 }
-
-final class CalendarConflictException extends CalendarException {
-  const CalendarConflictException(this.message, [this.context]);
-
-  @override
-  final String message;
-
-  @override
-  final String? context;
-}

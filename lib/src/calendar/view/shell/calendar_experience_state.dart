@@ -36,7 +36,6 @@ import 'package:axichat/src/calendar/view/grid/calendar_layout.dart'
 import 'package:axichat/src/calendar/view/grid/calendar_grid.dart';
 import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_keyboard_scope.dart';
-import 'package:axichat/src/calendar/view/shell/calendar_loading_overlay.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_mobile_tab_shell.dart';
 import 'package:axichat/src/calendar/view/month/calendar_month_host.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_scaffolds.dart';
@@ -44,8 +43,6 @@ import 'package:axichat/src/calendar/view/sidebar/calendar_sidebar_host.dart';
 import 'package:axichat/src/calendar/view/sidebar/task_sidebar.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_off_grid_drag_controller.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_drag_onboarding.dart';
-
-const bool _calendarLoadingOverlayEnabled = false;
 
 abstract class CalendarExperienceState<
   W extends StatefulWidget,
@@ -339,15 +336,10 @@ abstract class CalendarExperienceState<
         final mobileTabShell = usesDesktopLayout
             ? const SizedBox.shrink()
             : buildMobileTabShell(context, tabSwitcher, cancelBucket);
-        final desktopTopHeader = buildDesktopTopHeader(navigation, errorBanner);
-        final desktopBodyHeader = buildDesktopBodyHeader(
-          navigation,
-          errorBanner,
-        );
         final Widget layout = _CalendarExperienceLayout(
           usesDesktopLayout: usesDesktopLayout,
-          desktopTopHeader: desktopTopHeader,
-          desktopBodyHeader: desktopBodyHeader,
+          desktopTopHeader: CalendarNavSurface(child: navigation),
+          desktopBodyHeader: errorBanner,
           sidebar: sidebar,
           calendarGrid: AxiContextMenu(
             key: _gridKey,
@@ -389,12 +381,20 @@ abstract class CalendarExperienceState<
           tabController: _mobileTabController,
           safeAreaTop: useMobileSafeAreaTop,
           safeAreaBottom: useMobileSafeAreaBottom,
-          headerBuilder: (context, showingPrimary) => buildMobileHeader(
-            context,
-            state,
-            showingPrimary,
-            navigation,
-            errorBanner,
+          headerBuilder: (context, showingPrimary) => Column(
+            crossAxisAlignment: .stretch,
+            mainAxisSize: .min,
+            children: [
+              CalendarNavSurface(
+                child: showingPrimary
+                    ? Column(
+                        crossAxisAlignment: .stretch,
+                        mainAxisSize: .min,
+                        children: [navigation, ?errorBanner],
+                      )
+                    : buildMobileTaskHeader(context, state, errorBanner),
+              ),
+            ],
           ),
         );
         final taskDragTipAccountJid = calendarTaskDragTipAccountJid;
@@ -402,9 +402,8 @@ abstract class CalendarExperienceState<
           usesDesktopLayout: usesDesktopLayout,
           mobileTabIndex: _calendarTaskDragTipMobileTabIndex,
         );
-        final taskDragTipRescanIdentity = calendarTaskDragTipRescanIdentity(
+        final taskDragTipRescanIdentity = _calendarTaskDragTipRescanIdentity(
           state,
-          taskDragTipSources,
         );
         final Widget onboardingLayout = CalendarTaskDragTipHost(
           accountJid: taskDragTipAccountJid,
@@ -491,8 +490,6 @@ abstract class CalendarExperienceState<
                           ),
                         ),
                       ),
-                    if (shouldShowLoadingOverlay(state))
-                      buildLoadingOverlay(context),
                   ],
                 ),
               ),
@@ -518,25 +515,7 @@ abstract class CalendarExperienceState<
   @protected
   bool get calendarTaskDragTipActive => true;
 
-  @protected
-  Object calendarTaskDragTipRescanIdentity(
-    CalendarState state,
-    Set<CalendarTaskDragTipSource> visibleSources,
-  ) {
-    final sourceNames = visibleSources.map((source) => source.name).toList()
-      ..sort();
-    final gridTasks = switch (state.viewMode) {
-      CalendarView.day => state.tasksForDate(
-        DateTime(
-          state.selectedDate.year,
-          state.selectedDate.month,
-          state.selectedDate.day,
-        ),
-      ),
-      CalendarView.week => state.tasksForSelectedWeek,
-      CalendarView.month => const <CalendarTask>[],
-    };
-    final gridTaskIds = gridTasks.map((task) => task.id).toList()..sort();
+  Object _calendarTaskDragTipRescanIdentity(CalendarState state) {
     final selectedDate = state.viewMode == CalendarView.week
         ? state.weekStart
         : DateTime(
@@ -544,12 +523,17 @@ abstract class CalendarExperienceState<
             state.selectedDate.month,
             state.selectedDate.day,
           );
+    final gridTasks = switch (state.viewMode) {
+      CalendarView.day => state.tasksForDate(selectedDate),
+      CalendarView.week => state.tasksForSelectedWeek,
+      CalendarView.month => const <CalendarTask>[],
+    };
+    final gridTaskIds = gridTasks.map((task) => task.id).toList()..sort();
     return (
       viewMode: state.viewMode,
       selectedDate: selectedDate,
       selectedDayIndex: state.selectedDayIndex,
       focusedCriticalPathId: state.focusedCriticalPathId,
-      visibleSources: sourceNames.join('|'),
       gridTaskIds: gridTaskIds.join('|'),
     );
   }
@@ -852,11 +836,6 @@ abstract class CalendarExperienceState<
       state: state,
       dateFocusNode: navigationDateFocusNode,
       sidebarVisible: usesDesktopLayout,
-      leadingActions: buildNavigationLeadingActions(
-        context,
-        state,
-        usesDesktopLayout,
-      ),
       trailingActions: buildNavigationTrailingActions(
         context,
         state,
@@ -893,13 +872,6 @@ abstract class CalendarExperienceState<
 
   @protected
   String? buildNavigationChatTitle(CalendarState state) => null;
-
-  @protected
-  Widget? buildNavigationLeadingActions(
-    BuildContext context,
-    CalendarState state,
-    bool usesDesktopLayout,
-  ) => null;
 
   @protected
   Widget? buildNavigationTrailingActions(
@@ -988,15 +960,9 @@ abstract class CalendarExperienceState<
     Widget cancelBucket,
   );
 
-  Widget? buildDesktopTopHeader(Widget navigation, Widget? errorBanner);
-
-  Widget? buildDesktopBodyHeader(Widget navigation, Widget? errorBanner);
-
-  Widget buildMobileHeader(
+  Widget buildMobileTaskHeader(
     BuildContext context,
     CalendarState state,
-    bool showingPrimary,
-    Widget navigation,
     Widget? errorBanner,
   );
 
@@ -1007,15 +973,6 @@ abstract class CalendarExperienceState<
     Widget layout,
   );
 
-  Widget buildLoadingOverlay(BuildContext context) =>
-      const CalendarLoadingOverlay();
-
-  bool shouldShowLoadingOverlay(CalendarState state) =>
-      _calendarLoadingOverlayEnabled &&
-      state.isLoading &&
-      state.model.tasks.isEmpty &&
-      state.model.dayEvents.isEmpty;
-
   Color resolveSurfaceColor(BuildContext context);
 
   bool shouldResizeForKeyboard(bool usesDesktopLayout) => usesDesktopLayout;
@@ -1023,8 +980,6 @@ abstract class CalendarExperienceState<
   bool get useMobileSafeAreaTop => false;
 
   bool get useMobileSafeAreaBottom => false;
-
-  String get dragLogTag;
 
   bool shouldUseDesktopLayout(
     CalendarSizeClass sizeClass,
@@ -1194,7 +1149,7 @@ class _CalendarExperienceLayout extends StatelessWidget {
   });
 
   final bool usesDesktopLayout;
-  final Widget? desktopTopHeader;
+  final Widget desktopTopHeader;
   final Widget? desktopBodyHeader;
   final Widget sidebar;
   final Widget calendarGrid;
@@ -1210,12 +1165,10 @@ class _CalendarExperienceLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     if (usesDesktopLayout) {
       return CalendarDesktopSplitScaffold(
-        topHeader: desktopTopHeader == null
-            ? null
-            : AxiPaneActivity(
-                onUse: () => tabController.index = 0,
-                child: desktopTopHeader!,
-              ),
+        topHeader: AxiPaneActivity(
+          onUse: () => tabController.index = 0,
+          child: desktopTopHeader,
+        ),
         bodyHeader: desktopBodyHeader,
         sidebar: AxiPaneActivity(
           onUse: () => tabController.index = 1,

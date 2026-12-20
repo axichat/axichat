@@ -2,6 +2,8 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/common/ui/axi_snack_bar.dart';
+import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button_haptics.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +16,55 @@ extension AxiDisabledActionFeedback on BuildContext {
     final message = reason ?? (busy ? l10n?.commonActionInProgress : null);
     if (message == null) return;
     AxiSnackBar.showMessage(this, message);
+  }
+}
+
+final class AxiButtonGestureController extends ValueNotifier<Set<WidgetState>> {
+  AxiButtonGestureController() : super(<WidgetState>{});
+
+  final bounce = AxiTapBounceController();
+
+  void _update(WidgetState state, bool enabled) {
+    final next = Set<WidgetState>.of(value);
+    if (enabled) {
+      next.add(state);
+    } else {
+      next.remove(state);
+    }
+    value = next;
+  }
+
+  void hoverChanged(bool hovered) => _update(WidgetState.hovered, hovered);
+
+  void focusChanged(bool focused) => _update(WidgetState.focused, focused);
+
+  void tapDown(TapDownDetails details) {
+    _update(WidgetState.pressed, true);
+    bounce.handleTapDown(details);
+  }
+
+  void tapUp(TapUpDetails details) {
+    _update(WidgetState.pressed, false);
+    bounce.handleTapUp(details);
+  }
+
+  void tapCancel() {
+    _update(WidgetState.pressed, false);
+    bounce.handleTapCancel();
+  }
+
+  void setLongPress(bool pressed) {
+    _update(WidgetState.pressed, pressed);
+    bounce.setPressed(pressed);
+  }
+
+  VoidCallback? longPressAction(VoidCallback? callback) {
+    final action = withSelectionHaptic(callback);
+    if (action == null) return null;
+    return () {
+      setLongPress(false);
+      action();
+    };
   }
 }
 

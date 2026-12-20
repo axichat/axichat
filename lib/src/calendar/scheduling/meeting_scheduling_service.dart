@@ -297,7 +297,7 @@ final class MeetingSchedulingService {
       } on FormatException {
         continue;
       }
-      if (!_isSupportedMeetingMethod(scheduling.method) ||
+      if (!scheduling.method.isMeetingSchedulingMethod ||
           calendarPart.mimeMethod != null &&
               calendarPart.mimeMethod != scheduling.method) {
         continue;
@@ -349,7 +349,7 @@ final class MeetingSchedulingService {
         return null;
       }
       method = CalendarMethod.fromIcsValue(rawMethod.toUpperCase());
-      if (method == null || !_isSupportedMeetingMethod(method)) {
+      if (method == null || !method.isMeetingSchedulingMethod) {
         return null;
       }
     }
@@ -361,13 +361,6 @@ final class MeetingSchedulingService {
       charset: contentType.charset,
     );
   }
-
-  bool _isSupportedMeetingMethod(CalendarMethod method) => switch (method) {
-    CalendarMethod.request ||
-    CalendarMethod.reply ||
-    CalendarMethod.cancel => true,
-    _ => false,
-  };
 
   Future<String?> _readSchedulingFile(String? path) async {
     final resolvedPath = path?.trim();
@@ -1039,10 +1032,7 @@ final class MeetingSchedulingService {
     }
     final previousParticipants =
         existing?.participants ?? const <CalendarAttendee>[];
-    final previousByAddress = <String, CalendarAttendee>{
-      for (final CalendarAttendee participant in previousParticipants)
-        normalizedAddressKeyOrEmpty(participant.address): participant,
-    };
+    final previousByAddress = _participantsByAddress(previousParticipants);
     final knownParticipantAddresses = <String>{
       ...previousByAddress.keys,
       for (final MeetingMessage message
@@ -1050,15 +1040,13 @@ final class MeetingSchedulingService {
         for (final CalendarAttendee attendee in message.scheduling.attendees)
           normalizedAddressKeyOrEmpty(attendee.address),
     };
-    final visibleByAddress = <String, MeetingGuestIntent>{
-      for (final MeetingGuestIntent guest in visibleGuests)
-        normalizedAddressKeyOrEmpty(guest.recipient.address): guest,
+    final visibleAddresses = <String>{
+      for (final guest in visibleGuests)
+        normalizedAddressKeyOrEmpty(guest.recipient.address),
     };
     if (existing == null && visibleGuests.any((guest) => !guest.included) ||
         existing != null &&
-            !visibleByAddress.keys.toSet().containsAll(
-              previousByAddress.keys,
-            )) {
+            !visibleAddresses.containsAll(previousByAddress.keys)) {
       throw const MeetingSchedulingInvalidRecipientsException();
     }
     for (final MeetingGuestIntent guest in visibleGuests) {
@@ -1110,11 +1098,9 @@ final class MeetingSchedulingService {
           candidate,
           includeAttendees: false,
         );
-    final previousAttendeesByAddress = <String, CalendarAttendee>{
-      for (final CalendarAttendee attendee
-          in previousRequest?.attendees ?? const <CalendarAttendee>[])
-        normalizedAddressKeyOrEmpty(attendee.address): attendee,
-    };
+    final previousAttendeesByAddress = _participantsByAddress(
+      previousRequest?.attendees ?? const <CalendarAttendee>[],
+    );
     final participantSettingsChanged =
         existing != null &&
         activeGuests.any((guest) {
@@ -1474,9 +1460,7 @@ final class MeetingSchedulingService {
       .map(
         (guest) => CalendarAttendee(
           address: normalizedAddressKeyOrEmpty(guest.recipient.address),
-          commonName: guest.recipient.displayName.trim().isEmpty
-              ? null
-              : guest.recipient.displayName.trim(),
+          commonName: _nonEmpty(guest.recipient.displayName),
           role: guest.role,
           status: CalendarParticipantStatus.needsAction,
           rsvp: requestResponses,
@@ -1484,15 +1468,19 @@ final class MeetingSchedulingService {
       )
       .toList(growable: false);
 
+  Map<String, CalendarAttendee> _participantsByAddress(
+    List<CalendarAttendee> participants,
+  ) => {
+    for (final participant in participants)
+      normalizedAddressKeyOrEmpty(participant.address): participant,
+  };
+
   List<MeetingGuestIntent> _guestIntentsFromVisibleRecipients(
     List<EmailRecipientIntent> visibleRecipients,
     List<CalendarAttendee> participants,
   ) {
     _validatedRecipients(visibleRecipients);
-    final participantsByAddress = <String, CalendarAttendee>{
-      for (final CalendarAttendee participant in participants)
-        normalizedAddressKeyOrEmpty(participant.address): participant,
-    };
+    final participantsByAddress = _participantsByAddress(participants);
     return visibleRecipients
         .map((EmailRecipientIntent recipient) {
           final participant =
@@ -1514,21 +1502,14 @@ final class MeetingSchedulingService {
     List<CalendarAttendee> participants,
   ) {
     _validatedRecipients(visibleRecipients);
-    final participantsByAddress = <String, CalendarAttendee>{
-      for (final participant in participants)
-        normalizedAddressKeyOrEmpty(participant.address): participant,
-    };
+    final participantsByAddress = _participantsByAddress(participants);
     return visibleRecipients
         .map((recipient) {
-          final participant =
-              participantsByAddress[normalizedAddressKeyOrEmpty(
-                recipient.address,
-              )];
+          final address = normalizedAddressKeyOrEmpty(recipient.address);
+          final participant = participantsByAddress[address];
           return CalendarAttendee(
-            address: normalizedAddressKeyOrEmpty(recipient.address),
-            commonName: recipient.displayName.trim().isEmpty
-                ? null
-                : recipient.displayName.trim(),
+            address: address,
+            commonName: _nonEmpty(recipient.displayName),
             role:
                 participant?.role ??
                 CalendarParticipantRole.requiredParticipant,

@@ -441,13 +441,7 @@ class _RoomAvatarSection extends StatelessWidget {
         trailing: editButton,
       );
     }
-    return Row(
-      children: [
-        Expanded(child: identity),
-        if (editButton != null) SizedBox(width: avatarSpacing),
-        ?editButton,
-      ],
-    );
+    return Row(children: [Expanded(child: identity)]);
   }
 
   String _displayTitle() {
@@ -788,6 +782,55 @@ class _MemberTileState extends State<_MemberTile>
     super.dispose();
   }
 
+  _MemberActionSpec _moderationAction(MucModerationAction action) {
+    final l10n = widget.l10n;
+    final (label, icon, destructive) = switch (action) {
+      MucModerationAction.kick => (
+        l10n.mucActionKick,
+        LucideIcons.logOut,
+        true,
+      ),
+      MucModerationAction.ban => (
+        l10n.mucActionBan,
+        LucideIcons.shieldOff,
+        true,
+      ),
+      MucModerationAction.member => (
+        l10n.mucActionMakeMember,
+        LucideIcons.userRound,
+        false,
+      ),
+      MucModerationAction.admin => (
+        l10n.mucActionMakeAdmin,
+        LucideIcons.shield,
+        false,
+      ),
+      MucModerationAction.owner => (
+        l10n.mucActionMakeOwner,
+        LucideIcons.crown,
+        false,
+      ),
+      MucModerationAction.moderator => (
+        l10n.mucActionGrantModerator,
+        LucideIcons.gavel,
+        false,
+      ),
+      MucModerationAction.participant => (
+        l10n.mucActionRevokeModerator,
+        LucideIcons.userMinus,
+        false,
+      ),
+    };
+    return _MemberActionSpec(
+      id: 'moderation:${widget.occupant.occupantId}:${action.name}',
+      label: label,
+      icon: icon,
+      destructive: destructive,
+      onPressed: () =>
+          widget.onAction(widget.occupant.occupantId, action, label),
+    );
+  }
+
   Future<void> _handleMemberAction(_MemberActionSpec action) async {
     if (_actionBusy) {
       return;
@@ -853,23 +896,7 @@ class _MemberTileState extends State<_MemberTile>
             return opened ? null : ChatMessageKey.chatModerationFailed;
           },
         ),
-      ...widget.actions.map((action) {
-        final descriptor = _MemberActionDescriptor.forAction(
-          action,
-          widget.l10n,
-        );
-        return _MemberActionSpec(
-          id: 'moderation:${widget.occupant.occupantId}:${action.name}',
-          label: descriptor.label,
-          icon: descriptor.icon,
-          destructive: descriptor.destructive,
-          onPressed: () => widget.onAction(
-            widget.occupant.occupantId,
-            action,
-            descriptor.label,
-          ),
-        );
-      }),
+      for (final action in widget.actions) _moderationAction(action),
     ];
     final menuActions = actionSpecs
         .map(
@@ -1039,63 +1066,6 @@ class _MemberActionError extends StatelessWidget {
         child: AxiErrorText(error.label(context.l10n)),
       ),
     );
-  }
-}
-
-class _MemberActionDescriptor {
-  const _MemberActionDescriptor({
-    required this.label,
-    required this.icon,
-    this.destructive = false,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool destructive;
-
-  static _MemberActionDescriptor forAction(
-    MucModerationAction action,
-    AppLocalizations l10n,
-  ) {
-    switch (action) {
-      case MucModerationAction.kick:
-        return _MemberActionDescriptor(
-          label: l10n.mucActionKick,
-          icon: LucideIcons.logOut,
-          destructive: true,
-        );
-      case MucModerationAction.ban:
-        return _MemberActionDescriptor(
-          label: l10n.mucActionBan,
-          icon: LucideIcons.shieldOff,
-          destructive: true,
-        );
-      case MucModerationAction.member:
-        return _MemberActionDescriptor(
-          label: l10n.mucActionMakeMember,
-          icon: LucideIcons.userRound,
-        );
-      case MucModerationAction.admin:
-        return _MemberActionDescriptor(
-          label: l10n.mucActionMakeAdmin,
-          icon: LucideIcons.shield,
-        );
-      case MucModerationAction.owner:
-        return _MemberActionDescriptor(
-          label: l10n.mucActionMakeOwner,
-          icon: LucideIcons.crown,
-        );
-      case MucModerationAction.moderator:
-        return _MemberActionDescriptor(
-          label: l10n.mucActionGrantModerator,
-          icon: LucideIcons.gavel,
-        );
-      case MucModerationAction.participant:
-        return _MemberActionDescriptor(
-          label: l10n.mucActionRevokeModerator,
-          icon: LucideIcons.userMinus,
-        );
-    }
   }
 }
 
@@ -1322,7 +1292,7 @@ bool _isMucInviteEligibleChat(
     return false;
   }
   return _isMucInviteEligibleAddress(
-    _mucInviteChatAddress(chat),
+    validatedBareAddress(chat.peerJid),
     domain: domain,
   );
 }
@@ -1333,14 +1303,6 @@ bool _isMucInviteEligibleTarget(Contact target, {required String? domain}) {
     return false;
   }
   return _isMucInviteEligibleAddress(target.bareRemoteAddress, domain: domain);
-}
-
-String? _mucInviteAddressForTarget(Contact target) {
-  return target.bareRemoteAddress;
-}
-
-String? _mucInviteChatAddress(chat_models.Chat chat) {
-  return validatedBareAddress(chat.peerJid);
 }
 
 class _InviteChipsSheet extends StatefulWidget {
@@ -1366,7 +1328,7 @@ class _InviteChipsSheetState extends State<_InviteChipsSheet> {
     final domain = _mucInviteAccountDomain(context.read<ChatsCubit>().selfJid);
     for (final recipient in recipients) {
       if (!_isMucInviteEligibleTarget(recipient.target, domain: domain) ||
-          _mucInviteAddressForTarget(recipient.target) == null) {
+          recipient.target.bareRemoteAddress == null) {
         setState(() => _error = ChatMessageKey.chatInviteDomainRestricted);
         return;
       }
@@ -1385,7 +1347,7 @@ class _InviteChipsSheetState extends State<_InviteChipsSheet> {
 
   Future<void> _sendInvites(List<ComposerRecipient> recipients) async {
     for (final recipient in recipients) {
-      final invitee = _mucInviteAddressForTarget(recipient.target);
+      final invitee = recipient.target.bareRemoteAddress;
       if (invitee == null) {
         setState(() => _error = ChatMessageKey.chatInviteDomainRestricted);
         return;
@@ -1426,7 +1388,7 @@ class _InviteChipsSheetState extends State<_InviteChipsSheet> {
         errorText: _error?.label(l10n),
         onClose: widget.onClose,
         recipientKeyBuilder: (target) {
-          final invitee = _mucInviteAddressForTarget(target);
+          final invitee = target.bareRemoteAddress;
           if (invitee == null) {
             throw StateError(
               'An invitation recipient requires a bare address.',
@@ -1457,7 +1419,7 @@ class _InviteChipsSheetState extends State<_InviteChipsSheet> {
             );
             return null;
           }
-          return _mucInviteAddressForTarget(target) == null ? null : target;
+          return target.bareRemoteAddress == null ? null : target;
         },
         onSubmit: _submit,
       ),

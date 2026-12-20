@@ -62,28 +62,6 @@ class CalendarWidget extends StatefulWidget {
   State<CalendarWidget> createState() => _CalendarWidgetState();
 }
 
-class CalendarNavSurface extends StatelessWidget {
-  const CalendarNavSurface({super.key, required this.child});
-
-  final Widget child;
-
-  static Color backgroundColor(BuildContext context) {
-    final scheme = context.colorScheme;
-    return context.brightness == Brightness.dark
-        ? scheme.card
-        : calendarSidebarBackgroundColor;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final color = backgroundColor(context);
-    return ColoredBox(
-      color: color,
-      child: SizedBox(width: double.infinity, child: child),
-    );
-  }
-}
-
 const String _calendarSurfacePageId = 'calendar-surface';
 const ValueKey<String> _calendarSurfacePageKey = ValueKey<String>(
   _calendarSurfacePageId,
@@ -271,7 +249,6 @@ class _CalendarWidgetState
         tabBar: SizedBox.shrink(),
         cancelBucket: SizedBox.shrink(),
         showTopBorder: false,
-        showDivider: false,
       );
     }
     final colors = context.colorScheme;
@@ -284,57 +261,21 @@ class _CalendarWidgetState
   }
 
   @override
-  Widget? buildDesktopTopHeader(Widget navigation, Widget? errorBanner) {
-    return CalendarNavSurface(child: navigation);
-  }
-
-  @override
-  Widget? buildDesktopBodyHeader(Widget navigation, Widget? errorBanner) {
-    return errorBanner;
-  }
-
-  @override
-  Widget buildMobileHeader(
+  Widget buildMobileTaskHeader(
     BuildContext context,
     CalendarState state,
-    bool showingPrimary,
-    Widget navigation,
     Widget? errorBanner,
   ) {
-    final headerChildren = <Widget>[];
-    if (showingPrimary) {
-      Widget navContent = CalendarNavSurface(
-        child: Column(
-          crossAxisAlignment: .stretch,
-          mainAxisSize: .min,
-          children: [navigation, ?errorBanner],
-        ),
-      );
-      headerChildren.add(navContent);
-    } else {
-      headerChildren.add(
-        CalendarNavSurface(
-          child: CalendarTaskPageMobileHeader(
-            state: state,
-            onOpenMeetings: ResponsiveHelper.usesMobileControls(context)
-                ? null
-                : onOpenMeetings,
-            onUndo: () => calendarBloc.add(const CalendarEvent.undoRequested()),
-            onRedo: () => calendarBloc.add(const CalendarEvent.redoRequested()),
-            onSearchRequested: openTaskSearch,
-            transferMenu: CalendarTransferMenu<CalendarBloc>(state: state),
-            errorBanner: errorBanner,
-          ),
-        ),
-      );
-    }
-    if (headerChildren.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return Column(
-      crossAxisAlignment: .stretch,
-      mainAxisSize: .min,
-      children: headerChildren,
+    return CalendarTaskPageMobileHeader(
+      state: state,
+      onOpenMeetings: ResponsiveHelper.usesMobileControls(context)
+          ? null
+          : onOpenMeetings,
+      onUndo: () => calendarBloc.add(const CalendarEvent.undoRequested()),
+      onRedo: () => calendarBloc.add(const CalendarEvent.redoRequested()),
+      onSearchRequested: openTaskSearch,
+      transferMenu: CalendarTransferMenu<CalendarBloc>(state: state),
+      errorBanner: errorBanner,
     );
   }
 
@@ -434,9 +375,6 @@ class _CalendarWidgetState
   @override
   Color resolveSurfaceColor(BuildContext context) =>
       CalendarNavSurface.backgroundColor(context);
-
-  @override
-  String get dragLogTag => 'calendar';
 
   @override
   bool shouldUseDesktopLayout(

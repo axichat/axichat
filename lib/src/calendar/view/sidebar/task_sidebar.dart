@@ -2847,10 +2847,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     }
   }
 
-  TaskPriority _currentPriority() {
-    return _draftController.selectedPriority;
-  }
-
   bool get _shouldValidateQuickTask =>
       _hasAttemptedQuickTaskSubmit || _quickTaskError != null;
 
@@ -3067,7 +3063,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       setState(() => _quickTaskError = null);
     }
 
-    final priority = _currentPriority();
+    final priority = _draftController.selectedPriority;
     final hasLocation = _locationController.text.trim().isNotEmpty;
     final hasSchedule =
         _draftController.startTime != null && _draftController.endTime != null;
@@ -4145,27 +4141,28 @@ class _SelectionPriorityControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasTasks = tasks.isNotEmpty;
-    final allImportant =
-        hasTasks && tasks.every((task) => task.isImportant || task.isCritical);
-    final anyImportant = tasks.any(
-      (task) => task.isImportant || task.isCritical,
-    );
-
-    final allUrgent =
-        hasTasks && tasks.every((task) => task.isUrgent || task.isCritical);
-    final anyUrgent = tasks.any((task) => task.isUrgent || task.isCritical);
-    final displayedImportant = pendingPriority == null
-        ? allImportant
-        : pendingPriority == TaskPriority.important ||
-              pendingPriority == TaskPriority.critical;
-    final displayedUrgent = pendingPriority == null
-        ? allUrgent
-        : pendingPriority == TaskPriority.urgent ||
-              pendingPriority == TaskPriority.critical;
-    final importantIndeterminate =
-        pendingPriority == null && anyImportant && !allImportant;
-    final urgentIndeterminate =
-        pendingPriority == null && anyUrgent && !allUrgent;
+    final priorities = switch (pendingPriority) {
+      final priority? => [priority],
+      null => tasks.map((task) => task.effectivePriority),
+    };
+    var allImportant = true;
+    var anyImportant = false;
+    var allUrgent = true;
+    var anyUrgent = false;
+    for (final priority in priorities) {
+      final important =
+          priority == TaskPriority.important ||
+          priority == TaskPriority.critical;
+      final urgent =
+          priority == TaskPriority.urgent || priority == TaskPriority.critical;
+      allImportant = allImportant && important;
+      anyImportant = anyImportant || important;
+      allUrgent = allUrgent && urgent;
+      anyUrgent = anyUrgent || urgent;
+      if (!allImportant && anyImportant && !allUrgent && anyUrgent) break;
+    }
+    final displayedImportant = anyImportant && allImportant;
+    final displayedUrgent = anyUrgent && allUrgent;
 
     TaskPriority targetPriority({
       required bool important,
@@ -4180,8 +4177,8 @@ class _SelectionPriorityControls extends StatelessWidget {
     return TaskPriorityToggles(
       isImportant: displayedImportant,
       isUrgent: displayedUrgent,
-      isImportantIndeterminate: importantIndeterminate,
-      isUrgentIndeterminate: urgentIndeterminate,
+      isImportantIndeterminate: anyImportant && !allImportant,
+      isUrgentIndeterminate: anyUrgent && !allUrgent,
       onImportantChanged: hasTasks
           ? (selected) => onPriorityChanged(
               targetPriority(important: selected, urgent: displayedUrgent),

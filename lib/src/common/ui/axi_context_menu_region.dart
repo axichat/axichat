@@ -128,6 +128,20 @@ class _AxiContextMenuItemsState extends State<_AxiContextMenuItems> {
           )
           .toList();
 
+  List<FocusNode> _orderedItemNodes() => _orderedNodes(
+    _items.values
+        .where((item) => item.action.canRequestFocus)
+        .map((item) => item.node),
+  );
+
+  FocusNode? _replacementFor(FocusNode node) {
+    final nodes = _orderedItemNodes();
+    final index = nodes.indexOf(node);
+    if (index < 0) return null;
+    if (nodes.length == 1) return _scopeNode;
+    return index + 1 < nodes.length ? nodes[index + 1] : nodes[index - 1];
+  }
+
   void _registerItem(AxiMenuAction action, FocusNode node) {
     final existing = _items[action.key];
     if (existing != null && existing.node != node) {
@@ -141,18 +155,7 @@ class _AxiContextMenuItemsState extends State<_AxiContextMenuItems> {
         existing.node.hasFocus &&
         existing.action.canRequestFocus &&
         !action.canRequestFocus) {
-      final nodes = _orderedNodes(
-        _items.values
-            .where((item) => item.action.canRequestFocus)
-            .map((item) => item.node),
-      );
-      final index = nodes.indexOf(node);
-      nodes.remove(node);
-      if (index >= 0 && nodes.isNotEmpty) {
-        nodes[index < nodes.length ? index : nodes.length - 1].requestFocus();
-      } else {
-        _scopeNode.requestFocus();
-      }
+      (_replacementFor(node) ?? _scopeNode).requestFocus();
     }
     _items[action.key] = (action: action, node: node);
   }
@@ -163,21 +166,9 @@ class _AxiContextMenuItemsState extends State<_AxiContextMenuItems> {
       _items.remove(key);
       return;
     }
-    final ordered = _orderedNodes(
-      _items.values
-          .where((item) => item.action.canRequestFocus)
-          .map((item) => item.node),
-    );
-    final index = ordered.indexOf(node);
+    final replacement = _replacementFor(node);
     _items.remove(key);
-    if (index < 0) return;
-    ordered.remove(node);
-    if (ordered.isEmpty) {
-      _scopeNode.requestFocus();
-    } else {
-      ordered[index < ordered.length ? index : ordered.length - 1]
-          .requestFocus();
-    }
+    replacement?.requestFocus();
   }
 
   void _focusChanged() {
@@ -201,11 +192,7 @@ class _AxiContextMenuItemsState extends State<_AxiContextMenuItems> {
         HardwareKeyboard.instance.isMetaPressed) {
       return KeyEventResult.ignored;
     }
-    final nodes = _orderedNodes(
-      _items.values
-          .where((item) => item.action.canRequestFocus)
-          .map((item) => item.node),
-    );
+    final nodes = _orderedItemNodes();
     final index = nodes.indexWhere((item) => item.hasPrimaryFocus);
     if (event.logicalKey == LogicalKeyboardKey.tab) {
       final onTraverseOutside = AxiMenuDismissScope.maybeOf(

@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/calendar/constants.dart';
-import 'package:axichat/src/calendar/view/tasks/task_title_validation.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 
 class TaskFieldCharacterHint extends StatelessWidget {
@@ -30,7 +29,7 @@ class TaskFieldCharacterHint extends StatelessWidget {
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: controller,
       builder: (context, value, _) {
-        final length = TaskTitleValidation.characterCount(value.text);
+        final length = calendarTaskTextCharacterCount(value.text);
         if (length < limit * _warningThreshold) {
           return const SizedBox.shrink();
         }

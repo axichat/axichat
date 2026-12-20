@@ -10,10 +10,7 @@ import 'package:axichat/src/calendar/models/calendar_task.dart';
 
 class TaskChecklistController extends ChangeNotifier {
   TaskChecklistController({List<TaskChecklistItem> initialItems = const []})
-    : _items = List<TaskChecklistItem>.from(
-        TaskChecklistController.normalize(initialItems),
-        growable: true,
-      );
+    : _items = normalize(initialItems);
 
   static const Uuid _uuid = Uuid();
   static const String _emptyPendingEntry = '';
@@ -31,13 +28,8 @@ class TaskChecklistController extends ChangeNotifier {
 
   int get completedCount => _items.where((item) => item.isCompleted).length;
 
-  double get progress => _items.isEmpty ? 0 : completedCount / _items.length;
-
   void setItems(List<TaskChecklistItem> next) {
-    final normalized = List<TaskChecklistItem>.from(
-      normalize(next),
-      growable: true,
-    );
+    final normalized = normalize(next);
     if (listEquals(normalized, _items)) {
       return;
     }
@@ -63,10 +55,7 @@ class TaskChecklistController extends ChangeNotifier {
       return;
     }
     _pendingEntry = _emptyPendingEntry;
-    _items = [
-      ..._items,
-      TaskChecklistItem(id: _uuid.v4(), label: trimmed, isCompleted: false),
-    ];
+    _appendItem(trimmed);
     notifyListeners();
   }
 
@@ -75,14 +64,18 @@ class TaskChecklistController extends ChangeNotifier {
     if (trimmed.isEmpty) {
       return;
     }
-    _items = [
-      ..._items,
-      TaskChecklistItem(id: _uuid.v4(), label: trimmed, isCompleted: false),
-    ];
+    _appendItem(trimmed);
     if (_pendingEntry != _emptyPendingEntry) {
       _pendingEntry = _emptyPendingEntry;
     }
     notifyListeners();
+  }
+
+  void _appendItem(String trimmed) {
+    _items = [
+      ..._items,
+      TaskChecklistItem(id: _uuid.v4(), label: trimmed, isCompleted: false),
+    ];
   }
 
   void toggleItem(String id, bool isCompleted) {
@@ -94,11 +87,8 @@ class TaskChecklistController extends ChangeNotifier {
     if (current.isCompleted == isCompleted) {
       return;
     }
-    _items = [
-      ..._items.sublist(0, index),
-      current.copyWith(isCompleted: isCompleted),
-      ..._items.sublist(index + 1),
-    ];
+    _items = _items.toList()
+      ..[index] = current.copyWith(isCompleted: isCompleted);
     notifyListeners();
   }
 
@@ -116,11 +106,7 @@ class TaskChecklistController extends ChangeNotifier {
     if (current.label == trimmed) {
       return;
     }
-    _items = [
-      ..._items.sublist(0, index),
-      current.copyWith(label: trimmed),
-      ..._items.sublist(index + 1),
-    ];
+    _items = _items.toList()..[index] = current.copyWith(label: trimmed);
     notifyListeners();
   }
 

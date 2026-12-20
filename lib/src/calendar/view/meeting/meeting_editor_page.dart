@@ -427,20 +427,19 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     _componentId = _initialComponentId();
     _existingMeetingKey = widget.seed.existingMeetingKey;
     _deltaAccountId = widget.seed.account?.deltaAccountId;
-    _guests = widget.seed.initialGuests
-        .map(_recipientFromAttendee)
+    final initialGuests = widget.seed.initialGuests;
+    _guests = initialGuests
+        .map(meetingRecipientFromAttendee)
         .toList(growable: false);
     _removedGuests = const <ComposerRecipient>[];
-    _originalGuestAddresses = widget.seed.existingMeetingKey == null
-        ? const <String>{}
-        : widget.seed.initialGuests
-              .map((attendee) => normalizedAddressKeyOrEmpty(attendee.address))
-              .toSet();
     _guestRoles = <String, CalendarParticipantRole>{
-      for (final attendee in widget.seed.initialGuests)
+      for (final attendee in initialGuests)
         normalizedAddressKeyOrEmpty(attendee.address):
             attendee.role ?? CalendarParticipantRole.requiredParticipant,
     };
+    _originalGuestAddresses = widget.seed.existingMeetingKey == null
+        ? const <String>{}
+        : _guestRoles.keys.toSet();
     _start = (widget.seed.start?.value ?? now).copyWith(isUtc: true);
     _automaticEnd = widget.seed.scheduleEnd;
     if (_automaticEnd == null) {
@@ -1673,10 +1672,9 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
     if (!_guests.any((ComposerRecipient guest) => guest.included)) {
       return context.l10n.meetingGuestsRequired;
     }
-    if (<ComposerRecipient>[
-      ..._guests,
-      ..._removedGuests,
-    ].any((ComposerRecipient guest) => _recipientAddress(guest) == null)) {
+    if (_guests
+        .followedBy(_removedGuests)
+        .any((guest) => _recipientAddress(guest) == null)) {
       return context.l10n.calendarErrorInputInvalid;
     }
     if (_needsRoleChoice) return context.l10n.meetingGuestRoleRequired;
@@ -2285,14 +2283,4 @@ class _MeetingEditorActions extends StatelessWidget {
       ],
     );
   }
-}
-
-ComposerRecipient _recipientFromAttendee(CalendarAttendee attendee) {
-  return ComposerRecipient(
-    target: Contact.address(
-      address: attendee.address,
-      displayName: attendee.commonName,
-      transport: MessageTransport.email,
-    ),
-  );
 }

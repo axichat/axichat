@@ -6,7 +6,6 @@ import 'package:hive_ce/hive.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
-import 'package:axichat/src/calendar/models/calendar_item.dart';
 import 'package:axichat/src/calendar/models/calendar_meeting.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
@@ -20,7 +19,7 @@ const int _dayEventRecurrenceField = 10;
 
 @freezed
 @HiveType(typeId: 40)
-abstract class DayEvent with _$DayEvent, Reminder implements CalendarItemBase {
+abstract class DayEvent with _$DayEvent, Reminder {
   const factory DayEvent({
     @HiveField(0) required String id,
     @HiveField(1) required String title,
@@ -39,9 +38,6 @@ abstract class DayEvent with _$DayEvent, Reminder implements CalendarItemBase {
   }) = _DayEvent;
 
   const DayEvent._();
-
-  @override
-  CalendarItemType get itemType => CalendarItemType.event;
 
   @override
   String get reminderId => id;

@@ -2,10 +2,8 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:material_ui/material_ui.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/common/ui/ui.dart';
 
 class CalendarMobileTabShell extends StatelessWidget {
   const CalendarMobileTabShell({
@@ -14,25 +12,20 @@ class CalendarMobileTabShell extends StatelessWidget {
     required this.cancelBucket,
     this.backgroundColor,
     this.borderColor,
-    this.dividerColor,
     this.showTopBorder = true,
-    this.showDivider = false,
   });
 
   final Widget tabBar;
   final Widget cancelBucket;
   final Color? backgroundColor;
   final Color? borderColor;
-  final Color? dividerColor;
   final bool showTopBorder;
-  final bool showDivider;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final effectiveBackground = backgroundColor ?? colors.background;
     final effectiveBorder = borderColor ?? colors.border;
-    final effectiveDivider = dividerColor ?? effectiveBorder;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -46,106 +39,7 @@ class CalendarMobileTabShell extends StatelessWidget {
               )
             : null,
       ),
-      child: Column(
-        mainAxisSize: .min,
-        children: [
-          if (showDivider)
-            ShadSeparator.horizontal(
-              thickness: context.borderSide.width,
-              color: effectiveDivider,
-            ),
-          tabBar,
-          cancelBucket,
-        ],
-      ),
-    );
-  }
-}
-
-class TasksTabLabel extends StatelessWidget {
-  const TasksTabLabel({
-    super.key,
-    this.highlight = false,
-    this.animation,
-    this.text = 'Tasks',
-    this.baseColor,
-    this.textStyle,
-  });
-
-  final bool highlight;
-  final Animation<double>? animation;
-  final String text;
-  final Color? baseColor;
-  final TextStyle? textStyle;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colorScheme;
-    final spacing = context.spacing;
-    final resolvedStyle = textStyle ?? context.textTheme.small.strong;
-    if (!highlight || animation == null) {
-      return Text(text, style: resolvedStyle);
-    }
-
-    return AnimatedBuilder(
-      animation: animation!,
-      builder: (context, _) {
-        final t = animation!.value;
-        final scale = 0.85 + (0.25 * t);
-        final primary = baseColor ?? colors.primary;
-        final badgeColor = Color.lerp(
-          primary.withValues(alpha: 0.55),
-          primary,
-          t,
-        )!;
-        final isRtl = Directionality.of(context) == TextDirection.rtl;
-        return Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Padding(
-              padding: .symmetric(
-                horizontal: spacing.xs,
-                vertical: spacing.xxs,
-              ),
-              child: Text(text, style: resolvedStyle),
-            ),
-            Positioned(
-              top: -6,
-              right: isRtl ? null : -14,
-              left: isRtl ? -14 : null,
-              child: Transform.scale(
-                scale: scale,
-                child: Container(
-                  width: context.sizing.sheetDragHandleWidth,
-                  height: context.sizing.sheetDragHandleHeight,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [badgeColor.withValues(alpha: 0.9), badgeColor],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: badgeColor.withValues(alpha: 0.45),
-                        blurRadius: 8 + (4 * t),
-                        spreadRadius: 1.5 + t,
-                      ),
-                    ],
-                  ),
-                  child: Container(
-                    margin: EdgeInsets.all(spacing.xxs),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: colors.background.withValues(
-                        alpha: 0.25 + (0.15 * t),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
+      child: Column(mainAxisSize: .min, children: [tabBar, cancelBucket]),
     );
   }
 }

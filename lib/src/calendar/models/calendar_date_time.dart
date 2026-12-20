@@ -226,14 +226,6 @@ enum CalendarWeekday {
   @HiveField(_calendarWeekdaySundayField)
   sunday;
 
-  bool get isMonday => this == CalendarWeekday.monday;
-  bool get isTuesday => this == CalendarWeekday.tuesday;
-  bool get isWednesday => this == CalendarWeekday.wednesday;
-  bool get isThursday => this == CalendarWeekday.thursday;
-  bool get isFriday => this == CalendarWeekday.friday;
-  bool get isSaturday => this == CalendarWeekday.saturday;
-  bool get isSunday => this == CalendarWeekday.sunday;
-
   int get isoValue => switch (this) {
     CalendarWeekday.monday => DateTime.monday,
     CalendarWeekday.tuesday => DateTime.tuesday,

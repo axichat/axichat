@@ -12,9 +12,7 @@ class _MessageSelectionToolbar extends StatelessWidget {
     required this.shareStatus,
     required this.onAddToCalendar,
     this.onForward,
-    this.showReactions = false,
     this.onReactionSelected,
-    this.onReactionPicker,
   });
 
   final int count;
@@ -24,9 +22,7 @@ class _MessageSelectionToolbar extends StatelessWidget {
   final RequestStatus shareStatus;
   final VoidCallback? onForward;
   final VoidCallback onAddToCalendar;
-  final bool showReactions;
   final ValueChanged<String>? onReactionSelected;
-  final VoidCallback? onReactionPicker;
 
   @override
   Widget build(BuildContext context) {
@@ -81,11 +77,8 @@ class _MessageSelectionToolbar extends StatelessWidget {
               ),
             ],
           ),
-          if (showReactions && onReactionSelected != null)
-            _MultiSelectReactionPanel(
-              onEmojiSelected: onReactionSelected,
-              onCustomReaction: onReactionPicker,
-            ),
+          if (onReactionSelected != null)
+            _MultiSelectReactionPanel(onEmojiSelected: onReactionSelected),
         ],
       ),
     );
@@ -93,13 +86,9 @@ class _MessageSelectionToolbar extends StatelessWidget {
 }
 
 class _MultiSelectReactionPanel extends StatelessWidget {
-  const _MultiSelectReactionPanel({
-    required this.onEmojiSelected,
-    this.onCustomReaction,
-  });
+  const _MultiSelectReactionPanel({required this.onEmojiSelected});
 
   final ValueChanged<String> onEmojiSelected;
-  final VoidCallback? onCustomReaction;
 
   @override
   Widget build(BuildContext context) {

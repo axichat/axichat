@@ -19,7 +19,6 @@ class ChatNeutrals {
   final Color secondaryControlFgLight = const Color(0xFF526174);
   final Color mutedFgLight = const Color(0xFF64748B);
   final Color recvEdgeLight = const Color(0xFFE5E7EB);
-  final Color timestampLight = const Color(0xFF9CA3AF);
   final Color scrollbarLight = const Color(0xFFCBD5E1);
   final Color scrollbarHoverLight = const Color(0xFF94A3B8);
 
@@ -30,7 +29,6 @@ class ChatNeutrals {
   final Color secondaryControlFgDark = const Color(0xFF9B9B9B);
   final Color mutedFgDark = const Color(0xFF9B9B9B);
   final Color recvEdgeDark = const Color(0xFF3A3A3A);
-  final Color timestampDark = const Color(0xFF7B7B7B);
   final Color scrollbarDark = const Color(0xFF3A3A3A);
   final Color scrollbarHoverDark = const Color(0xFF4A4A4A);
 }
@@ -39,7 +37,6 @@ class ChatNeutrals {
 class ChatThemeTokens extends ThemeExtension<ChatThemeTokens> {
   const ChatThemeTokens({
     required this.recvEdge,
-    required this.timestamp,
     required this.scrollbar,
     required this.scrollbarHover,
     required this.mediaOverlay,
@@ -47,7 +44,6 @@ class ChatThemeTokens extends ThemeExtension<ChatThemeTokens> {
   });
 
   final Color recvEdge;
-  final Color timestamp;
   final Color scrollbar;
   final Color scrollbarHover;
   final Color mediaOverlay;
@@ -60,7 +56,6 @@ class ChatThemeTokens extends ThemeExtension<ChatThemeTokens> {
     if (brightness == Brightness.light) {
       return ChatThemeTokens(
         recvEdge: neutrals.recvEdgeLight,
-        timestamp: neutrals.timestampLight,
         scrollbar: neutrals.scrollbarLight,
         scrollbarHover: neutrals.scrollbarHoverLight,
         mediaOverlay: neutrals.cardDark,
@@ -69,7 +64,6 @@ class ChatThemeTokens extends ThemeExtension<ChatThemeTokens> {
     }
     return ChatThemeTokens(
       recvEdge: neutrals.recvEdgeDark,
-      timestamp: neutrals.timestampDark,
       scrollbar: neutrals.scrollbarDark,
       scrollbarHover: neutrals.scrollbarHoverDark,
       mediaOverlay: neutrals.cardDark,
@@ -80,7 +74,6 @@ class ChatThemeTokens extends ThemeExtension<ChatThemeTokens> {
   @override
   ChatThemeTokens copyWith({
     Color? recvEdge,
-    Color? timestamp,
     Color? scrollbar,
     Color? scrollbarHover,
     Color? mediaOverlay,
@@ -88,7 +81,6 @@ class ChatThemeTokens extends ThemeExtension<ChatThemeTokens> {
   }) {
     return ChatThemeTokens(
       recvEdge: recvEdge ?? this.recvEdge,
-      timestamp: timestamp ?? this.timestamp,
       scrollbar: scrollbar ?? this.scrollbar,
       scrollbarHover: scrollbarHover ?? this.scrollbarHover,
       mediaOverlay: mediaOverlay ?? this.mediaOverlay,
@@ -101,7 +93,6 @@ class ChatThemeTokens extends ThemeExtension<ChatThemeTokens> {
     if (other is! ChatThemeTokens) return this;
     return ChatThemeTokens(
       recvEdge: Color.lerp(recvEdge, other.recvEdge, t) ?? recvEdge,
-      timestamp: Color.lerp(timestamp, other.timestamp, t) ?? timestamp,
       scrollbar: Color.lerp(scrollbar, other.scrollbar, t) ?? scrollbar,
       scrollbarHover:
           Color.lerp(scrollbarHover, other.scrollbarHover, t) ?? scrollbarHover,
@@ -152,44 +143,38 @@ class AppTheme {
       ),
     );
     final baseTextTheme = ShadTextTheme();
-    TextStyle inter(TextStyle style, Color color) {
-      if (useAppleSystemTypography) {
-        return style.copyWith(
-          fontFamily: 'CupertinoSystemText',
-          fontFamilyFallback: emojiFontFallback,
-          color: color,
-        );
-      }
-      return style.copyWith(
-        fontFamily: interFontFamily,
-        fontFamilyFallback: interFontFallback,
-        color: color,
-      );
-    }
-
-    TextStyle heading(TextStyle style, Color color) {
-      if (useAppleSystemTypography) {
-        return style.copyWith(
-          fontFamily: 'CupertinoSystemDisplay',
-          fontFamilyFallback: emojiFontFallback,
-          color: color,
-        );
-      }
-      return style.copyWith(
-        fontFamily: interFontFamily,
-        fontFamilyFallback: interFontFallback,
-        color: color,
-      );
-    }
+    final fontFamily = useAppleSystemTypography
+        ? 'CupertinoSystemText'
+        : interFontFamily;
+    final headingFamily = useAppleSystemTypography
+        ? 'CupertinoSystemDisplay'
+        : interFontFamily;
+    final fallback = useAppleSystemTypography
+        ? emojiFontFallback
+        : interFontFallback;
+    TextStyle body(TextStyle style, Color color) => style.copyWith(
+      fontFamily: fontFamily,
+      fontFamilyFallback: fallback,
+      color: color,
+    );
+    TextStyle heading(TextStyle style, Color color) => style.copyWith(
+      fontFamily: headingFamily,
+      fontFamilyFallback: fallback,
+      color: color,
+    );
 
     final foreground = patchedScheme.foreground;
     final mutedForeground = patchedScheme.mutedForeground;
+    final paragraph = body(baseTextTheme.p, foreground);
+    final mobile =
+        platform == TargetPlatform.android || platform == TargetPlatform.iOS;
     TextStyle semantic(
       double size,
       double lineHeight,
       FontWeight weight,
       Color color,
-    ) => inter(baseTextTheme.p, color).copyWith(
+    ) => paragraph.copyWith(
+      color: color,
       fontSize: size,
       height: lineHeight / size,
       fontWeight: weight,
@@ -202,14 +187,14 @@ class AppTheme {
       h2: heading(baseTextTheme.h2, foreground),
       h3: heading(baseTextTheme.h3, foreground),
       h4: heading(baseTextTheme.h4, foreground),
-      lead: inter(baseTextTheme.lead, foreground),
-      large: inter(baseTextTheme.large, foreground),
+      lead: body(baseTextTheme.lead, foreground),
+      large: body(baseTextTheme.large, foreground),
       small: semantic(14, 20, FontWeight.w400, foreground),
       p: semantic(16, 24, FontWeight.w400, foreground),
-      blockquote: inter(baseTextTheme.blockquote, foreground),
-      table: inter(baseTextTheme.table, foreground),
-      list: inter(baseTextTheme.list, foreground),
-      muted: inter(baseTextTheme.muted, mutedForeground),
+      blockquote: body(baseTextTheme.blockquote, foreground),
+      table: body(baseTextTheme.table, foreground),
+      list: body(baseTextTheme.list, foreground),
+      muted: body(baseTextTheme.muted, mutedForeground),
       custom: {
         'axi.authTitle': semantic(24, 32, FontWeight.w600, foreground),
         'axi.pageTitle': semantic(20, 28, FontWeight.w600, foreground),
@@ -238,12 +223,8 @@ class AppTheme {
               : neutrals.secondaryControlFgDark,
         ),
         'axi.fieldInput': semantic(
-          platform == TargetPlatform.android || platform == TargetPlatform.iOS
-              ? 16
-              : 14,
-          platform == TargetPlatform.android || platform == TargetPlatform.iOS
-              ? 24
-              : 20,
+          mobile ? 16 : 14,
+          mobile ? 24 : 20,
           FontWeight.w400,
           foreground,
         ),
@@ -265,12 +246,8 @@ class AppTheme {
         'axi.countBadge': semantic(12, 16, FontWeight.w600, foreground),
         'axi.accountLabel': semantic(14, 20, FontWeight.w400, foreground),
         'axi.menuLabel': semantic(
-          platform == TargetPlatform.android || platform == TargetPlatform.iOS
-              ? 16
-              : 14,
-          platform == TargetPlatform.android || platform == TargetPlatform.iOS
-              ? 24
-              : 20,
+          mobile ? 16 : 14,
+          mobile ? 24 : 20,
           FontWeight.w400,
           foreground,
         ),

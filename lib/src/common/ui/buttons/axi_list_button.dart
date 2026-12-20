@@ -138,9 +138,7 @@ class AxiListButton extends StatefulWidget {
 }
 
 class _AxiListButtonState extends State<AxiListButton> {
-  final AxiTapBounceController _bounceController = AxiTapBounceController();
-  final ValueNotifier<Set<WidgetState>> _states =
-      ValueNotifier<Set<WidgetState>>(<WidgetState>{});
+  final _gestures = AxiButtonGestureController();
   FocusNode? _internalFocusNode;
 
   FocusNode get _focusNode => widget.focusNode ?? _internalFocusNode!;
@@ -175,20 +173,10 @@ class _AxiListButtonState extends State<AxiListButton> {
     }
   }
 
-  void _updateState(WidgetState state, bool enabled) {
-    final next = Set<WidgetState>.from(_states.value);
-    if (enabled) {
-      next.add(state);
-    } else {
-      next.remove(state);
-    }
-    _states.value = next;
-  }
-
   @override
   void dispose() {
     _internalFocusNode?.dispose();
-    _states.dispose();
+    _gestures.dispose();
     super.dispose();
   }
 
@@ -214,7 +202,7 @@ class _AxiListButtonState extends State<AxiListButton> {
           )
         : const SizedBox.shrink();
     final expandedButton = ValueListenableBuilder<Set<WidgetState>>(
-      valueListenable: _states,
+      valueListenable: _gestures,
       builder: (context, states, _) {
         final enabled =
             (widget.onPressed != null || widget.onLongPress != null) &&
@@ -223,16 +211,9 @@ class _AxiListButtonState extends State<AxiListButton> {
         final VoidCallback? onTap = enabled
             ? withSelectionHaptic(widget.onPressed)
             : null;
-        final VoidCallback? handleLongPress = enabled
-            ? withSelectionHaptic(widget.onLongPress)
+        final onLongPress = enabled
+            ? _gestures.longPressAction(widget.onLongPress)
             : null;
-        final VoidCallback? onLongPress = handleLongPress == null
-            ? null
-            : () {
-                _updateState(WidgetState.pressed, false);
-                _bounceController.setPressed(false);
-                handleLongPress();
-              };
         final hovered = enabled && states.contains(WidgetState.hovered);
         final pressed = enabled && states.contains(WidgetState.pressed);
         final focused = states.contains(WidgetState.focused);
@@ -392,47 +373,22 @@ class _AxiListButtonState extends State<AxiListButton> {
               buttonTheme.hoverStrategies ??
               ShadTheme.of(context).hoverStrategies,
           longPressDuration: buttonTheme.longPressDuration,
-          onHoverChange: enabled
-              ? (value) => _updateState(WidgetState.hovered, value)
-              : null,
+          onHoverChange: enabled ? _gestures.hoverChanged : null,
           onTap: onTap,
           onLongPress: onLongPress,
-          onTapDown: enabled
-              ? (details) {
-                  _updateState(WidgetState.pressed, true);
-                  _bounceController.handleTapDown(details);
-                }
-              : null,
-          onTapUp: enabled
-              ? (details) {
-                  _updateState(WidgetState.pressed, false);
-                  _bounceController.handleTapUp(details);
-                }
-              : null,
-          onTapCancel: enabled
-              ? () {
-                  _updateState(WidgetState.pressed, false);
-                  _bounceController.handleTapCancel();
-                }
-              : null,
+          onTapDown: enabled ? _gestures.tapDown : null,
+          onTapUp: enabled ? _gestures.tapUp : null,
+          onTapCancel: enabled ? _gestures.tapCancel : null,
           onLongPressStart: enabled
-              ? (_) {
-                  _updateState(WidgetState.pressed, true);
-                  _bounceController.setPressed(true);
-                }
+              ? (_) => _gestures.setLongPress(true)
               : null,
-          onLongPressEnd: enabled
-              ? (_) {
-                  _updateState(WidgetState.pressed, false);
-                  _bounceController.setPressed(false);
-                }
-              : null,
+          onLongPressEnd: enabled ? (_) => _gestures.setLongPress(false) : null,
           child: desktop ? Padding(padding: inset, child: content) : content,
         );
 
         button = AxiTapBounce(
           enabled: enabled,
-          controller: _bounceController,
+          controller: _gestures.bounce,
           scale: context.motion.buttonBounceScale,
           pressDuration: Duration(
             milliseconds:
@@ -464,7 +420,7 @@ class _AxiListButtonState extends State<AxiListButton> {
           focusNode: _focusNode,
           autofocus: widget.autofocus,
           skipTraversal: widget.skipTraversal,
-          onFocusChange: (value) => _updateState(WidgetState.focused, value),
+          onFocusChange: _gestures.focusChanged,
           selected: widget.selected,
           checked: widget.radioSelected,
           inMutuallyExclusiveGroup: widget.radioSelected == null ? null : true,

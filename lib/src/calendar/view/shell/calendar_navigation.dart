@@ -438,6 +438,28 @@ class _CalendarTaskSortButtonState extends State<CalendarTaskSortButton> {
   }
 }
 
+class CalendarNavSurface extends StatelessWidget {
+  const CalendarNavSurface({super.key, required this.child});
+
+  final Widget child;
+
+  static Color backgroundColor(BuildContext context) {
+    final scheme = context.colorScheme;
+    return context.brightness == Brightness.dark
+        ? scheme.card
+        : calendarSidebarBackgroundColor;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = backgroundColor(context);
+    return ColoredBox(
+      color: color,
+      child: SizedBox(width: double.infinity, child: child),
+    );
+  }
+}
+
 class CalendarNavigation extends StatefulWidget {
   const CalendarNavigation({
     super.key,
@@ -446,7 +468,6 @@ class CalendarNavigation extends StatefulWidget {
     required this.onViewChanged,
     required this.onErrorCleared,
     this.sidebarVisible = true,
-    this.leadingActions,
     this.trailingActions,
     this.onUndo,
     this.onRedo,
@@ -463,7 +484,6 @@ class CalendarNavigation extends StatefulWidget {
   final void Function(CalendarView view) onViewChanged;
   final VoidCallback onErrorCleared;
   final bool sidebarVisible;
-  final Widget? leadingActions;
   final Widget? trailingActions;
   final VoidCallback? onUndo;
   final VoidCallback? onRedo;
@@ -624,7 +644,7 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: navSpacing,
                       runSpacing: context.spacing.xxs,
-                      children: [?widget.leadingActions, navRow],
+                      children: [navRow],
                     ),
                     trailing: Row(
                       mainAxisSize: .min,
@@ -823,40 +843,6 @@ class _CompactNavButton extends StatelessWidget {
       iconSize: iconSize,
       buttonSize: buttonSize,
       tapTargetSize: tapTargetSize ?? tapTarget,
-    );
-  }
-}
-
-class CalendarNavigationLeadingActions extends StatelessWidget {
-  const CalendarNavigationLeadingActions({
-    super.key,
-    required this.state,
-    required this.backTooltip,
-    this.onBackPressed,
-    this.showBackButton = true,
-  });
-
-  final CalendarState state;
-  final String backTooltip;
-  final VoidCallback? onBackPressed;
-  final bool showBackButton;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: .min,
-
-      children: [
-        if (showBackButton)
-          AxiIconButton.ghost(
-            iconData: LucideIcons.arrowLeft,
-            semanticLabel: backTooltip,
-            tooltip: backTooltip,
-            onPressed: onBackPressed,
-          ),
-        if (showBackButton) SizedBox(width: context.spacing.s),
-        SyncControls(state: state, compact: true, showTransferMenu: false),
-      ],
     );
   }
 }

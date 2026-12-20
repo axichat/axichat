@@ -19,7 +19,6 @@ import 'package:axichat/src/calendar/view/shell/calendar_sync_warning_feedback.d
 import 'package:axichat/src/calendar/view/shell/calendar_widget.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/shell/sync_controls.dart';
-import 'package:axichat/src/calendar/view/shell/calendar_loading_overlay.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_mobile_tab_shell.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_hover_title_scope.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_feedback_observer.dart';
@@ -113,9 +112,6 @@ class _GuestCalendarWidgetState
   }
 
   @override
-  String get dragLogTag => 'guest-calendar';
-
-  @override
   EdgeInsets? navigationPadding(
     CalendarResponsiveSpec spec,
     bool usesDesktopLayout,
@@ -143,58 +139,22 @@ class _GuestCalendarWidgetState
   }
 
   @override
-  Widget? buildDesktopTopHeader(Widget navigation, Widget? errorBanner) {
-    return CalendarNavSurface(child: navigation);
-  }
-
-  @override
-  Widget? buildDesktopBodyHeader(Widget navigation, Widget? errorBanner) {
-    return errorBanner;
-  }
-
-  @override
-  Widget buildMobileHeader(
+  Widget buildMobileTaskHeader(
     BuildContext context,
     CalendarState state,
-    bool showingPrimary,
-    Widget navigation,
     Widget? errorBanner,
   ) {
-    final children = <Widget>[];
-    if (showingPrimary) {
-      final Widget navContent = CalendarNavSurface(
-        child: Column(
-          crossAxisAlignment: .stretch,
-          mainAxisSize: .min,
-          children: [navigation, ?errorBanner],
-        ),
-      );
-      children.add(navContent);
-    } else {
-      children.add(
-        CalendarNavSurface(
-          child: CalendarTaskPageMobileHeader(
-            state: state,
-            onUndo: () => calendarBloc.add(const CalendarEvent.undoRequested()),
-            onRedo: () => calendarBloc.add(const CalendarEvent.redoRequested()),
-            onSearchRequested: openTaskSearch,
-            transferMenu: _GuestTransferMenu(
-              state: state,
-              showViewActions: false,
-              includeWeekViewAction: false,
-            ),
-            errorBanner: errorBanner,
-          ),
-        ),
-      );
-    }
-    if (children.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return Column(
-      crossAxisAlignment: .stretch,
-      mainAxisSize: .min,
-      children: children,
+    return CalendarTaskPageMobileHeader(
+      state: state,
+      onUndo: () => calendarBloc.add(const CalendarEvent.undoRequested()),
+      onRedo: () => calendarBloc.add(const CalendarEvent.redoRequested()),
+      onSearchRequested: openTaskSearch,
+      transferMenu: _GuestTransferMenu(
+        state: state,
+        showViewActions: false,
+        includeWeekViewAction: false,
+      ),
+      errorBanner: errorBanner,
     );
   }
 
@@ -290,16 +250,6 @@ class _GuestCalendarWidgetState
     } else {
       context.go('/login');
     }
-  }
-
-  @override
-  Widget buildLoadingOverlay(BuildContext context) {
-    const guestLoadingScrimAlpha = 0.3;
-    return CalendarLoadingOverlay(
-      color: context.colorScheme.foreground.withValues(
-        alpha: guestLoadingScrimAlpha,
-      ),
-    );
   }
 
   @override

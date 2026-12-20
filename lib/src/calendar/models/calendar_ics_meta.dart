@@ -202,8 +202,6 @@ enum CalendarIcsStatus {
   bool get isNeedsAction => this == CalendarIcsStatus.needsAction;
   bool get isCompleted => this == CalendarIcsStatus.completed;
   bool get isInProcess => this == CalendarIcsStatus.inProcess;
-  bool get isDraft => this == CalendarIcsStatus.draft;
-  bool get isFinalState => this == CalendarIcsStatus.finalState;
   bool get isEventStatus => isTentative || isConfirmed || isCancelled;
 
   String get icsValue => switch (this) {
@@ -239,10 +237,6 @@ enum CalendarPrivacyClass {
   @HiveField(_calendarPrivacyClassConfidentialField)
   confidential;
 
-  bool get isPublic => this == CalendarPrivacyClass.public;
-  bool get isPrivate => this == CalendarPrivacyClass.private;
-  bool get isConfidential => this == CalendarPrivacyClass.confidential;
-
   String get icsValue => switch (this) {
     CalendarPrivacyClass.public => _calendarPrivacyClassPublicIcs,
     CalendarPrivacyClass.private => _calendarPrivacyClassPrivateIcs,
@@ -263,9 +257,6 @@ enum CalendarTransparency {
   opaque,
   @HiveField(_calendarTransparencyTransparentField)
   transparent;
-
-  bool get isOpaque => this == CalendarTransparency.opaque;
-  bool get isTransparent => this == CalendarTransparency.transparent;
 
   String get icsValue => switch (this) {
     CalendarTransparency.opaque => _calendarTransparencyOpaqueIcs,
@@ -297,11 +288,6 @@ extension CalendarTransparencyLabel on CalendarTransparency {
     CalendarTransparency.opaque => _calendarTransparencyOpaqueLabel,
     CalendarTransparency.transparent => _calendarTransparencyTransparentLabel,
   };
-}
-
-extension CalendarIcsMetaJson on CalendarIcsMeta {
-  Map<String, dynamic> toJson() =>
-      _$CalendarIcsMetaToJson(this as _CalendarIcsMeta);
 }
 
 extension CalendarIcsMetaValidation on CalendarIcsMeta {
@@ -342,11 +328,8 @@ enum CalendarIcsComponentType {
   @HiveField(_calendarIcsComponentTypeFreeBusyField)
   freeBusy;
 
-  bool get isTodo => this == CalendarIcsComponentType.todo;
   bool get isEvent => this == CalendarIcsComponentType.event;
   bool get isJournal => this == CalendarIcsComponentType.journal;
-  bool get isAvailability => this == CalendarIcsComponentType.availability;
-  bool get isFreeBusy => this == CalendarIcsComponentType.freeBusy;
 }
 
 @freezed
@@ -464,7 +447,8 @@ class CalendarConference {
     for (final parameter in property.parameters) {
       if (parameter.name.toUpperCase() != 'LABEL') continue;
       for (final value in parameter.values) {
-        if (value.trim().isNotEmpty) return value.trim();
+        final label = value.trim();
+        if (label.isNotEmpty) return label;
       }
     }
     return null;

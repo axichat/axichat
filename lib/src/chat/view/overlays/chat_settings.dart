@@ -28,6 +28,11 @@ class _ChatSettingsButtons extends StatelessWidget {
         chat.defaultTransport.isXmpp && chat.type != ChatType.note;
     final canRenameContact =
         chat.type == ChatType.chat && !chat.isAxichatWelcomeThread;
+    final showSenderControls =
+        canRenameContact &&
+        !chat.isAxiImServerAnnouncementThread &&
+        !chat.isDetachedArchive &&
+        chat.accountJid != chat.peerJid;
     final renameOfflineReason = context.chatRenameOfflineReason(chat);
     final showXmppCapabilities =
         chat.defaultTransport.isXmpp && !chat.isAxichatWelcomeThread;
@@ -62,12 +67,7 @@ class _ChatSettingsButtons extends StatelessWidget {
         label: l10n.accessibilityConversationLabel,
         showDivider: false,
         children: [
-          if (chat.type == ChatType.chat &&
-              !chat.isAxichatWelcomeThread &&
-              !chat.isAxiImServerAnnouncementThread &&
-              !chat.isDetachedArchive &&
-              chat.accountJid != chat.peerJid)
-            const _ChatSenderActions(inSettings: true),
+          if (showSenderControls) const _ChatSenderActions(inSettings: true),
           if (chat.type == ChatType.chat &&
               !chat.isDetachedArchive &&
               !chat.isAxichatWelcomeThread &&
@@ -268,12 +268,7 @@ class _ChatSettingsButtons extends StatelessWidget {
               padding: itemPadding,
               child: _ChatAttachmentTrustToggle(state: state, chat: chat),
             ),
-          if (chat.type == ChatType.chat &&
-              !chat.isAxichatWelcomeThread &&
-              !chat.isAxiImServerAnnouncementThread &&
-              !chat.isDetachedArchive &&
-              chat.accountJid != chat.peerJid)
-            const _ChatBlockControl(),
+          if (showSenderControls) const _ChatBlockControl(),
         ],
       ),
       if (showXmppCapabilities)
@@ -411,26 +406,15 @@ class _ChatCapabilitiesSectionState extends State<_ChatCapabilitiesSection> {
     final supportsMuc =
         widget.isGroupChat &&
         (capabilities?.supportsFeature(mox.mucXmlns) ?? false);
-    final entries = [
-      if (supportsMarkers || supportsReceipts)
-        _CapabilityEntry(
-          label: l10n.chatCapabilityReadReceipts,
-          detail: l10n.settingsChatReadReceiptsDescription,
-        ),
-      if (supportsTypingIndicators)
-        _CapabilityEntry(
-          label: l10n.chatCapabilityTypingIndicators,
-          detail: l10n.settingsTypingIndicatorsDescription,
-        ),
-      if (supportsReactions)
-        _CapabilityEntry(
-          label: l10n.chatMessageReactionsLabel,
-          detail: l10n.chatReactionsPrompt,
-        ),
-      if (supportsMam)
-        _CapabilityEntry(label: l10n.chatCapabilityMessageHistory),
-      if (supportsMuc) _CapabilityEntry(label: l10n.chatCapabilityGroupChat),
-      if (supportsMuc) _CapabilityEntry(label: l10n.mucSectionModerators),
+    final labels = [
+      if (supportsMarkers || supportsReceipts) l10n.chatCapabilityReadReceipts,
+      if (supportsTypingIndicators) l10n.chatCapabilityTypingIndicators,
+      if (supportsReactions) l10n.chatMessageReactionsLabel,
+      if (supportsMam) l10n.chatCapabilityMessageHistory,
+      if (supportsMuc) ...[
+        l10n.chatCapabilityGroupChat,
+        l10n.mucSectionModerators,
+      ],
     ];
 
     return Column(
@@ -458,14 +442,14 @@ class _ChatCapabilitiesSectionState extends State<_ChatCapabilitiesSection> {
                   spacing: spacing.s,
                   children: [
                     Text(subtitle, style: context.textTheme.metadata),
-                    if (entries.isEmpty)
+                    if (labels.isEmpty)
                       Text(
                         l10n.chatSettingsCapabilitiesEmpty,
                         style: context.textTheme.supporting,
                       )
                     else
-                      for (final entry in entries)
-                        Text(entry.label, style: context.textTheme.body),
+                      for (final label in labels)
+                        Text(label, style: context.textTheme.body),
                   ],
                 ),
               ),
@@ -474,13 +458,6 @@ class _ChatCapabilitiesSectionState extends State<_ChatCapabilitiesSection> {
       ],
     );
   }
-}
-
-class _CapabilityEntry {
-  const _CapabilityEntry({required this.label, this.detail});
-
-  final String label;
-  final String? detail;
 }
 
 class _ChatSettingsRow extends StatelessWidget {

@@ -17,22 +17,18 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
-import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
-import 'package:axichat/src/calendar/sync/calendar_sync_state.dart';
 import 'package:axichat/src/calendar/view/calendar_export_saver.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_layout.dart'
     show CalendarZoomScope, calendarZoomLevelsFromContext;
 import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
-import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_time_zone_field.dart';
 
-const bool _defaultShowTransferMenu = true;
 const bool _defaultTransferMenuGhost = false;
 const List<CalendarView> _calendarTransferMenuViewOrder = <CalendarView>[
   CalendarView.day,
@@ -142,30 +138,6 @@ IconData _calendarViewMenuIcon(CalendarView view) {
       return Icons.view_week;
     case CalendarView.month:
       return Icons.calendar_view_month;
-  }
-}
-
-class SyncControls extends StatelessWidget {
-  const SyncControls({
-    super.key,
-    required this.state,
-    this.compact = false,
-    this.showTransferMenu = _defaultShowTransferMenu,
-  });
-
-  final CalendarState state;
-  final bool compact;
-  final bool showTransferMenu;
-
-  @override
-  Widget build(BuildContext context) {
-    final transferMenu = showTransferMenu
-        ? CalendarTransferMenu<CalendarBloc>(state: state)
-        : null;
-    if (compact) {
-      return _CompactSyncControls(state: state, transferMenu: transferMenu);
-    }
-    return _InlineSyncControls(state: state, transferMenu: transferMenu);
   }
 }
 
@@ -476,178 +448,6 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
       if (_pendingImport == null) _dismissImportNotice();
     }
   }
-}
-
-class SyncStatusIndicator extends StatelessWidget {
-  const SyncStatusIndicator({super.key, required this.state});
-
-  final CalendarState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final (String label, Widget indicator) = _resolveVisual(context);
-    return AxiTooltip(
-      builder: (_) => Text(label),
-      child: Semantics(label: label, child: indicator),
-    );
-  }
-
-  (String, Widget) _resolveVisual(BuildContext context) {
-    final l10n = context.l10n;
-    final sizing = context.sizing;
-    if (state.isSyncing) {
-      return (l10n.calendarSyncStatusSyncing, const AxiProgressIndicator());
-    }
-    if (state.snapshotPublishStatus == CalendarSnapshotPublishStatus.blocked) {
-      return (
-        l10n.calendarSyncStatusFailed,
-        Icon(
-          LucideIcons.cloudAlert,
-          size: sizing.menuItemIconSize,
-          color: calendarDangerColor,
-        ),
-      );
-    }
-    if (state.snapshotPublishStatus == CalendarSnapshotPublishStatus.pending) {
-      return (
-        l10n.settingsSyncStatusNotSynced,
-        Icon(
-          LucideIcons.cloudAlert,
-          size: sizing.menuItemIconSize,
-          color: calendarWarningColor,
-        ),
-      );
-    }
-    if (state.syncError != null) {
-      return (
-        l10n.calendarSyncStatusFailed,
-        Icon(
-          LucideIcons.cloudAlert,
-          size: sizing.menuItemIconSize,
-          color: calendarDangerColor,
-        ),
-      );
-    }
-    if (state.lastSyncTime != null) {
-      return (
-        l10n.calendarSyncStatusSynced,
-        Icon(
-          LucideIcons.cloudCheck,
-          size: sizing.menuItemIconSize,
-          color: calendarSuccessColor,
-        ),
-      );
-    }
-    final fallbackColor = context.colorScheme.mutedForeground;
-    return (
-      l10n.calendarSyncStatusIdle,
-      Icon(
-        LucideIcons.cloud,
-        size: sizing.menuItemIconSize,
-        color: fallbackColor,
-      ),
-    );
-  }
-}
-
-class _InlineSyncControls extends StatelessWidget {
-  const _InlineSyncControls({required this.state, this.transferMenu});
-
-  final CalendarState state;
-  final Widget? transferMenu;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final spacing = context.spacing;
-    final statusStyle = context.textTheme.small.strong;
-    final secondaryStyle = context.textTheme.small.copyWith(
-      color: context.colorScheme.mutedForeground,
-    );
-    final statusText = _statusTextFor(state, l10n);
-    final lastSyncTime = state.lastSyncTime;
-    final statusColor = _statusColorFor(context, state);
-    final children = [
-      ?transferMenu,
-      Row(
-        mainAxisSize: .min,
-        children: [
-          Text(statusText, style: statusStyle.copyWith(color: statusColor)),
-          if (lastSyncTime != null && !state.isSyncing) ...[
-            SizedBox(width: spacing.xs),
-            Text(
-              TimeFormatter.formatSyncTime(l10n, lastSyncTime),
-              style: secondaryStyle,
-            ),
-          ],
-          SizedBox(width: spacing.xs),
-          SyncStatusIndicator(state: state),
-        ],
-      ),
-    ];
-
-    return Row(
-      mainAxisSize: .min,
-
-      children: _withSyncControlSpacing(children, context.spacing.s),
-    );
-  }
-}
-
-class _CompactSyncControls extends StatelessWidget {
-  const _CompactSyncControls({required this.state, this.transferMenu});
-
-  final CalendarState state;
-  final Widget? transferMenu;
-
-  @override
-  Widget build(BuildContext context) {
-    final children = [?transferMenu, SyncStatusIndicator(state: state)];
-
-    return Row(
-      mainAxisSize: .min,
-
-      children: _withSyncControlSpacing(children, context.spacing.s),
-    );
-  }
-}
-
-List<Widget> _withSyncControlSpacing(List<Widget> children, double gap) {
-  if (children.length < 2) {
-    return children;
-  }
-  return [
-    for (var index = 0; index < children.length; index++) ...[
-      if (index > 0) SizedBox(width: gap),
-      children[index],
-    ],
-  ];
-}
-
-String _statusTextFor(CalendarState state, AppLocalizations l10n) {
-  if (state.isSyncing) return l10n.calendarSyncStatusSyncing;
-  if (state.snapshotPublishStatus == CalendarSnapshotPublishStatus.blocked) {
-    return l10n.calendarSyncStatusFailed;
-  }
-  if (state.snapshotPublishStatus == CalendarSnapshotPublishStatus.pending) {
-    return l10n.settingsSyncStatusNotSynced;
-  }
-  if (state.syncError != null) return l10n.calendarSyncStatusFailed;
-  if (state.lastSyncTime != null) return l10n.calendarSyncStatusSynced;
-  return l10n.calendarSyncStatusIdle;
-}
-
-Color _statusColorFor(BuildContext context, CalendarState state) {
-  if (state.isSyncing) return calendarWarningColor;
-  if (state.snapshotPublishStatus == CalendarSnapshotPublishStatus.blocked) {
-    return calendarDangerColor;
-  }
-  if (state.snapshotPublishStatus == CalendarSnapshotPublishStatus.pending) {
-    return calendarWarningColor;
-  }
-  if (state.syncError != null) return calendarDangerColor;
-  if (state.lastSyncTime != null) return calendarSuccessColor;
-  return context.colorScheme.mutedForeground;
 }
 
 class CalendarTaskPageOverflowScope extends InheritedWidget {

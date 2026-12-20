@@ -2,7 +2,6 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:axichat/src/app.dart';
@@ -14,9 +13,7 @@ class TaskTextField extends StatelessWidget {
     required this.controller,
     this.focusNode,
     this.labelText,
-    this.labelStyle,
     this.hintText,
-    this.hintStyle,
     this.minLines = 1,
     this.maxLines = 1,
     this.textInputAction,
@@ -27,25 +24,20 @@ class TaskTextField extends StatelessWidget {
     this.readOnly = false,
     this.onChanged,
     this.onSubmitted,
-    this.inputFormatters,
     this.prefix,
     this.suffix,
     this.trailingAction,
     this.contentPadding,
     this.variant = AxiInputVariant.outlined,
-    this.textStyle,
     this.helperText,
     this.errorText,
-    this.errorStyle,
     this.groupId,
   });
 
   final TextEditingController controller;
   final FocusNode? focusNode;
   final String? labelText;
-  final TextStyle? labelStyle;
   final String? hintText;
-  final TextStyle? hintStyle;
   final int minLines;
   final int? maxLines;
   final TextInputAction? textInputAction;
@@ -56,16 +48,13 @@ class TaskTextField extends StatelessWidget {
   final bool readOnly;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
-  final List<TextInputFormatter>? inputFormatters;
   final Widget? prefix;
   final Widget? suffix;
   final Widget? trailingAction;
   final EdgeInsetsGeometry? contentPadding;
   final AxiInputVariant variant;
-  final TextStyle? textStyle;
   final String? helperText;
   final String? errorText;
-  final TextStyle? errorStyle;
   final Object? groupId;
 
   @override
@@ -85,13 +74,11 @@ class TaskTextField extends StatelessWidget {
       autofocus: autofocus,
       onChanged: onChanged,
       onSubmitted: onSubmitted,
-      inputFormatters: inputFormatters,
       variant: variant,
       decoration: errorText == null
           ? null
           : const ShadDecoration(hasError: true),
-      style: textStyle ?? context.textTheme.fieldInput,
-      placeholderStyle: hintStyle,
+      style: context.textTheme.fieldInput,
       placeholder: hintText == null || hintText == labelText
           ? null
           : Text(hintText!),
@@ -106,10 +93,7 @@ class TaskTextField extends StatelessWidget {
       children: [
         if (labelText case final String label) ...[
           ExcludeSemantics(
-            child: Text(
-              label,
-              style: labelStyle ?? context.textTheme.fieldLabelSecondary,
-            ),
+            child: Text(label, style: context.textTheme.fieldLabelSecondary),
           ),
           SizedBox(height: context.spacing.labelGap),
         ],
@@ -129,11 +113,9 @@ class TaskTextField extends StatelessWidget {
                 : inputSubtextInsets,
             child: Text(
               error,
-              style:
-                  errorStyle ??
-                  context.textTheme.small.copyWith(
-                    color: context.colorScheme.destructive,
-                  ),
+              style: context.textTheme.small.copyWith(
+                color: context.colorScheme.destructive,
+              ),
             ),
           )
         else if (helperText case final String helper)

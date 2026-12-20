@@ -82,7 +82,6 @@ enum CalendarAlarmAction {
   procedure;
 
   bool get isAudio => this == CalendarAlarmAction.audio;
-  bool get isDisplay => this == CalendarAlarmAction.display;
   bool get isEmail => this == CalendarAlarmAction.email;
   bool get isProcedure => this == CalendarAlarmAction.procedure;
 

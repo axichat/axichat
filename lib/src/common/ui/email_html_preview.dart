@@ -203,7 +203,6 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
       html: preparedHtmlBodyForFallback,
       phase: _derivationPhase,
       onRetry: _retryDerivation,
-      shouldLoadImages: false,
       baseFontSize: widget.baseFontSize,
       onLinkTap: onLinkTap,
     );
@@ -289,7 +288,6 @@ class _EmailHtmlFallback extends StatelessWidget {
     required this.html,
     required this.phase,
     required this.onRetry,
-    required this.shouldLoadImages,
     required this.baseFontSize,
     required this.onLinkTap,
   });
@@ -297,7 +295,6 @@ class _EmailHtmlFallback extends StatelessWidget {
   final String html;
   final _EmailHtmlDerivationPhase phase;
   final VoidCallback onRetry;
-  final bool shouldLoadImages;
   final double baseFontSize;
   final ValueChanged<String> onLinkTap;
 
@@ -341,9 +338,7 @@ class _EmailHtmlFallback extends StatelessWidget {
               child: html_widget.Html(
                 data: html,
                 shrinkWrap: false,
-                extensions: createEmailHtmlExtensions(
-                  shouldLoadImages: shouldLoadImages,
-                ),
+                extensions: createEmailHtmlExtensions(shouldLoadImages: false),
                 style: createEmailHtmlStyles(
                   fallbackFontSize: baseFontSize,
                   textColor: context.colorScheme.foreground,

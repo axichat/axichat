@@ -127,9 +127,10 @@ class MeetingCard extends StatelessWidget {
       final compactDescription = sourceMessage == null
           ? description
           : sourceTask?.description ?? sourceEvent?.description;
-      final presentedTitle = sourceMessage?.title ?? details.title;
-      final title = presentedTitle?.trim().isNotEmpty == true
-          ? presentedTitle!.trim()
+      final sourceText = compactSourceText?.trim();
+      final presentedTitle = (sourceMessage?.title ?? details.title)?.trim();
+      final title = presentedTitle != null && presentedTitle.isNotEmpty
+          ? presentedTitle
           : sourceMessage == null
           ? context.l10n.meetingUntitledTitle
           : null;
@@ -141,7 +142,7 @@ class MeetingCard extends StatelessWidget {
       return _CompactMeetingCard(
         footer: messageFooter,
         hasEnded: hasEnded,
-        title: compactSourceText?.trim() == title ? null : title,
+        title: sourceText == title ? null : title,
         lifecycle:
             source != null &&
                 !currentRequest &&
@@ -163,7 +164,7 @@ class MeetingCard extends StatelessWidget {
         location: sourceMessage == null
             ? location
             : sourceTask?.location ?? sourceEvent?.location,
-        description: compactSourceText?.trim() == compactDescription?.trim()
+        description: sourceText == compactDescription?.trim()
             ? null
             : compactDescription,
         conferences: sourceMessage == null
@@ -481,7 +482,7 @@ class _MeetingDetailsContent extends StatelessWidget {
                   ])
                 : meetingComposerRecipientLabels(
                     context.l10n,
-                    attendees.map(_recipientFromAttendee),
+                    attendees.map(meetingRecipientFromAttendee),
                   ),
           )
         : null;
@@ -2209,7 +2210,7 @@ void showMeetingCancellationSheet(
       requestModel: details.scheduling?.model,
       initialRecipients:
           details.scheduling?.attendees
-              .map(_recipientFromAttendee)
+              .map(meetingRecipientFromAttendee)
               .toList(growable: false) ??
           const [],
     ),
@@ -2629,85 +2630,81 @@ class MeetingRecipientSelectionList extends StatelessWidget {
             AxiCollectionItem(
               key: ValueKey(recipient.recipientKey.value),
               itemKey: recipient.recipientKey.value,
-              builder: (context, focusNode) => AxiListButton(
-                focusNode: focusNode,
-                dimWhenDisabled: false,
-                selected: selectedRecipientKeys.contains(
+              builder: (context, focusNode) {
+                final selected = selectedRecipientKeys.contains(
                   recipient.recipientKey,
-                ),
-                foregroundColor:
-                    recipientOutcomes[recipient.recipientKey] ==
-                        SendRecipientOutcome.failed
-                    ? context.colorScheme.destructive
-                    : recipientOutcomes[recipient.recipientKey] ==
-                          SendRecipientOutcome.completed
-                    ? context.colorScheme.mutedForeground
-                    : null,
-                onPressed: enabled
-                    ? () => onRecipientToggled(recipient.recipientKey)
-                    : null,
-                leading: Icon(
-                  selectedRecipientKeys.contains(recipient.recipientKey)
-                      ? Icons.check_box_outlined
-                      : recipientOutcomes[recipient.recipientKey] ==
-                            SendRecipientOutcome.completed
-                      ? Icons.check_circle_outline
-                      : Icons.check_box_outline_blank,
-                  size: context.sizing.menuItemIconSize,
-                  color:
-                      recipientOutcomes[recipient.recipientKey] ==
-                          SendRecipientOutcome.failed
+                );
+                final outcome = recipientOutcomes[recipient.recipientKey];
+                final name = recipient.displayName.trim();
+                return AxiListButton(
+                  focusNode: focusNode,
+                  dimWhenDisabled: false,
+                  selected: selected,
+                  foregroundColor: outcome == SendRecipientOutcome.failed
                       ? context.colorScheme.destructive
-                      : recipientOutcomes[recipient.recipientKey] ==
-                            SendRecipientOutcome.completed
-                      ? context.colorScheme.primary
-                      : context.colorScheme.mutedForeground,
-                ),
-                child: Column(
-                  crossAxisAlignment: .start,
-                  children: [
-                    Text(
-                      recipient.displayName.trim().isEmpty
-                          ? recipient.address
-                          : recipient.displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (recipient.displayName.trim().isNotEmpty &&
-                        recipient.displayName.trim() != recipient.address)
+                      : outcome == SendRecipientOutcome.completed
+                      ? context.colorScheme.mutedForeground
+                      : null,
+                  onPressed: enabled
+                      ? () => onRecipientToggled(recipient.recipientKey)
+                      : null,
+                  leading: Icon(
+                    selected
+                        ? Icons.check_box_outlined
+                        : outcome == SendRecipientOutcome.completed
+                        ? Icons.check_circle_outline
+                        : Icons.check_box_outline_blank,
+                    size: context.sizing.menuItemIconSize,
+                    color: outcome == SendRecipientOutcome.failed
+                        ? context.colorScheme.destructive
+                        : outcome == SendRecipientOutcome.completed
+                        ? context.colorScheme.primary
+                        : context.colorScheme.mutedForeground,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: .start,
+                    children: [
                       Text(
-                        recipient.address,
+                        name.isEmpty
+                            ? recipient.address
+                            : recipient.displayName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: context.textTheme.small,
                       ),
-                    if (roles[recipient.recipientKey] case final role?)
-                      Text(
-                        meetingParticipantRoleLabel(context, role),
-                        style: context.textTheme.muted,
-                      ),
-                    if (recipientOutcomes[recipient.recipientKey]
-                        case final outcome?)
-                      Text(
-                        switch (outcome) {
-                          SendRecipientOutcome.completed =>
-                            context.l10n.meetingPreviousSendCompleted,
-                          SendRecipientOutcome.failed =>
-                            context.l10n.meetingPreviousSendFailed,
-                          SendRecipientOutcome.unknown =>
-                            context.l10n.emailSubmissionUnknown,
-                          SendRecipientOutcome.notAttempted =>
-                            context.l10n.meetingPreviousSendNotAttempted,
-                        },
-                        style: context.textTheme.small.copyWith(
-                          color: outcome == SendRecipientOutcome.failed
-                              ? context.colorScheme.destructive
-                              : context.colorScheme.mutedForeground,
+                      if (name.isNotEmpty && name != recipient.address)
+                        Text(
+                          recipient.address,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.textTheme.small,
                         ),
-                      ),
-                  ],
-                ),
-              ),
+                      if (roles[recipient.recipientKey] case final role?)
+                        Text(
+                          meetingParticipantRoleLabel(context, role),
+                          style: context.textTheme.muted,
+                        ),
+                      if (outcome != null)
+                        Text(
+                          switch (outcome) {
+                            SendRecipientOutcome.completed =>
+                              context.l10n.meetingPreviousSendCompleted,
+                            SendRecipientOutcome.failed =>
+                              context.l10n.meetingPreviousSendFailed,
+                            SendRecipientOutcome.unknown =>
+                              context.l10n.emailSubmissionUnknown,
+                            SendRecipientOutcome.notAttempted =>
+                              context.l10n.meetingPreviousSendNotAttempted,
+                          },
+                          style: context.textTheme.small.copyWith(
+                            color: outcome == SendRecipientOutcome.failed
+                                ? context.colorScheme.destructive
+                                : context.colorScheme.mutedForeground,
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
             ),
             if (recipient != recipients.last)
               SizedBox(height: context.spacing.xs),
@@ -3071,7 +3068,7 @@ List<EmailRecipientIntent>? _visibleEmailRecipients(
   return visibleRecipients;
 }
 
-ComposerRecipient _recipientFromAttendee(CalendarAttendee attendee) {
+ComposerRecipient meetingRecipientFromAttendee(CalendarAttendee attendee) {
   return ComposerRecipient(
     target: Contact.address(
       address: attendee.address,
@@ -3088,9 +3085,9 @@ String _meetingTitle(
 ) {
   final task = requestModel?.tasks.values.firstOrNull;
   final event = requestModel?.dayEvents.values.firstOrNull;
-  final title = task?.title ?? event?.title ?? details.title;
-  return title?.trim().isNotEmpty == true
-      ? title!.trim()
+  final title = (task?.title ?? event?.title ?? details.title)?.trim();
+  return title != null && title.isNotEmpty
+      ? title
       : context.l10n.meetingUntitledTitle;
 }
 
@@ -3341,7 +3338,8 @@ List<String> _meetingInvitationFacts(
     if (!start.isAllDay && timeZoneLabel.isNotEmpty)
       '${l10n.meetingTimeZoneLabel}: $timeZoneLabel',
     if (place?.isNotEmpty == true) l10n.meetingLocationLabel(place!),
-    for (final conference in meta?.attendeeConferences ?? const [])
+    for (final conference
+        in meta?.attendeeConferences ?? const <CalendarConference>[])
       '${l10n.meetingConferenceLinkLabel}: ${conference.uri}',
     if (eventUrl?.isNotEmpty == true)
       '${l10n.meetingEventPageLabel}: $eventUrl',

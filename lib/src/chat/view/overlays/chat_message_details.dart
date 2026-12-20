@@ -905,39 +905,8 @@ List<
 >
 _emailDetailBodyEntriesForTimelineItem(ChatTimelineMessageItem? item) {
   final blocks = item?.emailBodyBlocks;
-  if (blocks == null || blocks.isEmpty) {
-    return const <
-      ({
-        String? html,
-        String originalContentKey,
-        String sourceMessageId,
-        String text,
-      })
-    >[];
-  }
-  final entries =
-      <
-        ({
-          String? html,
-          String originalContentKey,
-          String sourceMessageId,
-          String text,
-        })
-      >[];
-  for (final block in blocks) {
-    final entry = _emailDetailBodyEntryForBlock(block);
-    if (entry != null) {
-      entries.add(entry);
-    }
-  }
-  return List<
-    ({
-      String? html,
-      String originalContentKey,
-      String sourceMessageId,
-      String text,
-    })
-  >.unmodifiable(entries);
+  if (blocks == null || blocks.isEmpty) return const [];
+  return List.unmodifiable(blocks.map(_emailDetailBodyEntryForBlock).nonNulls);
 }
 
 ({

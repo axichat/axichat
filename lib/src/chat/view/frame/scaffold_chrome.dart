@@ -127,30 +127,22 @@ class _ChatCalendarScope extends StatelessWidget {
 class _ChatCalendarPanel extends StatelessWidget {
   const _ChatCalendarPanel({
     required this.chat,
-    required this.calendarAvailable,
-    required this.surfacePopEnabled,
     required this.active,
     required this.onCanHandleBackChanged,
   });
 
-  final chat_models.Chat? chat;
-  final bool calendarAvailable;
-  final bool surfacePopEnabled;
+  final chat_models.Chat chat;
   final bool active;
   final ValueChanged<bool> onCanHandleBackChanged;
 
   @override
   Widget build(BuildContext context) {
-    final currentChat = chat;
     final locate = context.read;
-    if (!calendarAvailable || currentChat == null) {
-      return const SizedBox.shrink();
-    }
     return BlocProvider<CalendarBloc>.value(
       value: locate<ChatCalendarBloc>(),
       child: ChatCalendarWidget(
-        chat: currentChat,
-        surfacePopEnabled: surfacePopEnabled,
+        chat: chat,
+        surfacePopEnabled: active,
         active: active,
         showHeader: true,
         onCanHandleBackChanged: onCanHandleBackChanged,
@@ -247,14 +239,12 @@ class _ChatScaffoldLayout extends StatelessWidget {
     required this.roomJoinFailureState,
     required this.latestStatuses,
     required this.isChatBlocked,
-    required this.chatBlocklistEntry,
     required this.blockAddress,
     required this.profileJid,
     required this.avatarPathForBareJid,
     required this.avatarPathForTypingParticipant,
     required this.onToggleCollapseLongEmails,
     required this.onClearQuote,
-    required this.storageManager,
   });
 
   final _ChatState owner;
@@ -306,14 +296,12 @@ class _ChatScaffoldLayout extends StatelessWidget {
   final RoomState? roomJoinFailureState;
   final Map<ComposerRecipientKey, FanOutRecipientState> latestStatuses;
   final bool isChatBlocked;
-  final BlocklistEntry? chatBlocklistEntry;
   final String? blockAddress;
   final String? profileJid;
   final String? Function(String bareJid) avatarPathForBareJid;
   final String? Function(String participant) avatarPathForTypingParticipant;
   final VoidCallback onToggleCollapseLongEmails;
   final VoidCallback onClearQuote;
-  final CalendarStorageManager storageManager;
 
   @override
   Widget build(BuildContext context) {
@@ -515,7 +503,6 @@ class _ChatScaffoldLayout extends StatelessWidget {
               visibleLeadingButtonCount: visibleLeadingButtonCount,
               navigationActions: navigationActions,
               secondaryLabel: secondaryLabel,
-              linkedAccountLabel: linkedAccountLabel,
               canToggleEncryption: canToggleEncryption,
               avatarTooltip: avatarTooltip,
               titleStyle: titleStyle,
@@ -527,7 +514,6 @@ class _ChatScaffoldLayout extends StatelessWidget {
               leadingSpacing: leadingSpacing,
               navigationActionsWidth: navigationActionsWidth,
               actionSpacing: actionSpacing,
-              trailingActionsAvailableWidth: trailingActionsAvailableWidth,
               avatarTitleSpacing: avatarTitleSpacing,
               onToggleCollapseLongEmails: onToggleCollapseLongEmails,
             ),
@@ -573,7 +559,6 @@ class _ChatScaffoldLayout extends StatelessWidget {
               latestStatuses: latestStatuses,
               canRenameContact: canRenameContact,
               isChatBlocked: isChatBlocked,
-              chatBlocklistEntry: chatBlocklistEntry,
               blockAddress: blockAddress,
               isEmailBacked: isEmailBacked,
               profileJid: profileJid,
@@ -625,7 +610,6 @@ class _ChatScaffoldAppBar extends StatelessWidget
     required this.visibleLeadingButtonCount,
     required this.navigationActions,
     required this.secondaryLabel,
-    required this.linkedAccountLabel,
     required this.canToggleEncryption,
     required this.avatarTooltip,
     required this.titleStyle,
@@ -637,7 +621,6 @@ class _ChatScaffoldAppBar extends StatelessWidget
     required this.leadingSpacing,
     required this.navigationActionsWidth,
     required this.actionSpacing,
-    required this.trailingActionsAvailableWidth,
     required this.avatarTitleSpacing,
     required this.onToggleCollapseLongEmails,
   });
@@ -663,7 +646,6 @@ class _ChatScaffoldAppBar extends StatelessWidget
   final int visibleLeadingButtonCount;
   final List<AppBarActionItem> navigationActions;
   final String secondaryLabel;
-  final String linkedAccountLabel;
   final bool canToggleEncryption;
   final String? avatarTooltip;
   final TextStyle titleStyle;
@@ -675,7 +657,6 @@ class _ChatScaffoldAppBar extends StatelessWidget
   final double leadingSpacing;
   final double navigationActionsWidth;
   final double actionSpacing;
-  final double trailingActionsAvailableWidth;
   final double avatarTitleSpacing;
   final VoidCallback onToggleCollapseLongEmails;
 

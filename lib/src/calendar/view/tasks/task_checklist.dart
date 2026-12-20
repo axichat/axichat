@@ -74,14 +74,15 @@ class _TaskChecklistState extends State<TaskChecklist> {
   }
 
   void _syncControllers() {
-    final activeIds = widget.controller.items.map((item) => item.id).toSet();
+    final items = widget.controller.items;
+    final activeIds = {for (final item in items) item.id};
     final staleIds = _itemControllers.keys
         .where((id) => !activeIds.contains(id))
         .toList(growable: false);
     for (final id in staleIds) {
       _itemControllers.remove(id)?.dispose();
     }
-    for (final item in widget.controller.items) {
+    for (final item in items) {
       final existing = _itemControllers[item.id];
       if (existing == null) {
         _itemControllers[item.id] = TextEditingController(text: item.label);
@@ -121,7 +122,6 @@ class _TaskChecklistState extends State<TaskChecklist> {
         final items = widget.controller.items;
         final total = items.length;
         final completed = widget.controller.completedCount;
-        final progress = widget.controller.progress;
 
         final colors = context.colorScheme;
         final textTheme = context.textTheme;
@@ -140,7 +140,7 @@ class _TaskChecklistState extends State<TaskChecklist> {
             if (items.isNotEmpty) ...[
               SizedBox(height: context.spacing.xxs),
               TaskChecklistProgressBar(
-                progress: progress,
+                progress: completed / total,
                 activeColor: colors.primary,
                 backgroundColor: colors.border.withValues(alpha: 0.55),
               ),

@@ -490,7 +490,7 @@ class _MeetingListEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = meeting.title?.trim();
+    final meetingTitle = meeting.title?.trim();
     final zone = context.displayTimeZone;
     return BlocSelector<
       MeetingBloc,
@@ -502,6 +502,9 @@ class _MeetingListEntry extends StatelessWidget {
         hasEnded: state.endedMeetingKeys.contains(meeting.key.value),
       ),
       builder: (context, presentation) {
+        final title = meetingTitle == null || meetingTitle.isEmpty
+            ? context.l10n.meetingUntitledTitle
+            : meetingTitle;
         final start = presentation.start;
         final String? dateLabel;
         if (start == null) {
@@ -526,9 +529,7 @@ class _MeetingListEntry extends StatelessWidget {
           selected: selected,
           onPressed: onPressed,
           semanticLabel: [
-            title == null || title.isEmpty
-                ? context.l10n.meetingUntitledTitle
-                : title,
+            title,
             ?dateLabel,
             ...statusLabels,
             meeting.localAccountAddress,
@@ -556,9 +557,7 @@ class _MeetingListEntry extends StatelessWidget {
                   const SizedBox.shrink(),
 
                   Text(
-                    title == null || title.isEmpty
-                        ? context.l10n.meetingUntitledTitle
-                        : title,
+                    title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: context.textTheme.sectionTitle,

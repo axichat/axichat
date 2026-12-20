@@ -9,8 +9,6 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 
-const double _feedbackProgressCornerRadius = 999.0;
-
 class FeedbackMessage {
   final String? title;
   final String message;
@@ -40,9 +38,6 @@ class FeedbackMessage {
 }
 
 class FeedbackSystem {
-  static final Map<Object, OverlayEntry> _persistentFeedbackEntries =
-      <Object, OverlayEntry>{};
-
   static void showTaskCopiedForPaste(BuildContext context) {
     final message = switch (defaultTargetPlatform) {
       TargetPlatform.android || TargetPlatform.iOS =>
@@ -133,59 +128,6 @@ class FeedbackSystem {
     );
   }
 
-  static void showPersistentInfo(
-    BuildContext context,
-    String message, {
-    required Object id,
-    String? title,
-    VoidCallback? onTap,
-    String? actionLabel,
-    VoidCallback? onAction,
-  }) {
-    _showPersistentFeedback(
-      context,
-      FeedbackMessage(
-        title: title,
-        message: message,
-        tone: FeedbackTone.info,
-        onTap: onTap,
-        actionLabel: actionLabel,
-        onAction: onAction,
-      ),
-      id: id,
-    );
-  }
-
-  static void showPersistentError(
-    BuildContext context,
-    String message, {
-    required Object id,
-    String? title,
-    VoidCallback? onTap,
-    String? actionLabel,
-    VoidCallback? onAction,
-  }) {
-    _showPersistentFeedback(
-      context,
-      FeedbackMessage(
-        title: title,
-        message: message,
-        tone: FeedbackTone.error,
-        onTap: onTap,
-        actionLabel: actionLabel,
-        onAction: onAction,
-      ),
-      id: id,
-    );
-  }
-
-  static void dismissPersistent(Object id) {
-    final entry = _persistentFeedbackEntries.remove(id);
-    if (entry?.mounted == true) {
-      entry!.remove();
-    }
-  }
-
   static void showWarning(
     BuildContext context,
     String message, {
@@ -261,50 +203,6 @@ class FeedbackSystem {
     _showSnackBar(context, feedback);
   }
 
-  static void _showPersistentFeedback(
-    BuildContext context,
-    FeedbackMessage feedback, {
-    required Object id,
-  }) {
-    final overlay = Overlay.maybeOf(context, rootOverlay: true);
-    if (overlay == null) {
-      _showSnackBar(
-        context,
-        FeedbackMessage(
-          title: feedback.title,
-          message: feedback.message,
-          tone: feedback.tone,
-          duration: const Duration(days: 1),
-          onTap: feedback.onTap,
-          actionLabel: feedback.actionLabel,
-          onAction: feedback.onAction,
-          action: feedback.action,
-        ),
-      );
-      return;
-    }
-
-    _persistentFeedbackEntries.remove(id)?.remove();
-
-    late final OverlayEntry entry;
-    void dismiss() {
-      final current = _persistentFeedbackEntries[id];
-      if (identical(current, entry)) {
-        _persistentFeedbackEntries.remove(id);
-      }
-      if (entry.mounted) {
-        entry.remove();
-      }
-    }
-
-    entry = OverlayEntry(
-      builder: (_) =>
-          PersistentFeedback(feedback: feedback, onDismiss: dismiss),
-    );
-    _persistentFeedbackEntries[id] = entry;
-    overlay.insert(entry);
-  }
-
   static void _showSnackBar(
     BuildContext context,
     FeedbackMessage feedback, {
@@ -344,45 +242,6 @@ class FeedbackSystem {
         ),
       ),
     );
-  }
-
-  static ({Color background, Color foreground}) _getColorsForTone(
-    BuildContext context,
-    FeedbackTone tone,
-  ) {
-    final scheme = context.colorScheme;
-    switch (tone) {
-      case FeedbackTone.success:
-        return (background: scheme.green, foreground: scheme.primaryForeground);
-      case FeedbackTone.info:
-        return (
-          background: calendarPrimaryColor,
-          foreground: scheme.primaryForeground,
-        );
-      case FeedbackTone.warning:
-        return (
-          background: scheme.warning,
-          foreground: scheme.primaryForeground,
-        );
-      case FeedbackTone.error:
-        return (
-          background: scheme.destructive,
-          foreground: scheme.destructiveForeground,
-        );
-    }
-  }
-
-  static IconData _getIconForTone(FeedbackTone tone) {
-    switch (tone) {
-      case FeedbackTone.success:
-        return Icons.check_circle_outline;
-      case FeedbackTone.info:
-        return Icons.info_outline;
-      case FeedbackTone.warning:
-        return Icons.warning_amber_outlined;
-      case FeedbackTone.error:
-        return Icons.error_outline;
-    }
   }
 }
 
@@ -506,112 +365,6 @@ class PersistentFeedback extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class InlineFeedback extends StatelessWidget {
-  const InlineFeedback({
-    super.key,
-    required this.message,
-    required this.tone,
-    this.onDismiss,
-  });
-
-  final String message;
-  final FeedbackTone tone;
-  final VoidCallback? onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    final sizing = context.sizing;
-    final textTheme = context.textTheme;
-    final spacing = context.spacing;
-    final colors = FeedbackSystem._getColorsForTone(context, tone);
-
-    return Container(
-      padding: .all(spacing.m),
-      margin: EdgeInsets.symmetric(vertical: spacing.s),
-      decoration: BoxDecoration(
-        color: colors.background.withValues(alpha: 0.1),
-        border: Border.all(
-          color: colors.background.withValues(alpha: 0.3),
-          width: context.borderSide.width,
-        ),
-        borderRadius: context.radius,
-      ),
-      child: Row(
-        children: [
-          Icon(
-            FeedbackSystem._getIconForTone(tone),
-            color: colors.background,
-            size: sizing.iconButtonIconSize,
-          ),
-          SizedBox(width: spacing.s),
-          Expanded(
-            child: Text(
-              message,
-              style: textTheme.small.copyWith(color: colors.background),
-            ),
-          ),
-          if (onDismiss != null) ...[
-            SizedBox(width: spacing.s),
-            AxiIconButton.ghost(
-              onPressed: onDismiss,
-              iconData: Icons.close,
-              semanticLabel: context.l10n.commonDismiss,
-              tooltip: context.l10n.commonDismiss,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class ProgressIndicator extends StatelessWidget {
-  const ProgressIndicator({
-    super.key,
-    required this.label,
-    this.progress,
-    this.showPercentage = false,
-  });
-
-  final String label;
-  final double? progress;
-  final bool showPercentage;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colorScheme;
-    final textTheme = context.textTheme;
-    return Column(
-      crossAxisAlignment: .start,
-      mainAxisSize: .min,
-      children: [
-        Row(
-          mainAxisAlignment: .spaceBetween,
-          children: [
-            Text(label, style: textTheme.small),
-            if (showPercentage && progress != null)
-              Text(
-                context.l10n.commonPercentLabel((progress! * 100).toInt()),
-                style: textTheme.small,
-              ),
-          ],
-        ),
-        SizedBox(height: context.spacing.s),
-        ShadProgress(
-          value: progress,
-          minHeight: context.sizing.progressIndicatorBarHeight,
-          backgroundColor: colors.border.withValues(alpha: 0.6),
-          color: colors.primary,
-          borderRadius: BorderRadius.circular(_feedbackProgressCornerRadius),
-          innerBorderRadius: BorderRadius.circular(
-            _feedbackProgressCornerRadius,
-          ),
-        ),
-      ],
     );
   }
 }

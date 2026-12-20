@@ -380,10 +380,6 @@ enum _EmailLinkMediaMetadataHydrationAction {
   deferUntilHtmlDerivation,
 }
 
-extension _EmailSyncSourceLabels on _EmailSyncSource {
-  String get logLabel => name;
-}
-
 enum _InitialInboxImport { attempted, waitingForForeground }
 
 enum _EmailRuntimePhase { stopped, running, stopping, stopFailed, disposing }
@@ -10967,7 +10963,6 @@ class EmailService {
     final now = DateTime.timestamp();
     final lastLoggedAt = _lastConnectivityLoggedAt;
     final shouldLog =
-        _lastLoggedConnectivityValue == null ||
         _lastLoggedConnectivityValue != connectivity ||
         lastLoggedAt == null ||
         now.difference(lastLoggedAt) > _connectivityLogInterval;
@@ -10978,7 +10973,7 @@ class EmailService {
     _lastConnectivityLoggedAt = now;
     _log.fine(
       '$_emailConnectivityLogPrefix: '
-      '$_emailLogSourceLabel=${source.logLabel}, '
+      '$_emailLogSourceLabel=${source.name}, '
       '$_emailLogValueLabel=$connectivity, '
       '$_emailLogStateLabel=${_syncState.status.name}',
     );
@@ -10997,7 +10992,7 @@ class EmailService {
     _log.fine(
       '$_emailSyncLogPrefix: '
       '${previous.status.name} -> ${next.status.name}, '
-      '$_emailLogSourceLabel=${source.logLabel}, '
+      '$_emailLogSourceLabel=${source.name}, '
       '$_emailLogConnectivityLabel=$connectivityLabel, '
       '$_emailLogHasMessageLabel=$hasMessage',
     );
