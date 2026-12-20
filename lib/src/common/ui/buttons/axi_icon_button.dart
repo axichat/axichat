@@ -413,14 +413,22 @@ class _AxiIconButtonState extends State<AxiIconButton> {
           child: Center(child: iconWidget),
         );
         if (frosted) {
-          final sigma = context.spacing.xs;
+          final sigma = context.spacing.s;
           face = BackdropFilter(
             filterConfig: ImageFilterConfig.blur(
               sigmaX: sigma,
               sigmaY: sigma,
               bounded: true,
             ),
-            child: ColoredBox(color: background, child: face),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: AppTheme.frostedControlGradient(
+                  background,
+                  context.colorScheme,
+                ),
+              ),
+              child: face,
+            ),
           );
         }
         Widget tappable = SizedBox(

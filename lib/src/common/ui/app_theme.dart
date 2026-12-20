@@ -108,9 +108,26 @@ class ChatThemeTokens extends ThemeExtension<ChatThemeTokens> {
 class AppTheme {
   const AppTheme._();
 
-  static const double frostedControlOpacity = 0.82;
+  static const double frostedControlOpacity = 0.64;
+  static const double _frostedControlTint = 0.42;
   static const double _minimumTextContrast = 4.5;
   static const double _minimumControlContrast = 3;
+
+  static LinearGradient frostedControlGradient(
+    Color fill,
+    ShadColorScheme surfaces,
+  ) => LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [
+      fill,
+      Color.lerp(
+        fill,
+        surfaces.mutedForeground.withValues(alpha: fill.a),
+        _frostedControlTint,
+      )!,
+    ],
+  );
 
   static ShadThemeData build({
     required ShadColor shadColor,
