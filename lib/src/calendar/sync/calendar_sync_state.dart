@@ -242,7 +242,16 @@ class CalendarSyncState {
     return copyWith(updatesSinceSnapshot: 0);
   }
 
-  CalendarSyncState markHandled(CalendarSyncInbound inbound) {
+  CalendarSyncState markHandled(CalendarSyncInbound inbound) =>
+      _updateCursor(inbound, preserveCoverageIfUnchanged: false);
+
+  CalendarSyncState advanceCursorIfNewer(CalendarSyncInbound inbound) =>
+      _updateCursor(inbound, preserveCoverageIfUnchanged: true);
+
+  CalendarSyncState _updateCursor(
+    CalendarSyncInbound inbound, {
+    required bool preserveCoverageIfUnchanged,
+  }) {
     final rawPrevious = lastHandledTimestamp ?? lastAppliedTimestamp;
     final previous = rawPrevious == null
         ? null
@@ -266,6 +275,7 @@ class CalendarSyncState {
         (candidate.isAtSameMomentAs(previous) &&
             inbound.stanzaId != null &&
             inbound.stanzaId != lastHandledStanzaId);
+    if (!shouldAdvance && preserveCoverageIfUnchanged) return normalizedState;
     final handledTimestamp = shouldAdvance
         ? candidate
         : normalizedState.lastHandledTimestamp ??

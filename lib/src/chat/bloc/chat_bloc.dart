@@ -83,27 +83,6 @@ const int _emailAttachmentBundleMinimumCount = 2;
 const _calendarTaskIcsAttachmentMimeType = 'text/calendar';
 const _emptySignatureValue = '';
 const int _deltaMessageIdUnset = 0;
-const _bundledAttachmentSendFailureLogMessage =
-    'Failed to send bundled email attachment';
-
-const _pinSyncFailedLogMessage = 'Failed to sync pinned messages.';
-const _roomAvatarUpdateFailedLogMessage = 'Failed to update room avatar.';
-const _roomAffiliationRefreshFailedLogMessage =
-    'Failed to refresh room affiliations.';
-const _mamCatchUpFailedLogMessage = 'Failed to catch up via MAM.';
-const _viewFilterLoadFailedLogMessage = 'Failed to load view filter.';
-const _mamHydrateFailedLogMessage = 'Failed to hydrate MAM for chat.';
-const _mucMembershipFailedLogMessage = 'Failed to ensure membership.';
-const _roomStateWarmFailedLogMessage = 'Failed to warm room state.';
-const _contactRenameFailedLogMessage = 'Failed to rename contact.';
-const _sendEmailMessageFailedLogMessage = 'Failed to send email message.';
-const _sendMessageFailedLogMessage = 'Failed to send message.';
-const _messageReactionFailedLogMessage = 'Failed to react to message.';
-const _messageResendFailedLogMessage = 'Failed to resend message.';
-const _emailResendFailedLogMessage = 'Failed to resend email message.';
-const _attachmentSendFailedLogMessage = 'Failed to send attachment.';
-const _xmppAttachmentSendFailedLogMessage = 'Failed to send XMPP attachment.';
-const _xmppDraftSaveFailedLogMessage = 'Failed to save XMPP draft.';
 const _emptyPinnedMessageItems = <PinnedMessageItem>[];
 const _emptyPinnedAttachmentIds = <String>[];
 
@@ -264,6 +243,21 @@ enum ChatSessionMode {
 }
 
 class ChatBloc extends Bloc<ChatEvent, ChatState> {
+  static const _bundledAttachmentSendFailureLogMessage =
+      'Failed to send bundled email attachment';
+  static const _roomAvatarUpdateFailedLogMessage =
+      'Failed to update room avatar.';
+  static const _mamHydrateFailedLogMessage = 'Failed to hydrate MAM for chat.';
+  static const _roomStateWarmFailedLogMessage = 'Failed to warm room state.';
+  static const _sendEmailMessageFailedLogMessage =
+      'Failed to send email message.';
+  static const _sendMessageFailedLogMessage = 'Failed to send message.';
+  static const _messageResendFailedLogMessage = 'Failed to resend message.';
+  static const _emailResendFailedLogMessage = 'Failed to resend email message.';
+  static const _attachmentSendFailedLogMessage = 'Failed to send attachment.';
+  static const _xmppAttachmentSendFailedLogMessage =
+      'Failed to send XMPP attachment.';
+
   static final Set<String> _seededDemoPendingAttachmentJids = <String>{};
   static const unreadDividerScrollTargetMessageId = '__unread_divider__';
   static const initialTimelineReadinessTimeout = Duration(seconds: 10);
@@ -1465,7 +1459,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         pageSize: messageBatchSize,
       );
     } on Exception catch (error, stackTrace) {
-      _log.safeFine(_mamCatchUpFailedLogMessage, error, stackTrace);
+      _log.safeFine('Failed to catch up via MAM.', error, stackTrace);
     }
   }
 
@@ -1487,7 +1481,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         chatId: selectedChatId,
       );
     } on Exception catch (error, stackTrace) {
-      _log.safeFine(_viewFilterLoadFailedLogMessage, error, stackTrace);
+      _log.safeFine('Failed to load view filter.', error, stackTrace);
     }
   }
 
@@ -1676,7 +1670,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         allowRejoin: true,
       );
     } on Exception catch (error, stackTrace) {
-      _log.safeFine(_mucMembershipFailedLogMessage, error, stackTrace);
+      _log.safeFine('Failed to ensure membership.', error, stackTrace);
     }
   }
 
@@ -1785,7 +1779,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         await refresh();
       } on Exception catch (error, stackTrace) {
         _log.safeFine(
-          _roomAffiliationRefreshFailedLogMessage,
+          'Failed to refresh room affiliations.',
           error,
           stackTrace,
         );
@@ -1959,7 +1953,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     try {
       await _messageService.syncPinnedMessagesForChat(chatId);
     } on Exception catch (error, stackTrace) {
-      _log.safeFine(_pinSyncFailedLogMessage, error, stackTrace);
+      _log.safeFine('Failed to sync pinned messages.', error, stackTrace);
     }
   }
 
@@ -6047,7 +6041,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
     } on XmppAbortedException {
     } on XmppContactDirectoryException catch (error, stackTrace) {
-      _log.safeWarning(_contactRenameFailedLogMessage, error, stackTrace);
+      _log.safeWarning('Failed to rename contact.', error, stackTrace);
       if (event.completer == null && state.chat?.chatId == event.chat.chatId) {
         emit(
           state.copyWith(
@@ -8371,7 +8365,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         ),
       );
     } on Exception catch (error, stackTrace) {
-      _log.fine(_messageReactionFailedLogMessage, error, stackTrace);
+      _log.fine('Failed to react to message.', error, stackTrace);
     } finally {
       event.completer?.complete(success);
     }
@@ -11275,7 +11269,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       throw StateError('Draft quote has no exact protocol identity.');
     }
     void reportSaveFailure(Exception error, StackTrace stackTrace) {
-      _log.safeFine(_xmppDraftSaveFailedLogMessage, error, stackTrace);
+      _log.safeFine('Failed to save XMPP draft.', error, stackTrace);
       emit(state.copyWith(composerError: ChatMessageKey.chatDraftSaveFailed));
     }
 

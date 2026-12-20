@@ -854,34 +854,29 @@ bool _isRedirectStatusCode(int statusCode) => switch (statusCode) {
   _ => false,
 };
 
-class EmailImagePlaceholder extends StatefulWidget {
+class EmailImagePlaceholder extends StatelessWidget {
   const EmailImagePlaceholder({super.key, this.onTap, this.isError = false});
 
   final VoidCallback? onTap;
   final bool isError;
 
   @override
-  State<EmailImagePlaceholder> createState() => _EmailImagePlaceholderState();
-}
-
-class _EmailImagePlaceholderState extends State<EmailImagePlaceholder> {
-  @override
   Widget build(BuildContext context) {
-    final onTap = widget.onTap;
-    if (onTap != null && !widget.isError) {
-      return EmailLoadImagesButton(onTap: onTap);
+    final callback = onTap;
+    if (callback != null && !isError) {
+      return EmailLoadImagesButton(onTap: callback);
     }
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final label = widget.isError
+    final label = isError
         ? context.l10n.chatEmailImageFailedLabel
         : context.l10n.chatEmailImageBlockedLabel;
     final shape = RoundedSuperellipseBorder(
       borderRadius: BorderRadius.circular(context.radii.squircle),
       side: context.borderSide,
     );
-    final content = DecoratedBox(
+    return DecoratedBox(
       decoration: ShapeDecoration(color: colors.card, shape: shape),
       child: Padding(
         padding: .symmetric(horizontal: spacing.s, vertical: spacing.xs),
@@ -894,9 +889,7 @@ class _EmailImagePlaceholderState extends State<EmailImagePlaceholder> {
               mainAxisSize: .min,
               children: [
                 Icon(
-                  widget.isError
-                      ? Icons.broken_image_outlined
-                      : Icons.image_outlined,
+                  isError ? Icons.broken_image_outlined : Icons.image_outlined,
                   size: sizing.menuItemIconSize,
                   color: colors.mutedForeground,
                 ),
@@ -909,17 +902,16 @@ class _EmailImagePlaceholderState extends State<EmailImagePlaceholder> {
                 ),
               ],
             ),
-            if (widget.onTap != null)
+            if (callback != null)
               AxiButton.outline(
                 size: AxiButtonSize.sm,
-                onPressed: widget.onTap,
+                onPressed: callback,
                 child: Text(context.l10n.chatAttachmentConfirmButton),
               ),
           ],
         ),
       ),
     );
-    return content;
   }
 }
 

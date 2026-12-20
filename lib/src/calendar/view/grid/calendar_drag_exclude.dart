@@ -3,24 +3,14 @@
 
 import 'package:flutter/widgets.dart';
 
-@immutable
-class CalendarDragExcludeMarker {
-  const CalendarDragExcludeMarker();
-}
-
 class CalendarDragExclude extends StatelessWidget {
   const CalendarDragExclude({super.key, required this.child});
 
-  static const CalendarDragExcludeMarker marker = CalendarDragExcludeMarker();
+  static final Object marker = Object();
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return MetaData(
-      metaData: marker,
-      behavior: HitTestBehavior.deferToChild,
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) =>
+      MetaData(metaData: marker, child: child);
 }

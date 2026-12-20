@@ -56,9 +56,10 @@ mox.XMLNode _sanitizeXmlNodeForMoxWire(mox.XMLNode node) {
     closeTag: node.closeTag,
     text: node.text == null
         ? null
-        : _shouldPreserveRawXmlText(node)
-        ? _replaceInvalidXmlCharacters(node.text!)
-        : _escapeXmlTextForMoxWire(node.text!),
+        : _xmlTextForMoxWire(
+            node.text!,
+            preserveMarkup: _shouldPreserveRawXmlText(node),
+          ),
     isDeclaration: node.isDeclaration,
   );
 }
@@ -93,11 +94,15 @@ mox.XMLNode sanitizeOutboundXmlNodeForTest(mox.XMLNode node) =>
 mox.Stanza sanitizeOutboundStanzaForTest(mox.Stanza stanza) =>
     _sanitizeStanzaForMoxWire(stanza);
 
-String _escapeXmlTextForMoxWire(String value) {
+String _xmlTextForMoxWire(String value, {bool preserveMarkup = false}) {
   final buffer = StringBuffer();
   for (final rune in value.runes) {
     if (!_isXmlCharacter(rune)) {
       buffer.writeCharCode(0xfffd);
+      continue;
+    }
+    if (preserveMarkup) {
+      buffer.writeCharCode(rune);
       continue;
     }
     switch (rune) {
@@ -118,17 +123,9 @@ String _escapeXmlTextForMoxWire(String value) {
 }
 
 String _escapeXmlAttributeForMoxWire(String value) {
-  return _escapeXmlTextForMoxWire(
+  return _xmlTextForMoxWire(
     value,
   ).replaceAll("'", '&apos;').replaceAll('"', '&quot;');
-}
-
-String _replaceInvalidXmlCharacters(String value) {
-  final buffer = StringBuffer();
-  for (final rune in value.runes) {
-    buffer.writeCharCode(_isXmlCharacter(rune) ? rune : 0xfffd);
-  }
-  return buffer.toString();
 }
 
 bool _isXmlCharacter(int rune) {

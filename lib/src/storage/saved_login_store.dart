@@ -44,6 +44,24 @@ final class SavedLoginStore {
     return _writeAndConfirm(key, allowOffline.toString());
   }
 
+  static RegisteredCredentialKey get _legacyWelcomeKey =>
+      CredentialStore.registerKey('account_welcome_shown_by_address_v1');
+
+  static ({Map<String, dynamic> entries, String address}) _decodeLegacyWelcome(
+    String value,
+    String principalJid,
+  ) {
+    final entries = jsonDecode(value);
+    if (entries is! Map<String, dynamic>) {
+      throw const FormatException('Invalid legacy welcome data.');
+    }
+    final address = normalizedBareAddressValue(principalJid);
+    if (address == null) {
+      throw const FormatException('Invalid principal account.');
+    }
+    return (entries: entries, address: address);
+  }
+
   Future<bool?> welcomeShown(String principalJid) async {
     final completed = await _credentials.readResult(
       key: _key(principalJid, 'saved_login_welcome_complete_v1'),
@@ -58,21 +76,14 @@ final class SavedLoginStore {
       case CredentialReadAbsent():
         break;
     }
-    final legacy = await _credentials.readResult(
-      key: CredentialStore.registerKey('account_welcome_shown_by_address_v1'),
-    );
-    switch (legacy) {
+    final legacyResult = await _credentials.readResult(key: _legacyWelcomeKey);
+    switch (legacyResult) {
       case CredentialReadFailure():
         return null;
       case CredentialReadValue(:final value):
         try {
-          final decoded = jsonDecode(value);
-          if (decoded is! Map<String, dynamic>) return null;
-          final address = normalizedBareAddressValue(principalJid);
-          if (address == null) {
-            throw const FormatException('Invalid principal account.');
-          }
-          if (decoded[address] == true) return true;
+          final legacy = _decodeLegacyWelcome(value, principalJid);
+          if (legacy.entries[legacy.address] == true) return true;
         } on FormatException {
           return null;
         }
@@ -106,9 +117,7 @@ final class SavedLoginStore {
         cleared = false;
       }
     }
-    final legacyKey = CredentialStore.registerKey(
-      'account_welcome_shown_by_address_v1',
-    );
+    final legacyKey = _legacyWelcomeKey;
     switch (await _credentials.readResult(key: legacyKey)) {
       case CredentialReadAbsent():
         return cleared;
@@ -116,15 +125,13 @@ final class SavedLoginStore {
         return false;
       case CredentialReadValue(:final value):
         try {
-          final decoded = jsonDecode(value);
-          if (decoded is! Map<String, dynamic>) return false;
-          final principal = normalizedBareAddressValue(principalJid);
-          if (principal == null) {
-            throw const FormatException('Invalid principal account.');
-          }
-          if (decoded.containsKey(principal)) {
-            decoded.remove(principal);
-            if (!await _writeAndConfirm(legacyKey, jsonEncode(decoded))) {
+          final legacy = _decodeLegacyWelcome(value, principalJid);
+          if (legacy.entries.containsKey(legacy.address)) {
+            legacy.entries.remove(legacy.address);
+            if (!await _writeAndConfirm(
+              legacyKey,
+              jsonEncode(legacy.entries),
+            )) {
               cleared = false;
             }
           }

@@ -14,14 +14,16 @@ final class LegacyOmemoJsonStore implements LegacyOmemoAccountStore {
     final state = stateJson == null
         ? _LegacyOmemoStoreState.empty()
         : _LegacyOmemoStoreState.fromJson(stateJson);
+    final local = state.localDevice;
+    final localFingerprint = local == null
+        ? null
+        : signal.IdentityKeyPair.fromSerialized(
+            local.identityKeyPair,
+          ).getPublicKey().getFingerprint();
+
     List<LegacyOmemoDevice> devicesFor(String jid) {
       final devices = <LegacyOmemoDevice>[];
-      final local = state.localDevice;
-      final localFingerprint = local == null
-          ? null
-          : signal.IdentityKeyPair.fromSerialized(
-              local.identityKeyPair,
-            ).getPublicKey().getFingerprint();
+      final activeIds = <int>{};
       for (final trust in state.trusts.values.where(
         (trust) => trust.address.jid == jid,
       )) {
@@ -30,6 +32,7 @@ final class LegacyOmemoJsonStore implements LegacyOmemoAccountStore {
             trust.fingerprint == localFingerprint) {
           continue;
         }
+        if (trust.active) activeIds.add(trust.address.deviceId);
         devices.add(
           LegacyOmemoDevice(
             address: trust.address,
@@ -40,11 +43,7 @@ final class LegacyOmemoJsonStore implements LegacyOmemoAccountStore {
       }
       for (final id in state.deviceLists[jid]?.deviceIds ?? const <int>{}) {
         if (jid == account && local?.deviceId == id) continue;
-        if (devices.any(
-          (device) => device.address.deviceId == id && device.active,
-        )) {
-          continue;
-        }
+        if (activeIds.contains(id)) continue;
         devices.add(
           LegacyOmemoDevice(
             address: LegacyOmemoDeviceAddress(jid: jid, deviceId: id),

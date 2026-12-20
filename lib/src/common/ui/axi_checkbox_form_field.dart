@@ -49,8 +49,9 @@ class AxiCheckboxFormField extends FormField<bool> {
                  )
                : Colors.transparent;
 
-           void handleChanged(bool newValue) {
+           void toggle() {
              if (!isEnabled) return;
+             final newValue = !value;
              state.didChange(newValue);
              onChanged?.call(newValue);
            }
@@ -126,7 +127,7 @@ class AxiCheckboxFormField extends FormField<bool> {
              focusNode: checkboxState.focusNode,
              autofocus: checkboxState.widget.autofocus,
              onFocusChange: checkboxState.focusChanged,
-             onPressed: () => handleChanged(!value),
+             onPressed: toggle,
              child: ShadGestureDetector(
                supportedDevices: isEnabled ? null : const {},
                excludeFromSemantics: true,
@@ -134,7 +135,7 @@ class AxiCheckboxFormField extends FormField<bool> {
                    ? SystemMouseCursors.click
                    : SystemMouseCursors.forbidden,
                hoverStrategies: ShadTheme.of(context).hoverStrategies,
-               onTap: isEnabled ? () => handleChanged(!value) : null,
+               onTap: isEnabled ? toggle : null,
                child: AxiTapBounce(enabled: isEnabled, child: row),
              ),
            );

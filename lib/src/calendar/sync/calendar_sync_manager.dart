@@ -31,7 +31,6 @@ const String _calendarSyncEntityJournal = 'journal';
 const String _calendarSyncOperationAdd = 'add';
 const String _calendarSyncOperationUpdate = 'update';
 const String _calendarSyncOperationDelete = 'delete';
-const Duration _calendarSyncFutureTimestampTolerance = Duration(minutes: 2);
 
 enum CalendarSnapshotSyncOrigin {
   bootstrap,
@@ -199,33 +198,19 @@ class CalendarSyncManager {
           );
       if (remoteModel == null) return false;
       final localModel = _readModel();
-      if (snapshotChecksum != null &&
-          localModel.checksum == remoteModel.calculateChecksum()) {
-        final state = _stateWithAdvancedCursor(
-          _stateAfterSnapshotApplied(
-            _readSyncState(),
-            inbound: inbound,
-            snapshotChecksum: snapshotChecksum,
-          ),
-          inbound,
+      if (snapshotChecksum == null ||
+          localModel.checksum != remoteModel.calculateChecksum()) {
+        final mergedModel = normalizeCalendarModelForSync(
+          localModel.mergeWith(remoteModel),
         );
-        await _writeSyncState(state);
-        return true;
+        await _applyModel(mergedModel);
       }
 
-      final mergedModel = normalizeCalendarModelForSync(
-        localModel.mergeWith(remoteModel),
-      );
-      await _applyModel(mergedModel);
-
-      final state = _stateWithAdvancedCursor(
-        _stateAfterSnapshotApplied(
-          _readSyncState(),
-          inbound: inbound,
-          snapshotChecksum: snapshotChecksum,
-        ),
-        inbound,
-      );
+      final state = _stateAfterSnapshotApplied(
+        _readSyncState(),
+        inbound: inbound,
+        snapshotChecksum: snapshotChecksum,
+      ).advanceCursorIfNewer(inbound);
       await _writeSyncState(state);
       return true;
     } catch (e) {
@@ -422,52 +407,11 @@ class CalendarSyncManager {
     required CalendarSyncInbound inbound,
   }) async {
     final previous = _readSyncState();
-    final state = _stateWithAdvancedCursor(previous, inbound);
+    final state = previous.advanceCursorIfNewer(inbound);
     if (state == previous) {
       return;
     }
     await _writeSyncState(state);
-  }
-
-  CalendarSyncState _stateWithAdvancedCursor(
-    CalendarSyncState state,
-    CalendarSyncInbound inbound,
-  ) {
-    final rawPrevious =
-        state.lastHandledTimestamp ?? state.lastAppliedTimestamp;
-    final previous = rawPrevious == null
-        ? null
-        : _boundSyncInstant(rawPrevious);
-    final normalizedState =
-        previous == null ||
-            (rawPrevious != null && _isSameSyncInstant(previous, rawPrevious))
-        ? state
-        : state.copyWith(
-            lastAppliedTimestamp: previous,
-            lastHandledTimestamp: previous,
-          );
-    final candidate = _trustedInboundCursorTimestamp(inbound);
-    if (previous != null &&
-        !_isSyncInstantAfter(candidate, previous) &&
-        (!_isSameSyncInstant(candidate, previous) ||
-            inbound.stanzaId == null ||
-            inbound.stanzaId == state.lastHandledStanzaId)) {
-      return normalizedState;
-    }
-    return normalizedState.copyWith(
-      lastAppliedTimestamp: candidate,
-      lastAppliedStanzaId: inbound.stanzaId,
-      lastHandledTimestamp: candidate,
-      lastHandledStanzaId: inbound.stanzaId,
-      coverageStatus: CalendarArchiveCoverageStatus.incomplete,
-    );
-  }
-
-  DateTime _trustedInboundCursorTimestamp(CalendarSyncInbound inbound) {
-    final trustedTimestamp = inbound.receivedAt == null
-        ? _syncNowUtc()
-        : inbound.receivedAt!.toUtc();
-    return _boundSyncInstant(trustedTimestamp);
   }
 
   Future<void> _markSnapshotPublishStatus(
@@ -680,27 +624,7 @@ class CalendarSyncManager {
   }
 }
 
-DateTime _syncNowUtc() => DateTime.now().toUtc();
-
 DateTime _normalizeSyncInstant(DateTime value) => value.toUtc();
-
-bool _isSyncInstantAfter(DateTime candidate, DateTime reference) =>
-    _normalizeSyncInstant(candidate).isAfter(_normalizeSyncInstant(reference));
-
-bool _isSameSyncInstant(DateTime candidate, DateTime reference) =>
-    _normalizeSyncInstant(
-      candidate,
-    ).isAtSameMomentAs(_normalizeSyncInstant(reference));
-
-DateTime _boundSyncInstant(DateTime value) {
-  final normalized = _normalizeSyncInstant(value);
-  final now = _syncNowUtc();
-  final maxFuture = now.add(_calendarSyncFutureTimestampTolerance);
-  if (_isSyncInstantAfter(normalized, maxFuture)) {
-    return now;
-  }
-  return normalized;
-}
 
 DayEvent _normalizeDayEventForSync(DayEvent event) {
   return event.copyWith(
