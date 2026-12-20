@@ -335,7 +335,9 @@ class _AxiListButtonState extends State<AxiListButton> {
               )
             : null;
         final shape = RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(context.radii.squircle),
+          borderRadius: BorderRadius.circular(
+            desktop ? context.radii.buttonSm : context.radii.button,
+          ),
           side: borderSide ?? BorderSide.none,
         );
         final TextStyle baseTextStyle =
@@ -369,7 +371,7 @@ class _AxiListButtonState extends State<AxiListButton> {
           child: Padding(
             padding: desktop
                 ? (padding.resolve(Directionality.of(context)) - inset).clamp(
-                    EdgeInsets.zero,
+                    AxiButtonSize.sm.padding(context.spacing),
                     EdgeInsetsGeometry.infinity,
                   )
                 : padding,

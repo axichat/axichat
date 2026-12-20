@@ -9,6 +9,8 @@ class AxiRadii extends ThemeExtension<AxiRadii> {
     required this.containerSm,
     required this.squircle,
     required this.squircleSm,
+    required this.button,
+    required this.buttonSm,
     required this.avatarSquircleRadiusFraction,
     required this.pill,
     this.badge = 10,
@@ -18,6 +20,8 @@ class AxiRadii extends ThemeExtension<AxiRadii> {
   final double containerSm;
   final double squircle;
   final double squircleSm;
+  final double button;
+  final double buttonSm;
   final double avatarSquircleRadiusFraction;
   final double pill;
   final double badge;
@@ -28,6 +32,8 @@ class AxiRadii extends ThemeExtension<AxiRadii> {
     double? containerSm,
     double? squircle,
     double? squircleSm,
+    double? button,
+    double? buttonSm,
     double? avatarSquircleRadiusFraction,
     double? pill,
     double? badge,
@@ -37,6 +43,8 @@ class AxiRadii extends ThemeExtension<AxiRadii> {
       containerSm: containerSm ?? this.containerSm,
       squircle: squircle ?? this.squircle,
       squircleSm: squircleSm ?? this.squircleSm,
+      button: button ?? this.button,
+      buttonSm: buttonSm ?? this.buttonSm,
       avatarSquircleRadiusFraction:
           avatarSquircleRadiusFraction ?? this.avatarSquircleRadiusFraction,
       pill: pill ?? this.pill,
@@ -64,6 +72,13 @@ const AxiRadii axiRadii = AxiRadii(
   containerSm: axiContainerRadiusSm,
   squircle: axiSquircleRadius,
   squircleSm: axiContainerRadius,
+  button: axiSquircleRadius,
+  buttonSm: axiContainerRadius,
   avatarSquircleRadiusFraction: axiAvatarSquircleRadiusFraction,
   pill: 1000,
+);
+
+final AxiRadii axiCompactRadii = axiRadii.copyWith(
+  button: 6,
+  buttonSm: axiContainerRadiusSm,
 );

@@ -4,6 +4,7 @@
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/common/email_validation.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/history_import_sheet.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/models/email_account.dart';
@@ -1106,6 +1107,13 @@ class _LinkedEmailSenderNameDialogState
                               }
                               return AxiIconButton.ghost(
                                 iconData: LucideIcons.x,
+                                buttonSize:
+                                    EnvScope.maybeOf(
+                                          context,
+                                        )?.isDesktopPlatform ==
+                                        true
+                                    ? context.sizing.inputSuffixButtonSize
+                                    : null,
                                 semanticLabel: l10n.commonClear,
                                 tooltip: l10n.commonClear,
                                 onPressed: controller.clear,

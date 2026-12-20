@@ -267,6 +267,7 @@ class ComposeWindowOverlayState extends State<ComposeWindowOverlay>
                           visible: !isMinimized,
                           active: true,
                           child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               if (state.windows.length > 1)
                                 NotificationListener<ScrollMetricsNotification>(

@@ -875,8 +875,9 @@ class MaterialAxichat extends StatefulWidget {
     );
     final materialColors = shadTheme.colorScheme;
     final globalRadius = shadTheme.radius;
-    final buttonShape = SquircleBorder(cornerRadius: axiSquircleRadius);
-    final listTileShape = buttonShape;
+    final radii = env.isDesktopPlatform ? axiCompactRadii : axiRadii;
+    final buttonShape = SquircleBorder(cornerRadius: radii.button);
+    final defaultShape = SquircleBorder(cornerRadius: radii.squircle);
     final outlineInputBorder = OutlineInputBorder(
       borderRadius: globalRadius,
       borderSide: BorderSide(
@@ -936,7 +937,7 @@ class MaterialAxichat extends StatefulWidget {
       dividerColor: materialColors.border,
       cardColor: materialColors.card,
       listTileTheme: ListTileThemeData(
-        shape: listTileShape,
+        shape: defaultShape,
         tileColor: materialColors.card,
         selectedTileColor: Color.alphaBlend(
           selectionOverlay,
@@ -1005,7 +1006,7 @@ class MaterialAxichat extends StatefulWidget {
         ),
       ),
       checkboxTheme: CheckboxThemeData(
-        shape: buttonShape,
+        shape: defaultShape,
         materialTapTargetSize: env.isDesktopPlatform
             ? MaterialTapTargetSize.shrinkWrap
             : MaterialTapTargetSize.padded,
@@ -1029,7 +1030,7 @@ class MaterialAxichat extends StatefulWidget {
         ),
         chatTokens,
         axiBorders,
-        axiRadii,
+        radii,
         spacing,
         sizing,
         motion,

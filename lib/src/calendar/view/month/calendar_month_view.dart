@@ -17,6 +17,7 @@ import 'package:axichat/src/calendar/view/grid/calendar_date_grid_viewport.dart'
 import 'package:axichat/src/calendar/view/meeting/meetings_page.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_navigation.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -753,7 +754,10 @@ class _MonthAgenda extends StatelessWidget {
   Widget build(BuildContext context) {
     final days = state.monthEventDays;
     final spacing = context.spacing;
-    final double rowContentInset = spacing.m - spacing.s;
+    final gutter = EnvScope.maybeOf(context)?.isDesktopPlatform == true
+        ? 0.0
+        : spacing.s;
+    final rowContentInset = spacing.m - gutter;
     final EdgeInsets rowPadding = EdgeInsets.symmetric(
       horizontal: rowContentInset,
       vertical: spacing.s,
@@ -874,7 +878,7 @@ class _MonthAgenda extends StatelessWidget {
       ],
     );
     return SliverPadding(
-      padding: EdgeInsets.symmetric(horizontal: spacing.s),
+      padding: EdgeInsets.symmetric(horizontal: gutter),
       sliver: agendaRows,
     );
   }
@@ -1089,8 +1093,9 @@ class _MonthDayTile extends StatelessWidget {
         visibleMeetings.length -
         visibleEvents.length;
 
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     final RoundedSuperellipseBorder shape = RoundedSuperellipseBorder(
-      borderRadius: BorderRadius.circular(context.radii.squircle),
+      borderRadius: BorderRadius.circular(context.radii.button),
     );
     return AxiTapBounce(
       child: ShadFocusable(
@@ -1137,13 +1142,21 @@ class _MonthDayTile extends StatelessWidget {
                       bottom: BorderSide(color: gridColor),
                     ),
                   ),
-                  foregroundDecoration: focused
-                      ? BoxDecoration(
+                  foregroundDecoration: !focused
+                      ? null
+                      : desktop
+                      ? ShapeDecoration(
+                          shape: shape.copyWith(
+                            side: context.borderSide.copyWith(
+                              color: colors.ring,
+                            ),
+                          ),
+                        )
+                      : BoxDecoration(
                           border: Border.fromBorderSide(
                             context.borderSide.copyWith(color: colors.ring),
                           ),
-                        )
-                      : null,
+                        ),
                   padding: EdgeInsets.all(context.spacing.s),
                   child: Opacity(
                     opacity: contentOpacity,
@@ -1157,7 +1170,9 @@ class _MonthDayTile extends StatelessWidget {
                               decoration: BoxDecoration(
                                 color: badgeBackground,
                                 borderRadius: BorderRadius.circular(
-                                  context.radii.container,
+                                  desktop
+                                      ? context.radii.buttonSm
+                                      : context.radii.container,
                                 ),
                               ),
                               child: ExcludeSemantics(
@@ -1239,72 +1254,79 @@ class _DayEventBullet extends StatelessWidget {
         event.recurrence != null && !event.recurrence!.isNone
         ? '${event.title} — ${context.l10n.calendarDayEventEditSeries}'
         : event.title;
-    final RoundedSuperellipseBorder shape = RoundedSuperellipseBorder(
-      borderRadius: BorderRadius.circular(context.radii.squircle),
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
+    final label = Row(
+      crossAxisAlignment: desktop
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: spacing.s,
+          height: spacing.s,
+          decoration: BoxDecoration(
+            color: colors.primary,
+            shape: BoxShape.circle,
+          ),
+        ),
+        SizedBox(width: spacing.s),
+        Expanded(
+          child: Text(
+            actionLabel,
+            maxLines: 2,
+            textAlign: TextAlign.start,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.labelSm.strong.copyWith(color: colors.foreground),
+          ),
+        ),
+      ],
     );
-
     return Opacity(
       opacity: opacity,
       child: Padding(
         padding: EdgeInsets.only(bottom: spacing.xxs),
-        child: AxiButtonInteraction(
-          enabled: true,
-          busy: false,
-          semanticLabel: actionLabel,
-          onPressed: onTap,
-          child: AxiTapBounce(
-            child: Builder(
-              builder: (context) {
-                return Material(
-                  type: MaterialType.transparency,
-                  shape: shape,
-                  clipBehavior: Clip.antiAlias,
-                  child: ShadGestureDetector(
-                    excludeFromSemantics: true,
-                    cursor: SystemMouseCursors.click,
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onTap,
-                    child: Container(
-                      width: double.infinity,
-                      constraints: BoxConstraints(
-                        minHeight: context.sizing.calendarMonthEventMinHeight,
+        child: desktop
+            ? AxiButton.ghost(
+                size: AxiButtonSize.sm,
+                widthBehavior: AxiButtonWidth.expand,
+                onPressed: onTap,
+                semanticLabel: actionLabel,
+                child: label,
+              )
+            : AxiButtonInteraction(
+                enabled: true,
+                busy: false,
+                semanticLabel: actionLabel,
+                onPressed: onTap,
+                child: AxiTapBounce(
+                  child: Material(
+                    type: MaterialType.transparency,
+                    shape: RoundedSuperellipseBorder(
+                      borderRadius: BorderRadius.circular(
+                        context.radii.squircle,
                       ),
-                      padding: EdgeInsets.symmetric(
-                        horizontal: spacing.xs,
-                        vertical: spacing.xxs,
-                      ),
-                      alignment: Alignment.centerLeft,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: spacing.s,
-                            height: spacing.s,
-                            decoration: BoxDecoration(
-                              color: colors.primary,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          SizedBox(width: spacing.s),
-                          Expanded(
-                            child: Text(
-                              actionLabel,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.labelSm.strong.copyWith(
-                                color: colors.foreground,
-                              ),
-                            ),
-                          ),
-                        ],
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: ShadGestureDetector(
+                      excludeFromSemantics: true,
+                      cursor: SystemMouseCursors.click,
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onTap,
+                      child: Container(
+                        width: double.infinity,
+                        constraints: BoxConstraints(
+                          minHeight: context.sizing.calendarMonthEventMinHeight,
+                        ),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: spacing.xs,
+                          vertical: spacing.xxs,
+                        ),
+                        alignment: Alignment.centerLeft,
+                        child: label,
                       ),
                     ),
                   ),
-                );
-              },
-            ),
-          ),
-        ),
+                ),
+              ),
       ),
     );
   }
@@ -1318,16 +1340,20 @@ class _MeetingBullet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     return Padding(
       padding: EdgeInsets.only(bottom: context.spacing.xxs),
       child: LayoutBuilder(
         builder: (context, constraints) => AxiButton.ghost(
           onPressed: onTap,
           widthBehavior: AxiButtonWidth.expand,
-          padding: EdgeInsets.symmetric(
-            horizontal: context.spacing.xs,
-            vertical: context.spacing.xxs,
-          ),
+          size: desktop ? AxiButtonSize.sm : AxiButtonSize.regular,
+          padding: desktop
+              ? AxiButtonSize.sm.padding(context.spacing)
+              : EdgeInsets.symmetric(
+                  horizontal: context.spacing.xs,
+                  vertical: context.spacing.xxs,
+                ),
           semanticLabel: meeting.title,
           tooltip: meeting.title,
           leading: constraints.maxWidth < context.sizing.iconButtonTapTarget

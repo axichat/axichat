@@ -442,9 +442,11 @@ class _DraftsListBody extends StatelessWidget {
               ),
         padding: EdgeInsets.only(
           top: desktop ? 0 : spacing.m,
-          bottom: !showFooter
-              ? context.sizing.buttonHeightRegular + spacing.xl
-              : 0,
+          bottom: showFooter
+              ? 0
+              : desktop
+              ? spacing.m
+              : context.sizing.buttonHeightRegular + spacing.xl,
         ),
         itemKeys: [
           for (final issue in listIssues) issue.revision,
@@ -483,14 +485,13 @@ class _DraftsListBody extends StatelessWidget {
                 showFooter && index == listIssues.length + items.length - 1
                 ? AxiSizing.listEndItemHeightFactor
                 : null,
-            child: ListItemPadding(
-              padding: EdgeInsets.symmetric(
+            child: AxiMessageListItem(
+              mobilePadding: EdgeInsets.symmetric(
                 horizontal: spacing.s,
-                vertical: desktop
-                    ? MediaQuery.textScalerOf(context).scale(spacing.s)
-                    : spacing.xs,
+                vertical: spacing.xs,
               ),
-              child: _DraftListTile(
+              builder: (inlineActions) => _DraftListTile(
+                inlineActions: inlineActions,
                 draft: draft,
                 issue: issue,
                 focusNode: focusNode,
@@ -558,7 +559,9 @@ class _OlderDraftsFooter extends StatelessWidget {
     final l10n = context.l10n;
     return Padding(
       padding: EdgeInsets.only(
-        bottom: context.sizing.buttonHeightRegular + context.spacing.xl,
+        bottom: EnvScope.of(context).isDesktopPlatform
+            ? context.spacing.s
+            : context.sizing.buttonHeightRegular + context.spacing.xl,
       ),
       child: Column(
         children: [
@@ -597,6 +600,7 @@ class _OlderDraftsFooter extends StatelessWidget {
 
 class _DraftListTile extends StatefulWidget {
   const _DraftListTile({
+    required this.inlineActions,
     required this.draft,
     required this.issue,
     required this.focusNode,
@@ -606,6 +610,7 @@ class _DraftListTile extends StatefulWidget {
     required this.actions,
   }) : assert(draft != null || issue != null);
 
+  final bool inlineActions;
   final Draft? draft;
   final DraftSyncIssueEntry? issue;
   final FocusNode focusNode;
@@ -620,6 +625,7 @@ class _DraftListTile extends StatefulWidget {
 
 class _DraftListTileState extends State<_DraftListTile> {
   final AxiPopoverController _actionsController = AxiPopoverController();
+  final _actionsKey = GlobalKey();
   bool _actionsExpanded = false;
 
   @override
@@ -682,23 +688,32 @@ class _DraftListTileState extends State<_DraftListTile> {
         (buttonSize / 2 + spacing.xxs) / (desktop ? textScaler.scale(1) : 1);
     final direction = Directionality.of(context);
     final isLtr = direction == TextDirection.ltr;
-    final timestampPainter = TextPainter(
-      text: TextSpan(text: timestampLabel, style: context.textTheme.metadata),
-      textDirection: direction,
-      textScaler: textScaler,
-      maxLines: 1,
-    )..layout();
-    final timestampSize = timestampPainter.size;
-    timestampPainter.dispose();
-    final timestampCutoutDepth =
-        timestampSize.height / 2 + textScaler.scale(spacing.xs);
-    final timestampCutoutWidth =
-        timestampSize.width + textScaler.scale(spacing.xs * 2);
+    final double timestampCutoutDepth;
+    final double timestampCutoutWidth;
+    if (widget.inlineActions) {
+      timestampCutoutDepth = 0;
+      timestampCutoutWidth = 0;
+    } else {
+      final timestampPainter = TextPainter(
+        text: TextSpan(text: timestampLabel, style: context.textTheme.metadata),
+        textDirection: direction,
+        textScaler: textScaler,
+        maxLines: 1,
+      )..layout();
+      timestampCutoutDepth =
+          timestampPainter.height / 2 + textScaler.scale(spacing.xs);
+      timestampCutoutWidth =
+          timestampPainter.width + textScaler.scale(spacing.xs * 2);
+      timestampPainter.dispose();
+    }
     final cutoutScale = textScaler.scale(1);
     final actionLabel = _actionsExpanded && !desktop
         ? context.l10n.commonClose
         : context.l10n.commonMoreOptions;
-    final more = AxiIconButton(
+    final more = AxiIconButton.raw(
+      variant: widget.inlineActions
+          ? AxiIconButtonVariant.ghost
+          : AxiIconButtonVariant.primary,
       iconData: _actionsExpanded && !desktop
           ? LucideIcons.x
           : LucideIcons.ellipsisVertical,
@@ -714,14 +729,14 @@ class _DraftListTileState extends State<_DraftListTile> {
       buttonSize: buttonSize,
       tapTargetSize: desktop ? sizing.iconButtonTapTarget : buttonSize,
       color: colors.mutedForeground,
-      backgroundColor: colors.card,
+      backgroundColor: widget.inlineActions ? null : colors.card,
       pressedBackgroundColor: desktop ? null : colors.card,
-      borderColor: colors.border,
-      borderWidth: context.borderSide.width,
-      cornerRadius: context.radii.squircle,
+      borderColor: widget.inlineActions ? null : colors.border,
+      borderWidth: widget.inlineActions ? null : context.borderSide.width,
     );
     final actionButton = desktop
         ? AxiPopover(
+            key: _actionsKey,
             controller: _actionsController,
             scrollableMenu: true,
             closeOnTapOutside: true,
@@ -761,20 +776,31 @@ class _DraftListTileState extends State<_DraftListTile> {
       onTap: widget.onTap,
       paintSurface: false,
       tapBounce: false,
-      contentPadding: EdgeInsetsDirectional.only(
-        start: spacing.s,
-        end: trailingInset,
-        top: desktop ? 0 : spacing.s,
-        bottom: desktop
-            ? timestampCutoutDepth
-            : spacing.s + timestampCutoutDepth,
-      ),
+      contentPadding: widget.inlineActions
+          ? EdgeInsets.symmetric(horizontal: spacing.s, vertical: spacing.xs)
+          : EdgeInsetsDirectional.only(
+              start: spacing.s,
+              end: trailingInset,
+              top: desktop ? 0 : spacing.s,
+              bottom: desktop
+                  ? timestampCutoutDepth
+                  : spacing.s + timestampCutoutDepth,
+            ),
       titleWidget: desktop
           ? AxiListSummary(title: heading, subtitle: preview)
           : heading,
       minTileHeight: sizing.chatTileMinHeight,
       minVerticalPadding: spacing.xs,
       subtitleWidget: desktop ? null : preview,
+      actions: widget.inlineActions
+          ? [
+              modified,
+              if (widget.actions.isNotEmpty) ...[
+                SizedBox(width: spacing.s),
+                actionButton,
+              ],
+            ]
+          : null,
     );
 
     return AxiActionContextMenuRegion(
@@ -787,29 +813,36 @@ class _DraftListTileState extends State<_DraftListTile> {
           cornerRadius: context.radii.squircle,
           side: context.borderSide,
         ),
-        cutouts: [
-          if (widget.actions.isNotEmpty)
-            CutoutSpec(
-              edge: isLtr ? CutoutEdge.right : CutoutEdge.left,
-              alignment: AlignmentDirectional.centerEnd.resolve(direction),
-              depth: iconCutoutDepth,
-              thickness: iconCutoutDepth * 2,
-              cornerRadius: context.radii.squircle,
-              child: actionButton,
-            ),
-          CutoutSpec(
-            edge: CutoutEdge.bottom,
-            alignment: const AlignmentDirectional(0.52, 1).resolve(direction),
-            minimumRightClearance: desktop
-                ? iconCutoutDepth + spacing.xs
-                : spacing.xs,
-            depth: timestampCutoutDepth / cutoutScale,
-            thickness: timestampCutoutWidth / cutoutScale,
-            interiorClearance: 0,
-            cornerRadius: context.radii.container - spacing.xxs,
-            child: modified,
-          ),
-        ],
+        cutouts: widget.inlineActions
+            ? const []
+            : [
+                if (widget.actions.isNotEmpty)
+                  CutoutSpec(
+                    edge: isLtr ? CutoutEdge.right : CutoutEdge.left,
+                    alignment: AlignmentDirectional.centerEnd.resolve(
+                      direction,
+                    ),
+                    depth: iconCutoutDepth,
+                    thickness: iconCutoutDepth * 2,
+                    cornerRadius: context.radii.squircle,
+                    child: actionButton,
+                  ),
+                CutoutSpec(
+                  edge: CutoutEdge.bottom,
+                  alignment: const AlignmentDirectional(
+                    0.52,
+                    1,
+                  ).resolve(direction),
+                  minimumRightClearance: desktop
+                      ? iconCutoutDepth + spacing.xs
+                      : spacing.xs,
+                  depth: timestampCutoutDepth / cutoutScale,
+                  thickness: timestampCutoutWidth / cutoutScale,
+                  interiorClearance: 0,
+                  cornerRadius: context.radii.container - spacing.xxs,
+                  child: modified,
+                ),
+              ],
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

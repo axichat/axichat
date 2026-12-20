@@ -4630,6 +4630,7 @@ class _AddTaskSection extends StatelessWidget {
     final l10n = context.l10n;
     final colors = context.colorScheme;
     final spacing = context.spacing;
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     final toggle = _AdvancedToggle(
       uiState: uiState,
       onPressed: isTaskFormActionLocked ? null : onAdvancedToggle,
@@ -4659,10 +4660,11 @@ class _AddTaskSection extends StatelessWidget {
             IntrinsicWidth(
               child: AxiPlainHeaderButton(
                 onPressed: isTaskFormActionLocked ? null : onCollapse,
-                backgroundColor: Colors.transparent,
-                hoverBackgroundColor: Colors.transparent,
-                pressedBackgroundColor: Colors.transparent,
-                padding: EdgeInsets.zero,
+                hoverBackgroundColor: desktop ? null : Colors.transparent,
+                pressedBackgroundColor: desktop ? null : Colors.transparent,
+                padding: desktop
+                    ? AxiButtonSize.sm.padding(spacing)
+                    : EdgeInsets.zero,
                 child: TaskSectionHeader(
                   title: l10n.calendarAddTaskAction,
                   size: TaskSectionLabelSize.medium,
@@ -4992,21 +4994,22 @@ class _CollapsedAddTaskSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.colorScheme;
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
+    final spacing = context.spacing;
     return Container(
+      padding: desktop ? EdgeInsets.all(spacing.xs) : null,
       decoration: BoxDecoration(
         color: colors.card,
         borderRadius: BorderRadius.zero,
-        border: Border(bottom: BorderSide(color: colors.border)),
+        border: Border(bottom: context.borderSide),
       ),
       child: AxiPlainHeaderButton(
         onPressed: onExpand,
-        backgroundColor: Colors.transparent,
-        hoverBackgroundColor: Colors.transparent,
-        pressedBackgroundColor: Colors.transparent,
-        padding: EdgeInsets.symmetric(
-          horizontal: context.spacing.m,
-          vertical: context.spacing.s,
-        ),
+        hoverBackgroundColor: desktop ? null : Colors.transparent,
+        pressedBackgroundColor: desktop ? null : Colors.transparent,
+        padding: desktop
+            ? AxiButtonSize.sm.padding(spacing)
+            : EdgeInsets.symmetric(horizontal: spacing.m, vertical: spacing.s),
         child: SizedBox(
           width: double.infinity,
           child: ConstrainedBox(
@@ -5247,9 +5250,13 @@ class _SidebarAccordionSection extends StatelessWidget {
         ? context.l10n.calendarShowCompleted
         : context.l10n.calendarHideCompleted;
 
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     final heading = AxiPlainHeaderButton(
       onPressed: () => onToggleSection(section),
-      padding: EdgeInsets.symmetric(vertical: spacing.s),
+      padding: EdgeInsets.symmetric(
+        horizontal: desktop ? spacing.s : 0,
+        vertical: spacing.s,
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -5333,7 +5340,7 @@ class _SidebarAccordionSection extends StatelessWidget {
                   padding: mobile
                       ? EdgeInsets.symmetric(horizontal: spacing.m)
                       : EdgeInsetsDirectional.only(
-                          start: spacing.m,
+                          start: desktop ? spacing.xs : spacing.m,
                           end: spacing.s,
                           top: spacing.xs,
                           bottom: spacing.xs,
@@ -5381,6 +5388,7 @@ class _SidebarAccordionSection extends StatelessWidget {
                       : Row(
                           children: [
                             Expanded(child: heading),
+                            if (desktop) SizedBox(width: spacing.xs),
                             if (ResponsiveHelper.isExpanded(context)) ...[
                               CalendarTaskSortButton(
                                 mode: sortMode,
@@ -5582,17 +5590,21 @@ class _CollapsedTaskPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SliverList.builder(
+    final spacing = context.spacing;
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
+    final rows = SliverList.builder(
       itemCount: tasks.isEmpty ? 1 : tasks.length,
       itemBuilder: (context, index) => AxiPlainHeaderButton(
         skipTraversal: true,
         onPressed: onExpand,
-        padding: EdgeInsets.fromLTRB(
-          context.spacing.m,
-          index == 0 ? context.spacing.s : 0,
-          context.spacing.m,
-          index + 1 >= tasks.length ? context.spacing.s : context.spacing.xxs,
-        ),
+        padding: desktop
+            ? AxiButtonSize.sm.padding(spacing)
+            : EdgeInsets.fromLTRB(
+                spacing.m,
+                index == 0 ? spacing.s : 0,
+                spacing.m,
+                index + 1 >= tasks.length ? spacing.s : spacing.xxs,
+              ),
         child: SizedBox(
           width: double.infinity,
           child: tasks.isEmpty
@@ -5612,6 +5624,8 @@ class _CollapsedTaskPreview extends StatelessWidget {
         ),
       ),
     );
+    if (!desktop) return rows;
+    return SliverPadding(padding: EdgeInsets.all(spacing.xs), sliver: rows);
   }
 }
 
@@ -6843,6 +6857,7 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
       vertical: context.spacing.s,
     );
     final spacing = context.spacing;
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     final inlineWidth = MediaQuery.textScalerOf(
       context,
     ).clamp(minScaleFactor: 1).scale(context.sizing.desktopPrimaryPaneMaxWidth);
@@ -6913,7 +6928,7 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: EdgeInsetsDirectional.only(
-                      start: spacing.m,
+                      start: desktop ? spacing.xs : spacing.m,
                       end: spacing.m,
                       top: spacing.m,
                     ),
@@ -6926,15 +6941,27 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
                               ? spacing.m
                               : spacing.s,
                         ),
-                        field,
-                        TaskFieldCharacterHint(controller: widget.controller),
+                        Padding(
+                          padding: EdgeInsetsDirectional.only(
+                            start: desktop ? spacing.s : 0,
+                          ),
+                          child: field,
+                        ),
+                        Padding(
+                          padding: EdgeInsetsDirectional.only(
+                            start: desktop ? spacing.s : 0,
+                          ),
+                          child: TaskFieldCharacterHint(
+                            controller: widget.controller,
+                          ),
+                        ),
                       ],
                     ),
                   ),
                 ),
                 if (!inline)
                   PinnedHeaderSliver(
-                    child: EnvScope.maybeOf(context)?.isDesktopPlatform == true
+                    child: desktop
                         ? ColoredBox(
                             color: calendarContainerColor,
                             child: Padding(

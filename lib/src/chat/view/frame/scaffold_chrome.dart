@@ -683,6 +683,10 @@ class _ChatScaffoldAppBar extends StatelessWidget
   @override
   Widget build(BuildContext context) {
     const IconData pinnedIcon = LucideIcons.pin;
+    final titleInset =
+        canRenameContact && EnvScope.maybeOf(context)?.isDesktopPlatform == true
+        ? context.spacing.s
+        : 0.0;
     final Widget? recipientAddress = secondaryLabel.isEmpty
         ? null
         : AxiTooltip(
@@ -782,7 +786,8 @@ class _ChatScaffoldAppBar extends StatelessWidget
                             return avatar;
                           },
                         ),
-                      if (showTitleAvatar) SizedBox(width: avatarTitleSpacing),
+                      if (showTitleAvatar)
+                        SizedBox(width: avatarTitleSpacing - titleInset),
                       Flexible(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -792,6 +797,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
                               builder: (context) => Text(chatTitle),
                               child: _ChatTitleLine(
                                 title: chatTitle,
+                                inset: titleInset,
                                 style: titleStyle,
                                 canRenameContact: canRenameContact,
                                 verified:
@@ -802,7 +808,13 @@ class _ChatScaffoldAppBar extends StatelessWidget
                                 onRename: owner._promptContactRename,
                               ),
                             ),
-                            ?recipientAddress,
+                            if (recipientAddress != null)
+                              Padding(
+                                padding: EdgeInsetsDirectional.only(
+                                  start: titleInset,
+                                ),
+                                child: recipientAddress,
+                              ),
                           ],
                         ),
                       ),
@@ -999,6 +1011,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
 class _ChatTitleLine extends StatelessWidget {
   const _ChatTitleLine({
     required this.title,
+    required this.inset,
     required this.style,
     required this.canRenameContact,
     required this.verified,
@@ -1007,6 +1020,7 @@ class _ChatTitleLine extends StatelessWidget {
   });
 
   final String title;
+  final double inset;
   final TextStyle style;
   final bool canRenameContact;
   final bool verified;
@@ -1059,6 +1073,7 @@ class _ChatTitleLine extends StatelessWidget {
     }
     return AxiPlainHeaderButton(
       onPressed: onRename,
+      padding: EdgeInsets.symmetric(horizontal: inset),
       semanticLabel: context.l10n.chatContactRenameTooltip,
       child: titleContent,
     );

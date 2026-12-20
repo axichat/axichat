@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/axi_adaptive_row.dart';
 import 'package:axichat/src/common/ui/axi_menu.dart';
@@ -37,13 +38,21 @@ class AccountTileHeading extends StatelessWidget {
     final address = accountJid;
     if (address == null) return title;
 
+    final label = AccountAddressLabel(
+      address: address,
+      triggerMode: accountTooltipTrigger,
+    );
+    if (EnvScope.maybeOf(context)?.isDesktopPlatform == true) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [title, label],
+      );
+    }
     return AxiAdaptiveRow(
       wrapWhenBothLong: true,
       leading: title,
-      trailing: AccountAddressLabel(
-        address: address,
-        triggerMode: accountTooltipTrigger,
-      ),
+      trailing: label,
     );
   }
 }

@@ -161,11 +161,10 @@ enum AxiButtonSize {
 
   double cornerRadius(AxiRadii radii) {
     return switch (this) {
-      AxiButtonSize.inline => radii.squircleSm,
-      AxiButtonSize.sm => radii.squircleSm,
-      AxiButtonSize.toolbar => radii.squircle,
-      AxiButtonSize.regular => radii.squircle,
-      AxiButtonSize.lg => radii.squircle,
+      AxiButtonSize.inline || AxiButtonSize.sm => radii.buttonSm,
+      AxiButtonSize.toolbar ||
+      AxiButtonSize.regular ||
+      AxiButtonSize.lg => radii.button,
     };
   }
 }
@@ -547,7 +546,9 @@ class _AxiButtonState extends State<AxiButton> {
             widget.size != AxiButtonSize.sm;
         final size = compact ? AxiButtonSize.sm : widget.size;
         final shape = RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(size.cornerRadius(context.radii)),
+          borderRadius: BorderRadius.circular(
+            widget.size.cornerRadius(context.radii),
+          ),
           side: borderSide ?? BorderSide.none,
         );
         final TextStyle baseTextStyle = widget.size == AxiButtonSize.inline
@@ -638,7 +639,18 @@ class _AxiButtonState extends State<AxiButton> {
                 : widget.size.minHeight(context.sizing),
           ),
           child: Padding(
-            padding: padding,
+            padding:
+                desktop &&
+                    widget.variant != AxiButtonVariant.link &&
+                    widget.width == null &&
+                    widget.widthBehavior == AxiButtonWidth.fit
+                ? padding
+                      .resolve(Directionality.of(context))
+                      .clamp(
+                        AxiButtonSize.sm.padding(context.spacing),
+                        EdgeInsetsGeometry.infinity,
+                      )
+                : padding,
             child: Row(
               mainAxisSize:
                   widget.widthBehavior == AxiButtonWidth.expand ||

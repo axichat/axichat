@@ -13,6 +13,7 @@ import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/chat/view/composer/attachment_preview.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
+import 'package:axichat/src/common/env.dart';
 
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -3682,6 +3683,9 @@ class _AccessibilityTextFieldState extends State<_AccessibilityTextField> {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     final hasFocus = _focusNode.hasFocus;
+    final compact =
+        widget.maxLines == 1 &&
+        EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     final navigationShortcuts = <ShortcutActivator, Intent>{
       widget.nextGroupActivator: const _NextGroupIntent(),
       widget.previousGroupActivator: const _PreviousGroupIntent(),
@@ -3695,18 +3699,20 @@ class _AccessibilityTextFieldState extends State<_AccessibilityTextField> {
           hint: context.l10n.accessibilityTextFieldHint,
           child: AnimatedContainer(
             duration: baseAnimationDuration,
-            decoration: BoxDecoration(
-              borderRadius: context.radius,
-              border: Border.all(
-                color: hasFocus
-                    ? context.colorScheme.primary
-                    : context.colorScheme.border,
-                width: hasFocus
-                    ? context.sizing.progressIndicatorStrokeWidth * 2
-                    : context.sizing.progressIndicatorStrokeWidth,
-              ),
-            ),
-            padding: EdgeInsets.all(spacing.xxs),
+            decoration: compact
+                ? null
+                : BoxDecoration(
+                    borderRadius: context.radius,
+                    border: Border.all(
+                      color: hasFocus
+                          ? context.colorScheme.primary
+                          : context.colorScheme.border,
+                      width: hasFocus
+                          ? context.sizing.progressIndicatorStrokeWidth * 2
+                          : context.sizing.progressIndicatorStrokeWidth,
+                    ),
+                  ),
+            padding: compact ? null : EdgeInsets.all(spacing.xxs),
             child: Shortcuts(
               shortcuts: navigationShortcuts,
               child: AxiTextInput(
@@ -3720,12 +3726,23 @@ class _AccessibilityTextFieldState extends State<_AccessibilityTextField> {
                 trailing: widget.trailing,
                 onSubmitted: widget.onSubmitted,
                 onChanged: widget.onChanged,
-                variant: AxiInputVariant.plain,
-                decoration: const ShadDecoration(
-                  border: ShadBorder.none,
-                  focusedBorder: ShadBorder.none,
-                  errorBorder: ShadBorder.none,
-                ),
+                variant: compact
+                    ? AxiInputVariant.outlined
+                    : AxiInputVariant.plain,
+                decoration: compact
+                    ? ShadDecoration(
+                        border: ShadBorder.all(
+                          width: context.borderSide.width * 2,
+                        ),
+                        focusedBorder: ShadBorder.all(
+                          width: context.borderSide.width * 4,
+                        ),
+                      )
+                    : const ShadDecoration(
+                        border: ShadBorder.none,
+                        focusedBorder: ShadBorder.none,
+                        errorBorder: ShadBorder.none,
+                      ),
               ),
             ),
           ),

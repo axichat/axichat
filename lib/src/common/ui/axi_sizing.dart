@@ -84,7 +84,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     required this.progressIndicatorSize,
     required this.progressIndicatorStrokeWidth,
     required this.progressIndicatorBarHeight,
-    required this.statusDotSize,
+    this.statusDotSize = 20,
     required this.statusDotIconSize,
     required this.statusDotPulseExtent,
     required this.statusIndicatorMinHeight,
@@ -171,6 +171,9 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   final double calendarMonthEventMinHeight;
   final double compactControlSize;
   final double compactControlTapTarget;
+
+  double get compactInputInset => (inputHeight - compactControlSize) / 2;
+
   final double dialogMaxHeightFraction;
   final double composeWindowWidth;
   final double composeWindowExpandedWidth;
@@ -553,7 +556,6 @@ const AxiSizing axiSizing = AxiSizing(
   progressIndicatorSize: 16,
   progressIndicatorStrokeWidth: 2,
   progressIndicatorBarHeight: 8,
-  statusDotSize: 20,
   statusDotIconSize: 11,
   statusDotPulseExtent: 20,
   statusIndicatorMinHeight: 24,
@@ -629,7 +631,6 @@ const AxiSizing axiCompactSizing = AxiSizing(
   progressIndicatorSize: 16,
   progressIndicatorStrokeWidth: 2,
   progressIndicatorBarHeight: 8,
-  statusDotSize: 16,
   statusDotIconSize: 11,
   statusDotPulseExtent: 20,
   statusIndicatorMinHeight: 24,

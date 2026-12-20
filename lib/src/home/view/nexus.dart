@@ -190,6 +190,7 @@ class _NexusScaffold extends StatelessWidget {
       ]),
       builder: (context, _) => _NexusHeader(
         tabs: tabs,
+        actionTab: selectedChats.isEmpty ? tabs[controller.index] : null,
         destination: navPlacement == NavPlacement.rail
             ? tabs[controller.index]
             : null,
@@ -243,27 +244,25 @@ class _NexusScaffold extends StatelessWidget {
     );
 
     if (navPlacement == NavPlacement.rail && showNavigationRail) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _HomeNavigationRail(
-            tabs: tabs,
-            selectedIndex: selectedIndex,
-            collapsed: navRailCollapsed,
-            onDestinationSelected: onDestinationSelected,
-            calendarAvailable: false,
-            calendarActive: false,
-            meetingsActive: false,
-            onMeetingsSelected: () {},
-            profileActive: false,
-            onCalendarSelected: () {},
-            badgeCounts: badgeCounts,
-            onCollapsedChanged: onToggleNavRail == null
-                ? null
-                : (_) => onToggleNavRail!(),
-          ),
-          Expanded(child: column),
-        ],
+      return _HomeRailLayout.resolve(
+        context: context,
+        rail: _HomeNavigationRail(
+          tabs: tabs,
+          selectedIndex: selectedIndex,
+          collapsed: navRailCollapsed,
+          onDestinationSelected: onDestinationSelected,
+          calendarAvailable: false,
+          calendarActive: false,
+          meetingsActive: false,
+          onMeetingsSelected: () {},
+          profileActive: false,
+          onCalendarSelected: () {},
+          badgeCounts: badgeCounts,
+          onCollapsedChanged: onToggleNavRail == null
+              ? null
+              : (_) => onToggleNavRail!(),
+        ),
+        child: column,
       );
     }
 
@@ -324,6 +323,7 @@ class _DraftsDestinationState extends State<DraftsDestination> {
       children: [
         _NexusHeader(
           tabs: [widget.tab],
+          actionTab: widget.tab,
           destination: widget.navPlacement == NavPlacement.rail
               ? widget.tab
               : null,
@@ -398,6 +398,7 @@ class _NexusHeader extends StatefulWidget {
     required this.searchState,
     required this.navPlacement,
     required this.destination,
+    required this.actionTab,
     this.showAccountFilter = true,
     this.demoPhase = _HomeDemoPhase.idle,
     this.onTriggerDemoInteractivePhase,
@@ -407,6 +408,7 @@ class _NexusHeader extends StatefulWidget {
   final HomeState searchState;
   final NavPlacement navPlacement;
   final HomeTabEntry? destination;
+  final HomeTabEntry? actionTab;
   final bool showAccountFilter;
   final _HomeDemoPhase demoPhase;
   final VoidCallback? onTriggerDemoInteractivePhase;
@@ -437,6 +439,9 @@ class _NexusHeaderState extends State<_NexusHeader> {
             : widget.searchState.activeTab);
     return _NexusHeaderBody(
       destination: widget.destination,
+      actionTab: EnvScope.of(context).isDesktopPlatform
+          ? widget.actionTab
+          : null,
       showAccountFilter: widget.showAccountFilter,
       headerActions: _createNexusHeaderActions(
         context,
@@ -516,11 +521,13 @@ List<AppBarActionItem> _createNexusHeaderActions(
 class _NexusHeaderBody extends StatelessWidget {
   const _NexusHeaderBody({
     required this.destination,
+    required this.actionTab,
     required this.headerActions,
     required this.showAccountFilter,
   });
 
   final HomeTabEntry? destination;
+  final HomeTabEntry? actionTab;
   final List<AppBarActionItem> headerActions;
   final bool showAccountFilter;
 
@@ -528,21 +535,14 @@ class _NexusHeaderBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     final sizing = context.sizing;
+    final statusInRail = _HomeRailLayout.maybeOf(context)?.showsStatus == true;
     return LayoutBuilder(
       builder: (context, constraints) {
         final tab = destination;
-        final scaler = MediaQuery.textScalerOf(context);
-        final titleWidth = tab == null
+        final titleWidth = tab == null ? 0.0 : _titleWidth(context, tab);
+        final statusWidth = statusInRail
             ? 0.0
-            : TextPainter.computeWidth(
-                text: TextSpan(
-                  text: tab.label,
-                  style: context.pageTitleTextStyle,
-                ),
-                textDirection: Directionality.of(context),
-                textScaler: scaler,
-              ).ceilToDouble();
-        final statusWidth = sizing.statusDotPulseExtent * 2 + spacing.m;
+            : ConnectionStatusIndicators.maxIconsWidth(context);
         final filterWidth = showAccountFilter
             ? sizing.iconButtonTapTarget + spacing.xs
             : 0.0;
@@ -554,7 +554,9 @@ class _NexusHeaderBody extends StatelessWidget {
             statusWidth -
             filterWidth;
         final buttonSpace =
-            toolbarSpace - (tab == null ? 0 : titleWidth + spacing.s);
+            toolbarSpace -
+            titleWidth -
+            (tab == null || statusInRail ? 0 : spacing.s);
         final controls = Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -563,18 +565,31 @@ class _NexusHeaderBody extends StatelessWidget {
                 padding: EdgeInsetsDirectional.only(end: spacing.xs),
                 child: ChatsAccountFilterButton(locate: context.read),
               ),
-            AppBarActions(
-              actions: headerActions,
-              spacing: spacing.xs,
-              overflowBreakpoint: 0,
-              availableWidth: buttonSpace.clamp(0.0, constraints.maxWidth),
-            ),
+            if (actionTab case final action?
+                when action.fab != null || action.id == HomeTab.folders)
+              _DesktopListActions(
+                key: ValueKey(action.id),
+                tab: action,
+                actions: headerActions,
+                availableWidth: buttonSpace.clamp(0.0, constraints.maxWidth),
+              )
+            else
+              AppBarActions(
+                actions: headerActions,
+                spacing: spacing.xs,
+                overflowBreakpoint: 0,
+                availableWidth: buttonSpace.clamp(0.0, constraints.maxWidth),
+              ),
           ],
         );
         if (tab == null) {
           return AxiAppBar(
             showTitle: false,
-            leading: const _TransportStatusChips(),
+            leading: _TransportStatusChips(
+              showLabels:
+                  actionTab == null ||
+                  constraints.maxWidth >= sizing.desktopPrimaryPaneMaxWidth,
+            ),
             trailing: controls,
           );
         }
@@ -592,7 +607,9 @@ class _NexusHeaderBody extends StatelessWidget {
           showTitle: false,
           startInset: inset,
           endInset: inset,
-          leading: buttonSpace < sizing.iconButtonTapTarget
+          leading: statusInRail
+              ? title
+              : buttonSpace < sizing.iconButtonTapTarget
               ? Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -608,6 +625,127 @@ class _NexusHeaderBody extends StatelessWidget {
           trailing: controls,
         );
       },
+    );
+  }
+}
+
+class _DesktopListActions extends StatelessWidget {
+  const _DesktopListActions({
+    super.key,
+    required this.tab,
+    required this.actions,
+    required this.availableWidth,
+  });
+
+  final HomeTabEntry tab;
+  final List<AppBarActionItem> actions;
+  final double availableWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    final sizing = context.sizing;
+    final l10n = context.l10n;
+    if (tab.id == HomeTab.folders &&
+        (!context.select<FoldersCubit, bool>(
+              (cubit) => cubit.state.collections != null,
+            ) ||
+            (_HomeShellScope.maybeOf(context)?.foldersSection.value != null &&
+                EnvScope.of(context).navPlacement != NavPlacement.rail))) {
+      return AppBarActions(
+        actions: actions,
+        overflowBreakpoint: 0,
+        availableWidth: availableWidth,
+      );
+    }
+    final groupFits =
+        tab.id == HomeTab.drafts ||
+        availableWidth >=
+            _listActionWidth(context, tab.id) +
+                spacing.s +
+                (sizing.iconButtonTapTarget + spacing.xs) * actions.length;
+    final overflow = <AxiMenuAction>[];
+    final Widget create;
+    if (groupFits) {
+      create = tab.id == HomeTab.folders ? const _FolderButtons() : tab.fab!;
+    } else {
+      switch (tab.id) {
+        case HomeTab.chats:
+          final filters = chatsSearchFilters(l10n);
+          final filterId = context.select<HomeBloc, SearchFilterId?>(
+            (bloc) => bloc.state.stateFor(HomeTab.chats).filterId,
+          );
+          overflow.addAll([
+            AxiMenuAction(
+              key: 'new-group',
+              label: l10n.chatsCreateGroupChatTooltip,
+              icon: LucideIcons.users,
+              onPressed: () => ChatsAddButton.showDialog(context),
+            ),
+            ...ChatsFilterButton.menuActions(
+              context,
+              locate: context.read,
+              unreadOnly: context.select<ChatsCubit, bool>(
+                (cubit) => cubit.state.unreadOnly,
+              ),
+              filters: filters,
+              selectedFilter: ChatsFilterButton.selectedFilter(
+                filters,
+                filterId,
+              ),
+              sectionLabel: l10n.commonFilter,
+            ),
+          ]);
+          create = const DraftButton();
+        case HomeTab.contacts:
+          overflow.addAll([
+            ContactsImportButton.importAction(
+              context,
+              emailEnabled: context
+                  .watch<SettingsCubit>()
+                  .state
+                  .endpointConfig
+                  .smtpEnabled,
+            ),
+            ...ContactsSortControl.menuActions(
+              context,
+              context.select<ContactsCubit, ContactsSortOrder>(
+                (cubit) => cubit.state.criteria.sort,
+              ),
+              sectionLabel: l10n.commonSort,
+            ),
+          ]);
+          create = const ContactsAddButton();
+        case HomeTab.folders:
+          overflow.add(_FolderButtons.rulesAction(context));
+          create = const _FolderButtons(showRules: false);
+        default:
+          create = tab.fab!;
+      }
+    }
+
+    final minimum = sizing.iconButtonTapTarget + spacing.s;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: availableWidth),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: spacing.s,
+        children: [
+          Flexible(
+            child: AppBarActions(
+              actions: actions,
+              overflowActions: overflow,
+              overflowBreakpoint: 0,
+            ),
+          ),
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: math.max(0.0, availableWidth - minimum),
+            ),
+            child: create,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -668,7 +806,8 @@ class _HomeListPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final floatingActionButton = selectionActive ? null : tab.fab;
+    final desktop = EnvScope.of(context).isDesktopPlatform;
+    final floatingActionButton = selectionActive || desktop ? null : tab.fab;
     final reserveActions =
         floatingActionButton != null &&
         context
@@ -679,7 +818,7 @@ class _HomeListPane extends StatelessWidget {
       resizeToAvoidBottomInset: false,
       extendBodyBehindAppBar: true,
       body:
-          !EnvScope.of(context).isDesktopPlatform &&
+          !desktop &&
               _hasListRefresh(tab.id) &&
               tab.id != HomeTab.folders &&
               tab.id != HomeTab.drafts
@@ -688,7 +827,7 @@ class _HomeListPane extends StatelessWidget {
               child: tab.body,
             )
           : tab.body,
-      bottomNavigationBar: tab.id == HomeTab.folders
+      bottomNavigationBar: !desktop && tab.id == HomeTab.folders
           ? const _HomeListArea(child: _FoldersActions())
           : reserveActions
           ? Padding(

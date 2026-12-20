@@ -399,6 +399,29 @@ class ContactsSortControl extends StatefulWidget {
         ContactsSortOrder.recentlyMessaged => l10n.contactsSortRecentlyMessaged,
       };
 
+  static List<AxiMenuAction> menuActions(
+    BuildContext context,
+    ContactsSortOrder sort, {
+    String? sectionLabel,
+  }) {
+    final l10n = context.l10n;
+    return [
+      for (final value in ContactsSortOrder.values)
+        AxiMenuAction(
+          key: value,
+          sectionLabel: value == ContactsSortOrder.values.first
+              ? sectionLabel
+              : null,
+          label: ContactsSortControl.label(l10n, value),
+          selected: value == sort,
+          trailing: value == sort ? const Icon(LucideIcons.check) : null,
+          onPressed: () {
+            context.read<ContactsCubit>().setSort(value);
+          },
+        ),
+    ];
+  }
+
   @override
   State<ContactsSortControl> createState() => _ContactsSortControlState();
 }
@@ -427,21 +450,7 @@ class _ContactsSortControlState extends State<ContactsSortControl> {
             decoration: ShadDecoration.none,
             shadows: const [],
             popover: (_) => AxiMenu(
-              actions: [
-                for (final value in ContactsSortOrder.values)
-                  AxiMenuAction(
-                    key: value,
-                    label: ContactsSortControl.label(l10n, value),
-                    selected: value == sort,
-                    trailing: value == sort
-                        ? const Icon(LucideIcons.check)
-                        : null,
-                    onPressed: () {
-                      context.read<ContactsCubit>().setSort(value);
-                      _controller.hide();
-                    },
-                  ),
-              ],
+              actions: ContactsSortControl.menuActions(context, sort),
             ),
             child: AxiButton.secondary(
               tooltip: tooltip,
@@ -518,23 +527,45 @@ class ContactsRequestsButton extends StatelessWidget {
 
 class ContactsImportButton extends StatelessWidget {
   const ContactsImportButton({super.key});
+
+  static AxiMenuAction importAction(
+    BuildContext context, {
+    required bool emailEnabled,
+  }) {
+    final l10n = context.l10n;
+    final restriction = emailEnabled
+        ? context.contactOfflineReason
+        : l10n.emailContactsImportAccountRequired;
+    return AxiMenuAction(
+      key: 'import-contacts',
+      enabled: restriction == null,
+      label: l10n.emailContactsImportAction,
+      icon: LucideIcons.userRoundPlus,
+      disabledReason: restriction,
+      onPressed: restriction == null
+          ? () => EmailContactImportDialog.show(context)
+          : null,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return BlocSelector<SettingsCubit, SettingsState, bool>(
       selector: (state) => state.endpointConfig.smtpEnabled,
-      builder: (context, emailEnabled) => AxiFab(
-        variant: AxiButtonVariant.secondary,
-        disabledReason: emailEnabled ? context.contactOfflineReason : null,
-        tooltip: emailEnabled
-            ? l10n.emailContactsImportTitle
-            : l10n.emailContactsImportAccountRequired,
-        iconData: LucideIcons.userRoundPlus,
-        text: l10n.emailContactsImportAction,
-        onPressed: emailEnabled
-            ? () => EmailContactImportDialog.show(context)
-            : null,
-      ),
+      builder: (context, emailEnabled) {
+        final action = importAction(context, emailEnabled: emailEnabled);
+        return AxiFab(
+          variant: AxiButtonVariant.secondary,
+          disabledReason: emailEnabled ? action.disabledReason : null,
+          tooltip: emailEnabled
+              ? l10n.emailContactsImportTitle
+              : l10n.emailContactsImportAccountRequired,
+          iconData: action.icon!,
+          text: action.label,
+          onPressed: action.onPressed,
+        );
+      },
     );
   }
 }
@@ -643,7 +674,9 @@ class _ContactsListBody extends StatelessWidget {
                 ),
           padding: EdgeInsets.only(
             top: desktop ? 0 : spacing.m,
-            bottom: context.sizing.buttonHeightRegular + spacing.m * 2,
+            bottom: desktop
+                ? spacing.m
+                : context.sizing.buttonHeightRegular + spacing.m * 2,
           ),
           itemKeys: [for (final contact in items) contact.directoryKey],
           itemBuilder: (context, index, focusNode) =>

@@ -416,7 +416,6 @@ class _ChecklistAddField extends StatelessWidget {
           buttonSize: buttonSize,
           tapTargetSize: context.sizing.compactControlTapTarget,
           color: colors.primary,
-          cornerRadius: context.radii.squircle,
           semanticLabel: context.l10n.calendarAddChecklistItem,
           tooltip: context.l10n.calendarAddChecklistItem,
           onPressed: enabled ? onSubmitted : null,

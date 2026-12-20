@@ -651,7 +651,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
         content = Material(
           color: background,
           shape: RoundedSuperellipseBorder(
-            borderRadius: BorderRadius.circular(context.radii.squircle),
+            borderRadius: BorderRadius.circular(context.radii.button),
             side: focused
                 ? context.borderSide.copyWith(color: context.colorScheme.ring)
                 : BorderSide.none,

@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/axi_action_icons.dart';
 import 'package:axichat/src/common/ui/axi_menu.dart';
 import 'package:axichat/src/common/ui/axi_motion.dart';
@@ -284,6 +285,10 @@ class _AxiDropdownTrigger extends StatelessWidget {
 
   bool get _usesDecorator => decoration != null || padding != null;
 
+  bool get _isFormField =>
+      widthBehavior == AxiButtonWidth.expand &&
+      buttonSize == AxiButtonSize.regular;
+
   bool get _canRequestFocus =>
       enabled ||
       (busy &&
@@ -329,16 +334,39 @@ class _AxiDropdownTrigger extends StatelessWidget {
       builder: (context, states, contents) {
         final focused = states.contains(WidgetState.focused);
         final colors = context.colorScheme;
+        final hovered = states.contains(WidgetState.hovered);
+        final pressed = states.contains(WidgetState.pressed);
+        final active = focused || (enabled && (hovered || pressed));
+        final border = decoration?.border;
+        final compact =
+            (_isFormField || border != null) &&
+            EnvScope.maybeOf(context)?.isDesktopPlatform == true;
         Widget trigger;
         if (_usesDecorator) {
           final foreground = enabled
               ? colors.foreground
               : colors.mutedForeground;
+          final radius = BorderRadius.circular(context.radii.button);
           trigger = ShadDecorator(
             focused: focused,
-            decoration: decoration,
+            decoration: compact
+                ? decoration?.copyWith(
+                    color: active ? colors.accent : decoration?.color,
+                    border: border?.copyWith(radius: radius),
+                    focusedBorder: ShadBorder.all(
+                      radius: radius,
+                      color: colors.ring,
+                      width: context.borderSide.width,
+                    ),
+                  )
+                : decoration,
             child: Padding(
-              padding: padding ?? buttonSize.padding(context.spacing),
+              padding: compact && border != null
+                  ? AxiButtonSize.toolbar
+                        .padding(context.spacing)
+                        .subtract(border.toBorder().dimensions)
+                        .clamp(EdgeInsets.zero, EdgeInsetsGeometry.infinity)
+                  : padding ?? buttonSize.padding(context.spacing),
               child: contents,
             ),
           );
@@ -349,10 +377,15 @@ class _AxiDropdownTrigger extends StatelessWidget {
               child: trigger,
             ),
           );
+          if (compact) {
+            trigger = ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: context.sizing.compactControlSize,
+              ),
+              child: trigger,
+            );
+          }
         } else {
-          final hovered = states.contains(WidgetState.hovered);
-          final pressed = states.contains(WidgetState.pressed);
-          final active = focused || (enabled && (hovered || pressed));
           final background = active ? colors.accent : colors.secondary;
           final foreground = active
               ? colors.accentForeground
@@ -361,12 +394,14 @@ class _AxiDropdownTrigger extends StatelessWidget {
           final triggerForeground = enabled ? foreground : disabledForeground;
           Widget content = ConstrainedBox(
             constraints: BoxConstraints(
-              minHeight: buttonSize.minHeight(context.sizing),
+              minHeight: compact
+                  ? context.sizing.compactControlSize
+                  : buttonSize.minHeight(context.sizing),
             ),
             child: Padding(
-              padding:
-                  widthBehavior == AxiButtonWidth.expand &&
-                      buttonSize == AxiButtonSize.regular
+              padding: compact
+                  ? AxiButtonSize.toolbar.padding(context.spacing)
+                  : _isFormField
                   ? ShadTheme.of(context).inputTheme.padding ??
                         buttonSize.padding(context.spacing)
                   : buttonSize.padding(context.spacing),
@@ -376,9 +411,7 @@ class _AxiDropdownTrigger extends StatelessWidget {
           content = IconTheme.merge(
             data: IconThemeData(color: triggerForeground),
             child: DefaultTextStyle(
-              style:
-                  widthBehavior == AxiButtonWidth.expand &&
-                      buttonSize == AxiButtonSize.regular
+              style: _isFormField
                   ? context.textTheme.fieldInput.copyWith(
                       color: triggerForeground,
                     )
@@ -399,6 +432,14 @@ class _AxiDropdownTrigger extends StatelessWidget {
             ),
             clipBehavior: Clip.antiAlias,
             child: content,
+          );
+        }
+        if (compact) {
+          trigger = Padding(
+            padding: EdgeInsets.symmetric(
+              vertical: context.sizing.compactInputInset,
+            ),
+            child: trigger,
           );
         }
         if (minWidth != null || maxWidth != null) {

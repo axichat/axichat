@@ -4,6 +4,7 @@
 import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,6 +16,7 @@ class AxiTabBar extends StatelessWidget {
     this.badgeOffset,
     this.controller,
     this.onTap,
+    this.onHover,
     this.padding = EdgeInsets.zero,
     this.backgroundColor,
     this.minTabWidth = 90,
@@ -33,6 +35,7 @@ class AxiTabBar extends StatelessWidget {
   final Offset? badgeOffset;
   final TabController? controller;
   final ValueChanged<int>? onTap;
+  final TabValueChanged<bool>? onHover;
   final EdgeInsetsGeometry padding;
   final Color? backgroundColor;
   final double minTabWidth;
@@ -92,6 +95,7 @@ class AxiTabBar extends StatelessWidget {
             child: TabBar(
               controller: controller,
               onTap: onTap,
+              onHover: onHover,
               tabs: buildBadgeTabs(),
               isScrollable: useScrollable,
               tabAlignment: alignment,
@@ -118,7 +122,7 @@ class AxiTabBar extends StatelessWidget {
   }
 }
 
-class AxiContentTabBar extends StatelessWidget {
+class AxiContentTabBar extends StatefulWidget {
   const AxiContentTabBar({
     super.key,
     required this.labels,
@@ -145,21 +149,39 @@ class AxiContentTabBar extends StatelessWidget {
   final int selectedIndex;
 
   @override
+  State<AxiContentTabBar> createState() => _AxiContentTabBarState();
+}
+
+class _AxiContentTabBarState extends State<AxiContentTabBar> {
+  int? _hoveredIndex;
+
+  void _onHover(bool hovered, int index) {
+    if (hovered || _hoveredIndex == index) {
+      setState(() => _hoveredIndex = hovered ? index : null);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final labels = widget.labels;
     if (labels.isEmpty) {
       return const SizedBox.shrink();
     }
+    final badgeCounts = widget.badgeCounts;
+    final badgeKeys = widget.badgeKeys;
+    final alignment = widget.alignment;
     final spacing = context.spacing;
     final sizing = context.sizing;
     final colors = context.colorScheme;
     final motion = context.motion;
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     final inline = alignment == TabAlignment.start;
     final fitLabels = alignment != TabAlignment.fill;
-    final int safeSelectedIndex = selectedIndex
+    final int safeSelectedIndex = widget.selectedIndex
         .clamp(0, labels.length - 1)
         .toInt();
     return DecoratedBox(
-      key: surfaceKey,
+      key: widget.surfaceKey,
       position: DecorationPosition.foreground,
       decoration: BoxDecoration(
         border: inline ? null : Border(bottom: context.borderSide),
@@ -172,6 +194,8 @@ class AxiContentTabBar extends StatelessWidget {
           );
           var tabWidth = constraints.maxWidth / labels.length;
           var tabHeight = sizing.contentTabHeight;
+          final labelWidths = <double>[];
+          final badges = <AxiCountBadgeMetrics?>[];
           for (var index = 0; index < labels.length; index++) {
             textPainter
               ..text = TextSpan(
@@ -180,17 +204,21 @@ class AxiContentTabBar extends StatelessWidget {
               )
               ..layout();
             final count = index < badgeCounts.length ? badgeCounts[index] : 0;
-            final badgeSize = count > 0
-                ? AxiCountBadgeMetrics.resolve(
-                    context,
-                    count: count,
-                    minimumDiameter: sizing.iconButtonIconSize,
-                  ).size
-                : Size.zero;
-            final badgeFootprint = count > 0
-                ? badgeSize.width + spacing.xxs
-                : 0;
-            if (!fitLabels) {
+            final badge = count > 0
+                ? AxiCountBadgeMetrics.resolve(context, count: count)
+                : null;
+            badges.add(badge);
+            final badgeFootprint = badge == null
+                ? 0
+                : badge.size.width + spacing.xxs;
+            if (fitLabels && desktop) {
+              labelWidths.add(
+                math.min(
+                  textPainter.width,
+                  widget.maxLabelWidth ?? double.infinity,
+                ),
+              );
+            } else if (!fitLabels) {
               tabWidth = math.max(
                 tabWidth,
                 textPainter.width + (spacing.m) * 2 + badgeFootprint * 2,
@@ -198,7 +226,7 @@ class AxiContentTabBar extends StatelessWidget {
             }
             tabHeight = math.max(
               tabHeight,
-              math.max(textPainter.height, badgeSize.height) + spacing.m,
+              math.max(textPainter.height, badge?.size.height ?? 0) + spacing.m,
             );
           }
           textPainter.dispose();
@@ -213,7 +241,7 @@ class AxiContentTabBar extends StatelessWidget {
               splashFactory: NoSplash.splashFactory,
               overlayColor: WidgetStateProperty.resolveWith((states) {
                 if (states.contains(WidgetState.focused) ||
-                    states.contains(WidgetState.hovered)) {
+                    (!desktop && states.contains(WidgetState.hovered))) {
                   return colors.primary.withValues(
                     alpha: motion.tapSplashAlpha,
                   );
@@ -222,21 +250,24 @@ class AxiContentTabBar extends StatelessWidget {
               }),
             ),
             child: AxiTabBar(
-              controller: controller,
-              onTap: onTap,
+              controller: widget.controller,
+              onTap: widget.onTap,
+              onHover: desktop ? _onHover : null,
               backgroundColor: inline ? colors.background : colors.card,
               isScrollableOverride: scrollable,
               tabAlignmentOverride: !fitLabels && scrollable
                   ? TabAlignment.start
                   : alignment,
               indicatorSize: TabBarIndicatorSize.tab,
-              indicatorWeight: context.borderSide.width,
+              indicatorWeight: inline && desktop ? 0 : context.borderSide.width,
               indicatorPadding: EdgeInsets.symmetric(horizontal: spacing.m),
               labelColor: colors.foreground,
               unselectedLabelColor: colors.foreground,
               tabs: List<Widget>.generate(labels.length, (index) {
                 return Tab(
-                  key: index == safeSelectedIndex ? selectedTabKey : null,
+                  key: index == safeSelectedIndex
+                      ? widget.selectedTabKey
+                      : null,
                   height: tabHeight,
                   child: AxiTapBounce(
                     child: _ContentTabItem(
@@ -244,12 +275,19 @@ class AxiContentTabBar extends StatelessWidget {
                           ? badgeKeys[index]
                           : null,
                       label: labels[index],
-                      badgeCount: index < badgeCounts.length
-                          ? badgeCounts[index]
-                          : 0,
-                      selected: index == safeSelectedIndex,
+                      badge: badges[index],
+                      labelStyle: index == safeSelectedIndex
+                          ? context.textTheme.buttonLabel
+                          : desktop && _hoveredIndex == index
+                          ? context.textTheme.secondaryControl.copyWith(
+                              color: colors.foreground,
+                            )
+                          : context.textTheme.secondaryControl,
                       width: fitLabels ? null : tabWidth,
-                      maxLabelWidth: maxLabelWidth,
+                      labelWidth: labelWidths.isEmpty
+                          ? null
+                          : labelWidths[index],
+                      maxLabelWidth: widget.maxLabelWidth,
                     ),
                   ),
                 );
@@ -266,56 +304,53 @@ class _ContentTabItem extends StatelessWidget {
   const _ContentTabItem({
     this.badgeKey,
     required this.label,
-    required this.badgeCount,
-    required this.selected,
+    required this.badge,
+    required this.labelStyle,
     required this.width,
+    required this.labelWidth,
     required this.maxLabelWidth,
   });
 
   final Key? badgeKey;
   final String label;
-  final int badgeCount;
-  final bool selected;
+  final AxiCountBadgeMetrics? badge;
+  final TextStyle labelStyle;
   final double? width;
+  final double? labelWidth;
   final double? maxLabelWidth;
 
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final sizing = context.sizing;
-    final badgeMetrics = badgeCount > 0
-        ? AxiCountBadgeMetrics.resolve(
-            context,
-            count: badgeCount,
-            minimumDiameter: sizing.iconButtonIconSize,
-          )
-        : null;
+    final badgeMetrics = badge;
     final width = this.width;
     if (width == null) {
       return Padding(
-        padding: EdgeInsets.symmetric(horizontal: spacing.m),
+        padding: EdgeInsets.symmetric(
+          horizontal: labelWidth == null ? spacing.m : spacing.pageInset,
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             ConstrainedBox(
               constraints: BoxConstraints(
+                minWidth: labelWidth ?? 0,
                 maxWidth: maxLabelWidth ?? double.infinity,
               ),
               child: Text(
                 label,
                 maxLines: 1,
                 softWrap: false,
+                textAlign: labelWidth == null ? null : TextAlign.center,
                 overflow: TextOverflow.ellipsis,
-                style: (selected
-                    ? context.textTheme.buttonLabel
-                    : context.textTheme.secondaryControl),
+                style: labelStyle,
               ),
             ),
             if (badgeMetrics != null) ...[
               SizedBox(width: spacing.xs),
               AxiCountBadge(
                 key: badgeKey,
-                count: badgeCount,
+                count: badgeMetrics.count,
                 metrics: badgeMetrics,
               ),
             ],
@@ -344,9 +379,7 @@ class _ContentTabItem extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
-                  style: (selected
-                      ? context.textTheme.buttonLabel
-                      : context.textTheme.secondaryControl),
+                  style: labelStyle,
                 ),
               ),
             )
@@ -375,15 +408,13 @@ class _ContentTabItem extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
-                        style: (selected
-                            ? context.textTheme.buttonLabel
-                            : context.textTheme.secondaryControl),
+                        style: labelStyle,
                       ),
                     ),
                     SizedBox(width: spacing.xxs),
                     AxiCountBadge(
                       key: badgeKey,
-                      count: badgeCount,
+                      count: badgeMetrics.count,
                       metrics: badgeMetrics,
                     ),
                   ],

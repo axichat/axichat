@@ -5,6 +5,7 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/axi_editable_text.dart' as axi;
 import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:axichat/src/common/ui/axi_spell_check.dart';
@@ -529,25 +530,31 @@ class AxiInputState extends State<AxiInput>
         .merge(widget.style);
 
     final double borderWidth = context.borderSide.width;
-    final ShadBorder ghostBorder = ShadBorder(
-      canMerge: false,
-      radius: context.radius,
-    );
+    final compact =
+        EnvScope.maybeOf(context)?.isDesktopPlatform == true &&
+        (widget.variant == AxiInputVariant.outlined ||
+            widget.variant == AxiInputVariant.ghost) &&
+        !widget.expands &&
+        (widget.minLines == null || widget.minLines == _singleLineCount);
+    final radius = compact
+        ? BorderRadius.circular(context.radii.button)
+        : context.radius;
+    final ShadBorder ghostBorder = ShadBorder(canMerge: false, radius: radius);
     final outlinedDecoration = ShadDecoration(
       border: ShadBorder.all(
         color: theme.colorScheme.border,
         width: borderWidth,
-        radius: context.radius,
+        radius: radius,
       ),
       focusedBorder: ShadBorder.all(
         color: theme.colorScheme.primary,
         width: borderWidth,
-        radius: context.radius,
+        radius: radius,
       ),
       errorBorder: ShadBorder.all(
         color: theme.colorScheme.destructive,
         width: borderWidth,
-        radius: context.radius,
+        radius: radius,
       ),
     );
     final effectiveDecoration = switch (widget.variant) {
@@ -591,7 +598,7 @@ class AxiInputState extends State<AxiInput>
         errorBorder: ShadBorder.all(
           color: theme.colorScheme.destructive,
           width: borderWidth,
-          radius: context.radius,
+          radius: radius,
         ),
         secondaryBorder: ShadBorder.none,
         secondaryFocusedBorder: ShadBorder.none,
@@ -619,9 +626,13 @@ class AxiInputState extends State<AxiInput>
       ),
       AxiInputVariant.plain => EdgeInsets.zero,
     };
-    final effectivePadding = (widget.padding ?? fallbackPadding).resolve(
+    final padding = (widget.padding ?? fallbackPadding).resolve(
       Directionality.of(context),
     );
+    final effectivePadding = compact
+        ? padding.copyWith(top: context.spacing.s, bottom: context.spacing.s)
+        : padding;
+    final padRow = !compact && (widget.padding != null || isMultiline);
 
     final effectiveInputPadding =
         widget.inputPadding ?? theme.inputTheme.inputPadding ?? EdgeInsets.zero;
@@ -717,6 +728,8 @@ class AxiInputState extends State<AxiInput>
             builder: (context, textEditingValue, child) {
               final Widget decoratedInput = _AxiInputSurface(
                 variant: widget.variant,
+                radius: radius,
+                compact: compact,
                 decoration: effectiveDecoration,
                 focused:
                     focused &&
@@ -724,12 +737,13 @@ class AxiInputState extends State<AxiInput>
                         FocusHighlightMode.traditional,
                 child: Container(
                   constraints:
-                      widget.variant == AxiInputVariant.outlined ||
+                      compact ||
+                          widget.variant == AxiInputVariant.outlined ||
                           (widget.padding == null &&
                               widget.variant != AxiInputVariant.plain)
                       ? BoxConstraints(minHeight: context.sizing.inputHeight)
                       : null,
-                  padding: widget.padding != null || isMultiline
+                  padding: padRow
                       ? effectivePadding
                       : EdgeInsets.only(
                           left: effectivePadding.left,
@@ -742,7 +756,7 @@ class AxiInputState extends State<AxiInput>
                       if (widget.leading != null) widget.leading!,
                       Flexible(
                         child: Padding(
-                          padding: widget.padding != null || isMultiline
+                          padding: padRow
                               ? EdgeInsets.zero
                               : EdgeInsets.only(
                                   top: effectivePadding.top,
@@ -900,7 +914,8 @@ class AxiInputState extends State<AxiInput>
                   ),
                 ),
               );
-              if (widget.variant == AxiInputVariant.ghost &&
+              if (!compact &&
+                  widget.variant == AxiInputVariant.ghost &&
                   widget.padding != null &&
                   (!isMultiline ||
                       (widget.minLines == 1 &&
@@ -939,12 +954,16 @@ class AxiInputState extends State<AxiInput>
 class _AxiInputSurface extends StatelessWidget {
   const _AxiInputSurface({
     required this.variant,
+    required this.radius,
+    required this.compact,
     required this.decoration,
     required this.focused,
     required this.child,
   });
 
   final AxiInputVariant variant;
+  final BorderRadius radius;
+  final bool compact;
   final ShadDecoration decoration;
   final bool focused;
   final Widget child;
@@ -953,18 +972,24 @@ class _AxiInputSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final outlined = variant == AxiInputVariant.outlined;
-    return DecoratedBox(
+    final border = decoration.hasError == true
+        ? decoration.errorBorder
+        : focused
+        ? decoration.focusedBorder
+        : decoration.border;
+    final surface = DecoratedBox(
       decoration: ShapeDecoration(
         color: outlined ? decoration.color ?? colors.card : Colors.transparent,
-        shape: RoundedSuperellipseBorder(borderRadius: context.radius),
+        shape: RoundedSuperellipseBorder(borderRadius: radius),
       ),
       child: DecoratedBox(
         position: DecorationPosition.foreground,
         decoration: ShapeDecoration(
           shape: RoundedSuperellipseBorder(
-            borderRadius: context.radius,
+            borderRadius: radius,
             side: outlined
                 ? context.borderSide.copyWith(
+                    width: compact ? border?.top?.width : null,
                     color: decoration.hasError == true
                         ? colors.destructive
                         : focused
@@ -988,9 +1013,18 @@ class _AxiInputSurface extends StatelessWidget {
                   color: Colors.transparent,
                 )
               : decoration,
-          child: child,
+          child: compact ? const SizedBox.expand() : child,
         ),
       ),
+    );
+    if (!compact) return surface;
+    final inset = context.sizing.compactInputInset;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        Positioned.fill(top: inset, bottom: inset, child: surface),
+        child,
+      ],
     );
   }
 }

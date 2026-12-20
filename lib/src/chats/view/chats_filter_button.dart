@@ -40,6 +40,44 @@ class ChatsFilterButton extends StatefulWidget {
     orElse: () => filters.first,
   );
 
+  static List<AxiMenuAction> menuActions(
+    BuildContext context, {
+    required T Function<T>() locate,
+    required bool unreadOnly,
+    required List<HomeSearchFilter> filters,
+    required HomeSearchFilter selectedFilter,
+    String? sectionLabel,
+  }) {
+    final l10n = context.l10n;
+    return [
+      AxiMenuAction(
+        key: 'chats-unread-filter',
+        sectionLabel: sectionLabel,
+        label: l10n.chatsUnreadOnly,
+        leading: const Icon(LucideIcons.mail),
+        trailing: unreadOnly ? const Icon(LucideIcons.check) : null,
+        selected: unreadOnly,
+        onPressed: () {
+          locate<ChatsCubit>().setUnreadOnly(!unreadOnly);
+        },
+      ),
+      for (final option in filters)
+        AxiMenuAction(
+          key: option.id,
+          leading: Icon(_chatsFilterIconData(option.id)),
+          trailing: option.id == selectedFilter.id
+              ? const Icon(LucideIcons.check)
+              : null,
+          label: option.label,
+          onPressed: () {
+            locate<HomeBloc>().add(
+              HomeSearchFilterChanged(option.id, tab: HomeTab.chats),
+            );
+          },
+        ),
+    ];
+  }
+
   @override
   State<ChatsFilterButton> createState() => _ChatsFilterButtonState();
 }
@@ -106,37 +144,13 @@ class _ChatsFilterButtonState extends State<ChatsFilterButton> {
               final menuMaxHeight = _chatsFilterMenuMaxHeight(context);
               return AxiMenu(
                 maxHeight: menuMaxHeight,
-                actions: [
-                  AxiMenuAction(
-                    key: 'chats-unread-filter',
-                    label: l10n.chatsUnreadOnly,
-                    leading: const Icon(LucideIcons.mail),
-                    trailing: unreadOnly ? const Icon(LucideIcons.check) : null,
-                    selected: unreadOnly,
-                    onPressed: () {
-                      widget.locate<ChatsCubit>().setUnreadOnly(!unreadOnly);
-                      popoverController.hide();
-                    },
-                  ),
-                  for (final option in filters)
-                    AxiMenuAction(
-                      key: option.id,
-                      leading: Icon(_chatsFilterIconData(option.id)),
-                      trailing: option.id == selectedFilter.id
-                          ? const Icon(LucideIcons.check)
-                          : null,
-                      label: option.label,
-                      onPressed: () {
-                        widget.locate<HomeBloc>().add(
-                          HomeSearchFilterChanged(
-                            option.id,
-                            tab: HomeTab.chats,
-                          ),
-                        );
-                        popoverController.hide();
-                      },
-                    ),
-                ],
+                actions: ChatsFilterButton.menuActions(
+                  context,
+                  locate: widget.locate,
+                  unreadOnly: unreadOnly,
+                  filters: filters,
+                  selectedFilter: selectedFilter,
+                ),
               );
             },
             child: trigger,

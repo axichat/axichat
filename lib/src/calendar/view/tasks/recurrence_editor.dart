@@ -1773,7 +1773,10 @@ class _RecurrenceAdvancedToggle extends StatelessWidget {
     final Color iconColor = calendarSubtitleColor;
     return AxiPlainHeaderButton(
       onPressed: onPressed,
-      padding: EdgeInsets.symmetric(vertical: context.spacing.s),
+      padding: EdgeInsets.symmetric(
+        horizontal: context.isMobilePlatform ? 0 : context.spacing.s,
+        vertical: context.spacing.s,
+      ),
       child: Row(
         children: [
           Expanded(

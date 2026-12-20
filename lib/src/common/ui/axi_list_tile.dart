@@ -30,6 +30,14 @@ class AxiListSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final details = <Widget>[?subtitle, ?metadata];
     if (details.isEmpty && actions == null) return title;
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
+    final stacked = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: stackedSpacing ?? 0,
+      children: [title, ...details],
+    );
+    if (desktop && actions == null) return stacked;
     final sizing = context.sizing;
     final scaler = MediaQuery.textScalerOf(context);
     final spacing = context.spacing;
@@ -48,7 +56,8 @@ class AxiListSummary extends StatelessWidget {
             ? constraints.maxWidth - spacing.m - actionWidth
             : constraints.maxWidth;
         final content =
-            constraints.hasBoundedWidth &&
+            !desktop &&
+                constraints.hasBoundedWidth &&
                 contentWidth >= columnWidth + spacing.m + previewWidth
             ? Row(
                 spacing: spacing.m,
@@ -66,24 +75,26 @@ class AxiListSummary extends StatelessWidget {
                     ),
                 ],
               )
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  title,
-                  for (final detail in details) ...[
-                    if (stackedSpacing case final gap?) SizedBox(height: gap),
-                    detail,
-                  ],
-                  if (!separateActions) ?actions,
-                ],
-              );
-        if (!separateActions) return content;
+            : stacked;
+        if (actions == null) return content;
+        if (!separateActions) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [content, actions!],
+          );
+        }
         return Row(
           spacing: spacing.m,
           children: [
             Expanded(child: content),
-            SizedBox(width: actionWidth, child: actions),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth: desktop ? 0 : actionWidth,
+                maxWidth: actionWidth,
+              ),
+              child: actions,
+            ),
           ],
         );
       },

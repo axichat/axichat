@@ -140,16 +140,9 @@ class _ArchivesScreenState extends State<ArchivesScreen> {
                               for (final chat in archivedItems) chat.chatId,
                             ],
                             itemBuilder: (context, index, focusNode) =>
-                                ListItemPadding(
-                                  padding: desktop
-                                      ? EdgeInsets.symmetric(
-                                          horizontal: spacing.s,
-                                          vertical: MediaQuery.textScalerOf(
-                                            context,
-                                          ).scale(spacing.s),
-                                        )
-                                      : null,
-                                  child: ChatListTile(
+                                AxiMessageListItem(
+                                  builder: (inlineActions) => ChatListTile(
+                                    inlineActions: inlineActions,
                                     item: archivedItems[index],
                                     focusNode: focusNode,
                                     selectionActive: selectionActive,

@@ -436,6 +436,7 @@ class _FolderMessageTile extends StatelessWidget {
     final tile = LayoutBuilder(
       builder: (context, constraints) {
         final wide =
+            !desktop &&
             chatLabel != null &&
             (!isEmail || collapseLongEmails) &&
             constraints.maxWidth >=
@@ -446,10 +447,12 @@ class _FolderMessageTile extends StatelessWidget {
         final details = [
           if (!wide && chatLabel != null && subject != null)
             Text(
-              chatLabel,
+              desktop ? subject : chatLabel,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: context.textTheme.metadata,
+              style: desktop
+                  ? context.textTheme.chatPreviewSubject
+                  : context.textTheme.metadata,
             ),
           if (!wide &&
               preview != null &&
@@ -467,9 +470,9 @@ class _FolderMessageTile extends StatelessWidget {
           paintSurface: desktop,
           busy: removing || opening,
           onTap: opening ? null : onPressed,
-          contentPadding: wide
+          contentPadding: desktop || wide
               ? EdgeInsets.symmetric(
-                  horizontal: spacing.m,
+                  horizontal: desktop ? spacing.s : spacing.m,
                   vertical: desktop ? spacing.xs : 0,
                 )
               : null,
@@ -479,7 +482,9 @@ class _FolderMessageTile extends StatelessWidget {
               IgnoreBaseline(child: leading),
               Expanded(
                 child: Text(
-                  wide ? chatLabel : subject ?? chatLabel ?? preview!,
+                  wide || (desktop && chatLabel != null)
+                      ? chatLabel
+                      : subject ?? chatLabel ?? preview!,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: wide

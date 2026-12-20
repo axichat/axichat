@@ -250,6 +250,7 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
   Widget build(BuildContext context) {
     final blocking = context.watch<BlocklistCubit>().state;
     final title = widget.chat.localizedDisplayName(context.l10n);
+    final desktop = EnvScope.of(context).isDesktopPlatform;
     final contactOfflineReason = context.chatContactOfflineReason(widget.chat);
     final preview = context.select<RequestPreviewsCubit, ChatMessagePreview?>(
       (cubit) => cubit.state[widget.chat.chatId],
@@ -285,10 +286,13 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
             widget.chat.latestMessage != null &&
             (preview == null || preview.needsTemporaryPreview),
         actions: Row(
+          mainAxisSize: desktop ? MainAxisSize.min : MainAxisSize.max,
           children: [
-            Expanded(
+            Flexible(
+              fit: desktop ? FlexFit.loose : FlexFit.tight,
               child: Align(
-                alignment: EnvScope.of(context).isDesktopPlatform
+                widthFactor: desktop ? 1 : null,
+                alignment: desktop
                     ? AlignmentDirectional.centerEnd
                     : AlignmentDirectional.centerStart,
                 child: AxiButton.ghost(

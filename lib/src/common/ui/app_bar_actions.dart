@@ -60,6 +60,7 @@ class AppBarActions extends StatelessWidget {
   const AppBarActions({
     super.key,
     required this.actions,
+    this.overflowActions = const [],
     this.spacing,
     this.overflowBreakpoint = appBarActionOverflowBreakpoint,
     this.moreTooltip,
@@ -68,6 +69,7 @@ class AppBarActions extends StatelessWidget {
   });
 
   final List<AppBarActionItem> actions;
+  final List<AxiMenuAction> overflowActions;
   final double? spacing;
   final double overflowBreakpoint;
   final String? moreTooltip;
@@ -76,7 +78,7 @@ class AppBarActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (actions.isEmpty) {
+    if (actions.isEmpty && overflowActions.isEmpty) {
       return const SizedBox.shrink();
     }
     return LayoutBuilder(
@@ -85,11 +87,16 @@ class AppBarActions extends StatelessWidget {
         final double resolvedAvailableWidth =
             availableWidth ??
             (constraints.hasBoundedWidth ? constraints.maxWidth : screenWidth);
-        final int spacingCount = actions.length > 1 ? actions.length - 1 : 0;
+        final int slotCount =
+            actions.length + (overflowActions.isEmpty ? 0 : 1);
+        final int spacingCount = slotCount > 1 ? slotCount - 1 : 0;
         final double resolvedSpacing = spacing ?? context.spacing.xs;
         final double spacingWidth = resolvedSpacing * spacingCount;
         final double estimatedActionsWidth = actions.fold<double>(
-          spacingWidth,
+          spacingWidth +
+              (overflowActions.isEmpty
+                  ? 0
+                  : context.sizing.iconButtonTapTarget),
           (total, action) {
             final double actionWidth =
                 action.estimatedWidth ?? context.sizing.iconButtonTapTarget;
@@ -101,12 +108,15 @@ class AppBarActions extends StatelessWidget {
             resolvedAvailableWidth < estimatedActionsWidth;
         final bool shouldCollapse = forceCollapsed ?? autoCollapse;
         if (shouldCollapse) {
-          final List<AxiMenuAction> menuActions = actions
-              .map((action) => action.toMenuAction())
-              .toList(growable: false);
-          final bool hasEnabledAction = actions.any(
-            (action) => action.enabled && action.onPressed != null,
-          );
+          final menuActions = [
+            for (final action in actions) action.toMenuAction(),
+            ...overflowActions,
+          ];
+          final hasEnabledAction =
+              actions.any(
+                (action) => action.enabled && action.onPressed != null,
+              ) ||
+              overflowActions.any((action) => action.canRequestFocus);
           if (moreTooltip == null) {
             return AxiMore(actions: menuActions, enabled: hasEnabledAction);
           }
@@ -118,10 +128,11 @@ class AppBarActions extends StatelessWidget {
         }
 
         final visible = actions.where((item) => !item.menuOnly).toList();
-        final overflow = actions
-            .where((item) => item.menuOnly)
-            .map((item) => item.toMenuAction())
-            .toList();
+        final overflow = [
+          for (final item in actions)
+            if (item.menuOnly) item.toMenuAction(),
+          ...overflowActions,
+        ];
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [

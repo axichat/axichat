@@ -3367,6 +3367,12 @@ class _SettingsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
+    final textTheme = context.textTheme;
+    final heading =
+        EnvScope.maybeOf(context)?.isDesktopPlatform == true &&
+            !AxiSettingsLayout.isSinglePage(context)
+        ? textTheme.sectionLabelM.copyWith(height: textTheme.metadata.height)
+        : textTheme.sectionLabelM;
     final header = ShadFocusable(
       focusNode: focusNode,
       skipTraversal: true,
@@ -3393,10 +3399,7 @@ class _SettingsSection extends StatelessWidget {
           vertical: spacing.s,
         ),
         child: AxiSelectionArea(
-          child: Text(
-            label.toUpperCase(),
-            style: context.textTheme.sectionLabelM,
-          ),
+          child: Text(label.toUpperCase(), style: heading),
         ),
       ),
     );

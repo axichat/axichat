@@ -155,6 +155,8 @@ class _MeetingsViewState extends State<_MeetingsView>
         widget.inline && MediaQuery.sizeOf(context).width >= smallScreen;
     final reading =
         widget.ready && !split && _selectedKeys.containsKey(_activeTab);
+    final createInHeader =
+        widget.inline || EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     final tabs = AxiContentTabBar(
       alignment: widget.inline ? TabAlignment.start : TabAlignment.fill,
       controller: _tabController,
@@ -173,7 +175,7 @@ class _MeetingsViewState extends State<_MeetingsView>
         backgroundColor: context.colorScheme.background,
         floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
         floatingActionButton:
-            widget.inline ||
+            createInHeader ||
                 reading ||
                 MediaQuery.viewInsetsOf(context).bottom > 0
             ? null
@@ -185,7 +187,7 @@ class _MeetingsViewState extends State<_MeetingsView>
               if (!reading) ...[
                 MeetingsHeader(
                   showBack: widget.showBack,
-                  action: widget.inline ? widget.action : null,
+                  action: createInHeader ? widget.action : null,
                   tabs: widget.ready && widget.inline ? tabs : null,
                 ),
                 if (widget.ready && !widget.inline) tabs,

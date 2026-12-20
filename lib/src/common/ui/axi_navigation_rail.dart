@@ -44,6 +44,77 @@ class AxiRailIcon extends StatelessWidget {
   );
 }
 
+class AxiRailMetrics {
+  const AxiRailMetrics._(this.compactWidth, this.expandedWidth, this.countSize);
+
+  final double compactWidth;
+  final double expandedWidth;
+  final Size countSize;
+
+  factory AxiRailMetrics.measure(
+    BuildContext context,
+    Iterable<String> names, {
+    double? headerTrailingWidth,
+  }) {
+    final spacing = context.spacing;
+    final sizing = context.sizing;
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
+    final count = AxiCountBadgeMetrics.resolve(
+      context,
+      count: 100,
+      minimumDiameter: desktop ? sizing.iconButtonIconSize : null,
+    ).size;
+    final countWidth = math.max(
+      sizing.countBadgeMinHeight,
+      count.width.ceilToDouble(),
+    );
+    final rowWidth = math.max(
+      sizing.navigationRailCollapsedWidth,
+      AxiRailIcon.sizeOf(context) +
+          math.max(countWidth, sizing.buttonHeightSm + spacing.xs) +
+          spacing.s * 5 +
+          context.borderSide.width,
+    );
+    final labels = TextPainter(
+      text: TextSpan(text: names.join('\n'), style: context.textTheme.small),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+    )..layout();
+    var expandedWidth = math.max(
+      sizing.navigationRailExpandedWidth,
+      rowWidth + spacing.xs + labels.minIntrinsicWidth.ceilToDouble(),
+    );
+    labels.dispose();
+    if (headerTrailingWidth != null) {
+      final titleWidth = TextPainter.computeWidth(
+        text: TextSpan(text: appDisplayName, style: context.textTheme.large),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        locale: Localizations.maybeLocaleOf(context),
+      ).ceilToDouble();
+      final headerWidth =
+          spacing.s * 5 +
+          AxiNavigationRail.itemInset(context) +
+          AxiRailIcon.sizeOf(context) +
+          titleWidth +
+          headerTrailingWidth +
+          context.borderSide.width;
+      expandedWidth = math.max(expandedWidth, headerWidth);
+    }
+    return AxiRailMetrics._(
+      desktop
+          ? math.max(
+              sizing.navigationRailCollapsedWidth,
+              countWidth + spacing.s * 2 + context.borderSide.width,
+            )
+          : rowWidth,
+      expandedWidth,
+      Size(countWidth, count.height),
+    );
+  }
+}
+
 class AxiNavigationRail extends StatelessWidget {
   const AxiNavigationRail({
     super.key,
@@ -51,6 +122,8 @@ class AxiNavigationRail extends StatelessWidget {
     required this.selectedIndex,
     required this.onDestinationSelected,
     this.showTitle = true,
+    this.metrics,
+    this.headerTrailing,
     this.collapsed = false,
     this.onToggleCollapse,
     this.toggleExpandedTooltip,
@@ -65,6 +138,8 @@ class AxiNavigationRail extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
   final bool showTitle;
+  final AxiRailMetrics? metrics;
+  final Widget? headerTrailing;
   final bool collapsed;
   final VoidCallback? onToggleCollapse;
   final String? toggleExpandedTooltip;
@@ -76,7 +151,8 @@ class AxiNavigationRail extends StatelessWidget {
 
   static double itemInset(BuildContext context) =>
       context.spacing.s +
-      (EnvScope.maybeOf(context)?.isDesktopPlatform == true
+      ((EnvScope.maybeOf(context)?.isDesktopPlatform ??
+              !context.isMobilePlatform)
           ? context.spacing.xs
           : 0);
 
@@ -87,32 +163,10 @@ class AxiNavigationRail extends StatelessWidget {
     final sizing = context.sizing;
     final buttonInset = itemInset(context);
     final railInset = spacing.s * 2 - buttonInset;
-    final countWidth = AxiCountBadgeMetrics.resolve(
-      context,
-      count: 100,
-    ).size.width.ceilToDouble();
-    final compactWidth = math.max(
-      sizing.navigationRailCollapsedWidth,
-      AxiRailIcon.sizeOf(context) +
-          math.max(countWidth, sizing.buttonHeightSm + spacing.xs) +
-          spacing.s * 5 +
-          context.borderSide.width,
-    );
-    final labels = TextPainter(
-      text: TextSpan(
-        text: destinations.map((item) => item.label).join('\n'),
-        style: context.textTheme.small,
-      ),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      locale: Localizations.maybeLocaleOf(context),
-    )..layout();
-    final expandedWidth = math.max(
-      sizing.navigationRailExpandedWidth,
-      compactWidth + spacing.xs + labels.minIntrinsicWidth.ceilToDouble(),
-    );
-    labels.dispose();
-    final labelsFit = expandedWidth <= maxExpandedWidth;
+    final widths =
+        metrics ??
+        AxiRailMetrics.measure(context, destinations.map((item) => item.label));
+    final labelsFit = widths.expandedWidth <= maxExpandedWidth;
     final compact = collapsed || !labelsFit;
     final footer = footerBuilder?.call(context, compact);
     assert(
@@ -131,22 +185,31 @@ class AxiNavigationRail extends StatelessWidget {
     final toggleLabel = collapsed
         ? toggleCollapsedTooltip ?? context.l10n.homeRailShowMenu
         : toggleExpandedTooltip ?? context.l10n.homeRailHideMenu;
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
+    final toggleIcon = AxiRailIcon(
+      !desktop
+          ? LucideIcons.menu
+          : collapsed
+          ? LucideIcons200.panelLeftOpen
+          : LucideIcons200.panelLeftClose,
+      collapsed: compact,
+    );
     final toggle = AxiListButton(
       semanticLabel: toggleLabel,
       padding: EdgeInsets.symmetric(horizontal: buttonInset),
-      leading: AxiRailIcon(
-        EnvScope.maybeOf(context)?.isDesktopPlatform != true
-            ? LucideIcons.menu
-            : collapsed
-            ? LucideIcons200.panelLeftOpen
-            : LucideIcons200.panelLeftClose,
-        collapsed: compact,
-      ),
       onPressed: onToggleCollapse,
-      child: title,
+      child: desktop && compact
+          ? Center(heightFactor: 1, child: toggleIcon)
+          : Row(
+              spacing: spacing.s,
+              children: [
+                toggleIcon,
+                Flexible(child: title),
+              ],
+            ),
     );
     return Container(
-      width: compact ? compactWidth : expandedWidth,
+      width: compact ? widths.compactWidth : widths.expandedWidth,
       decoration: BoxDecoration(
         color: surfaceColor,
         border: Border(right: context.borderSide),
@@ -166,15 +229,26 @@ class AxiNavigationRail extends StatelessWidget {
                     horizontal: railInset,
                     vertical: spacing.xs,
                   ),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: onToggleCollapse == null
-                        ? title
-                        : AxiTooltip(
-                            preferTrailing: true,
-                            builder: (_) => Text(toggleLabel),
-                            child: toggle,
-                          ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: onToggleCollapse == null
+                              ? title
+                              : AxiTooltip(
+                                  preferTrailing: true,
+                                  builder: (_) => Text(toggleLabel),
+                                  child: toggle,
+                                ),
+                        ),
+                      ),
+                      if (!compact && headerTrailing != null)
+                        Padding(
+                          padding: EdgeInsetsDirectional.only(end: buttonInset),
+                          child: headerTrailing,
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -193,7 +267,7 @@ class AxiNavigationRail extends StatelessWidget {
                     child: _AxiNavigationRailItem(
                       destination: destination,
                       selected: selected,
-                      countWidth: countWidth,
+                      countSize: widths.countSize,
                       collapsed: compact,
                       onTap: () => onDestinationSelected(index),
                     ),
@@ -221,54 +295,87 @@ class _AxiNavigationRailItem extends StatelessWidget {
     required this.destination,
     required this.selected,
     required this.collapsed,
-    required this.countWidth,
+    required this.countSize,
     required this.onTap,
   });
 
   final AxiRailDestination destination;
   final bool selected;
   final bool collapsed;
-  final double countWidth;
+  final Size countSize;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
+    final iconOnly =
+        collapsed && EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     final button = AxiListButton(
       selected: selected,
       semanticLabel: destination.badgeCount > 0
           ? '${destination.label}, ${destination.badgeCount}'
           : destination.label,
-      padding: EdgeInsets.symmetric(
-        horizontal: AxiNavigationRail.itemInset(context),
-        vertical: spacing.s,
-      ),
+      padding: iconOnly
+          ? EdgeInsets.only(
+              top: math.max(spacing.m, countSize.height - spacing.xs),
+              bottom: spacing.m,
+            )
+          : EdgeInsets.symmetric(
+              horizontal: AxiNavigationRail.itemInset(context),
+              vertical: spacing.s,
+            ),
       onPressed: onTap,
       textStyle: context.textTheme.small,
-      child: Row(
-        children: [
-          AxiRailIcon(destination.icon, collapsed: collapsed),
-          SizedBox(width: spacing.s),
-          Expanded(
-            child: collapsed
-                ? const SizedBox.shrink()
-                : Text(destination.label),
-          ),
-          if (!collapsed) SizedBox(width: spacing.xs),
-          SizedBox(
-            width: countWidth,
-            child: destination.badgeCount == 0
-                ? null
-                : Center(child: AxiCountBadge(count: destination.badgeCount)),
-          ),
-        ],
-      ),
+      child: iconOnly
+          ? Center(
+              heightFactor: 1,
+              child: AxiRailIcon(destination.icon, collapsed: true),
+            )
+          : Row(
+              children: [
+                AxiRailIcon(destination.icon, collapsed: collapsed),
+                SizedBox(width: spacing.s),
+                Expanded(
+                  child: collapsed
+                      ? const SizedBox.shrink()
+                      : Text(destination.label),
+                ),
+                if (!collapsed) SizedBox(width: spacing.xs),
+                SizedBox(
+                  width: countSize.width,
+                  child: destination.badgeCount == 0
+                      ? null
+                      : Center(
+                          child: AxiCountBadge(count: destination.badgeCount),
+                        ),
+                ),
+              ],
+            ),
     );
     if (!collapsed) return button;
     return AxiTooltip(
       preferTrailing: true,
       builder: (_) => Text(destination.label),
-      child: button,
+      child: !iconOnly
+          ? button
+          : Stack(
+              alignment: AlignmentDirectional.topEnd,
+              children: [
+                button,
+                if (destination.badgeCount > 0)
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(end: spacing.xs),
+                    child: IgnorePointer(
+                      child: ExcludeSemantics(
+                        child: AxiCountBadge(
+                          count: destination.badgeCount,
+                          diameter: context.sizing.iconButtonIconSize,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
     );
   }
 }

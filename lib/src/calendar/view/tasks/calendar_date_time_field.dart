@@ -15,6 +15,7 @@ import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_date_grid_viewport.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
@@ -120,6 +121,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   FocusNode? _overlayOpener;
   bool _isOpen = false;
   bool _focused = false;
+  bool _hovered = false;
   bool _isBottomSheetOpen = false;
   Object? _tapRegionGroupId;
 
@@ -675,15 +677,19 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
         ? _deadlineLabel(value)
         : null;
 
-    final BorderSide baseBorder = context.borderSide;
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
+    final sizing = context.sizing;
     final RoundedSuperellipseBorder decoratedShape = RoundedSuperellipseBorder(
-      borderRadius: context.radius,
-      side: BorderSide(
+      borderRadius: desktop
+          ? BorderRadius.circular(context.radii.button)
+          : context.radius,
+      side: context.borderSide.copyWith(
         color: _focused ? context.colorScheme.ring : borderColor,
-        width: baseBorder.width,
       ),
     );
-    final double iconSize = context.sizing.iconButtonIconSize;
+    final double iconSize = desktop
+        ? sizing.menuItemIconSize
+        : sizing.iconButtonIconSize;
     final spacing = context.spacing;
     final trigger = AxiButtonInteraction(
       focusNode: widget.focusNode,
@@ -701,23 +707,41 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
         enabled: enabled,
         child: Material(
           type: MaterialType.transparency,
-          shape: decoratedShape,
-          clipBehavior: Clip.antiAlias,
+          shape: desktop ? null : decoratedShape,
+          clipBehavior: desktop ? Clip.none : Clip.antiAlias,
           child: ShadGestureDetector(
+            behavior: desktop ? HitTestBehavior.opaque : null,
             supportedDevices: enabled ? null : const {},
             cursor: enabled
                 ? SystemMouseCursors.click
                 : SystemMouseCursors.forbidden,
             excludeFromSemantics: true,
+            onHoverChange: desktop
+                ? (value) => setState(() => _hovered = value)
+                : null,
             onTap: enabled ? () => _toggleOverlay(context) : null,
             child: AnimatedContainer(
               duration: calendarSlotHoverAnimationDuration,
-              padding: EdgeInsets.symmetric(
-                horizontal: spacing.m,
-                vertical: spacing.s,
-              ),
+              margin: desktop
+                  ? EdgeInsets.symmetric(vertical: sizing.compactInputInset)
+                  : null,
+              constraints: desktop
+                  ? BoxConstraints(minHeight: sizing.compactControlSize)
+                  : null,
+              padding: desktop
+                  ? AxiButtonSize.toolbar
+                        .padding(spacing)
+                        .subtract(decoratedShape.dimensions)
+                  : AxiButtonSize.regular.padding(spacing),
               decoration: ShapeDecoration(
-                color: backgroundColor,
+                color: desktop && _hovered && enabled
+                    ? Color.alphaBlend(
+                        context.colorScheme.primary.withValues(
+                          alpha: context.motion.tapHoverAlpha,
+                        ),
+                        backgroundColor,
+                      )
+                    : backgroundColor,
                 shape: decoratedShape,
               ),
               child: Row(
@@ -727,7 +751,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
                     size: iconSize,
                     color: iconColor,
                   ),
-                  SizedBox(width: spacing.m),
+                  SizedBox(width: desktop ? spacing.s : spacing.m),
                   Expanded(
                     child: Align(
                       alignment: Alignment.centerLeft,

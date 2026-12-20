@@ -324,7 +324,7 @@ class _InlineExpandedDraftComposerSectionState
       iconSize: context.sizing.inputSuffixIconSize,
       buttonSize: context.sizing.inputSuffixButtonSize,
       tapTargetSize: context.sizing.inputSuffixButtonSize,
-      cornerRadius: context.radii.squircleSm,
+      cornerRadius: context.radii.buttonSm,
       onPressed: widget.enabled ? widget.onMinimize : null,
     );
     return SafeArea(
@@ -1236,7 +1236,7 @@ class _SubjectTextField extends StatelessWidget {
                   iconSize: sizing.inputSuffixIconSize,
                   buttonSize: sizing.inputSuffixButtonSize,
                   tapTargetSize: sizing.inputSuffixButtonSize,
-                  cornerRadius: context.radii.squircleSm,
+                  cornerRadius: context.radii.buttonSm,
                   onPressed: enabled && expandDraftEnabled
                       ? onExpandDraftPressed
                       : null,
@@ -1813,7 +1813,6 @@ class _ChatComposerIconButton extends StatelessWidget {
       backgroundColor: ghost ? Colors.transparent : colors.card,
       borderColor: ghost ? Colors.transparent : colors.border,
       borderWidth: context.borderSide.width,
-      cornerRadius: context.radii.squircle,
       iconSize: sizing.iconButtonIconSize,
       buttonSize: sizing.iconButtonSize,
       tapTargetSize: sizing.iconButtonTapTarget,

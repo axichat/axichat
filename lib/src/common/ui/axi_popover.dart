@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/safe_logging.dart';
 import 'package:flutter/gestures.dart';
@@ -605,7 +606,13 @@ final class _AxiPopoverState extends State<AxiPopover>
       popoverWidget = OverlayPortal.overlayChildLayoutBuilder(
         overlayLocation: OverlayChildLocation.rootOverlay,
         controller: _layoutPortal,
-        child: trigger,
+        child: EnvScope.maybeOf(context)?.isDesktopPlatform == true
+            ? TooltipVisibility(
+                visible:
+                    TooltipVisibility.of(context) && !widget.controller.isOpen,
+                child: trigger,
+              )
+            : trigger,
         overlayChildBuilder: (context, layout) => MediaQuery.fromView(
           view: View.of(context),
           child: Builder(

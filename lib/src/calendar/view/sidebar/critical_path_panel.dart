@@ -14,6 +14,7 @@ import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_drag_onboarding.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/calendar/view/tasks/task_tile_surface.dart';
 import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
@@ -119,6 +120,8 @@ class CriticalPathPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final ShadColorScheme colors = context.colorScheme;
     final l10n = context.l10n;
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
+    final spacing = context.spacing;
     final CalendarCriticalPath? orderingPath = _pathById(orderingPathId);
     final CalendarCriticalPath? reorderTarget = orderingPath;
     final bool showingSinglePath = orderingPath != null;
@@ -132,11 +135,13 @@ class CriticalPathPanel extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.card,
         borderRadius: BorderRadius.zero,
-        border: Border(bottom: BorderSide(color: colors.border)),
+        border: Border(bottom: context.borderSide),
       ),
-      padding: EdgeInsets.symmetric(
-        horizontal: context.spacing.m,
-        vertical: isExpanded ? context.spacing.m : context.spacing.s,
+      padding: EdgeInsetsDirectional.only(
+        start: desktop ? spacing.xs : spacing.m,
+        end: spacing.m,
+        top: isExpanded ? spacing.m : spacing.s,
+        bottom: isExpanded ? spacing.m : spacing.s,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -149,10 +154,11 @@ class CriticalPathPanel extends StatelessWidget {
               IntrinsicWidth(
                 child: AxiPlainHeaderButton(
                   onPressed: _handleToggleExpanded,
-                  padding: EdgeInsets.symmetric(vertical: context.spacing.xxs),
-                  backgroundColor: Colors.transparent,
-                  hoverBackgroundColor: Colors.transparent,
-                  pressedBackgroundColor: Colors.transparent,
+                  padding: desktop
+                      ? AxiButtonSize.sm.padding(spacing)
+                      : EdgeInsets.symmetric(vertical: spacing.xxs),
+                  hoverBackgroundColor: desktop ? null : Colors.transparent,
+                  pressedBackgroundColor: desktop ? null : Colors.transparent,
                   child: TaskSectionHeader(
                     title: l10n.calendarCriticalPathsTitle,
                     leading: AnimatedRotation(
@@ -233,7 +239,8 @@ class CriticalPathPanel extends StatelessWidget {
               ),
             ],
           ),
-          ClipRect(
+          Padding(
+            padding: EdgeInsetsDirectional.only(start: desktop ? spacing.s : 0),
             child: AnimatedCrossFade(
               duration: baseAnimationDuration,
               alignment: Alignment.topCenter,

@@ -1055,6 +1055,9 @@ class CalendarViewModeToggle extends StatelessWidget {
     final spec = ResponsiveHelper.specForWidth(availableWidth, spacing);
     final padding = EdgeInsets.symmetric(horizontal: spacing.s);
     final desktop = !context.isMobilePlatform;
+    final radius = desktop
+        ? BorderRadius.circular(context.radii.button)
+        : context.radius;
     final hoverColor = desktop
         ? context.colorScheme.primary.withValues(
             alpha: context.motion.tapHoverAlpha,
@@ -1068,7 +1071,7 @@ class CalendarViewModeToggle extends StatelessWidget {
     final tabDecoration = ShadDecoration(
       color: Colors.transparent,
       border: desktop
-          ? ShadBorder(canMerge: false, radius: context.radius)
+          ? ShadBorder(canMerge: false, radius: radius)
           : ShadBorder.none,
       secondaryBorder: ShadBorder.none,
       secondaryFocusedBorder: ShadBorder.none,
@@ -1076,7 +1079,7 @@ class CalendarViewModeToggle extends StatelessWidget {
           ? ShadBorder.all(
               width: context.borderSide.width,
               color: context.colorScheme.primary,
-              radius: context.radius,
+              radius: radius,
             )
           : ShadBorder.none,
       errorBorder: ShadBorder.none,
@@ -1145,10 +1148,10 @@ class CalendarViewModeToggle extends StatelessWidget {
                     color: context.colorScheme.border,
                     width: context.borderSide.width,
                   ),
-            borderRadius: BorderRadius.circular(context.radii.container),
+            borderRadius: radius,
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(context.radii.container),
+            borderRadius: radius,
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final tabWidth = constraints.maxWidth / tabCount;
@@ -1172,9 +1175,7 @@ class CalendarViewModeToggle extends StatelessWidget {
                           color: context.colorScheme.primary.withValues(
                             alpha: context.motion.tapSplashAlpha,
                           ),
-                          borderRadius: BorderRadius.circular(
-                            context.radii.container,
-                          ),
+                          borderRadius: radius,
                         ),
                       ),
                     ),

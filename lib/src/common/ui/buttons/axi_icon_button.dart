@@ -432,11 +432,12 @@ class _AxiIconButtonState extends State<AxiIconButton> {
         }
 
         final paintShape = SquircleBorder(
-          borderRadius: widget.resolvedCornerRadius == null
-              ? BorderRadius.circular(
-                  desktop ? context.radii.squircleSm : context.radii.squircle,
-                )
-              : BorderRadius.circular(widget.resolvedCornerRadius!),
+          borderRadius: BorderRadius.circular(
+            widget.resolvedCornerRadius ??
+                (desktop && buttonSize <= context.sizing.buttonHeightSm
+                    ? context.radii.buttonSm
+                    : context.radii.button),
+          ),
           side: focused
               ? context.borderSide.copyWith(
                   color: AppTheme.focusIndicatorColor(

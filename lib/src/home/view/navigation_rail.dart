@@ -3,94 +3,162 @@
 
 part of 'package:axichat/src/home/view/home_screen.dart';
 
-class _HomeShellNavigationRail extends StatelessWidget {
-  const _HomeShellNavigationRail({
-    required this.tabs,
-    required this.selectedIndex,
-    required this.bottomNavIndex,
-    required this.onHomeTabSelected,
-    required this.collapsed,
-    required this.calendarAvailable,
-    required this.meetingsActive,
-    required this.onMeetingsSelected,
-    required this.calendarActive,
-    required this.profileActive,
-    required this.onBottomNavSelected,
-    required this.onCollapsedChanged,
-    required this.badgeCounts,
+class _HomeRailLayout extends InheritedWidget {
+  const _HomeRailLayout({
+    required this.metrics,
+    required this.maxWidth,
+    required this.showsStatus,
+    required this.drawerKey,
+    required super.child,
   });
 
-  final List<HomeTabEntry> tabs;
-  final int selectedIndex;
-  final ValueListenable<int> bottomNavIndex;
-  final ValueChanged<int> onHomeTabSelected;
-  final bool collapsed;
-  final bool calendarAvailable;
-  final bool meetingsActive;
-  final VoidCallback onMeetingsSelected;
-  final bool calendarActive;
-  final bool profileActive;
-  final ValueChanged<int> onBottomNavSelected;
-  final ValueChanged<bool> onCollapsedChanged;
-  final Map<HomeTab, int> badgeCounts;
+  final AxiRailMetrics? metrics;
+  final double maxWidth;
+  final bool showsStatus;
+  final GlobalKey<DrawerControllerState>? drawerKey;
 
-  void _openCalendar(BuildContext context) {
-    assert(
-      bottomNavIndex.value >= 0 &&
-          bottomNavIndex.value < HomeDestination.settings.index,
-      'Invalid home destination',
+  void closeDrawer() => drawerKey?.currentState?.close();
+
+  factory _HomeRailLayout.resolve({
+    required BuildContext context,
+    required _HomeNavigationRail? rail,
+    required Widget child,
+  }) {
+    final desktop = EnvScope.of(context).isDesktopPlatform;
+    final metrics = rail == null
+        ? null
+        : AxiRailMetrics.measure(
+            context,
+            [
+              for (final tab in rail.tabs) tab.label,
+              if (rail.calendarAvailable) ...[
+                context.l10n.homeRailCalendar,
+                context.l10n.meetingsTitle,
+              ],
+            ],
+            headerTrailingWidth: desktop
+                ? ConnectionStatusIndicators.maxIconsWidth(context)
+                : null,
+          );
+    final maxWidth = rail == null
+        ? 0.0
+        : MediaQuery.sizeOf(context).width -
+              _minimumListWidth(
+                context,
+                rail.calendarActive || rail.meetingsActive || rail.profileActive
+                    ? null
+                    : rail.tabs[rail.selectedIndex],
+              ) -
+              context.sizing.desktopSecondaryPaneMinWidth;
+    final body = Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ?rail,
+        Expanded(child: child),
+      ],
     );
-    final currentIndex = bottomNavIndex.value;
-    final targetIndex = currentIndex == HomeDestination.sidebar.index
-        ? HomeDestination.sidebar.index
-        : HomeDestination.grid.index;
-    if (calendarAvailable) {
-      final bucket = targetIndex == HomeDestination.sidebar.index
-          ? CalendarAlertBadgeBucket.unscheduled
-          : CalendarAlertBadgeBucket.scheduled;
-      context.read<CalendarBloc>().add(
-        CalendarEvent.alertBadgesAcknowledged(
-          bucket: bucket,
-          now: DateTime.now(),
-        ),
-      );
-    }
-    onBottomNavSelected(targetIndex);
+    final drawerKey =
+        desktop && metrics != null && metrics.expandedWidth > maxWidth
+        ? GlobalObjectKey<DrawerControllerState>(context)
+        : null;
+    return _HomeRailLayout(
+      metrics: metrics,
+      maxWidth: maxWidth,
+      drawerKey: drawerKey,
+      showsStatus:
+          desktop && rail != null && !rail.collapsed && drawerKey == null,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          body,
+          if (drawerKey != null && metrics != null)
+            CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.escape): () =>
+                    drawerKey.currentState?.close(),
+              },
+              child: DrawerController(
+                key: drawerKey,
+                alignment: DrawerAlignment.start,
+                enableOpenDragGesture: false,
+                scrimColor:
+                    context.materialTheme.bottomSheetTheme.modalBarrierColor,
+                child: Drawer(
+                  width: metrics.expandedWidth,
+                  elevation: context.sizing.appBarElevation,
+                  backgroundColor: context.colorScheme.card,
+                  shape: const RoundedRectangleBorder(),
+                  child: rail,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
-  void _selectHomeTab(int index) {
-    if (tabs[index].id == HomeTab.drafts) {
-      onBottomNavSelected(HomeDestination.drafts.index);
-      return;
-    }
-    onHomeTabSelected(index);
-  }
+  static _HomeRailLayout? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_HomeRailLayout>();
 
   @override
-  Widget build(BuildContext context) {
-    return _HomeNavigationRail(
-      tabs: tabs,
-      selectedIndex: selectedIndex,
-      collapsed: collapsed,
-      onDestinationSelected: _selectHomeTab,
-      calendarAvailable: calendarAvailable,
-      meetingsActive: meetingsActive,
-      onMeetingsSelected: onMeetingsSelected,
-      calendarActive: calendarActive,
-      profileActive: profileActive,
-      onBottomNavSelected: onBottomNavSelected,
-      onCalendarSelected: () => _openCalendar(context),
-      onCollapsedChanged: onCollapsedChanged,
-      badgeCounts: badgeCounts,
-    );
-  }
+  bool updateShouldNotify(_HomeRailLayout oldWidget) =>
+      drawerKey != oldWidget.drawerKey ||
+      showsStatus != oldWidget.showsStatus ||
+      maxWidth != oldWidget.maxWidth ||
+      metrics?.expandedWidth != oldWidget.metrics?.expandedWidth ||
+      metrics?.compactWidth != oldWidget.metrics?.compactWidth ||
+      metrics?.countSize != oldWidget.metrics?.countSize;
 }
 
-double _minimumListWidth(BuildContext context, HomeTab? tab) {
+double _titleWidth(BuildContext context, HomeTabEntry tab) =>
+    TextPainter.computeWidth(
+      text: TextSpan(text: tab.label, style: context.pageTitleTextStyle),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+    ).ceilToDouble();
+
+double _minimumListWidth(
+  BuildContext context,
+  HomeTabEntry? tab, {
+  bool statusInHeader = false,
+}) {
   final sizing = context.sizing;
-  if (tab != HomeTab.chats && tab != HomeTab.contacts) {
+  if (tab == null) return sizing.desktopPrimaryPaneMinWidth;
+  final spacing = context.spacing;
+  if (EnvScope.of(context).isDesktopPlatform) {
+    final create = tab.fab != null || tab.id == HomeTab.folders;
+    final width =
+        spacing.m * 2 +
+        _titleWidth(context, tab) +
+        spacing.s +
+        (statusInHeader
+            ? ConnectionStatusIndicators.maxIconsWidth(context) + spacing.s
+            : 0) +
+        (tab.id == HomeTab.drafts
+            ? 0
+            : sizing.iconButtonTapTarget + spacing.xs) +
+        sizing.iconButtonTapTarget +
+        (create
+            ? spacing.s + _listActionWidth(context, tab.id, primaryOnly: true)
+            : 0);
+    return math.max(sizing.desktopPrimaryPaneMinWidth, width);
+  }
+  if (tab.id != HomeTab.chats && tab.id != HomeTab.contacts) {
     return sizing.desktopPrimaryPaneMinWidth;
   }
+  return math.max(
+    sizing.desktopPrimaryPaneMinWidth,
+    _listActionWidth(context, tab.id) + kFloatingActionButtonMargin * 2,
+  );
+}
+
+double _listActionWidth(
+  BuildContext context,
+  HomeTab tab, {
+  bool primaryOnly = false,
+}) {
+  final sizing = context.sizing;
   final l10n = context.l10n;
   final spacing = context.spacing;
   final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
@@ -99,7 +167,16 @@ double _minimumListWidth(BuildContext context, HomeTab? tab) {
       : IconTheme.of(context).size ?? sizing.menuItemIconSize;
   final List<String> labels;
   final double iconsWidth;
-  if (tab == HomeTab.contacts) {
+  if (primaryOnly) {
+    labels = [
+      switch (tab) {
+        HomeTab.contacts => l10n.rosterAddTitle,
+        HomeTab.folders => l10n.folderCreateTitle,
+        _ => l10n.draftCompose,
+      },
+    ];
+    iconsWidth = iconSize;
+  } else if (tab == HomeTab.contacts) {
     final order = context.select<ContactsCubit, ContactsSortOrder>(
       (cubit) => cubit.state.criteria.sort,
     );
@@ -109,6 +186,9 @@ double _minimumListWidth(BuildContext context, HomeTab? tab) {
       l10n.rosterAddTitle,
     ];
     iconsWidth = sizing.menuItemIconSize + iconSize * 2;
+  } else if (tab == HomeTab.folders) {
+    labels = [l10n.emailRecipientRules, l10n.folderCreateTitle];
+    iconsWidth = iconSize * 2;
   } else {
     final filterId = context.select<HomeBloc, SearchFilterId?>(
       (bloc) => bloc.state.stateFor(HomeTab.chats).filterId,
@@ -139,18 +219,13 @@ double _minimumListWidth(BuildContext context, HomeTab? tab) {
           locale: Localizations.maybeLocaleOf(context),
         ).ceilToDouble(),
   );
-  final rowWidth =
-      labelsWidth +
+  return labelsWidth +
       iconsWidth +
       labels.length *
           (size.padding(spacing).horizontal +
               edgeInset +
               (desktop ? spacing.xs : size.gap(spacing))) +
-      AxiButton.groupSpacing(context) * 2;
-  return math.max(
-    sizing.desktopPrimaryPaneMinWidth,
-    rowWidth + kFloatingActionButtonMargin * 2,
-  );
+      AxiButton.groupSpacing(context) * (tab == HomeTab.folders ? 1 : 2);
 }
 
 class HomeChatActions extends StatelessWidget {
@@ -182,17 +257,26 @@ class _AccessibilityFindActionRailItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final locate = context.read;
     final l10n = context.l10n;
+    final iconOnly = collapsed && EnvScope.of(context).isDesktopPlatform;
+    final icon = AxiRailIcon(LucideIcons.lifeBuoy, collapsed: collapsed);
     final button = AxiListButton(
       semanticLabel: l10n.accessibilityActionsLabel,
       padding: EdgeInsets.symmetric(
         horizontal: AxiNavigationRail.itemInset(context),
         vertical: context.spacing.s,
       ),
-      leading: AxiRailIcon(LucideIcons.lifeBuoy, collapsed: collapsed),
-      onPressed: () => locate<AccessibilityActionBloc>().add(
-        const AccessibilityMenuOpened(),
-      ),
-      child: collapsed ? const SizedBox.shrink() : Text(l10n.commonActions),
+      leading: iconOnly ? null : icon,
+      onPressed: () {
+        if (DrawerController.maybeOf(context) != null) {
+          _HomeRailLayout.maybeOf(context)!.closeDrawer();
+        }
+        locate<AccessibilityActionBloc>().add(const AccessibilityMenuOpened());
+      },
+      child: iconOnly
+          ? Center(heightFactor: 1, child: icon)
+          : collapsed
+          ? const SizedBox.shrink()
+          : Text(l10n.commonActions),
     );
     if (!collapsed) return button;
     final tooltip = actionsTooltip(context);
@@ -254,21 +338,34 @@ class _ProfileRailItem extends StatelessWidget {
     return BlocBuilder<ProfileCubit, ProfileState>(
       builder: (context, state) {
         final inset = AxiNavigationRail.itemInset(context);
+        final avatarOnly = collapsed && EnvScope.of(context).isDesktopPlatform;
+        final avatar = SelfAxiAvatar(size: sizing.buttonHeightSm);
         final button = AxiListButton(
           selected: selected,
           semanticLabel: label,
-          padding: EdgeInsetsDirectional.fromSTEB(
-            inset - spacing.xs,
-            spacing.s,
-            inset,
-            spacing.s,
-          ),
-          leading: SelfAxiAvatar(size: sizing.buttonHeightSm),
-          trailing: AxiRailIcon(LucideIcons.settings, collapsed: collapsed),
+          padding: avatarOnly
+              ? EdgeInsets.all(spacing.s)
+              : EdgeInsetsDirectional.fromSTEB(
+                  inset - spacing.xs,
+                  spacing.s,
+                  inset,
+                  spacing.s,
+                ),
+          leading: avatarOnly ? null : avatar,
+          trailing: avatarOnly
+              ? null
+              : AxiRailIcon(LucideIcons.settings, collapsed: collapsed),
           onPressed: onBottomNavSelected == null
               ? null
-              : () => onBottomNavSelected!(HomeDestination.settings.index),
-          child: collapsed
+              : () {
+                  if (DrawerController.maybeOf(context) != null) {
+                    _HomeRailLayout.maybeOf(context)!.closeDrawer();
+                  }
+                  onBottomNavSelected!(HomeDestination.settings.index);
+                },
+          child: avatarOnly
+              ? Center(heightFactor: 1, child: avatar)
+              : collapsed
               ? const SizedBox.shrink()
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -338,12 +435,10 @@ class _HomeNavigationRail extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final desktop = EnvScope.of(context).isDesktopPlatform;
-    final listWidth = _minimumListWidth(
-      context,
-      calendarActive || meetingsActive || profileActive
-          ? null
-          : tabs[selectedIndex].id,
-    );
+    final layout = _HomeRailLayout.maybeOf(context)!;
+    final drawer = layout.drawerKey;
+    final inDrawer =
+        drawer != null && DrawerController.maybeOf(context) != null;
     return AxiNowTicker(
       interval: calendarClockTickInterval,
       builder: (context, nowListenable) {
@@ -400,7 +495,6 @@ class _HomeNavigationRail extends StatelessWidget {
                   effectiveSelectedIndex < destinations.length,
               'effectiveSelectedIndex must be within destination bounds',
             );
-            final sizing = context.sizing;
             return SafeArea(
               left: false,
               right: false,
@@ -408,23 +502,30 @@ class _HomeNavigationRail extends StatelessWidget {
                 destinations: destinations,
                 selectedIndex: effectiveSelectedIndex,
                 showSelection: !profileActive,
-                collapsed: collapsed,
-                onToggleCollapse: onCollapsedChanged == null
-                    ? null
-                    : () => onCollapsedChanged!(!collapsed),
+                collapsed: drawer == null ? collapsed : !inDrawer,
+                onToggleCollapse: switch (drawer) {
+                  null when onCollapsedChanged == null => null,
+                  null => () => onCollapsedChanged!(!collapsed),
+                  _ when inDrawer => layout.closeDrawer,
+                  _ => () => drawer.currentState?.open(),
+                },
                 toggleExpandedTooltip: l10n.homeRailHideMenu,
                 toggleCollapsedTooltip: l10n.homeRailShowMenu,
                 backgroundColor: context.colorScheme.card,
-                maxExpandedWidth:
-                    MediaQuery.sizeOf(context).width -
-                    listWidth -
-                    sizing.desktopSecondaryPaneMinWidth,
+                metrics: layout.metrics,
+                maxExpandedWidth: drawer == null
+                    ? layout.maxWidth
+                    : double.infinity,
+                headerTrailing: layout.showsStatus
+                    ? const _TransportStatusChips(showLabels: false)
+                    : null,
                 footerBuilder: (_, compact) => _HomeNavigationRailFooter(
                   collapsed: compact,
                   profileActive: profileActive,
                   onBottomNavSelected: onBottomNavSelected,
                 ),
                 onDestinationSelected: (index) {
+                  if (inDrawer) layout.closeDrawer();
                   final calendarIndex = _calendarDestinationIndex();
                   if (calendarIndex != null && index == calendarIndex) {
                     onCalendarSelected();

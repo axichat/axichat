@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_haptics.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/common/ui/axi_motion.dart';
@@ -102,6 +103,11 @@ class _AxiPlainHeaderButtonState extends State<AxiPlainHeaderButton> {
     final Color resolvedBackground = _pressed
         ? pressedBackground
         : (_hovered ? hoverBackground : baseBackground);
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
+    final shape = RoundedSuperellipseBorder(
+      borderRadius: BorderRadius.circular(context.radii.buttonSm),
+    );
+    final ring = context.borderSide.copyWith(color: context.colorScheme.ring);
 
     return AxiButtonInteraction(
       enabled: enabled,
@@ -116,14 +122,14 @@ class _AxiPlainHeaderButtonState extends State<AxiPlainHeaderButton> {
       child: AnimatedContainer(
         duration: baseAnimationDuration,
         curve: Curves.easeInOutCubic,
-        color: resolvedBackground,
-        foregroundDecoration: _focused
-            ? BoxDecoration(
-                border: Border.fromBorderSide(
-                  context.borderSide.copyWith(color: context.colorScheme.ring),
-                ),
-              )
-            : null,
+        decoration: desktop
+            ? ShapeDecoration(color: resolvedBackground, shape: shape)
+            : BoxDecoration(color: resolvedBackground),
+        foregroundDecoration: !_focused
+            ? null
+            : desktop
+            ? ShapeDecoration(shape: shape.copyWith(side: ring))
+            : BoxDecoration(border: Border.fromBorderSide(ring)),
         child: ShadGestureDetector(
           supportedDevices: enabled ? null : const {},
           excludeFromSemantics: true,

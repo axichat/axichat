@@ -345,21 +345,16 @@ class _ChatTileSlot extends StatelessWidget {
         null;
     final spacing = context.spacing;
     final textScaler = MediaQuery.textScalerOf(context);
-    final env = EnvScope.of(context);
     final badgeInset = textScaler.scale(spacing.xs) / 2;
-    return ListItemPadding(
-      padding: env.isDesktopPlatform
-          ? EdgeInsets.symmetric(
-              horizontal: spacing.s,
-              vertical: textScaler.scale(spacing.s),
-            )
-          : EdgeInsets.fromLTRB(
-              spacing.s,
-              badgeInset,
-              spacing.s,
-              textScaler.scale(spacing.s) - badgeInset,
-            ),
-      child: ChatListTile(
+    return AxiMessageListItem(
+      mobilePadding: EdgeInsets.fromLTRB(
+        spacing.s,
+        badgeInset,
+        spacing.s,
+        textScaler.scale(spacing.s) - badgeInset,
+      ),
+      builder: (inlineActions) => ChatListTile(
+        inlineActions: inlineActions,
         item: chat,
         contactsByRosterKey: contactsByRosterKey,
         archivedContext: archivedContext,
@@ -632,32 +627,26 @@ class ChatReviewTile extends StatelessWidget {
       ),
       _ => null,
     };
+    final transport = Icon(
+      icon,
+      size: context.sizing.menuItemIconSize,
+      color: context.colorScheme.mutedForeground,
+    );
     final heading = Row(
       children: [
-        Icon(
-          icon,
-          size: context.sizing.menuItemIconSize,
-          color: context.colorScheme.mutedForeground,
-        ),
-        SizedBox(width: desktop ? spacing.s : spacing.xs),
-        Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AxiTooltip(
-                builder: (_) => Text(title),
-                child: Text(
-                  title,
-                  maxLines: desktop ? 1 : 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: unreadCount > 0
-                      ? context.textTheme.chatTitleUnread
-                      : context.textTheme.chatTitle,
-                ),
-              ),
-              if (desktop) ?peerAddress,
-            ],
+        if (!desktop) ...[transport, SizedBox(width: spacing.xs)],
+        Flexible(
+          fit: desktop ? FlexFit.loose : FlexFit.tight,
+          child: AxiTooltip(
+            builder: (_) => Text(title),
+            child: Text(
+              title,
+              maxLines: desktop ? 1 : 2,
+              overflow: TextOverflow.ellipsis,
+              style: unreadCount > 0
+                  ? context.textTheme.chatTitleUnread
+                  : context.textTheme.chatTitle,
+            ),
           ),
         ),
         if (unreadCount > 0) ...[
@@ -675,16 +664,19 @@ class ChatReviewTile extends StatelessWidget {
         focusNode: focusNode,
         selected: selected,
         onTap: onOpen,
+        leading: desktop ? transport : null,
+        horizontalTitleGap: desktop ? spacing.s : null,
         contentPadding: EdgeInsets.all(spacing.s),
         minVerticalPadding: spacing.xs,
         titleWidget: AxiListSummary(
           stackedSpacing: spacing.xs,
-          titleWidth:
-              context.sizing.desktopPrimaryPaneMinWidth +
-              context.sizing.menuItemIconSize +
-              context.sizing.countBadgeMinHeight +
-              spacing.s * 2,
-          title: desktop || peerAddress == null
+          titleWidth: desktop
+              ? null
+              : context.sizing.desktopPrimaryPaneMinWidth +
+                    context.sizing.menuItemIconSize +
+                    context.sizing.countBadgeMinHeight +
+                    spacing.s * 2,
+          title: peerAddress == null
               ? heading
               : Column(
                   mainAxisSize: MainAxisSize.min,
@@ -708,6 +700,7 @@ class ChatReviewTile extends StatelessWidget {
                 )
               : null,
           metadata: AxiAdaptiveRow(
+            mainAxisSize: desktop ? MainAxisSize.min : MainAxisSize.max,
             leading: switch ((sourceLabel, account)) {
               (final source?, final address?) => Text(
                 '$source · $address',
@@ -776,6 +769,7 @@ class ChatListTile extends StatefulWidget {
     required this.isSelected,
     required this.isOpen,
     required this.selfIdentity,
+    this.inlineActions = false,
     this.contactsByRosterKey =
         const <(String?, String), ContactDirectoryEntry>{},
     this.archivedContext = false,
@@ -792,6 +786,7 @@ class ChatListTile extends StatefulWidget {
   final bool selectionActive;
   final bool isSelected;
   final bool isOpen;
+  final bool inlineActions;
   final SelfAvatar selfIdentity;
   final bool archivedContext;
   final bool spamContext;
@@ -1088,6 +1083,9 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView>
     final insetShift = !desktop && _displayedItems.isNotEmpty
         ? MediaQuery.textScalerOf(context).scale(spacing.xs) / 2
         : 0.0;
+    final trailingInset = desktop
+        ? spacing.m
+        : context.sizing.buttonHeightRegular + spacing.m * 2;
     final scrollbarInset = spacing.xxs;
     final scrollbarThickness = spacing.xs;
     final slivers = <Widget>[
@@ -1155,18 +1153,13 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView>
           ],
         ),
       ),
-      SliverToBoxAdapter(
-        child: SizedBox(
-          height:
-              context.sizing.buttonHeightRegular + spacing.m * 2 - insetShift,
-        ),
-      ),
+      SliverToBoxAdapter(child: SizedBox(height: trailingInset - insetShift)),
     ];
     return AxiPaginationBoundary(
       controller: _scrollController,
       itemCount: widget.sourceCount ?? widget.items.length,
       onLoadMore: widget.onNearEnd,
-      trailingInset: context.sizing.buttonHeightRegular + spacing.m * 2,
+      trailingInset: trailingInset,
       child: Listener(
         onPointerDown: (_) => _collectionController.cancelPendingReveal(),
         onPointerSignal: (_) => _collectionController.cancelPendingReveal(),
@@ -1349,7 +1342,7 @@ class _ChatListTileState extends State<ChatListTile>
         ? null
         : context.compactTimestamp(timestamp, now: now);
     final timestampCutoutSideGap = spacing.xs;
-    final timestampSize = timestampLabel == null
+    final timestampSize = timestampLabel == null || widget.inlineActions
         ? null
         : _resolveTimestampSize(context, timestampLabel, timestampStyle);
     final timestampCutoutDepth = timestampSize == null
@@ -1408,16 +1401,20 @@ class _ChatListTileState extends State<ChatListTile>
     final badgeWidth = desktop && unreadBadgeMetrics != null
         ? unreadBadgeMetrics.size.width + scaled(cutoutGap * 2)
         : 0.0;
-    final tilePadding = EdgeInsetsDirectional.only(
-      start: scaled(spacing.s),
-      end:
-          scaled((showUnreadBadge ? spacing.m : spacing.s) + iconCutoutDepth) +
-          badgeWidth,
-      top: verticalInset,
-      bottom: desktop
-          ? timestampCutoutDepth * textScaler.scale(1)
-          : verticalInset,
-    );
+    final tilePadding = widget.inlineActions
+        ? EdgeInsets.symmetric(horizontal: spacing.s, vertical: spacing.xs)
+        : EdgeInsetsDirectional.only(
+            start: scaled(spacing.s),
+            end:
+                scaled(
+                  (showUnreadBadge ? spacing.m : spacing.s) + iconCutoutDepth,
+                ) +
+                badgeWidth,
+            top: verticalInset,
+            bottom: desktop
+                ? timestampCutoutDepth * textScaler.scale(1)
+                : verticalInset,
+          );
     final tileAction = selectionActive
         ? _ChatSelectionCutoutButton(
             backgroundColor: selectedBackground,
@@ -1429,6 +1426,7 @@ class _ChatListTileState extends State<ChatListTile>
         : FocusTraversalOrder(
             order: const NumericFocusOrder(0),
             child: _ChatActionsToggle(
+              inline: widget.inlineActions,
               buttonSize: iconButtonSize,
               focusNode: _actionsToggleFocusNode,
               backgroundColor: selectedBackground,
@@ -1438,29 +1436,45 @@ class _ChatListTileState extends State<ChatListTile>
               onPressed: _toggleActions,
             ),
           );
-    final heading = AccountTileHeading(
-      accountJid: _linkedAccountJid,
-      title: AxiTooltip(
-        triggerMode: TooltipTriggerMode.manual,
-        builder: (context) => Text(displayName),
-        child: isEmailChatRow && !desktop
-            ? _EmailChatTitle(chat: item, title: displayName)
-            : item.type == ChatType.groupChat
-            ? _GroupChatTitle(title: displayName, favorited: item.favorited)
-            : item.isAxiImServerAnnouncementThread
-            ? _VerifiedChatTitle(title: displayName, favorited: item.favorited)
-            : _ChatTitleText(
-                title: displayName,
-                favorited: item.favorited,
-                style: (showUnreadBadge
-                    ? context.textTheme.chatTitleUnread
-                    : context.textTheme.chatTitle),
-              ),
-      ),
+    final heading = AxiTooltip(
+      triggerMode: TooltipTriggerMode.manual,
+      builder: (context) => Text(displayName),
+      child: isEmailChatRow && !desktop
+          ? _EmailChatTitle(chat: item, title: displayName)
+          : item.type == ChatType.groupChat
+          ? _GroupChatTitle(title: displayName, favorited: item.favorited)
+          : item.isAxiImServerAnnouncementThread
+          ? _VerifiedChatTitle(title: displayName, favorited: item.favorited)
+          : _ChatTitleText(
+              title: displayName,
+              favorited: item.favorited,
+              style: (showUnreadBadge
+                  ? context.textTheme.chatTitleUnread
+                  : context.textTheme.chatTitle),
+            ),
     );
     final preview = subtitlePreview == null
         ? null
         : _ChatSubtitlePreview(preview: subtitlePreview);
+    final badge = unreadBadgeMetrics == null
+        ? null
+        : _UnreadBadge(
+            count: unreadCount,
+            highlight: showUnreadBadge,
+            metrics: unreadBadgeMetrics,
+          );
+    final title = AccountTileHeading(
+      accountJid: _linkedAccountJid,
+      title: widget.inlineActions && badge != null
+          ? Row(
+              spacing: spacing.s,
+              children: [
+                Flexible(child: heading),
+                badge,
+              ],
+            )
+          : heading,
+    );
     final tile = AxiListTile(
       key: Key(item.chatId),
       focusNode: _focusNode,
@@ -1509,52 +1523,63 @@ class _ChatListTileState extends State<ChatListTile>
               size: leadingAvatarSize,
             ),
       titleWidget: desktop
-          ? AxiListSummary(title: heading, subtitle: preview)
-          : heading,
+          ? AxiListSummary(title: title, subtitle: preview)
+          : title,
       subtitleWidget: desktop ? null : preview,
-      actions: widget.isBlocked ? const [_BlockedChatTileIndicator()] : null,
+      actions: [
+        if (widget.isBlocked) const _BlockedChatTileIndicator(),
+        if (widget.inlineActions) ...[
+          if (timestampLabel != null) ...[
+            Text(timestampLabel, style: timestampStyle),
+            SizedBox(width: spacing.s),
+          ],
+          tileAction,
+        ],
+      ],
     );
 
     final iconCutoutThickness = iconCutoutDepth * 2;
     final iconCutoutRadius = context.radii.squircle;
-    final cutouts = <CutoutSpec>[
-      if (unreadBadgeMetrics != null)
-        CutoutSpec(
-          edge: CutoutEdge.top,
-          alignment: desktop ? Alignment.topRight : const Alignment(0.8, -1),
-          minimumRightClearance: iconCutoutDepth + spacing.s,
-          depth: unreadBadgeMetrics.size.height / textScaler.scale(1),
-          thickness:
-              unreadBadgeMetrics.size.width / textScaler.scale(1) +
-              (spacing.xxs * 2),
-          interiorClearance: spacing.xs / 2,
-          cornerRadius: context.radii.squircle,
-          child: _UnreadBadge(
-            count: unreadCount,
-            highlight: showUnreadBadge,
-            metrics: unreadBadgeMetrics,
-          ),
-        ),
-      CutoutSpec(
-        edge: CutoutEdge.right,
-        alignment: const Alignment(1, 0),
-        depth: iconCutoutDepth,
-        thickness: iconCutoutThickness,
-        cornerRadius: iconCutoutRadius,
-        child: tileAction,
-      ),
-      if (timestampLabel != null)
-        CutoutSpec(
-          edge: CutoutEdge.bottom,
-          alignment: const Alignment(0.52, 1),
-          minimumRightClearance: desktop ? iconCutoutDepth + spacing.xs : null,
-          depth: timestampCutoutDepth,
-          thickness: timestampThickness,
-          interiorClearance: 0,
-          cornerRadius: context.radii.container - spacing.xxs,
-          child: Text(timestampLabel, style: timestampStyle),
-        ),
-    ];
+    final cutouts = widget.inlineActions
+        ? const <CutoutSpec>[]
+        : <CutoutSpec>[
+            if (unreadBadgeMetrics != null && badge != null)
+              CutoutSpec(
+                edge: CutoutEdge.top,
+                alignment: desktop
+                    ? Alignment.topRight
+                    : const Alignment(0.8, -1),
+                minimumRightClearance: iconCutoutDepth + spacing.s,
+                depth: unreadBadgeMetrics.size.height / textScaler.scale(1),
+                thickness:
+                    unreadBadgeMetrics.size.width / textScaler.scale(1) +
+                    (spacing.xxs * 2),
+                interiorClearance: spacing.xs / 2,
+                cornerRadius: context.radii.squircle,
+                child: badge,
+              ),
+            CutoutSpec(
+              edge: CutoutEdge.right,
+              alignment: const Alignment(1, 0),
+              depth: iconCutoutDepth,
+              thickness: iconCutoutThickness,
+              cornerRadius: iconCutoutRadius,
+              child: tileAction,
+            ),
+            if (timestampLabel != null)
+              CutoutSpec(
+                edge: CutoutEdge.bottom,
+                alignment: const Alignment(0.52, 1),
+                minimumRightClearance: desktop
+                    ? iconCutoutDepth + spacing.xs
+                    : null,
+                depth: timestampCutoutDepth,
+                thickness: timestampThickness,
+                interiorClearance: 0,
+                cornerRadius: context.radii.container - spacing.xxs,
+                child: Text(timestampLabel, style: timestampStyle),
+              ),
+          ];
 
     final content = LayoutBuilder(
       builder: (context, constraints) {
@@ -2285,6 +2310,7 @@ class _UnreadBadge extends StatelessWidget {
 
 class _ChatActionsToggle extends StatelessWidget {
   const _ChatActionsToggle({
+    required this.inline,
     required this.buttonSize,
     required this.focusNode,
     required this.backgroundColor,
@@ -2294,6 +2320,7 @@ class _ChatActionsToggle extends StatelessWidget {
     required this.onPressed,
   });
 
+  final bool inline;
   final double buttonSize;
   final FocusNode focusNode;
   final Color backgroundColor;
@@ -2312,7 +2339,10 @@ class _ChatActionsToggle extends StatelessWidget {
         : context.l10n.chatsShowActions;
     return Semantics(
       expanded: expanded,
-      child: AxiIconButton(
+      child: AxiIconButton.raw(
+        variant: inline
+            ? AxiIconButtonVariant.ghost
+            : AxiIconButtonVariant.primary,
         focusNode: focusNode,
         iconData: expanded ? LucideIcons.x : LucideIcons.ellipsisVertical,
         tooltip: tooltip,
@@ -2323,11 +2353,10 @@ class _ChatActionsToggle extends StatelessWidget {
         buttonSize: buttonSize,
         tapTargetSize: desktop ? sizing.iconButtonTapTarget : buttonSize,
         color: colors.mutedForeground,
-        backgroundColor: backgroundColor,
+        backgroundColor: inline ? null : backgroundColor,
         pressedBackgroundColor: desktop ? null : backgroundColor,
-        borderColor: borderColor,
-        borderWidth: context.borderSide.width,
-        cornerRadius: context.radii.squircle,
+        borderColor: inline ? null : borderColor,
+        borderWidth: inline ? null : context.borderSide.width,
       ),
     );
   }

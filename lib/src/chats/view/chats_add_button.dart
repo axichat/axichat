@@ -31,28 +31,30 @@ class ChatsAddButton extends StatelessWidget {
       tooltip: l10n.chatsCreateGroupChatTooltip,
       semanticLabel: l10n.chatsCreateGroupChatTooltip,
       leading: Icon(LucideIcons.users, size: context.sizing.iconButtonIconSize),
-      onPressed: () {
-        final colors = context.colorScheme;
-        final xmppService = context.read<XmppService>();
-        final dialog = MultiBlocProvider(
-          providers: [
-            BlocProvider.value(value: context.read<ChatsCubit>()),
-            BlocProvider.value(value: context.read<ProfileCubit>()),
-            BlocProvider<AvatarEditorCubit>(
-              create: (context) => AvatarEditorCubit(
-                xmppService: xmppService,
-                templates: buildDefaultAvatarTemplates(),
-              )..initializeCarousel(colors),
-            ),
-          ],
-          child: const _ChatRoomCreateDialog(),
-        );
-        showFadeScaleDialog<void>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => dialog,
-        );
-      },
+      onPressed: () => showDialog(context),
+    );
+  }
+
+  static void showDialog(BuildContext context) {
+    final colors = context.colorScheme;
+    final xmppService = context.read<XmppService>();
+    final dialog = MultiBlocProvider(
+      providers: [
+        BlocProvider.value(value: context.read<ChatsCubit>()),
+        BlocProvider.value(value: context.read<ProfileCubit>()),
+        BlocProvider<AvatarEditorCubit>(
+          create: (context) => AvatarEditorCubit(
+            xmppService: xmppService,
+            templates: buildDefaultAvatarTemplates(),
+          )..initializeCarousel(colors),
+        ),
+      ],
+      child: const _ChatRoomCreateDialog(),
+    );
+    showFadeScaleDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => dialog,
     );
   }
 }

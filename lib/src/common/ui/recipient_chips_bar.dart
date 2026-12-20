@@ -10,6 +10,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/address_autocomplete.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/email_validation.dart';
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -1977,6 +1978,8 @@ class _RecipientDeliverySelector extends StatelessWidget {
         .where(modes.contains)
         .toList(growable: false);
     final selectMode = onChanged;
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
+    final segmentInset = desktop ? spacing.s : spacing.xs;
     final painter = TextPainter(
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
@@ -1993,7 +1996,7 @@ class _RecipientDeliverySelector extends StatelessWidget {
             : style,
       );
       painter.layout();
-      segmentWidth = math.max(segmentWidth, painter.width + spacing.xs * 2);
+      segmentWidth = math.max(segmentWidth, painter.width + segmentInset * 2);
       trackHeight = math.max(trackHeight, painter.height + spacing.xxs * 2);
     }
     painter.dispose();
@@ -2036,7 +2039,9 @@ class _RecipientDeliverySelector extends StatelessWidget {
                         decoration: ShapeDecoration(
                           color: colors.muted,
                           shape: RoundedSuperellipseBorder(
-                            borderRadius: context.radius,
+                            borderRadius: desktop
+                                ? BorderRadius.circular(context.radii.button)
+                                : context.radius,
                             side: context.borderSide,
                           ),
                         ),
@@ -2062,7 +2067,11 @@ class _RecipientDeliverySelector extends StatelessWidget {
                                       decoration: ShapeDecoration(
                                         color: colors.card,
                                         shape: RoundedSuperellipseBorder(
-                                          borderRadius: context.radius,
+                                          borderRadius: desktop
+                                              ? BorderRadius.circular(
+                                                  context.radii.buttonSm,
+                                                )
+                                              : context.radius,
                                           side: context.borderSide,
                                         ),
                                       ),
@@ -2091,7 +2100,9 @@ class _RecipientDeliverySelector extends StatelessWidget {
                         AxiButton.ghost(
                           width: segmentWidth,
                           size: AxiButtonSize.sm,
-                          padding: EdgeInsets.symmetric(horizontal: spacing.xs),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: segmentInset,
+                          ),
                           minTapTargetHeight: hitHeight,
                           selected: mode == selected,
                           onPressed: selectMode == null
@@ -2491,7 +2502,7 @@ class _RecipientChipDeleteButton extends StatelessWidget {
       iconSize: sizing.iconButtonIconSize - spacing.xxs,
       buttonSize: iconButtonExtent,
       tapTargetSize: iconButtonExtent,
-      cornerRadius: context.radii.squircleSm,
+      cornerRadius: context.radii.buttonSm,
       color: color,
       backgroundColor: Colors.transparent,
       borderColor: Colors.transparent,
@@ -2590,7 +2601,7 @@ class _SquircleChipButtonState extends State<_SquircleChipButton> {
         ? pressedBackground
         : (emphasized ? hoverBackground : widget.backgroundColor);
     final RoundedSuperellipseBorder shape = RoundedSuperellipseBorder(
-      borderRadius: BorderRadius.circular(context.radii.squircle),
+      borderRadius: BorderRadius.circular(context.radii.button),
       side: _focused
           ? context.borderSide.copyWith(
               color: AppTheme.focusIndicatorColor(
@@ -3082,7 +3093,10 @@ final class _RecipientAutocompleteOverlayState
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final hintColor = colors.mutedForeground.withValues(alpha: 0.8);
-    final textStyle = context.textTheme.p;
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
+    final textStyle = desktop
+        ? context.textTheme.fieldInput
+        : context.textTheme.p;
     final hintText = widget.inputHint ?? context.l10n.recipientsAddHint;
     final Widget child = OverlayPortal.overlayChildLayoutBuilder(
       controller: _portalController,
@@ -3214,7 +3228,9 @@ final class _RecipientAutocompleteOverlayState
                       color: widget.backgroundColor,
                       shape: RoundedSuperellipseBorder(
                         borderRadius: BorderRadius.circular(
-                          context.radii.squircle,
+                          desktop
+                              ? context.radii.button
+                              : context.radii.squircle,
                         ),
                       ),
                     ),
@@ -3223,6 +3239,9 @@ final class _RecipientAutocompleteOverlayState
                         horizontal: widget.fieldInnerPadding,
                       ),
                       child: AxiTextField(
+                        minimumTapHeight: desktop
+                            ? context.sizing.compactControlSize
+                            : null,
                         autofocus: widget.autofocus,
                         readOnly: !widget.editingEnabled,
                         groupId: widget.tapRegionGroup,

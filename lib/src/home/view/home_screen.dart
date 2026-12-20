@@ -723,7 +723,6 @@ class _FoldersActions extends StatelessWidget {
                   EnvScope.of(context).navPlacement != NavPlacement.rail)) {
             return const SizedBox.shrink();
           }
-          final l10n = context.l10n;
           final spacing = context.spacing;
           return Padding(
             padding: EdgeInsets.fromLTRB(
@@ -735,30 +734,50 @@ class _FoldersActions extends StatelessWidget {
             child: Align(
               alignment: AlignmentDirectional.centerEnd,
               heightFactor: 1,
-              child: Wrap(
-                alignment: WrapAlignment.end,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: AxiButton.groupSpacing(context),
-                runSpacing: spacing.s,
-                children: [
-                  AxiFab(
-                    text: l10n.emailRecipientRules,
-                    iconData: LucideIcons.listFilter,
-                    variant: AxiButtonVariant.secondary,
-                    onPressed: () =>
-                        unawaited(showRecipientFolderRules(context)),
-                  ),
-                  AxiFab(
-                    text: l10n.folderCreateTitle,
-                    iconData: LucideIcons.folderPlus,
-                    onPressed: () => unawaited(showFolderCreateDialog(context)),
-                  ),
-                ],
-              ),
+              child: const _FolderButtons(),
             ),
           );
         },
       ),
+    );
+  }
+}
+
+class _FolderButtons extends StatelessWidget {
+  const _FolderButtons({this.showRules = true});
+
+  final bool showRules;
+
+  static AxiMenuAction rulesAction(BuildContext context) => AxiMenuAction(
+    key: 'folder-rules',
+    label: context.l10n.emailRecipientRules,
+    icon: LucideIcons.listFilter,
+    onPressed: () => unawaited(showRecipientFolderRules(context)),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final create = AxiFab(
+      text: context.l10n.folderCreateTitle,
+      iconData: LucideIcons.folderPlus,
+      onPressed: () => unawaited(showFolderCreateDialog(context)),
+    );
+    if (!showRules) return create;
+    final rules = rulesAction(context);
+    return Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: AxiButton.groupSpacing(context),
+      runSpacing: context.spacing.s,
+      children: [
+        AxiFab(
+          text: rules.label,
+          iconData: LucideIcons.listFilter,
+          variant: AxiButtonVariant.secondary,
+          onPressed: rules.onPressed,
+        ),
+        create,
+      ],
     );
   }
 }
@@ -945,7 +964,6 @@ class _FolderListRow extends StatelessWidget {
         ? AxiCountBadge(
             key: ValueKey<String>('home-folders-badge-${folder.collectionId}'),
             count: badgeCount,
-            diameter: sizing.iconButtonIconSize,
           )
         : null;
     final button = AxiListButton(
@@ -1606,6 +1624,21 @@ class _HomeShellState extends State<HomeShell> {
     });
   }
 
+  void _openRailCalendar() {
+    final unscheduled = _bottomNavIndex.value == HomeDestination.sidebar.index;
+    context.read<CalendarBloc>().add(
+      CalendarEvent.alertBadgesAcknowledged(
+        bucket: unscheduled
+            ? CalendarAlertBadgeBucket.unscheduled
+            : CalendarAlertBadgeBucket.scheduled,
+        now: DateTime.now(),
+      ),
+    );
+    _onBottomNavSelected(
+      unscheduled ? HomeDestination.sidebar.index : HomeDestination.grid.index,
+    );
+  }
+
   void _onBottomNavSelected(int index) {
     assert(index >= 0 && index < HomeDestination.values.length);
     if (index < 0 || index >= HomeDestination.values.length) {
@@ -1703,6 +1736,10 @@ class _HomeShellState extends State<HomeShell> {
       ),
     ];
     final messagingTabs = tabs.where((tab) => tab.isMessagingTab).toList();
+    final railTabs = [
+      ...messagingTabs,
+      tabs.singleWhere((tab) => tab.id == HomeTab.drafts),
+    ];
     final initialTabFilters = <HomeTab, SearchFilterId?>{
       for (final entry in tabs)
         if (entry.searchFilters.isNotEmpty)
@@ -1716,8 +1753,8 @@ class _HomeShellState extends State<HomeShell> {
         initialFilters: initialTabFilters,
         child: HomeBadgeCoordinator(
           builder: (context, badgeCounts) {
-            final layout = ValueListenableBuilder<int>(
-              valueListenable: _bottomNavIndex,
+            final layout = ListenableBuilder(
+              listenable: Listenable.merge([_bottomNavIndex, _homeTabIndex]),
               child: _HomeShellTopFrame(
                 draftIds: _mobileMinimizedDraftIds,
                 showMinimizedDrafts:
@@ -1725,9 +1762,9 @@ class _HomeShellState extends State<HomeShell> {
                 onDismissDraft: _dismissMobileDraft,
                 child: widget.navigationShell,
               ),
-              builder: (context, homeBottomIndex, frame) {
+              builder: (context, frame) {
                 final selectedBottomIndex = _selectedBottomNavIndex(
-                  homeBottomIndex,
+                  _bottomNavIndex.value,
                 );
                 final activeTab = context.select<HomeBloc, HomeTab?>(
                   (bloc) => bloc.state.activeTab,
@@ -1745,88 +1782,81 @@ class _HomeShellState extends State<HomeShell> {
                     widget.navigationShell.currentIndex == _meetingsBranchIndex;
                 final hasBottomNavigation =
                     navPlacement == NavPlacement.bottom && !meetingsActive;
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (navPlacement == NavPlacement.rail)
-                      ValueListenableBuilder<int>(
-                        valueListenable: _homeTabIndex,
-                        builder: (context, selectedIndex, _) {
-                          return _HomeShellNavigationRail(
-                            meetingsActive: meetingsActive,
-                            profileActive:
-                                !meetingsActive &&
-                                selectedBottomIndex ==
-                                    HomeDestination.settings.index,
-                            calendarActive:
-                                !meetingsActive &&
-                                HomeDestination
-                                    .values[selectedBottomIndex]
-                                    .isCalendar,
-                            selectedIndex:
-                                selectedBottomIndex ==
-                                    HomeDestination.drafts.index
-                                ? messagingTabs.length
-                                : selectedIndex,
-                            onMeetingsSelected: () {
-                              _closeMeetingDetails();
-                              widget.navigationShell.goBranch(
-                                _meetingsBranchIndex,
+                final profileActive =
+                    !meetingsActive &&
+                    selectedBottomIndex == HomeDestination.settings.index;
+                final calendarActive =
+                    !meetingsActive &&
+                    HomeDestination.values[selectedBottomIndex].isCalendar;
+                final selectedIndex =
+                    selectedBottomIndex == HomeDestination.drafts.index
+                    ? messagingTabs.length
+                    : _homeTabIndex.value;
+                return _HomeRailLayout.resolve(
+                  context: context,
+                  rail: navPlacement == NavPlacement.rail
+                      ? _HomeNavigationRail(
+                          meetingsActive: meetingsActive,
+                          profileActive: profileActive,
+                          calendarActive: calendarActive,
+                          selectedIndex: selectedIndex,
+                          onMeetingsSelected: () {
+                            _closeMeetingDetails();
+                            widget.navigationShell.goBranch(
+                              _meetingsBranchIndex,
+                            );
+                          },
+                          tabs: railTabs,
+                          onDestinationSelected: (index) {
+                            if (railTabs[index].id == HomeTab.drafts) {
+                              _onBottomNavSelected(
+                                HomeDestination.drafts.index,
                               );
-                            },
-                            tabs: [
-                              ...messagingTabs,
-                              tabs.singleWhere(
-                                (tab) => tab.id == HomeTab.drafts,
-                              ),
-                            ],
-                            bottomNavIndex: _bottomNavIndex,
-                            onHomeTabSelected: (index) =>
-                                _selectMessagingTab(messagingTabs, index),
-                            calendarAvailable: calendarAvailable,
-                            collapsed: _railCollapsed,
-                            badgeCounts: badgeCounts.tabs,
-                            onBottomNavSelected: _onBottomNavSelected,
-                            onCollapsedChanged: (value) {
-                              setState(() {
-                                _railCollapsed = value;
-                              });
-                            },
-                          );
-                        },
-                      ),
-                    Expanded(
-                      child: CustomMultiChildLayout(
-                        delegate: _HomeShellLayoutDelegate(
-                          keyboardInset: keyboardInset,
-                        ),
-                        children: [
-                          LayoutId(
-                            id: _HomeShellSlot.content,
-                            child: MediaQuery.removePadding(
-                              context: context,
-                              removeBottom:
-                                  hasBottomNavigation &&
-                                  (!hideBottomBarForChat || keyboardInset > 0),
-                              child: frame!,
-                            ),
-                          ),
-                          if (hasBottomNavigation && !hideBottomBarForChat)
-                            LayoutId(
-                              id: _HomeShellSlot.bottomBar,
-                              child: _HomeShellBottomBar(
-                                calendarBottomDragSession:
-                                    _calendarBottomDragSession,
-                                homeBadgeCount: badgeCounts.home,
-                                selectedBottomIndex: selectedBottomIndex,
-                                onBottomNavSelected: _onBottomNavSelected,
-                                calendarAvailable: calendarAvailable,
-                              ),
-                            ),
-                        ],
-                      ),
+                              return;
+                            }
+                            _selectMessagingTab(messagingTabs, index);
+                          },
+                          onCalendarSelected: _openRailCalendar,
+                          calendarAvailable: calendarAvailable,
+                          collapsed: _railCollapsed,
+                          badgeCounts: badgeCounts.tabs,
+                          onBottomNavSelected: _onBottomNavSelected,
+                          onCollapsedChanged: (value) {
+                            setState(() {
+                              _railCollapsed = value;
+                            });
+                          },
+                        )
+                      : null,
+                  child: CustomMultiChildLayout(
+                    delegate: _HomeShellLayoutDelegate(
+                      keyboardInset: keyboardInset,
                     ),
-                  ],
+                    children: [
+                      LayoutId(
+                        id: _HomeShellSlot.content,
+                        child: MediaQuery.removePadding(
+                          context: context,
+                          removeBottom:
+                              hasBottomNavigation &&
+                              (!hideBottomBarForChat || keyboardInset > 0),
+                          child: frame!,
+                        ),
+                      ),
+                      if (hasBottomNavigation && !hideBottomBarForChat)
+                        LayoutId(
+                          id: _HomeShellSlot.bottomBar,
+                          child: _HomeShellBottomBar(
+                            calendarBottomDragSession:
+                                _calendarBottomDragSession,
+                            homeBadgeCount: badgeCounts.home,
+                            selectedBottomIndex: selectedBottomIndex,
+                            onBottomNavSelected: _onBottomNavSelected,
+                            calendarAvailable: calendarAvailable,
+                          ),
+                        ),
+                    ],
+                  ),
                 );
               },
             );
@@ -2646,7 +2676,12 @@ class _HomeContentState extends State<_HomeContent> {
     );
     final split = navPlacement == NavPlacement.rail;
     final primaryMinWidth = split
-        ? _minimumListWidth(context, destination)
+        ? _minimumListWidth(
+            context,
+            tabs.where((tab) => tab.id == destination).firstOrNull,
+            statusInHeader:
+                _HomeRailLayout.maybeOf(context)?.showsStatus != true,
+          )
         : null;
     final shell = _HomeShellScope.maybeOf(context);
     final detailChat = shell?.detailChat;
