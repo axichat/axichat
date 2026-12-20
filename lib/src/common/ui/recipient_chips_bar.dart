@@ -678,10 +678,12 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
               controller: entry.controller,
               focusNode: entry.focusNode,
               tapRegionGroup: _tapRegionGroup,
-              fieldOuterPadding: context.spacing.s,
-              fieldInnerPadding:
-                  recipientHeaderTextInset(context) - context.spacing.s,
-              backgroundColor: barBackground,
+              fieldPadding:
+                  chipsByTransport.containsKey(showGroups ? transport : null)
+                  ? EdgeInsets.zero
+                  : EdgeInsets.symmetric(
+                      horizontal: recipientHeaderTextInset(context),
+                    ),
               avatarPathsByJid: _avatarPathsByJid,
               selfIdentity: widget.selfIdentity,
               showSuggestionsWhenEmpty: widget.showSuggestionsWhenEmpty,
@@ -2790,9 +2792,7 @@ class _RecipientAutocompleteOverlay extends StatefulWidget {
     required this.controller,
     required this.focusNode,
     required this.tapRegionGroup,
-    required this.fieldOuterPadding,
-    required this.fieldInnerPadding,
-    required this.backgroundColor,
+    required this.fieldPadding,
     required this.avatarPathsByJid,
     required this.selfIdentity,
     required this.showSuggestionsWhenEmpty,
@@ -2811,9 +2811,7 @@ class _RecipientAutocompleteOverlay extends StatefulWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final Object tapRegionGroup;
-  final double fieldOuterPadding;
-  final double fieldInnerPadding;
-  final Color backgroundColor;
+  final EdgeInsets fieldPadding;
   final Map<String, String> avatarPathsByJid;
   final SelfAvatar selfIdentity;
   final bool showSuggestionsWhenEmpty;
@@ -3007,9 +3005,7 @@ final class _RecipientAutocompleteOverlayState
     final clearButtonWidth = inputText.isNotEmpty
         ? context.sizing.iconButtonSize
         : 0.0;
-    final horizontalPadding =
-        (widget.fieldOuterPadding + widget.fieldInnerPadding) * 2 +
-        clearButtonWidth;
+    final horizontalPadding = widget.fieldPadding.horizontal + clearButtonWidth;
     final minWidth =
         context.sizing.iconButtonTapTarget + horizontalPadding + spacing.xs;
     final maxWidth = math.max(
@@ -3168,80 +3164,63 @@ final class _RecipientAutocompleteOverlayState
                 minHeight: chipsBarHeight,
               ),
               child: Padding(
-                padding: .symmetric(horizontal: widget.fieldOuterPadding),
+                padding: widget.fieldPadding,
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: widget.backgroundColor,
-                      shape: RoundedSuperellipseBorder(
-                        borderRadius: BorderRadius.circular(
-                          desktop
-                              ? context.radii.button
-                              : context.radii.squircle,
-                        ),
-                      ),
-                    ),
-                    child: Padding(
-                      padding: .symmetric(horizontal: widget.fieldInnerPadding),
-                      child: AxiTextField(
-                        minimumTapHeight: context.sizing.iconButtonSize,
-                        autofocus: widget.autofocus,
-                        enabled: widget.editingEnabled,
-                        groupId: widget.tapRegionGroup,
-                        controller: widget.controller,
-                        focusNode: widget.focusNode,
-                        maxLines: 1,
-                        keyboardType: TextInputType.emailAddress,
+                  child: AxiTextField(
+                    minimumTapHeight: context.sizing.iconButtonSize,
+                    autofocus: widget.autofocus,
+                    enabled: widget.editingEnabled,
+                    groupId: widget.tapRegionGroup,
+                    controller: widget.controller,
+                    focusNode: widget.focusNode,
+                    maxLines: 1,
+                    keyboardType: TextInputType.emailAddress,
 
-                        autocorrect: false,
-                        autofillHints: const [AutofillHints.email],
-                        decoration: InputDecoration(
-                          suffixIcon: value.text.isNotEmpty
-                              ? AxiIconButton.ghost(
-                                  iconData: LucideIcons.x,
-                                  semanticLabel: context.l10n.commonClear,
-                                  tooltip: context.l10n.commonClear,
-                                  buttonSize:
-                                      context.sizing.inputSuffixButtonSize,
-                                  tapTargetSize: context.sizing.iconButtonSize,
-                                  iconSize: context.sizing.inputSuffixIconSize,
-                                  onPressed: widget.editingEnabled
-                                      ? () {
-                                          widget.controller.clear();
-                                          widget.focusNode.requestFocus();
-                                        }
-                                      : null,
-                                )
-                              : null,
-                          suffixIconConstraints: BoxConstraints(
-                            minWidth: context.sizing.iconButtonSize,
-                            minHeight: context.sizing.iconButtonSize,
-                          ),
-                          hintText: hintText,
-                          hintStyle: textStyle.copyWith(color: hintColor),
-                          isDense: true,
-                          visualDensity: VisualDensity.standard,
-                          filled: false,
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          errorBorder: InputBorder.none,
-                          focusedErrorBorder: InputBorder.none,
-                          contentPadding: .zero,
-                        ),
-                        style: textStyle,
-                        textInputAction: .go,
-                        onEditingComplete: () =>
-                            widget.focusNode.requestFocus(),
-                        onTap: _syncPortalVisibility,
-                        onTapOutside: _handleOutsideTap,
-                        textAlignVertical: TextAlignVertical.center,
-                        onSubmitted: (_) async {
-                          await widget.onSubmitted();
-                        },
+                    autocorrect: false,
+                    autofillHints: const [AutofillHints.email],
+                    decoration: InputDecoration(
+                      suffixIcon: value.text.isNotEmpty
+                          ? AxiIconButton.ghost(
+                              iconData: LucideIcons.x,
+                              semanticLabel: context.l10n.commonClear,
+                              tooltip: context.l10n.commonClear,
+                              buttonSize: context.sizing.inputSuffixButtonSize,
+                              tapTargetSize: context.sizing.iconButtonSize,
+                              iconSize: context.sizing.inputSuffixIconSize,
+                              onPressed: widget.editingEnabled
+                                  ? () {
+                                      widget.controller.clear();
+                                      widget.focusNode.requestFocus();
+                                    }
+                                  : null,
+                            )
+                          : null,
+                      suffixIconConstraints: BoxConstraints(
+                        minWidth: context.sizing.iconButtonSize,
+                        minHeight: context.sizing.iconButtonSize,
                       ),
+                      hintText: hintText,
+                      hintStyle: textStyle.copyWith(color: hintColor),
+                      isDense: true,
+                      visualDensity: VisualDensity.standard,
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      errorBorder: InputBorder.none,
+                      focusedErrorBorder: InputBorder.none,
+                      contentPadding: .zero,
                     ),
+                    style: textStyle,
+                    textInputAction: .go,
+                    onEditingComplete: () => widget.focusNode.requestFocus(),
+                    onTap: _syncPortalVisibility,
+                    onTapOutside: _handleOutsideTap,
+                    textAlignVertical: TextAlignVertical.center,
+                    onSubmitted: (_) async {
+                      await widget.onSubmitted();
+                    },
                   ),
                 ),
               ),

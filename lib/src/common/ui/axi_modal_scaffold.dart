@@ -362,7 +362,12 @@ class _AxiModalScrollableBody extends StatelessWidget {
     if (sections == null) {
       for (final child in children) {
         bodyItems.add(
-          AxiModalBodyItem(horizontalPadding: horizontalPadding, child: child),
+          child is AxiModalBodyItem
+              ? child
+              : AxiModalBodyItem(
+                  horizontalPadding: horizontalPadding,
+                  child: child,
+                ),
         );
       }
     } else {

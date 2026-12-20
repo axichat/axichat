@@ -363,29 +363,35 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
           style: context.textTheme.supporting,
         ),
         SizedBox(height: context.spacing.m),
-        _RuleAddressBar(
-          mailbox: _account,
-          bySender: true,
-          controller: _from,
-          addresses: _senders,
-          invalid: fromInvalid,
-          enabled: !busy,
-          onInputChanged: _updateInput,
-          onAdd: (value) =>
-              _add(_senders, RecipientRuleConditions.address(value)),
-          onRemove: (key) => _remove(_senders, key),
+        AxiSheetBodyItem(
+          horizontalPadding: .zero,
+          child: _RuleAddressBar(
+            mailbox: _account,
+            bySender: true,
+            controller: _from,
+            addresses: _senders,
+            invalid: fromInvalid,
+            enabled: !busy,
+            onInputChanged: _updateInput,
+            onAdd: (value) =>
+                _add(_senders, RecipientRuleConditions.address(value)),
+            onRemove: (key) => _remove(_senders, key),
+          ),
         ),
         SizedBox(height: context.spacing.m),
-        _RuleAddressBar(
-          mailbox: _account,
-          bySender: false,
-          controller: _recipient,
-          addresses: _recipients,
-          invalid: recipientInvalid,
-          enabled: !busy,
-          onInputChanged: _updateInput,
-          onAdd: (value) => _add(_recipients, _recipientAddress(value)),
-          onRemove: (key) => _remove(_recipients, key),
+        AxiSheetBodyItem(
+          horizontalPadding: .zero,
+          child: _RuleAddressBar(
+            mailbox: _account,
+            bySender: false,
+            controller: _recipient,
+            addresses: _recipients,
+            invalid: recipientInvalid,
+            enabled: !busy,
+            onInputChanged: _updateInput,
+            onAdd: (value) => _add(_recipients, _recipientAddress(value)),
+            onRemove: (key) => _remove(_recipients, key),
+          ),
         ),
         SizedBox(height: context.spacing.s),
         Text(
@@ -499,7 +505,6 @@ class _RuleAddressBar extends StatelessWidget {
           inputError: invalid ? l10n.externalEmailAccountInvalidAddress : null,
           editingEnabled: enabled,
           suggestionScope: RecipientSuggestionScope.emailRules,
-          horizontalPadding: context.spacing.s,
           deliveryMode: RecipientDeliveryMode.email,
           recipients: [
             for (final address in addresses)
