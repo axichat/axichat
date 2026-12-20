@@ -446,6 +446,7 @@ class _HomeFolderMessagesTabState extends State<_HomeFolderMessagesTab> {
     return BlocConsumer<HomeBloc, HomeState>(
       listener: _syncSearchState,
       builder: (context, searchState) => FolderMessagesList(
+        padTop: !EnvScope.of(context).usesMobileControls,
         showRecipientFilter: searchState.active,
         showRecipientFilterControl: false,
         recipientFilter: searchState
@@ -812,6 +813,7 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
       return const SizedBox.shrink();
     }
     final spacing = context.spacing;
+    final l10n = context.l10n;
     final folder = widget.folder;
     final env = EnvScope.of(context);
     final refreshing = context.select(
@@ -824,22 +826,62 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
           : HomeSearchSlot.foldersCollection,
       collapseLongEmails: _collapseLongEmails,
     );
-    final header = Row(
+    final title = Row(
+      mainAxisAlignment: env.usesMobileControls ? .center : .start,
+      spacing: spacing.s,
       children: [
-        Expanded(
-          child: _FolderListRow(
-            folder: folder,
-            badgeCount: widget.badgeCount,
-            isBack: true,
-            onPressed: () => Navigator.of(context).maybePop(),
+        Flexible(
+          child: Text(
+            folder.label(l10n),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: env.usesMobileControls
+                ? context.textTheme.sectionTitle
+                : context.textTheme.chatTitle,
           ),
         ),
-        SizedBox(width: spacing.s),
+        if (widget.badgeCount > 0)
+          AxiCountBadge(
+            key: ValueKey<String>('home-folders-badge-${folder.collectionId}'),
+            count: widget.badgeCount,
+          ),
+      ],
+    );
+    final ltr = Directionality.of(context) == TextDirection.ltr;
+    void back() => Navigator.of(context).maybePop();
+    final header = Row(
+      children: [
+        if (env.usesMobileControls) ...[
+          AxiIconButton.ghost(
+            iconData: ltr ? LucideIcons.arrowLeft : LucideIcons.arrowRight,
+            semanticLabel: l10n.commonBack,
+            tooltip: l10n.commonBack,
+            onPressed: back,
+          ),
+          Expanded(child: Semantics(header: true, child: title)),
+        ] else ...[
+          Expanded(
+            child: AxiListButton(
+              key: ValueKey<String>('home-folders-row-${folder.collectionId}'),
+              semanticLabel: l10n.commonLabeledValue(
+                l10n.commonBack,
+                folder.label(l10n),
+              ),
+              leading: Icon(
+                ltr ? LucideIcons.chevronLeft : LucideIcons.chevronRight,
+                size: context.sizing.menuItemIconSize,
+              ),
+              onPressed: back,
+              child: title,
+            ),
+          ),
+          SizedBox(width: spacing.s),
+        ],
         if (env.isDesktopPlatform)
           AxiIconButton.ghost(
             iconData: LucideIcons.refreshCw,
-            semanticLabel: context.l10n.commonRefresh,
-            tooltip: context.l10n.commonRefresh,
+            semanticLabel: l10n.commonRefresh,
+            tooltip: l10n.commonRefresh,
             loading: refreshing,
             onPressed: refreshing ? null : () => context.refreshFolder(),
           ),
@@ -850,10 +892,7 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
       ],
     );
     return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): () =>
-            Navigator.of(context).maybePop(),
-      },
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): back},
       child: ColoredBox(
         color: context.colorScheme.background,
         child: Column(
@@ -874,13 +913,12 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
               )
             else ...[
               Padding(
-                padding: .symmetric(
-                  horizontal: spacing.s,
-                  vertical: env.usesMobileControls ? spacing.s : spacing.xs,
-                ),
+                padding: env.usesMobileControls
+                    ? .symmetric(horizontal: spacing.xs)
+                    : .symmetric(horizontal: spacing.s, vertical: spacing.xs),
                 child: header,
               ),
-              if (!env.usesMobileControls) const AxiModalEdgeDivider(),
+              const AxiModalEdgeDivider(),
             ],
             Expanded(child: _HomeListViewport(child: content)),
           ],
@@ -910,7 +948,9 @@ class _FolderLongEmailCollapseButton extends StatelessWidget {
       iconData: collapsed ? LucideIcons.maximize2 : LucideIcons.minimize2,
       tooltip: label,
       semanticLabel: label,
-      iconSize: sizing.menuItemIconSize,
+      iconSize: EnvScope.of(context).usesMobileControls
+          ? sizing.iconButtonIconSize
+          : sizing.menuItemIconSize,
       buttonSize: sizing.iconButtonSize,
       tapTargetSize: sizing.iconButtonTapTarget,
       selected: collapsed,
@@ -924,14 +964,12 @@ class _FolderListRow extends StatelessWidget {
     required this.folder,
     required this.badgeCount,
     required this.onPressed,
-    this.isBack = false,
     this.selected = false,
   });
 
   final FolderHomeSection folder;
   final int badgeCount;
   final VoidCallback onPressed;
-  final bool isBack;
   final bool selected;
 
   @override
@@ -952,41 +990,21 @@ class _FolderListRow extends StatelessWidget {
       key: ValueKey<String>('home-folders-row-${folder.collectionId}'),
       selected: mobile ? null : selected,
       onPressed: onPressed,
-      semanticLabel: isBack
-          ? l10n.commonLabeledValue(l10n.commonBack, label)
-          : null,
-      leading: isBack
-          ? Icon(
-              ltr ? LucideIcons.chevronLeft : LucideIcons.chevronRight,
-              size: sizing.menuItemIconSize,
-            )
-          : Icon(folder.iconData),
-      trailing: isBack && !mobile
-          ? null
-          : Row(
-              mainAxisSize: .min,
-              children: [
-                if (mobile) ...[
-                  ?badge,
-                  if (!isBack) SizedBox(width: spacing.xs),
-                ],
-                if (!isBack)
-                  Icon(
-                    ltr ? LucideIcons.chevronRight : LucideIcons.chevronLeft,
-                    size: sizing.menuItemIconSize,
-                  ),
-              ],
-            ),
+      leading: Icon(folder.iconData),
+      trailing: Row(
+        mainAxisSize: .min,
+        children: [
+          if (mobile) ...[?badge, SizedBox(width: spacing.xs)],
+          Icon(
+            ltr ? LucideIcons.chevronRight : LucideIcons.chevronLeft,
+            size: sizing.menuItemIconSize,
+          ),
+        ],
+      ),
       child: Row(
         spacing: spacing.s,
         children: [
-          Flexible(
-            child: Text(
-              label,
-              style: isBack && !mobile ? context.textTheme.chatTitle : null,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
+          Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
           if (!mobile) ?badge,
         ],
       ),

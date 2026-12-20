@@ -71,6 +71,7 @@ class FolderMessagesList extends StatefulWidget {
   const FolderMessagesList({
     super.key,
     required this.emptyLabel,
+    this.padTop = true,
     this.showChatLabel = false,
     this.showImportantMarker = false,
     this.collapseLongEmails = false,
@@ -84,6 +85,7 @@ class FolderMessagesList extends StatefulWidget {
   });
 
   final String emptyLabel;
+  final bool padTop;
   final bool showChatLabel;
   final bool showImportantMarker;
   final bool collapseLongEmails;
@@ -181,10 +183,12 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
                             ),
                           ),
                         ),
-                  padding: .only(
-                    top: context.spacing.m,
-                    bottom: context.spacing.xxl,
-                  ),
+                  padding: widget.padTop
+                      ? .only(
+                          top: context.spacing.m,
+                          bottom: context.spacing.xxl,
+                        )
+                      : .only(bottom: context.spacing.xxl),
                   footer:
                       restoring ||
                           state.itemsFailed ||
