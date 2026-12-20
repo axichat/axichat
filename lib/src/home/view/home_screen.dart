@@ -2716,241 +2716,56 @@ class _HomeContentState extends State<_HomeContent> {
           child: KeyboardPopScope(
             child: BlocSelector<ChatsCubit, ChatsState, ChatRouteIndex>(
               selector: (state) => state.openChatRoute,
-              builder: (_, chatRoute) {
-                Widget chatLayout({
-                  required bool showChatCalendar,
-                  required bool homeActive,
-                }) {
-                  return LayoutBuilder(
-                    builder: (context, constraints) {
-                      return HomeDetailScope._(
-                        owner: this,
-                        reserveListActions:
-                            primaryMinWidth != null &&
-                            constraints.maxWidth < primaryMinWidth,
-                        detailOnly:
-                            primaryMinWidth == null ||
-                            constraints.maxWidth <
-                                primaryMinWidth +
-                                    context.sizing.desktopSecondaryPaneMinWidth,
-                        selectedKey: pane.hasChatPane
-                            ? pane.chatId
-                            : _detail?.settings.arguments,
-                        destination: (split || hasDetail) && homeActive
-                            ? destination
-                            : null,
-                        child: _HomeSplitAdaptiveLayout(
-                          primaryMinWidth: primaryMinWidth,
-                          showSecondary: pane.hasChatPane || hasDetail,
-                          showPrimary: !showChatCalendar,
-                          onCompactSecondaryDismiss:
-                              _detail != null && !pane.hasChatPane
-                              ? _dismissDetail
-                              : chatRoute.isDismissibleSubroute
-                              ? null
-                              : _requestChatBack,
-                          secondaryPaneIdentity: pane.hasChatPane
-                              ? pane.scopeKey
-                              : folder ?? _detail,
-                          primaryChild: Nexus(
-                            key: _nexusKey,
-                            badgeCounts: badgeCounts.tabs,
-                            tabs: tabs
-                                .where((tab) => tab.isMessagingTab)
-                                .toList(),
-                            active: homeActive,
-                            navPlacement: navPlacement,
-                            showNavigationRail: false,
-                          ),
-                          secondaryChild: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              Offstage(
-                                offstage:
-                                    (split || hasDetail) && !pane.hasChatPane,
-                                child: TickerMode(
-                                  enabled: homeActive && pane.hasChatPane,
-                                  child: ExcludeFocus(
-                                    excluding: !homeActive || !pane.hasChatPane,
-                                    child: _HomeSecondaryChatPane(
-                                      key: _chatPaneKey,
-                                      openChatId: openJid,
-                                      pane: pane,
-                                      homeActive: homeActive,
-                                      showChatCalendar: showChatCalendar,
-                                      backController: _chatBackController,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              if (split && folder != null)
-                                AxiPaneSlot(
-                                  visible: !pane.hasChatPane,
-                                  active: homeActive && !pane.hasChatPane,
-                                  child: const _FolderNavigation(),
-                                )
-                              else if (split || _detail != null)
-                                AxiPaneSlot(
-                                  visible: _detail != null && !pane.hasChatPane,
-                                  active:
-                                      homeActive &&
-                                      _detail != null &&
-                                      !pane.hasChatPane,
-                                  child: CallbackShortcuts(
-                                    bindings: {
-                                      const SingleActivator(
-                                        LogicalKeyboardKey.escape,
-                                      ): _dismissDetail,
-                                    },
-                                    child: Navigator(
-                                      key: _detailNavigator,
-                                      onGenerateRoute: (_) =>
-                                          MaterialPageRoute<void>(
-                                            requestFocus: false,
-                                            builder: (_) =>
-                                                const SizedBox.shrink(),
-                                          ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  );
-                }
-
-                Widget calendarLayout({
-                  required int? calendarTabIndex,
-                  required bool animateMobileTabChanges,
-                  required bool surfacePopEnabled,
-                }) {
-                  return Row(
-                    crossAxisAlignment: .stretch,
-                    children: [
-                      Expanded(
-                        child: NotificationListener<NavigationNotification>(
-                          onNotification: (notification) {
-                            if (calendarCanHandleBack.value !=
-                                notification.canHandlePop) {
-                              calendarCanHandleBack.value =
-                                  notification.canHandlePop;
-                            }
-                            return false;
-                          },
-                          child: BlocSelector<MeetingBloc, MeetingState, bool>(
-                            selector: (state) => state.canCreateMeeting,
-                            builder: (context, canCreateMeeting) =>
-                                CalendarWidget(
-                                  active: homeBranchActive && surfacePopEnabled,
-                                  mobileTabIndex: calendarTabIndex,
-                                  animateMobileTabChanges:
-                                      animateMobileTabChanges,
-                                  mobileTabChangeDuration:
-                                      baseAnimationDuration,
-                                  surfacePopEnabled: surfacePopEnabled,
-                                  meetingSchedulingEnabled: canCreateMeeting,
-                                  onMobileTabIndexChanged: (tabIndex) {
-                                    final safeTab = tabIndex
-                                        .clamp(0, 1)
-                                        .toInt();
-                                    _HomeShellScope.maybeOf(
-                                      context,
-                                    )?.setBottomNavIndex(
-                                      HomeDestination.forCalendarTab(
-                                        safeTab,
-                                      ).index,
-                                    );
-                                  },
-                                  bottomDragSession: calendarBottomDragSession,
-                                ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  );
-                }
-
-                Widget contentForBottomIndex({
-                  required int selectedBottomIndex,
-                }) {
-                  final destination =
-                      HomeDestination.values[selectedBottomIndex];
-                  final openCalendar =
-                      hasCalendarBloc && destination.isCalendar;
-                  final calendarTabIndex = openCalendar
-                      ? HomeDestination.values[selectedBottomIndex].calendarTab
-                      : null;
-                  final showChatCalendar =
-                      pane.syncWithOpenChatRoute && chatRoute.isCalendar;
-                  final body = AxiDirectionalIndexedStack(
-                    index: destination == HomeDestination.drafts
-                        ? 1
-                        : openCalendar
-                        ? 2
-                        : 0,
-                    duration: navPlacement == NavPlacement.bottom
-                        ? baseAnimationDuration
-                        : Duration.zero,
-                    animationEnabled:
-                        navPlacement == NavPlacement.bottom && homeBranchActive,
-                    children: [
-                      chatLayout(
-                        showChatCalendar: showChatCalendar,
-                        homeActive:
-                            homeBranchActive &&
-                            destination == HomeDestination.home &&
-                            (router == null ||
-                                router
-                                        .routerDelegate
-                                        .currentConfiguration
-                                        .lastOrNull
-                                        ?.route
-                                        .path ==
-                                    HomeRoute.path),
-                      ),
-                      DraftsDestination(
-                        searchKey: _draftSearchKey,
-                        tab: tabs.singleWhere(
-                          (tab) => tab.id == HomeTab.drafts,
-                        ),
-                        active:
-                            homeBranchActive &&
-                            destination == HomeDestination.drafts,
-                        navPlacement: navPlacement,
-                      ),
-                      if (hasCalendarBloc)
-                        calendarLayout(
-                          calendarTabIndex: calendarTabIndex,
-                          animateMobileTabChanges:
-                              navPlacement == NavPlacement.bottom &&
-                              homeBranchActive,
-                          surfacePopEnabled: openCalendar,
-                        )
-                      else
-                        const SizedBox.shrink(),
-                    ],
-                  );
-                  return SafeArea(
-                    top: false,
-                    bottom: navPlacement != NavPlacement.bottom,
-                    child: body,
-                  );
-                }
-
-                return ListenableBuilder(
-                  listenable: Listenable.merge([
-                    bottomNavIndex,
-                    router?.routerDelegate,
-                  ]),
-                  builder: (_, _) => contentForBottomIndex(
-                    selectedBottomIndex: _normalizeBottomNavIndex(
-                      bottomNavIndex?.value ?? 0,
+              builder: (_, chatRoute) => ListenableBuilder(
+                listenable: Listenable.merge([
+                  bottomNavIndex,
+                  router?.routerDelegate,
+                ]),
+                builder: (_, _) {
+                  final bottomDestination =
+                      HomeDestination.values[_normalizeBottomNavIndex(
+                        bottomNavIndex?.value ?? 0,
+                      )];
+                  return _HomeDestinationContent(
+                    destination: bottomDestination,
+                    navPlacement: navPlacement,
+                    homeBranchActive: homeBranchActive,
+                    hasCalendarBloc: hasCalendarBloc,
+                    calendarCanHandleBack: calendarCanHandleBack,
+                    calendarBottomDragSession: calendarBottomDragSession,
+                    draftSearchKey: _draftSearchKey,
+                    draftsTab: tabs.singleWhere(
+                      (tab) => tab.id == HomeTab.drafts,
                     ),
-                  ),
-                );
-              },
+                    chat: _HomeChatLayout(
+                      owner: this,
+                      activeTab: destination,
+                      navPlacement: navPlacement,
+                      primaryMinWidth: primaryMinWidth,
+                      pane: pane,
+                      folder: folder,
+                      detail: _detail,
+                      hasDetail: hasDetail,
+                      openChatId: openJid,
+                      chatRoute: chatRoute,
+                      backController: _chatBackController,
+                      tabs: tabs,
+                      badgeCounts: badgeCounts,
+                      homeActive:
+                          homeBranchActive &&
+                          bottomDestination == HomeDestination.home &&
+                          (router == null ||
+                              router
+                                      .routerDelegate
+                                      .currentConfiguration
+                                      .lastOrNull
+                                      ?.route
+                                      .path ==
+                                  HomeRoute.path),
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         );
@@ -3019,6 +2834,249 @@ class _HomeContentState extends State<_HomeContent> {
       },
     );
   }
+}
+
+class _HomeDestinationContent extends StatelessWidget {
+  const _HomeDestinationContent({
+    required this.destination,
+    required this.navPlacement,
+    required this.homeBranchActive,
+    required this.hasCalendarBloc,
+    required this.calendarCanHandleBack,
+    required this.calendarBottomDragSession,
+    required this.draftSearchKey,
+    required this.draftsTab,
+    required this.chat,
+  });
+
+  final HomeDestination destination;
+  final NavPlacement navPlacement;
+  final bool homeBranchActive;
+  final bool hasCalendarBloc;
+  final ValueNotifier<bool> calendarCanHandleBack;
+  final ValueNotifier<CalendarBottomDragSession?>? calendarBottomDragSession;
+  final Key draftSearchKey;
+  final HomeTabEntry draftsTab;
+  final Widget chat;
+
+  @override
+  Widget build(BuildContext context) {
+    final openCalendar = hasCalendarBloc && destination.isCalendar;
+    final animate = navPlacement == NavPlacement.bottom && homeBranchActive;
+    return SafeArea(
+      top: false,
+      bottom: navPlacement != NavPlacement.bottom,
+      child: AxiDirectionalIndexedStack(
+        index: destination == HomeDestination.drafts
+            ? 1
+            : openCalendar
+            ? 2
+            : 0,
+        duration: navPlacement == NavPlacement.bottom
+            ? baseAnimationDuration
+            : Duration.zero,
+        animationEnabled: animate,
+        children: [
+          chat,
+          DraftsDestination(
+            searchKey: draftSearchKey,
+            tab: draftsTab,
+            active: homeBranchActive && destination == HomeDestination.drafts,
+            navPlacement: navPlacement,
+          ),
+          if (hasCalendarBloc)
+            _HomeCalendarLayout(
+              calendarTabIndex: destination.calendarTab,
+              animateMobileTabChanges: animate,
+              surfacePopEnabled: openCalendar,
+              homeBranchActive: homeBranchActive,
+              calendarCanHandleBack: calendarCanHandleBack,
+              calendarBottomDragSession: calendarBottomDragSession,
+            )
+          else
+            const SizedBox.shrink(),
+        ],
+      ),
+    );
+  }
+}
+
+class _HomeChatLayout extends StatelessWidget {
+  const _HomeChatLayout({
+    required this.owner,
+    required this.activeTab,
+    required this.navPlacement,
+    required this.primaryMinWidth,
+    required this.pane,
+    required this.folder,
+    required this.detail,
+    required this.hasDetail,
+    required this.openChatId,
+    required this.chatRoute,
+    required this.backController,
+    required this.tabs,
+    required this.badgeCounts,
+    required this.homeActive,
+  });
+
+  final _HomeContentState owner;
+  final HomeTab? activeTab;
+  final NavPlacement navPlacement;
+  final double? primaryMinWidth;
+  final HomeSecondaryPane pane;
+  final FolderHomeSection? folder;
+  final Route<dynamic>? detail;
+  final bool hasDetail;
+  final String? openChatId;
+  final ChatRouteIndex chatRoute;
+  final ChatBackController backController;
+  final List<HomeTabEntry> tabs;
+  final HomeResolvedBadgeCounts badgeCounts;
+  final bool homeActive;
+
+  @override
+  Widget build(BuildContext context) {
+    final primaryMinWidth = this.primaryMinWidth;
+    final split = navPlacement == NavPlacement.rail;
+    final showChatCalendar = pane.syncWithOpenChatRoute && chatRoute.isCalendar;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return HomeDetailScope._(
+          owner: owner,
+          reserveListActions:
+              primaryMinWidth != null && constraints.maxWidth < primaryMinWidth,
+          detailOnly:
+              primaryMinWidth == null ||
+              constraints.maxWidth <
+                  primaryMinWidth + context.sizing.desktopSecondaryPaneMinWidth,
+          selectedKey: pane.hasChatPane
+              ? pane.chatId
+              : detail?.settings.arguments,
+          destination: (split || hasDetail) && homeActive ? activeTab : null,
+          child: _HomeSplitAdaptiveLayout(
+            primaryMinWidth: primaryMinWidth,
+            showSecondary: pane.hasChatPane || hasDetail,
+            showPrimary: !showChatCalendar,
+            onCompactSecondaryDismiss: detail != null && !pane.hasChatPane
+                ? owner._dismissDetail
+                : chatRoute.isDismissibleSubroute
+                ? null
+                : owner._requestChatBack,
+            secondaryPaneIdentity: pane.hasChatPane
+                ? pane.scopeKey
+                : folder ?? detail,
+            primaryChild: Nexus(
+              key: owner._nexusKey,
+              badgeCounts: badgeCounts.tabs,
+              tabs: tabs.where((tab) => tab.isMessagingTab).toList(),
+              active: homeActive,
+              navPlacement: navPlacement,
+              showNavigationRail: false,
+            ),
+            secondaryChild: Stack(
+              fit: StackFit.expand,
+              children: [
+                Offstage(
+                  offstage: (split || hasDetail) && !pane.hasChatPane,
+                  child: TickerMode(
+                    enabled: homeActive && pane.hasChatPane,
+                    child: ExcludeFocus(
+                      excluding: !homeActive || !pane.hasChatPane,
+                      child: _HomeSecondaryChatPane(
+                        key: owner._chatPaneKey,
+                        openChatId: openChatId,
+                        pane: pane,
+                        homeActive: homeActive,
+                        showChatCalendar: showChatCalendar,
+                        backController: backController,
+                      ),
+                    ),
+                  ),
+                ),
+                if (split && folder != null)
+                  AxiPaneSlot(
+                    visible: !pane.hasChatPane,
+                    active: homeActive && !pane.hasChatPane,
+                    child: const _FolderNavigation(),
+                  )
+                else if (split || detail != null)
+                  AxiPaneSlot(
+                    visible: detail != null && !pane.hasChatPane,
+                    active: homeActive && detail != null && !pane.hasChatPane,
+                    child: CallbackShortcuts(
+                      bindings: {
+                        const SingleActivator(LogicalKeyboardKey.escape):
+                            owner._dismissDetail,
+                      },
+                      child: Navigator(
+                        key: owner._detailNavigator,
+                        onGenerateRoute: (_) => MaterialPageRoute<void>(
+                          requestFocus: false,
+                          builder: (_) => const SizedBox.shrink(),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _HomeCalendarLayout extends StatelessWidget {
+  const _HomeCalendarLayout({
+    required this.calendarTabIndex,
+    required this.animateMobileTabChanges,
+    required this.surfacePopEnabled,
+    required this.homeBranchActive,
+    required this.calendarCanHandleBack,
+    required this.calendarBottomDragSession,
+  });
+
+  final int? calendarTabIndex;
+  final bool animateMobileTabChanges;
+  final bool surfacePopEnabled;
+  final bool homeBranchActive;
+  final ValueNotifier<bool> calendarCanHandleBack;
+  final ValueNotifier<CalendarBottomDragSession?>? calendarBottomDragSession;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: .stretch,
+    children: [
+      Expanded(
+        child: NotificationListener<NavigationNotification>(
+          onNotification: (notification) {
+            if (calendarCanHandleBack.value != notification.canHandlePop) {
+              calendarCanHandleBack.value = notification.canHandlePop;
+            }
+            return false;
+          },
+          child: BlocSelector<MeetingBloc, MeetingState, bool>(
+            selector: (state) => state.canCreateMeeting,
+            builder: (context, canCreateMeeting) => CalendarWidget(
+              active: homeBranchActive && surfacePopEnabled,
+              mobileTabIndex: calendarTabIndex,
+              animateMobileTabChanges: animateMobileTabChanges,
+              mobileTabChangeDuration: baseAnimationDuration,
+              surfacePopEnabled: surfacePopEnabled,
+              meetingSchedulingEnabled: canCreateMeeting,
+              onMobileTabIndexChanged: (tabIndex) {
+                final safeTab = tabIndex.clamp(0, 1).toInt();
+                _HomeShellScope.maybeOf(context)?.setBottomNavIndex(
+                  HomeDestination.forCalendarTab(safeTab).index,
+                );
+              },
+              bottomDragSession: calendarBottomDragSession,
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 class _HomeSplitAdaptiveLayout extends StatefulWidget {

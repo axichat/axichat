@@ -3054,39 +3054,6 @@ class _ChatState extends State<_ChatSession> {
       ) ==
       true;
 
-  void _appendMessageSubjectBanner({
-    required BuildContext context,
-    required String subjectText,
-    required Color textColor,
-    required List<Widget> bubbleTextChildren,
-  }) {
-    final textTheme = context.textTheme;
-    final baseSubjectStyle = textTheme.small;
-    final subjectStyle = baseSubjectStyle.copyWith(
-      color: textColor,
-      fontWeight: FontWeight.w600,
-      height: 1.2,
-    );
-    final subjectPainter = TextPainter(
-      text: TextSpan(text: subjectText, style: subjectStyle),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling,
-    )..layout();
-    bubbleTextChildren.add(Text(subjectText, style: subjectStyle));
-    bubbleTextChildren.add(
-      Padding(
-        padding: .zero,
-        child: DecoratedBox(
-          decoration: BoxDecoration(color: context.colorScheme.border),
-          child: SizedBox(
-            height: context.borderSide.width,
-            width: subjectPainter.width,
-          ),
-        ),
-      ),
-    );
-  }
-
   EmailActionButtonRow? _emailActionButtonRow({
     required VoidCallback? onLoadImages,
     required Future<bool> Function()? onAlwaysLoadImages,
@@ -3923,11 +3890,8 @@ class _ChatState extends State<_ChatSession> {
               subjectText,
             ));
     if (showSubjectBanner) {
-      _appendMessageSubjectBanner(
-        context: context,
-        subjectText: subjectText,
-        textColor: textColor,
-        bubbleTextChildren: bubbleTextChildren,
+      bubbleTextChildren.add(
+        _MessageSubjectBanner(subject: subjectText, textColor: textColor),
       );
     }
     final selected =

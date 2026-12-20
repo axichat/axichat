@@ -11,6 +11,39 @@ typedef _MessageBubbleExtraAdder =
       Key? key,
     });
 
+class _MessageSubjectBanner extends StatelessWidget {
+  const _MessageSubjectBanner({required this.subject, required this.textColor});
+
+  final String subject;
+  final Color textColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.textTheme.small.copyWith(
+      color: textColor,
+      fontWeight: FontWeight.w600,
+      height: 1.2,
+    );
+    final width = TextPainter.computeWidth(
+      text: TextSpan(text: subject, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling,
+    );
+    return Column(
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
+      spacing: context.spacing.xs,
+      children: [
+        Text(subject, style: style),
+        DecoratedBox(
+          decoration: BoxDecoration(color: context.colorScheme.border),
+          child: SizedBox(width: width, height: context.borderSide.width),
+        ),
+      ],
+    );
+  }
+}
+
 class _ParsedMessageBody extends StatefulWidget {
   const _ParsedMessageBody({
     required this.text,
