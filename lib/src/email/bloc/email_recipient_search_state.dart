@@ -56,7 +56,6 @@ class EmailRecipientSearchState extends Equatable {
     this.failed = false,
   });
 
-  static const _unset = Object();
   final String query;
   final SearchSortOrder sort;
   final bool hasMore;
@@ -67,24 +66,16 @@ class EmailRecipientSearchState extends Equatable {
   final bool failed;
 
   EmailRecipientSearchState copyWith({
-    String? query,
-    SearchSortOrder? sort,
     bool? hasMore,
-    Object? filter = _unset,
-    Object? sender = _unset,
     List<EmailRecipientSearchResult>? results,
     bool? loading,
     bool? failed,
   }) => EmailRecipientSearchState(
-    query: query ?? this.query,
-    sort: sort ?? this.sort,
+    query: query,
+    sort: sort,
     hasMore: hasMore ?? this.hasMore,
-    sender: identical(sender, _unset)
-        ? this.sender
-        : sender as EmailRecipientFilter?,
-    filter: identical(filter, _unset)
-        ? this.filter
-        : filter as EmailRecipientFilter?,
+    sender: sender,
+    filter: filter,
     results: results ?? this.results,
     loading: loading ?? this.loading,
     failed: failed ?? this.failed,

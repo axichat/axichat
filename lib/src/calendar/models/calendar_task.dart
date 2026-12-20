@@ -173,22 +173,6 @@ abstract class RecurrenceRule with _$RecurrenceRule {
 
   static const RecurrenceRule none = RecurrenceRule(
     frequency: RecurrenceFrequency.none,
-    interval: 1,
-    until: null,
-    count: null,
-    bySeconds: null,
-    byMinutes: null,
-    byHours: null,
-    byDays: null,
-    byMonthDays: null,
-    byYearDays: null,
-    byWeekNumbers: null,
-    byMonths: null,
-    bySetPositions: null,
-    weekStart: null,
-    rDates: _emptyCalendarDateTimes,
-    exDates: _emptyCalendarDateTimes,
-    rawProperties: _emptyCalendarRawProperties,
   );
 
   bool get isNone => frequency == RecurrenceFrequency.none;
@@ -549,9 +533,7 @@ abstract class CalendarTask with _$CalendarTask, Reminder {
       deadline: deadline,
       endDate: endDate,
       priority: priority == TaskPriority.none ? null : priority,
-      startHour: null,
       recurrence: recurrence?.nonEmpty,
-      occurrenceOverrides: const {},
       checklist: checklist,
       reminders: reminders?.normalized() ?? ReminderPreferences.defaults(),
       icsMeta: icsMeta,

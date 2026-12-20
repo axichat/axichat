@@ -1818,15 +1818,8 @@ final class DraftDocument {
   final DraftDot? lastSendAttempt;
   final DraftCausalContext sentRevisions;
 
-  List<DraftRecipientData> get authoritativeRecipients => recipients.isEmpty
-      ? DraftRecipients(
-          jids: _legacyJids,
-          storedRecipients: const <DraftRecipientData>[],
-        ).values
-      : DraftRecipients(
-          jids: const <String>[],
-          storedRecipients: recipients,
-        ).values;
+  List<DraftRecipientData> get authoritativeRecipients =>
+      DraftRecipients(jids: _legacyJids, storedRecipients: recipients).values;
 
   @Deprecated('Use authoritativeRecipients.')
   List<String> get jids => authoritativeRecipients
@@ -2076,19 +2069,10 @@ final class DraftDocument {
       jsonEncode(other.toJson(includeSendHistory: includeSendHistory));
 
   DraftDocument withAttachmentMetadataIds(List<String> metadataIds) {
-    return DraftDocument(
+    return _copy(
       recipients: authoritativeRecipients,
-      body: body,
-      subject: subject,
-      quotingStanzaId: quotingStanzaId,
-      quotingOriginId: quotingOriginId,
-      quotingMucStanzaId: quotingMucStanzaId,
-      quotingEmailMessageId: quotingEmailMessageId,
-      quotingEmailAccountJid: quotingEmailAccountJid,
       quoteSnapshot: quoteSnapshot,
       attachmentMetadataIds: metadataIds,
-      calendarTaskIcsMessage: calendarTaskIcsMessage,
-      forwardedBlocks: forwardedBlocks,
       mayHaveBeenSent: mayHaveBeenSent,
       lastSendAttempt: lastSendAttempt,
       sentRevisions: sentRevisions,
@@ -2096,19 +2080,10 @@ final class DraftDocument {
   }
 
   DraftDocument withRecipients(List<DraftRecipientData> recipients) {
-    return DraftDocument(
+    return _copy(
       recipients: recipients,
-      body: body,
-      subject: subject,
-      quotingStanzaId: quotingStanzaId,
-      quotingOriginId: quotingOriginId,
-      quotingMucStanzaId: quotingMucStanzaId,
-      quotingEmailMessageId: quotingEmailMessageId,
-      quotingEmailAccountJid: quotingEmailAccountJid,
       quoteSnapshot: quoteSnapshot,
       attachmentMetadataIds: attachmentMetadataIds,
-      calendarTaskIcsMessage: calendarTaskIcsMessage,
-      forwardedBlocks: forwardedBlocks,
       mayHaveBeenSent: mayHaveBeenSent,
       lastSendAttempt: lastSendAttempt,
       sentRevisions: sentRevisions,
@@ -2125,19 +2100,10 @@ final class DraftDocument {
   );
 
   DraftDocument withWithdrawnQuote() {
-    return DraftDocument(
+    return _copy(
       recipients: authoritativeRecipients,
-      body: body,
-      subject: subject,
-      quotingStanzaId: quotingStanzaId,
-      quotingOriginId: quotingOriginId,
-      quotingMucStanzaId: quotingMucStanzaId,
-      quotingEmailMessageId: quotingEmailMessageId,
-      quotingEmailAccountJid: quotingEmailAccountJid,
       quoteSnapshot: quoteSnapshot!.withdrawn,
       attachmentMetadataIds: attachmentMetadataIds,
-      calendarTaskIcsMessage: calendarTaskIcsMessage,
-      forwardedBlocks: forwardedBlocks,
       mayHaveBeenSent: mayHaveBeenSent,
       lastSendAttempt: lastSendAttempt,
       sentRevisions: sentRevisions,
@@ -2152,8 +2118,26 @@ final class DraftDocument {
         lastSendAttempt == this.lastSendAttempt) {
       return this;
     }
-    return DraftDocument(
+    return _copy(
       recipients: authoritativeRecipients,
+      quoteSnapshot: quoteSnapshot,
+      attachmentMetadataIds: attachmentMetadataIds,
+      mayHaveBeenSent: mayHaveBeenSent || lastSendAttempt != null,
+      lastSendAttempt: lastSendAttempt,
+      sentRevisions: sentRevisions,
+    );
+  }
+
+  DraftDocument _copy({
+    required List<DraftRecipientData> recipients,
+    required DraftQuoteSnapshot? quoteSnapshot,
+    required List<String> attachmentMetadataIds,
+    required bool mayHaveBeenSent,
+    required DraftDot? lastSendAttempt,
+    required DraftCausalContext sentRevisions,
+  }) {
+    return DraftDocument(
+      recipients: recipients,
       body: body,
       subject: subject,
       quotingStanzaId: quotingStanzaId,
@@ -2165,7 +2149,7 @@ final class DraftDocument {
       attachmentMetadataIds: attachmentMetadataIds,
       calendarTaskIcsMessage: calendarTaskIcsMessage,
       forwardedBlocks: forwardedBlocks,
-      mayHaveBeenSent: mayHaveBeenSent || lastSendAttempt != null,
+      mayHaveBeenSent: mayHaveBeenSent,
       lastSendAttempt: lastSendAttempt,
       sentRevisions: sentRevisions,
     );

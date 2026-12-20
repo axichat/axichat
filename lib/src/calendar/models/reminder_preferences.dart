@@ -8,7 +8,6 @@ import 'package:axichat/src/common/foreground_notification_snapshot.dart';
 import 'dart:math';
 
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
-import 'package:axichat/src/calendar/models/calendar_attachment.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:crypto/crypto.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
@@ -98,25 +97,16 @@ enum ReminderMessage {
     final parts = <String>[];
 
     if (days > 0) {
-      parts.add(
-        _localizedDurationUnit(l10n.calendarReminderDurationDays, days),
-      );
+      parts.add(l10n.calendarReminderDurationDays(days));
     }
     if (hours > 0) {
-      parts.add(
-        _localizedDurationUnit(l10n.calendarReminderDurationHours, hours),
-      );
+      parts.add(l10n.calendarReminderDurationHours(hours));
     }
     if (minutes > 0 || parts.isEmpty) {
-      parts.add(
-        _localizedDurationUnit(l10n.calendarReminderDurationMinutes, minutes),
-      );
+      parts.add(l10n.calendarReminderDurationMinutes(minutes));
     }
     return parts.join(' ');
   }
-
-  String _localizedDurationUnit(String Function(num count) label, int count) =>
-      label(count).replaceAll('#', count.toString());
 }
 
 class ScheduledReminder {
@@ -224,67 +214,58 @@ mixin Reminder {
       .forAnchors(scheduledTime: reminderStart, deadline: reminderDeadline);
 
   List<ScheduledReminder> scheduledRemindersAfter(DateTime now) {
-    if (!reminderActive) {
+    final scheduled = _unsortedRemindersAfter(now);
+    if (scheduled == null) {
       return const <ScheduledReminder>[];
     }
-    final preferences = activeReminderPreferences;
-    if (!preferences.isEnabled) {
-      return const <ScheduledReminder>[];
-    }
-
-    final scheduled = <ScheduledReminder>[];
-    final deadline = reminderDeadline?.toLocal();
-    if (deadline != null) {
-      for (final Duration offset in preferences.deadlineOffsets) {
-        final time = deadline.subtract(offset);
-        if (time.isAfter(now)) {
-          scheduled.add(
-            ScheduledReminder(
-              kind: reminderKind,
-              ownerId: reminderId,
-              ownerTitle: reminderTitle,
-              time: time,
-              anchor: ReminderAnchor.deadline,
-              anchorTime: deadline,
-              offset: offset,
-              message: reminderKind.messageFor(ReminderAnchor.deadline, offset),
-              body: reminderBody,
-            ),
-          );
-        }
-      }
-    }
-
-    final start = reminderStart?.toLocal();
-    if (start != null) {
-      for (final Duration offset in preferences.startOffsets) {
-        final time = start.subtract(offset);
-        if (time.isAfter(now)) {
-          scheduled.add(
-            ScheduledReminder(
-              kind: reminderKind,
-              ownerId: reminderId,
-              ownerTitle: reminderTitle,
-              time: time,
-              anchor: ReminderAnchor.start,
-              anchorTime: start,
-              offset: offset,
-              message: reminderKind.messageFor(ReminderAnchor.start, offset),
-              body: reminderBody,
-            ),
-          );
-        }
-      }
-    }
-    scheduled.sort(
-      (ScheduledReminder first, ScheduledReminder second) =>
-          first.time.compareTo(second.time),
-    );
+    scheduled.sort((first, second) => first.time.compareTo(second.time));
     return List<ScheduledReminder>.unmodifiable(scheduled);
   }
 
   bool hasScheduledReminderAfter(DateTime now) =>
-      scheduledRemindersAfter(now).isNotEmpty;
+      _unsortedRemindersAfter(now)?.isNotEmpty ?? false;
+
+  List<ScheduledReminder>? _unsortedRemindersAfter(DateTime now) {
+    if (!reminderActive) return null;
+    final preferences = activeReminderPreferences;
+    if (!preferences.isEnabled) return null;
+
+    final scheduled = <ScheduledReminder>[];
+    void addFor(
+      ReminderAnchor anchor,
+      DateTime anchorTime,
+      List<Duration> offsets,
+    ) {
+      for (final offset in offsets) {
+        final time = anchorTime.subtract(offset);
+        if (time.isAfter(now)) {
+          scheduled.add(
+            ScheduledReminder(
+              kind: reminderKind,
+              ownerId: reminderId,
+              ownerTitle: reminderTitle,
+              time: time,
+              anchor: anchor,
+              anchorTime: anchorTime,
+              offset: offset,
+              message: reminderKind.messageFor(anchor, offset),
+              body: reminderBody,
+            ),
+          );
+        }
+      }
+    }
+
+    final deadline = reminderDeadline?.toLocal();
+    if (deadline != null) {
+      addFor(ReminderAnchor.deadline, deadline, preferences.deadlineOffsets);
+    }
+    final start = reminderStart?.toLocal();
+    if (start != null) {
+      addFor(ReminderAnchor.start, start, preferences.startOffsets);
+    }
+    return scheduled;
+  }
 }
 
 @freezed
@@ -301,11 +282,8 @@ abstract class ReminderPreferences with _$ReminderPreferences {
   static const int maxScheduledNotifications = 48;
   static const List<CalendarAlarm> emptyAlarms = <CalendarAlarm>[];
 
-  factory ReminderPreferences.defaults() => const ReminderPreferences(
-    enabled: false,
-    startOffsets: <Duration>[],
-    deadlineOffsets: <Duration>[],
-  );
+  factory ReminderPreferences.defaults() =>
+      const ReminderPreferences(enabled: false);
 
   ReminderPreferences alignedTo(ReminderAnchor anchor) {
     final activeOffsets = anchor.isDeadline ? deadlineOffsets : startOffsets;
@@ -370,20 +348,9 @@ abstract class ReminderPreferences with _$ReminderPreferences {
     deadlineOffsets: deadline == null ? const <Duration>[] : deadlineOffsets,
   ).normalized();
 
-  List<Duration> get combinedOffsets {
-    final seen = <int>{};
-    final offsets = <Duration>[];
-    for (final Duration offset in <Duration>[
-      ...startOffsets,
-      ...deadlineOffsets,
-    ]) {
-      if (seen.add(offset.inMicroseconds)) {
-        offsets.add(offset);
-      }
-    }
-    offsets.sort((Duration first, Duration second) => first.compareTo(second));
-    return List<Duration>.unmodifiable(offsets);
-  }
+  List<Duration> get combinedOffsets => List<Duration>.unmodifiable(
+    _sortedUniqueOffsets([...startOffsets, ...deadlineOffsets]),
+  );
 
   int get maxRecurringInstances =>
       isEnabled ? maxScheduledNotifications + 1 : 0;
@@ -498,13 +465,13 @@ abstract class ReminderPreferences with _$ReminderPreferences {
   factory ReminderPreferences.fromJson(Map<String, dynamic> json) =>
       _$ReminderPreferencesFromJson(json);
 
-  List<Duration> _normalizeOffsets(List<Duration> offsets) {
+  List<Duration> _normalizeOffsets(List<Duration> offsets) =>
+      _sortedUniqueOffsets(offsets.where((offset) => !offset.isNegative));
+
+  static List<Duration> _sortedUniqueOffsets(Iterable<Duration> offsets) {
     final seen = <int>{};
     final normalized = <Duration>[];
     for (final Duration offset in offsets) {
-      if (offset.isNegative) {
-        continue;
-      }
       final micros = offset.inMicroseconds;
       if (seen.add(micros)) {
         normalized.add(offset);
@@ -521,18 +488,10 @@ abstract class ReminderPreferences with _$ReminderPreferences {
     action: CalendarAlarmAction.display,
     trigger: CalendarAlarmTrigger(
       type: CalendarAlarmTriggerType.relative,
-      absolute: null,
       offset: offset,
       relativeTo: anchor,
       offsetDirection: CalendarAlarmOffsetDirection.before,
     ),
-    repeat: null,
-    duration: null,
-    description: null,
-    summary: null,
-    attachments: const <CalendarAttachment>[],
-    acknowledged: null,
-    recipients: const <CalendarAlarmRecipient>[],
   );
 }
 

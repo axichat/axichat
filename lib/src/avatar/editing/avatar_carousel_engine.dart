@@ -39,6 +39,12 @@ class AvatarRenderSpec {
     required this.cropSide,
   });
 
+  AvatarRenderSpec.forTemplate({
+    required AvatarTemplate template,
+    required this.background,
+  }) : insetFraction = template.insetFraction,
+       cropSide = AvatarTemplate.defaultCropSide;
+
   final Color background;
   final double insetFraction;
   final double cropSide;

@@ -11,6 +11,7 @@ import 'package:axichat/src/storage/models.dart'
 import 'package:axichat/src/xmpp/pubsub/message_collections_pubsub_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
+import 'package:axichat/src/xmpp/pubsub/pubsub_nodes.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
@@ -66,6 +67,7 @@ final class RecipientFolderRulesSnapshot {
       node.attributes['principal']?.toString(),
     );
     if (principal == null) return reject('invalid-principal');
+    final includesCollections = version != '4' && version != '5';
     final rules = <String, RecipientFolderRule>{};
     final collections = <String, MessageCollectionRecordSyncPayload>{};
     for (final child in node.children) {
@@ -78,9 +80,7 @@ final class RecipientFolderRulesSnapshot {
           return reject('invalid-or-duplicate-rule');
         }
         rules[rule.ruleId] = rule;
-      } else if (version != '4' &&
-          version != '5' &&
-          child.tag == 'collection') {
+      } else if (includesCollections && child.tag == 'collection') {
         final collection = MessageCollectionRecordSyncPayload.fromXml(child);
         if (collection == null ||
             collections.containsKey(collection.collectionId)) {
@@ -91,15 +91,15 @@ final class RecipientFolderRulesSnapshot {
         return reject('unexpected-child');
       }
     }
-    final requiredCollections = rules.values
-        .map((rule) => rule.collectionId)
-        .where((id) => !SystemMessageCollection.isSystemId(id))
-        .toSet();
-    if (version != '4' &&
-        version != '5' &&
-        (requiredCollections.length != collections.length ||
-            !requiredCollections.every(collections.containsKey))) {
-      return reject('inconsistent-rule-collections');
+    if (includesCollections) {
+      final requiredCollections = rules.values
+          .map((rule) => rule.collectionId)
+          .where((id) => !SystemMessageCollection.isSystemId(id))
+          .toSet();
+      if (requiredCollections.length != collections.length ||
+          !requiredCollections.every(collections.containsKey)) {
+        return reject('inconsistent-rule-collections');
+      }
     }
     return RecipientFolderRulesSnapshot._(
       principal,
@@ -233,7 +233,7 @@ final class RecipientFolderRulesPubSubManager
     extends PepItemPubSubNodeManager<RecipientFolderRulesSnapshot>
     implements PubSubHubDelegate {
   RecipientFolderRulesPubSubManager() : super('axi.recipient_folder_rules');
-  static const String node = 'urn:axi:recipient-folder-rules';
+  static const String node = recipientFolderRulesPubSubNode;
   static const String notifyFeature = '$node+notify';
   @override
   final SyncRateLimiter rateLimiter = SyncRateLimiter(
@@ -245,8 +245,6 @@ final class RecipientFolderRulesPubSubManager
   String get maxItemsValue => '1';
   @override
   String get defaultMaxItemsValue => '1';
-  @override
-  Duration get ensureNodeBackoff => const Duration(minutes: 5);
   @override
   String get bootstrapOperationName =>
       'RecipientFolderRulesPubSubManager.bootstrapOnNegotiations';

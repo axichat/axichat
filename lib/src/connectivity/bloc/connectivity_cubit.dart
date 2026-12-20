@@ -57,15 +57,10 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
          ),
        ) {
     _connectivitySubscription = _xmppBase.connectivityStream.listen(
-      (e) => emit(
-        stateMap(
-          e,
-          emailState: state.emailState,
-          emailEnabled: state.emailEnabled,
-          demoOffline: _xmppBase.demoOfflineMode,
-          hasActiveEmailSession: _hasActiveEmailSession,
-          networkAvailability: _networkAvailability,
-        ),
+      (connection) => _emitConnectivity(
+        connection,
+        emailState: state.emailState,
+        emailEnabled: state.emailEnabled,
       ),
     );
     _emailSyncSubscription = _emailService?.syncStateStream.listen(
@@ -99,36 +94,19 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
         'xmpp=${connectionState.name} email=${emailState.status.name}',
       );
     }
-    return switch (connectionState) {
-      ConnectionState.connected => ConnectivityConnected(
-        emailState: emailState,
-        emailEnabled: emailEnabled,
-        demoOffline: demoOffline,
-        hasActiveEmailSession: hasActiveEmailSession,
-        networkAvailability: networkAvailability,
-      ),
-      ConnectionState.connecting => ConnectivityConnecting(
-        emailState: emailState,
-        emailEnabled: emailEnabled,
-        demoOffline: demoOffline,
-        hasActiveEmailSession: hasActiveEmailSession,
-        networkAvailability: networkAvailability,
-      ),
-      ConnectionState.notConnected => ConnectivityNotConnected(
-        emailState: emailState,
-        emailEnabled: emailEnabled,
-        demoOffline: demoOffline,
-        hasActiveEmailSession: hasActiveEmailSession,
-        networkAvailability: networkAvailability,
-      ),
-      ConnectionState.error => ConnectivityError(
-        emailState: emailState,
-        emailEnabled: emailEnabled,
-        demoOffline: demoOffline,
-        hasActiveEmailSession: hasActiveEmailSession,
-        networkAvailability: networkAvailability,
-      ),
+    final create = switch (connectionState) {
+      ConnectionState.connected => ConnectivityConnected.new,
+      ConnectionState.connecting => ConnectivityConnecting.new,
+      ConnectionState.notConnected => ConnectivityNotConnected.new,
+      ConnectionState.error => ConnectivityError.new,
     };
+    return create(
+      emailState: emailState,
+      emailEnabled: emailEnabled,
+      demoOffline: demoOffline,
+      hasActiveEmailSession: hasActiveEmailSession,
+      networkAvailability: networkAvailability,
+    );
   }
 
   final XmppBase _xmppBase;
@@ -237,30 +215,21 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
     if (source.transport.isEmail) _emailService?.historyImports.pause(source);
   }
 
-  HistoryProgress? dismissedHistoryProgress(HistorySource source) =>
+  HistoryImports? _historyImportsFor(HistorySource source) =>
       switch (source.transport) {
-        MessageTransport.email =>
-          _emailService?.historyImports.dismissedProgress(source),
+        MessageTransport.email => _emailService?.historyImports,
         MessageTransport.xmpp
             when source.address == _xmppBase.myJid &&
                 _xmppBase is MessageService =>
-          _xmppBase.principalHistoryImports.dismissedProgress(source),
-        MessageTransport.xmpp => _linkedXmpp?.historyImports.dismissedProgress(
-          source,
-        ),
+          _xmppBase.principalHistoryImports,
+        MessageTransport.xmpp => _linkedXmpp?.historyImports,
       };
 
+  HistoryProgress? dismissedHistoryProgress(HistorySource source) =>
+      _historyImportsFor(source)?.dismissedProgress(source);
+
   void dismissHistory(HistorySource source) {
-    switch (source.transport) {
-      case MessageTransport.xmpp:
-        if (source.address == _xmppBase.myJid && _xmppBase is MessageService) {
-          _xmppBase.principalHistoryImports.dismiss(source);
-        } else {
-          _linkedXmpp?.historyImports.dismiss(source);
-        }
-      case MessageTransport.email:
-        _emailService?.historyImports.dismiss(source);
-    }
+    _historyImportsFor(source)?.dismiss(source);
   }
 
   bool _emailEnabled;
@@ -282,12 +251,16 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
   late final StreamSubscription<NetworkAvailability>
   _networkAvailabilitySubscription;
 
-  void _handleEmailSyncState(EmailSyncState emailState) {
+  void _emitConnectivity(
+    ConnectionState connection, {
+    required EmailSyncState emailState,
+    required bool emailEnabled,
+  }) {
     emit(
       stateMap(
-        _xmppBase.connectionState,
+        connection,
         emailState: emailState,
-        emailEnabled: _emailEnabled,
+        emailEnabled: emailEnabled,
         demoOffline: _xmppBase.demoOfflineMode,
         hasActiveEmailSession: _hasActiveEmailSession,
         networkAvailability: _networkAvailability,
@@ -295,30 +268,32 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
     );
   }
 
+  void _handleEmailSyncState(EmailSyncState emailState) {
+    _emitConnectivity(
+      _xmppBase.connectionState,
+      emailState: emailState,
+      emailEnabled: _emailEnabled,
+    );
+  }
+
   void _handleEmailReadyTransition(void _) {
-    emit(
-      stateMap(
-        _xmppBase.connectionState,
-        emailState: state.emailState,
-        emailEnabled: _emailEnabled,
-        demoOffline: _xmppBase.demoOfflineMode,
-        hasActiveEmailSession: _hasActiveEmailSession,
-        networkAvailability: _networkAvailability,
-      ),
+    _emitConnectivity(
+      _xmppBase.connectionState,
+      emailState: state.emailState,
+      emailEnabled: _emailEnabled,
     );
   }
 
   void _handleNetworkAvailability(NetworkAvailability availability) {
     _networkAvailability = availability;
-    emit(
-      stateMap(
-        _xmppBase.connectionState,
-        emailState: state.emailState,
-        emailEnabled: state.emailEnabled,
-        demoOffline: _xmppBase.demoOfflineMode,
-        hasActiveEmailSession: _hasActiveEmailSession,
-        networkAvailability: availability,
-      ),
+    _emitCurrentConnectivity();
+  }
+
+  void _emitCurrentConnectivity() {
+    _emitConnectivity(
+      _xmppBase.connectionState,
+      emailState: state.emailState,
+      emailEnabled: state.emailEnabled,
     );
   }
 
@@ -349,16 +324,11 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
         _handleEmailReadyTransition,
       );
     }
-    emit(
-      stateMap(
-        _xmppBase.connectionState,
-        emailState:
-            emailService?.syncState ?? const EmailSyncState.uninitialized(),
-        emailEnabled: _emailEnabled,
-        demoOffline: _xmppBase.demoOfflineMode,
-        hasActiveEmailSession: _hasActiveEmailSession,
-        networkAvailability: _networkAvailability,
-      ),
+    _emitConnectivity(
+      _xmppBase.connectionState,
+      emailState:
+          emailService?.syncState ?? const EmailSyncState.uninitialized(),
+      emailEnabled: _emailEnabled,
     );
   }
 
@@ -366,16 +336,7 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
     final xmppBase = _xmppBase;
     if (xmppBase is! XmppService) return;
     await xmppBase.resetDemoInteractivePhase();
-    emit(
-      stateMap(
-        _xmppBase.connectionState,
-        emailState: state.emailState,
-        emailEnabled: state.emailEnabled,
-        demoOffline: _xmppBase.demoOfflineMode,
-        hasActiveEmailSession: _hasActiveEmailSession,
-        networkAvailability: _networkAvailability,
-      ),
-    );
+    _emitCurrentConnectivity();
   }
 
   Future<void> importExistingEmailHistory({bool force = false}) async {

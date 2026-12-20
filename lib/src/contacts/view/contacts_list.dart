@@ -11,7 +11,6 @@ import 'package:axichat/src/blocklist/view/blocklist_button.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/chats/view/contact_rename_dialog.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
-import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';

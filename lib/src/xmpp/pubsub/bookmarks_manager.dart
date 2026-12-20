@@ -19,7 +19,6 @@ const _extensionsTag = 'extensions';
 const _nickTag = 'nick';
 const _passwordTag = 'password';
 const _defaultMaxItems = 'max';
-const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _bookmarksBootstrapOperationName =
     'BookmarksManager.bootstrapOnNegotiations';
 const String _bookmarksRefreshOperationName =
@@ -246,9 +245,6 @@ final class BookmarksManager extends PepItemPubSubNodeManager<MucBookmark>
 
   @override
   String get defaultMaxItemsValue => _defaultMaxItems;
-
-  @override
-  Duration get ensureNodeBackoff => _ensureNodeBackoff;
 
   @override
   String get bootstrapOperationName => _bookmarksBootstrapOperationName;

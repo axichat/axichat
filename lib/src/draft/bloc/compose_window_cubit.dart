@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/draft/compose_draft_seed.dart';
 import 'package:bloc/bloc.dart';
-import 'package:axichat/src/common/address_tools.dart';
-import 'package:axichat/src/common/compose_recipient.dart';
-import 'package:axichat/src/storage/models.dart';
 import 'package:equatable/equatable.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
+
+export 'package:axichat/src/draft/compose_draft_seed.dart';
 
 part 'compose_window_state.dart';
 

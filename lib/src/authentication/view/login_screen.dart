@@ -459,7 +459,6 @@ class LoginScreenState extends State<LoginScreen>
                                   OperationProgressBar(
                                     animation:
                                         _authProgressController.animation,
-                                    visible: showProgressBar,
                                     label: progress.label,
                                     animationDuration: baseAnimationDuration,
                                   ),

@@ -332,27 +332,30 @@ class BlocklistCubit extends Cubit<BlocklistState>
       await _changeTargets(operation: operation, expectedSessionEpoch: epoch);
     } on XmppException catch (error) {
       if (epoch != sessionEpoch) return;
-      final notice = switch (error) {
-        XmppBlockSaveException() => BlocklistNoticeType.localSaveFailed,
-        XmppBlockUnsupportedException() =>
-          blocked
-              ? BlocklistNoticeType.blockUnsupported
-              : BlocklistNoticeType.unblockUnsupported,
-        XmppBlockUnconfirmedException() =>
-          BlocklistNoticeType.changeUnconfirmed,
-        XmppBlockUnavailableException() =>
-          BlocklistNoticeType.accountUnavailable,
-        _ =>
-          blocked
-              ? BlocklistNoticeType.blockFailed
-              : BlocklistNoticeType.unblockFailed,
-      };
+      final notice = _blockFailureType(error, blocked: blocked);
       _emitFailure(
         BlocklistNotice(notice, address: operation.address),
         operation: operation,
       );
     }
   }
+
+  static BlocklistNoticeType _blockFailureType(
+    XmppException error, {
+    required bool blocked,
+  }) => switch (error) {
+    XmppBlockSaveException() => BlocklistNoticeType.localSaveFailed,
+    XmppBlockUnsupportedException() =>
+      blocked
+          ? BlocklistNoticeType.blockUnsupported
+          : BlocklistNoticeType.unblockUnsupported,
+    XmppBlockUnconfirmedException() => BlocklistNoticeType.changeUnconfirmed,
+    XmppBlockUnavailableException() => BlocklistNoticeType.accountUnavailable,
+    _ =>
+      blocked
+          ? BlocklistNoticeType.blockFailed
+          : BlocklistNoticeType.unblockFailed,
+  };
 
   Future<Map<BlocklistTarget, BlocklistNotice>?> blockTargets({
     required Iterable<BlocklistTarget> targets,
@@ -478,27 +481,18 @@ class BlocklistCubit extends Cubit<BlocklistState>
           if (notice != null) remaining[target] = notice;
         }
       } on XmppException catch (error) {
-        remaining[target] = switch (error) {
-          XmppBlockDomainCoveredException(:final domain) => BlocklistNotice(
+        if (error case XmppBlockDomainCoveredException(:final domain)) {
+          remaining[target] = BlocklistNotice(
             BlocklistNoticeType.xmppDomainRule,
             address: domain,
-          ),
-          XmppBlockSaveException() => const BlocklistNotice(
-            BlocklistNoticeType.localSaveFailed,
-          ),
-          XmppBlockUnconfirmedException() => const BlocklistNotice(
-            BlocklistNoticeType.changeUnconfirmed,
-          ),
-          XmppBlockUnavailableException() => const BlocklistNotice(
-            BlocklistNoticeType.accountUnavailable,
-          ),
-          XmppBlockUnsupportedException() => BlocklistNotice(
-            blocked
-                ? BlocklistNoticeType.blockUnsupported
-                : BlocklistNoticeType.unblockUnsupported,
-          ),
-          _ => BlocklistNotice(failure, address: target.address),
-        };
+          );
+        } else {
+          final type = _blockFailureType(error, blocked: blocked);
+          remaining[target] = BlocklistNotice(
+            type,
+            address: type == failure ? target.address : null,
+          );
+        }
       } on EmailServiceMissingAddressException {
         remaining[target] = const BlocklistNotice(
           BlocklistNoticeType.invalidJid,

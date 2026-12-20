@@ -3101,29 +3101,30 @@ final class EmailMessageView {
     );
   }
 
-  String get plainText => _readableParts
-      .map((part) => part.plainText.trim())
-      .where((text) => text.isNotEmpty)
-      .toSet()
-      .join('\n\n');
+  String _joinedText(
+    String? Function(Message) read, {
+    required String separator,
+  }) {
+    final unique = <String>{};
+    for (final part in _readableParts) {
+      final text = read(part)?.trim();
+      if (text != null && text.isNotEmpty) unique.add(text);
+    }
+    return unique.join(separator);
+  }
+
+  String get plainText =>
+      _joinedText((part) => part.plainText, separator: '\n\n');
 
   String get readableText => ChatSubjectCodec.readableText(
     subject: message.displaySubject,
     body: plainText,
   );
 
-  String get body => _readableParts
-      .map((part) => part.body?.trim())
-      .whereType<String>()
-      .where((text) => text.isNotEmpty)
-      .toSet()
-      .join('\n\n');
-  String get html => _readableParts
-      .map((part) => part.htmlBody?.trim())
-      .whereType<String>()
-      .where((text) => text.isNotEmpty)
-      .toSet()
-      .join('\n');
+  String get body => _joinedText((part) => part.body, separator: '\n\n');
+
+  String get html => _joinedText((part) => part.htmlBody, separator: '\n');
+
   bool get hasReadableContent =>
       body.isNotEmpty ||
       html.isNotEmpty ||

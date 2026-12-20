@@ -47,7 +47,7 @@ final class EmailMessageReaderState extends Equatable {
   bool get busy => pending.isNotEmpty;
 
   EmailMessageReaderState withPending(
-    List<EmailReaderOperation> pending, {
+    Iterable<EmailReaderOperation> pending, {
     EmailReaderFailure? failure,
   }) => EmailMessageReaderState(
     view: view,

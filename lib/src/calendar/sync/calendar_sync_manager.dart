@@ -100,7 +100,7 @@ class CalendarSyncManager {
       final bool applied;
       switch (message.type) {
         case CalendarSyncType.request:
-          applied = await _handleRequestMessage(message, inbound: inbound);
+          applied = await _handleRequestMessage(inbound: inbound);
           break;
         case CalendarSyncType.full:
           applied = await _handleFullMessage(message, inbound: inbound);
@@ -254,8 +254,7 @@ class CalendarSyncManager {
     );
   }
 
-  Future<bool> _handleRequestMessage(
-    CalendarSyncMessage _, {
+  Future<bool> _handleRequestMessage({
     required CalendarSyncInbound inbound,
   }) async {
     await _recordHandledMessage(inbound: inbound);
@@ -441,8 +440,7 @@ class CalendarSyncManager {
         : _boundSyncInstant(rawPrevious);
     final normalizedState =
         previous == null ||
-            (rawPrevious != null &&
-                _compareSyncInstants(previous, rawPrevious) == 0)
+            (rawPrevious != null && _isSameSyncInstant(previous, rawPrevious))
         ? state
         : state.copyWith(
             lastAppliedTimestamp: previous,
@@ -553,17 +551,6 @@ class CalendarSyncManager {
 
   Future<bool> _mergeTask(CalendarTask remoteTask, String operation) async {
     final normalizedRemoteTask = remoteTask.normalizedForSync();
-    final remoteModifiedAt = _resolveRemoteModifiedAt(
-      normalizedRemoteTask.modifiedAt,
-    );
-    final resolvedRemoteTask =
-        _compareSyncInstants(
-              normalizedRemoteTask.modifiedAt,
-              remoteModifiedAt,
-            ) ==
-            0
-        ? normalizedRemoteTask
-        : normalizedRemoteTask.copyWith(modifiedAt: remoteModifiedAt);
 
     final currentModel = _readModel();
     ({CalendarModel model, bool applied}) mergeResult;
@@ -571,13 +558,13 @@ class CalendarSyncManager {
       case _calendarSyncOperationAdd:
       case _calendarSyncOperationUpdate:
         mergeResult = currentModel.mergeRemoteTask(
-          resolvedRemoteTask,
+          normalizedRemoteTask,
           deleted: false,
         );
         break;
       case _calendarSyncOperationDelete:
         mergeResult = currentModel.mergeRemoteTask(
-          resolvedRemoteTask,
+          normalizedRemoteTask,
           deleted: true,
         );
         break;
@@ -595,17 +582,6 @@ class CalendarSyncManager {
 
   Future<bool> _mergeDayEvent(DayEvent remoteEvent, String operation) async {
     final normalizedRemoteEvent = _normalizeDayEventForSync(remoteEvent);
-    final remoteModifiedAt = _resolveRemoteModifiedAt(
-      normalizedRemoteEvent.modifiedAt,
-    );
-    final resolvedRemoteEvent =
-        _compareSyncInstants(
-              normalizedRemoteEvent.modifiedAt,
-              remoteModifiedAt,
-            ) ==
-            0
-        ? normalizedRemoteEvent
-        : normalizedRemoteEvent.copyWith(modifiedAt: remoteModifiedAt);
 
     final currentModel = _readModel();
     ({CalendarModel model, bool applied}) mergeResult;
@@ -613,13 +589,13 @@ class CalendarSyncManager {
       case _calendarSyncOperationAdd:
       case _calendarSyncOperationUpdate:
         mergeResult = currentModel.mergeRemoteDayEvent(
-          resolvedRemoteEvent,
+          normalizedRemoteEvent,
           deleted: false,
         );
         break;
       case _calendarSyncOperationDelete:
         mergeResult = currentModel.mergeRemoteDayEvent(
-          resolvedRemoteEvent,
+          normalizedRemoteEvent,
           deleted: true,
         );
         break;
@@ -640,17 +616,6 @@ class CalendarSyncManager {
     String operation,
   ) async {
     final normalizedRemotePath = _normalizePathForSync(remotePath);
-    final remoteModifiedAt = _resolveRemoteModifiedAt(
-      normalizedRemotePath.modifiedAt,
-    );
-    final resolvedRemotePath =
-        _compareSyncInstants(
-              normalizedRemotePath.modifiedAt,
-              remoteModifiedAt,
-            ) ==
-            0
-        ? normalizedRemotePath
-        : normalizedRemotePath.copyWith(modifiedAt: remoteModifiedAt);
 
     final currentModel = _readModel();
     ({CalendarModel model, bool applied}) mergeResult;
@@ -658,13 +623,13 @@ class CalendarSyncManager {
       case _calendarSyncOperationAdd:
       case _calendarSyncOperationUpdate:
         mergeResult = currentModel.mergeRemoteCriticalPath(
-          resolvedRemotePath,
+          normalizedRemotePath,
           deleted: false,
         );
         break;
       case _calendarSyncOperationDelete:
         mergeResult = currentModel.mergeRemoteCriticalPath(
-          resolvedRemotePath,
+          normalizedRemotePath,
           deleted: true,
         );
         break;
@@ -685,17 +650,6 @@ class CalendarSyncManager {
     String operation,
   ) async {
     final normalizedRemoteJournal = _normalizeJournalForSync(remoteJournal);
-    final remoteModifiedAt = _resolveRemoteModifiedAt(
-      normalizedRemoteJournal.modifiedAt,
-    );
-    final resolvedRemoteJournal =
-        _compareSyncInstants(
-              normalizedRemoteJournal.modifiedAt,
-              remoteModifiedAt,
-            ) ==
-            0
-        ? normalizedRemoteJournal
-        : normalizedRemoteJournal.copyWith(modifiedAt: remoteModifiedAt);
 
     final currentModel = _readModel();
     ({CalendarModel model, bool applied}) mergeResult;
@@ -703,13 +657,13 @@ class CalendarSyncManager {
       case _calendarSyncOperationAdd:
       case _calendarSyncOperationUpdate:
         mergeResult = currentModel.mergeRemoteJournal(
-          resolvedRemoteJournal,
+          normalizedRemoteJournal,
           deleted: false,
         );
         break;
       case _calendarSyncOperationDelete:
         mergeResult = currentModel.mergeRemoteJournal(
-          resolvedRemoteJournal,
+          normalizedRemoteJournal,
           deleted: true,
         );
         break;
@@ -730,23 +684,13 @@ DateTime _syncNowUtc() => DateTime.now().toUtc();
 
 DateTime _normalizeSyncInstant(DateTime value) => value.toUtc();
 
-int _compareSyncInstants(DateTime first, DateTime second) {
-  final firstMicros = _normalizeSyncInstant(first).microsecondsSinceEpoch;
-  final secondMicros = _normalizeSyncInstant(second).microsecondsSinceEpoch;
-  if (firstMicros > secondMicros) {
-    return 1;
-  }
-  if (firstMicros < secondMicros) {
-    return -1;
-  }
-  return 0;
-}
-
 bool _isSyncInstantAfter(DateTime candidate, DateTime reference) =>
-    _compareSyncInstants(candidate, reference) > 0;
+    _normalizeSyncInstant(candidate).isAfter(_normalizeSyncInstant(reference));
 
 bool _isSameSyncInstant(DateTime candidate, DateTime reference) =>
-    _compareSyncInstants(candidate, reference) == 0;
+    _normalizeSyncInstant(
+      candidate,
+    ).isAtSameMomentAs(_normalizeSyncInstant(reference));
 
 DateTime _boundSyncInstant(DateTime value) {
   final normalized = _normalizeSyncInstant(value);
@@ -757,9 +701,6 @@ DateTime _boundSyncInstant(DateTime value) {
   }
   return normalized;
 }
-
-DateTime _resolveRemoteModifiedAt(DateTime entityModifiedAt) =>
-    _normalizeSyncInstant(entityModifiedAt);
 
 DayEvent _normalizeDayEventForSync(DayEvent event) {
   return event.copyWith(

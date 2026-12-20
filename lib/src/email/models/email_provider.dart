@@ -3,7 +3,6 @@
 
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/email_validation.dart';
-import 'package:axichat/src/email/models/email_account.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:equatable/equatable.dart';
 
@@ -313,4 +312,60 @@ final class ExternalEmailSettings extends Equatable {
     outgoing,
     sharedCredentials,
   ];
+}
+
+enum ExternalEmailAccountFailure implements Exception {
+  invalidAddress,
+  providerDomainMismatch,
+  missingPassword,
+  missingOutgoingPassword,
+  duplicate,
+  principalAddress,
+  axiImAddress,
+  authentication,
+  configuration,
+  unsupported,
+  invalidSettings,
+  network,
+  timeout,
+  certificate,
+  storage,
+  busy,
+  recoveryRequired,
+  initialization,
+  unavailable;
+
+  String resolve(AppLocalizations l10n) => switch (this) {
+    ExternalEmailAccountFailure.unsupported =>
+      l10n.emailProviderMicrosoftUnsupported,
+    ExternalEmailAccountFailure.invalidSettings =>
+      l10n.emailSetupInvalidSettings,
+    ExternalEmailAccountFailure.network => l10n.emailSetupNetworkError,
+    ExternalEmailAccountFailure.timeout => l10n.emailSetupTimeout,
+    ExternalEmailAccountFailure.certificate => l10n.emailSetupCertificateError,
+    ExternalEmailAccountFailure.storage => l10n.emailSetupStorageError,
+    ExternalEmailAccountFailure.initialization => l10n.emailInitializationError,
+    ExternalEmailAccountFailure.busy => l10n.emailSetupBusy,
+    ExternalEmailAccountFailure.recoveryRequired =>
+      l10n.emailSetupRecoveryRequired,
+
+    ExternalEmailAccountFailure.providerDomainMismatch =>
+      l10n.emailPresetMismatch,
+    ExternalEmailAccountFailure.invalidAddress =>
+      l10n.externalEmailAccountInvalidAddress,
+    ExternalEmailAccountFailure.missingPassword =>
+      l10n.externalEmailAccountMissingPassword,
+    ExternalEmailAccountFailure.missingOutgoingPassword =>
+      l10n.emailSetupMissingOutgoingPassword,
+    ExternalEmailAccountFailure.duplicate => l10n.externalEmailAccountDuplicate,
+    ExternalEmailAccountFailure.principalAddress =>
+      l10n.externalEmailAccountPrincipalAddress,
+    ExternalEmailAccountFailure.axiImAddress => l10n.linkedAxiImAccountError,
+    ExternalEmailAccountFailure.authentication =>
+      l10n.externalEmailAccountAuthenticationFailed,
+    ExternalEmailAccountFailure.configuration =>
+      l10n.externalEmailAccountConfigurationFailed,
+    ExternalEmailAccountFailure.unavailable =>
+      l10n.externalEmailAccountUnavailable,
+  };
 }

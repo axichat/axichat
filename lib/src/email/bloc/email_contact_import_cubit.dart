@@ -6,15 +6,14 @@ import 'dart:io';
 import 'package:axichat/src/common/export_file_saver.dart';
 
 import 'package:axichat/src/email/service/email_contact_import_service.dart';
-import 'package:axichat/src/email/service/email_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 
 part 'email_contact_import_state.dart';
 
 class EmailContactImportCubit extends Cubit<EmailContactImportState> {
-  EmailContactImportCubit({required EmailService emailService})
-    : _importService = EmailContactImportService(emailService: emailService),
+  EmailContactImportCubit({required EmailContactImportService importService})
+    : _importService = importService,
       super(const EmailContactImportInitial());
 
   final EmailContactImportService _importService;

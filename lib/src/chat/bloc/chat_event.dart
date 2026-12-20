@@ -517,7 +517,6 @@ final class ChatSendOutcome {
         const <ComposerRecipientKey, SendRecipientOutcome>{},
     this.resendMayDuplicate = false,
     this.message,
-    this.retryContext,
     this.draftCheckpoint,
   }) : pendingAttachments = List.unmodifiable(pendingAttachments),
        incompleteRecipients = List.unmodifiable(incompleteRecipients),
@@ -548,7 +547,6 @@ final class ChatSendOutcome {
         const <ComposerRecipientKey, SendRecipientOutcome>{},
     bool resendMayDuplicate = false,
     ChatMessageKey? message,
-    Object? retryContext,
     DraftSendCheckpoint? draftCheckpoint,
   }) => ChatSendOutcome._(
     status: ComposerSendOutcomeStatus.incomplete,
@@ -557,7 +555,6 @@ final class ChatSendOutcome {
     recipientOutcomes: recipientOutcomes,
     resendMayDuplicate: resendMayDuplicate,
     message: message,
-    retryContext: retryContext,
     draftCheckpoint: draftCheckpoint,
   );
 
@@ -567,7 +564,6 @@ final class ChatSendOutcome {
   final Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes;
   final bool resendMayDuplicate;
   final ChatMessageKey? message;
-  final Object? retryContext;
   final DraftSendCheckpoint? draftCheckpoint;
 
   Draft? get remainingDraft => draftCheckpoint?.draft;
@@ -586,7 +582,6 @@ final class ChatSendOutcome {
     recipientOutcomes: recipientOutcomes,
     resendMayDuplicate: resendMayDuplicate,
     message: message ?? this.message,
-    retryContext: retryContext,
     draftCheckpoint: checkpoint,
   );
 }

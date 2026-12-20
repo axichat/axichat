@@ -9,11 +9,8 @@ String generateRandomString({int length = 32, int? seed}) {
       'AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz1234567890';
   const fieldSize = field.length;
   final buffer = StringBuffer();
-  while (length > 0) {
+  for (var i = 0; i < length; i++) {
     buffer.writeCharCode(field.codeUnitAt(random.nextInt(fieldSize)));
-    length--;
   }
-  final result = buffer.toString();
-  buffer.clear();
-  return result;
+  return buffer.toString();
 }

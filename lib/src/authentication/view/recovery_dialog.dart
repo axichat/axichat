@@ -156,14 +156,11 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
       ? _breachCheckResult
       : null;
 
-  AuthPasswordRisk? get _visiblePasswordRisk => authPasswordRiskForHostedPolicy(
-    assessment: _newPasswordAssessment,
-    breachCheckResult: _currentBreachCheckResult,
-  );
-
-  bool get _passwordRiskAcknowledged =>
-      _acknowledgedPasswordRisk != null &&
-      _acknowledgedPasswordRisk == _visiblePasswordRisk;
+  AuthPasswordRisk? _passwordRisk([AuthPasswordAssessment? assessment]) =>
+      authPasswordRiskForHostedPolicy(
+        assessment: assessment ?? _newPasswordAssessment,
+        breachCheckResult: _currentBreachCheckResult,
+      );
 
   void _clearPasswordSafetyState() {
     _acknowledgedPasswordRisk = null;
@@ -426,8 +423,8 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
           _lastBreachCheckedPassword = passwordSnapshot;
         });
       }
-      final passwordRisk = _visiblePasswordRisk;
-      if (passwordRisk != null && !_passwordRiskAcknowledged) {
+      final passwordRisk = _passwordRisk();
+      if (passwordRisk != null && _acknowledgedPasswordRisk != passwordRisk) {
         setState(() {
           _showPasswordRiskPrompt = true;
           _showPasswordRiskError = true;
@@ -500,6 +497,8 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
       return const SizedBox.shrink();
     }
     final spacing = context.spacing;
+    final assessment = _newPasswordAssessment;
+    late final passwordRisk = _passwordRisk(assessment);
     return AxiInputDialog(
       primaryButtonWidth: switch (_step) {
         _RecoveryStep.method ||
@@ -544,18 +543,16 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
               codeController: _codeController,
               newPasswordController: _newPasswordController,
               newPasswordConfirmController: _newPasswordConfirmController,
-              newPasswordAssessment: _newPasswordAssessment,
-              passwordRisk: _showPasswordRiskPrompt
-                  ? _visiblePasswordRisk
-                  : null,
-              passwordRiskAcknowledged: _passwordRiskAcknowledged,
+              newPasswordAssessment: assessment,
+              passwordRisk: _showPasswordRiskPrompt ? passwordRisk : null,
+              passwordRiskAcknowledged:
+                  _acknowledgedPasswordRisk != null &&
+                  _acknowledgedPasswordRisk == passwordRisk,
               showPasswordRiskError: _showPasswordRiskError,
               passwordRiskResetTick: _passwordRiskResetTick,
               onPasswordRiskChanged: (value) {
                 setState(() {
-                  _acknowledgedPasswordRisk = value
-                      ? _visiblePasswordRisk
-                      : null;
+                  _acknowledgedPasswordRisk = value ? _passwordRisk() : null;
                   if (value) {
                     _showPasswordRiskError = false;
                   }
@@ -994,9 +991,7 @@ class _RecoveryNewPasswordFields extends StatelessWidget {
         SizedBox(height: context.spacing.s),
         AuthPasswordStrengthMeter(
           assessment: assessment,
-          showBreachWarning: passwordRisk == AuthPasswordRisk.breached,
-          showSafetyUnavailableWarning:
-              passwordRisk == AuthPasswordRisk.unavailable,
+          risk: passwordRisk,
           animationDuration: baseAnimationDuration,
         ),
         SizedBox(height: context.spacing.s),

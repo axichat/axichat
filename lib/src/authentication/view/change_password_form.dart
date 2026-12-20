@@ -82,12 +82,15 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
       ? _breachCheckResult
       : null;
 
-  AuthPasswordRisk? _passwordRisk({required bool usesStrictPasswordPolicy}) {
+  AuthPasswordRisk? _passwordRisk({
+    required bool usesStrictPasswordPolicy,
+    AuthPasswordAssessment? assessment,
+  }) {
     if (!usesStrictPasswordPolicy) {
       return null;
     }
     return authPasswordRiskForHostedPolicy(
-      assessment: _newPasswordAssessment,
+      assessment: assessment ?? _newPasswordAssessment,
       breachCheckResult: _currentBreachCheckResult,
     );
   }
@@ -191,7 +194,9 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
         final usesStrictPasswordPolicy = context.select<SettingsCubit, bool>(
           (cubit) => cubit.state.endpointConfig.isAxiImDomain,
         );
+        final assessment = _newPasswordAssessment;
         final passwordRisk = _passwordRisk(
+          assessment: assessment,
           usesStrictPasswordPolicy: usesStrictPasswordPolicy,
         );
         final visiblePasswordRisk = _showPasswordRiskPrompt
@@ -307,11 +312,8 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
                 Padding(
                   padding: .all(spacing.s),
                   child: AuthPasswordStrengthMeter(
-                    assessment: _newPasswordAssessment,
-                    showBreachWarning:
-                        visiblePasswordRisk == AuthPasswordRisk.breached,
-                    showSafetyUnavailableWarning:
-                        visiblePasswordRisk == AuthPasswordRisk.unavailable,
+                    assessment: assessment,
+                    risk: visiblePasswordRisk,
                     animationDuration: baseAnimationDuration,
                   ),
                 ),

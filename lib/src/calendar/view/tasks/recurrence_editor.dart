@@ -39,55 +39,19 @@ const double _recurrenceCompactRadius = 10;
 const double _recurrenceIconTinySize = 14;
 const double _recurrenceIconSmallSize = 16;
 
-const List<CalendarWeekday> _orderedWeekdays = <CalendarWeekday>[
-  CalendarWeekday.monday,
-  CalendarWeekday.tuesday,
-  CalendarWeekday.wednesday,
-  CalendarWeekday.thursday,
-  CalendarWeekday.friday,
-  CalendarWeekday.saturday,
-  CalendarWeekday.sunday,
-];
-
-class _MonthOption {
-  const _MonthOption({required this.value});
-
-  final int value;
-}
-
-const List<_MonthOption> _monthOptions = <_MonthOption>[
-  _MonthOption(value: 1),
-  _MonthOption(value: 2),
-  _MonthOption(value: 3),
-  _MonthOption(value: 4),
-  _MonthOption(value: 5),
-  _MonthOption(value: 6),
-  _MonthOption(value: 7),
-  _MonthOption(value: 8),
-  _MonthOption(value: 9),
-  _MonthOption(value: 10),
-  _MonthOption(value: 11),
-  _MonthOption(value: 12),
-];
-
-class _OrdinalOption {
-  const _OrdinalOption({required this.position});
-
-  final int? position;
-}
-
-const List<_OrdinalOption> _ordinalOptions = <_OrdinalOption>[
-  _OrdinalOption(position: null),
-  _OrdinalOption(position: 1),
-  _OrdinalOption(position: 2),
-  _OrdinalOption(position: 3),
-  _OrdinalOption(position: 4),
-  _OrdinalOption(position: 5),
-  _OrdinalOption(position: -1),
-  _OrdinalOption(position: -2),
-  _OrdinalOption(position: -3),
-  _OrdinalOption(position: -4),
-  _OrdinalOption(position: -5),
+const _monthOptions = <int>[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+const _ordinalOptions = <int>[
+  _recurrenceOrdinalEveryValue,
+  1,
+  2,
+  3,
+  4,
+  5,
+  -1,
+  -2,
+  -3,
+  -4,
+  -5,
 ];
 
 extension CalendarWeekdayLabelX on CalendarWeekday {
@@ -102,12 +66,8 @@ extension CalendarWeekdayLabelX on CalendarWeekday {
   };
 }
 
-String _monthLabel(AppLocalizations l10n, int month) {
-  return DateFormat.MMM(l10n.localeName).format(DateTime(2024, month));
-}
-
 String _weekdayNarrowLabel(AppLocalizations l10n, int weekday) {
-  final date = _orderedWeekdays[weekday - DateTime.monday].sampleDate;
+  final date = CalendarWeekday.values[weekday - DateTime.monday].sampleDate;
   return DateFormat('EEEEE', l10n.localeName).format(date);
 }
 
@@ -119,9 +79,9 @@ String _weekdayLongLabel(AppLocalizations l10n, CalendarWeekday weekday) {
   return DateFormat.EEEE(l10n.localeName).format(weekday.sampleDate);
 }
 
-String _ordinalLabelForPosition(AppLocalizations l10n, int? position) =>
+String _ordinalLabelForValue(AppLocalizations l10n, int position) =>
     switch (position) {
-      null => l10n.calendarRecurrenceOrdinalEvery,
+      _recurrenceOrdinalEveryValue => l10n.calendarRecurrenceOrdinalEvery,
       1 => l10n.calendarRecurrenceOrdinalFirst,
       2 => l10n.calendarRecurrenceOrdinalSecond,
       3 => l10n.calendarRecurrenceOrdinalThird,
@@ -1645,16 +1605,6 @@ DateTime _inclusiveDateLimit(DateTime date) {
   return DateTime(date.year, date.month, date.day, 23, 59, 59, 999, 999);
 }
 
-String _ordinalLabelForValue(AppLocalizations l10n, int value) {
-  for (final _OrdinalOption option in _ordinalOptions) {
-    final optionValue = option.position ?? _recurrenceOrdinalEveryValue;
-    if (optionValue == value) {
-      return _ordinalLabelForPosition(l10n, option.position);
-    }
-  }
-  return value.toString();
-}
-
 String _formatByDayEntry(AppLocalizations l10n, RecurrenceWeekday entry) {
   final position = entry.position;
   final resolvedValue = position ?? _recurrenceOrdinalEveryValue;
@@ -2055,20 +2005,21 @@ class _RecurrenceMonthSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final selected = selectedMonths.toSet();
+    final monthFormat = DateFormat.MMM(l10n.localeName);
     return Wrap(
       spacing: context.spacing.s,
       runSpacing: context.spacing.xxs,
       children: _monthOptions
           .map(
-            (option) => _RecurrenceEndModeChip(
-              isSelected: selected.contains(option.value),
+            (month) => _RecurrenceEndModeChip(
+              isSelected: selected.contains(month),
               enabled: enabled,
-              label: _monthLabel(l10n, option.value),
+              label: monthFormat.format(DateTime(2024, month)),
               onPressed: enabled
                   ? () {
                       final next = Set<int>.from(selected);
-                      if (!next.add(option.value)) {
-                        next.remove(option.value);
+                      if (!next.add(month)) {
+                        next.remove(month);
                       }
                       onChanged(
                         _normalizeNumericList(
@@ -2536,17 +2487,14 @@ class _RecurrenceOrdinalWeekdayEditorState
                     _selectedOrdinal = value;
                   });
                 },
-                options: _ordinalOptions
-                    .map(
-                      (option) => AxiDropdownOption<int>(
-                        value: option.position ?? _recurrenceOrdinalEveryValue,
-                        label: _ordinalLabelForPosition(l10n, option.position),
-                        child: Text(
-                          _ordinalLabelForPosition(l10n, option.position),
-                        ),
-                      ),
-                    )
-                    .toList(),
+                options: _ordinalOptions.map((position) {
+                  final label = _ordinalLabelForValue(l10n, position);
+                  return AxiDropdownOption<int>(
+                    value: position,
+                    label: label,
+                    child: Text(label),
+                  );
+                }).toList(),
                 selectedBuilder: (_, selected) =>
                     Text(_ordinalLabelForValue(l10n, selected)),
                 decoration: ShadDecoration(
@@ -2579,15 +2527,14 @@ class _RecurrenceOrdinalWeekdayEditorState
                     _selectedWeekday = value;
                   });
                 },
-                options: _orderedWeekdays
-                    .map(
-                      (weekday) => AxiDropdownOption<CalendarWeekday>(
-                        value: weekday,
-                        label: _weekdayLongLabel(l10n, weekday),
-                        child: Text(_weekdayLongLabel(l10n, weekday)),
-                      ),
-                    )
-                    .toList(),
+                options: CalendarWeekday.values.map((weekday) {
+                  final label = _weekdayLongLabel(l10n, weekday);
+                  return AxiDropdownOption<CalendarWeekday>(
+                    value: weekday,
+                    label: label,
+                    child: Text(label),
+                  );
+                }).toList(),
                 selectedBuilder: (_, selected) =>
                     Text(_weekdayLongLabel(l10n, selected)),
                 decoration: ShadDecoration(
@@ -2754,23 +2701,23 @@ class _RecurrenceTimeSummaryRow extends StatelessWidget {
 
 class _RecurrenceLimitSolver {
   _RecurrenceLimitSolver(this.anchor, this.value)
-    : _effectiveWeekdays = value.frequency == RecurrenceFrequency.weekdays
-          ? const {
+    : _sortedWeekdays = value.frequency == RecurrenceFrequency.weekdays
+          ? const [
               DateTime.monday,
               DateTime.tuesday,
               DateTime.wednesday,
               DateTime.thursday,
               DateTime.friday,
-            }
-          : (value.weekdays.isNotEmpty
-                ? Set<int>.from(value.weekdays)
-                : {anchor.weekday}),
+            ]
+          : value.weekdays.isEmpty
+          ? [anchor.weekday]
+          : (value.weekdays.toList()..sort()),
       _anchorDay = anchor.day,
       _anchorMonth = anchor.month;
 
   final DateTime anchor;
   final RecurrenceFormValue value;
-  final Set<int> _effectiveWeekdays;
+  final List<int> _sortedWeekdays;
   final int _anchorDay;
   final int _anchorMonth;
 
@@ -2835,16 +2782,12 @@ class _RecurrenceLimitSolver {
   }
 
   DateTime _advanceWeekly(DateTime current) {
-    final sorted = _effectiveWeekdays.toList()..sort();
-    if (sorted.isEmpty) {
-      sorted.add(anchor.weekday);
-    }
-    for (final day in sorted) {
+    for (final day in _sortedWeekdays) {
       if (day > current.weekday) {
         return current.add(Duration(days: day - current.weekday));
       }
     }
-    final firstDay = sorted.first;
+    final firstDay = _sortedWeekdays.first;
     final intervalWeeks = math.max(value.interval, 1);
     final daysToNextCycle =
         ((intervalWeeks - 1) * 7) +

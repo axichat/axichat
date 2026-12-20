@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
 
 import 'package:axichat/src/common/async_queue.dart';
@@ -45,7 +46,7 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
   final EmailService _emailService;
   final AsyncQueue _queue = AsyncQueue();
   late final StreamSubscription<EmailMessageView?> _subscription;
-  final List<EmailReaderOperation> _pending = [];
+  final _pending = Queue<EmailReaderOperation>();
   bool _requestedMimeSectionRefresh = false;
 
   void _received(EmailMessageView? snapshot) {
@@ -97,7 +98,7 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
     EmailReaderOperation operation,
     Future<bool> Function(EmailMessageView view) work,
   ) {
-    _pending.add(operation);
+    _pending.addLast(operation);
     emit(state.withPending(_pending));
     return _queue.run(() async {
       EmailReaderFailure? failure;
@@ -127,7 +128,7 @@ class EmailMessageReaderCubit extends Cubit<EmailMessageReaderState> {
       } on TimeoutException {
         failure = _failureFor(operation);
       } finally {
-        _pending.removeAt(0);
+        _pending.removeFirst();
         emit(state.withPending(_pending, failure: failure));
       }
     });

@@ -176,11 +176,11 @@ class _NexusScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final showToast = ShadToaster.maybeOf(context)?.show;
-    final chatItems = chatsState.items ?? const <m.Chat>[];
-    final selectedChats = chatsState.selectedJids.isEmpty
+    final selectedJids = chatsState.selectedJids;
+    final selectedChats = selectedJids.isEmpty
         ? const <m.Chat>[]
-        : chatItems
-              .where((chat) => chatsState.selectedJids.contains(chat.chatId))
+        : (chatsState.items ?? const <m.Chat>[])
+              .where((chat) => selectedJids.contains(chat.chatId))
               .toList();
     final controller = DefaultTabController.of(context);
     final header = ListenableBuilder(
@@ -977,11 +977,7 @@ class _NexusTabViews extends StatelessWidget {
                 ),
               );
             } else if (actionState is RosterActionSuccess) {
-              toast(
-                FeedbackToast.success(
-                  message: _rosterSuccessToastMessage(context, actionState),
-                ),
-              );
+              toast(FeedbackToast.success(message: context.l10n.commonDone));
             }
           },
         ),
@@ -1124,12 +1120,4 @@ String _rosterFailureToastMessage(
     RosterFailureReason.removeFailed ||
     RosterFailureReason.rejectFailed => l10n.authGenericError,
   };
-}
-
-String _rosterSuccessToastMessage(
-  BuildContext context,
-  RosterActionSuccess success,
-) {
-  final l10n = context.l10n;
-  return l10n.commonDone;
 }

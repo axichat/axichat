@@ -18,7 +18,6 @@ import 'package:axichat/src/notifications/view/transfer_progress_notice.dart';
 import 'package:axichat/src/chats/view/contact_rename_dialog.dart';
 import 'package:axichat/src/common/export_file_saver.dart';
 import 'package:axichat/src/common/env.dart';
-import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/common/ui/ui.dart';

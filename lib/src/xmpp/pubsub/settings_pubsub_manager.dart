@@ -9,11 +9,14 @@ import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_manager.dart';
+import 'package:axichat/src/xmpp/pubsub/pubsub_nodes.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
-const String settingsPubSubNode = 'urn:axi:settings';
-const String settingsNotifyFeature = 'urn:axi:settings+notify';
+export 'package:axichat/src/xmpp/pubsub/pubsub_nodes.dart'
+    show settingsPubSubNode;
+
+const String settingsNotifyFeature = '$settingsPubSubNode+notify';
 
 const int settingsSyncMaxItems = 1;
 const int settingsSyncMaxPayloadBytes = 64 * 1024;
@@ -25,7 +28,6 @@ const String _settingsUpdatedAtAttr = 'updated_at';
 const String _settingsSourceIdAttr = 'source_id';
 const String _settingsItemId = 'current';
 const String _defaultMaxItems = '$settingsSyncMaxItems';
-const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _settingsPubSubBootstrapOperationName =
     'SettingsPubSubManager.bootstrapOnNegotiations';
 const String _settingsPubSubRefreshOperationName =
@@ -85,12 +87,10 @@ final class SettingsSyncPayload {
     }
     try {
       final decoded = jsonDecode(jsonEncode(raw));
-      if (decoded is! Map) {
+      if (decoded is! Map<String, dynamic>) {
         return null;
       }
-      return Map<String, dynamic>.unmodifiable(
-        decoded.map((key, value) => MapEntry(key.toString(), value)),
-      );
+      return Map<String, dynamic>.unmodifiable(decoded);
     } on JsonUnsupportedObjectError {
       return null;
     } on FormatException {
@@ -227,9 +227,6 @@ final class SettingsPubSubManager
 
   @override
   String get defaultMaxItemsValue => _defaultMaxItems;
-
-  @override
-  Duration get ensureNodeBackoff => _ensureNodeBackoff;
 
   @override
   String get bootstrapOperationName => _settingsPubSubBootstrapOperationName;

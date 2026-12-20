@@ -7,6 +7,9 @@ import 'dart:convert';
 import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/shorebird_push.dart';
 import 'package:axichat/src/update/flatpak_update_portal.dart';
+import 'package:axichat/src/update/flatpak_update_portal_stub.dart'
+    if (dart.library.io) 'package:axichat/src/update/flatpak_update_portal_io.dart'
+    as flatpak;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -61,7 +64,8 @@ Future<UpdateChannel> resolveUpdateChannel({
     return UpdateChannel.none;
   }
   if (platform == TargetPlatform.linux) {
-    final isFlatpak = await (flatpakSandboxDetector ?? isFlatpakSandbox)();
+    final isFlatpak =
+        await (flatpakSandboxDetector ?? flatpak.isFlatpakSandbox)();
     return isFlatpak ? UpdateChannel.flatpak : UpdateChannel.githubRelease;
   }
   return switch (platform) {
@@ -146,7 +150,8 @@ final class UpdateService {
   }) : _packageInfoLoader = packageInfoLoader ?? PackageInfo.fromPlatform,
        _targetPlatformResolver =
            targetPlatformResolver ?? (() => defaultTargetPlatform),
-       _flatpakSandboxDetector = flatpakSandboxDetector ?? isFlatpakSandbox,
+       _flatpakSandboxDetector =
+           flatpakSandboxDetector ?? flatpak.isFlatpakSandbox,
        _isWeb = isWeb,
        _launchUrl =
            launchUrlOverride ??
@@ -160,7 +165,7 @@ final class UpdateService {
            _GitHubReleaseUpdateBackend(httpClient: httpClient),
        _flatpakBackend =
            flatpakBackend ??
-           _FlatpakUpdateBackend(portal: createFlatpakUpdatePortal()),
+           _FlatpakUpdateBackend(portal: flatpak.createFlatpakUpdatePortal()),
        _shorebirdBackend =
            shorebirdBackend ??
            _ShorebirdPatchBackend(shorebird: ShorebirdUpdater());

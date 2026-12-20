@@ -961,19 +961,12 @@ abstract class CalendarModel with _$CalendarModel {
       return this;
     }
     final now = DateTime.now();
-    final unique = <String>{};
-    final normalized = <String>[];
-    for (final String id in orderedTaskIds) {
-      if (!path.taskIds.contains(id) || !unique.add(id)) {
-        continue;
-      }
-      normalized.add(id);
-    }
-    for (final String id in path.taskIds) {
-      if (unique.add(id)) {
-        normalized.add(id);
-      }
-    }
+    final remaining = <String>{...path.taskIds};
+    final normalized = <String>[
+      for (final id in orderedTaskIds)
+        if (remaining.remove(id)) id,
+      ...remaining,
+    ];
     final updatedPath = path.copyWith(taskIds: normalized, modifiedAt: now);
     final nextPaths = Map<String, CalendarCriticalPath>.from(criticalPaths)
       ..[pathId] = updatedPath;
@@ -1030,17 +1023,8 @@ abstract class CalendarModel with _$CalendarModel {
 
 DateTime _normalizeSyncInstant(DateTime value) => value.toUtc();
 
-int _compareSyncInstants(DateTime first, DateTime second) {
-  final firstMicros = _normalizeSyncInstant(first).microsecondsSinceEpoch;
-  final secondMicros = _normalizeSyncInstant(second).microsecondsSinceEpoch;
-  if (firstMicros > secondMicros) {
-    return 1;
-  }
-  if (firstMicros < secondMicros) {
-    return -1;
-  }
-  return 0;
-}
+int _compareSyncInstants(DateTime first, DateTime second) =>
+    _normalizeSyncInstant(first).compareTo(_normalizeSyncInstant(second));
 
 bool _isSyncInstantAfter(DateTime candidate, DateTime reference) =>
     _compareSyncInstants(candidate, reference) > 0;

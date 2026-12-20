@@ -106,7 +106,7 @@ class EmailRecipientSearchCubit extends Cubit<EmailRecipientSearchState> {
     final previous = _results;
     _results = null;
     emit(
-      state.copyWith(
+      EmailRecipientSearchState(
         filter: filter,
         sender: sender,
         results: clearResults ? const [] : state.results,
@@ -114,7 +114,6 @@ class EmailRecipientSearchCubit extends Cubit<EmailRecipientSearchState> {
         sort: sort,
         hasMore: clearResults ? false : state.hasMore,
         loading: filter != null || sender != null,
-        failed: false,
       ),
     );
     await previous?.cancel();

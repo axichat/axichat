@@ -50,10 +50,7 @@ final class AuthPasswordAssessment {
 
   double get strengthFraction {
     const maxEntropyBits = 120.0;
-    return (entropyBits.clamp(0.0, maxEntropyBits) / maxEntropyBits).clamp(
-      0.0,
-      1.0,
-    );
+    return entropyBits.clamp(0.0, maxEntropyBits) / maxEntropyBits;
   }
 
   bool get requiresAcknowledgement => strengthLevel.requiresAcknowledgement;

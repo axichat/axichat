@@ -25,6 +25,14 @@ class AvatarTemplate {
   final bool hasAlphaBackground;
   final AvatarTemplateBuilder generator;
   final String? assetPath;
+
+  static const defaultCropSide = 100000.0;
+
+  bool get canCustomizeBackground =>
+      category != AvatarTemplateCategory.abstract && hasAlphaBackground;
+
+  double get insetFraction =>
+      category == AvatarTemplateCategory.abstract ? 0.0 : 0.10;
 }
 
 class GeneratedAvatar {

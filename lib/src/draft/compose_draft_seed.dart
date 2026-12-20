@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2025-present Eliot Lew, Axichat Developers
+
+import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/compose_recipient.dart';
+import 'package:axichat/src/storage/models.dart';
+import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart';
+
+@immutable
+class ComposeDraftSeed extends Equatable {
+  const ComposeDraftSeed({
+    this.id,
+    this.causalToken,
+    this.modifiedAt,
+    this.jids = const [''],
+    this.body = '',
+    this.subject = '',
+    this.quoteTarget,
+    this.attachmentMetadataIds = const <String>[],
+    this.forwardedBlocks = const <DraftForwardedBlock>[],
+    this.forwardedSourceAttachmentMetadataIds = const <String>[],
+    this.resolvedRecipients = const <ResolvedDraftRecipient>[],
+    bool? autosaveEnabled,
+    this.mayHaveBeenSent = false,
+  }) : autosaveEnabled = autosaveEnabled ?? (id == null);
+
+  factory ComposeDraftSeed.fromResolvedDraft(
+    ResolvedDraft resolved, {
+    required DraftCausalToken? causalToken,
+  }) {
+    final draft = resolved.draft;
+    if (draft.calendarTaskIcsMessage != null) {
+      throw StateError(
+        'A legacy calendar draft must be prepared before composition.',
+      );
+    }
+    final jids = resolved.recipients
+        .map((recipient) => recipient.recipient.displayAddress)
+        .toList(growable: false);
+    return ComposeDraftSeed(
+      id: draft.id,
+      causalToken: causalToken,
+      modifiedAt: draft.draftUpdatedAt,
+      jids: jids,
+      body: draft.body ?? '',
+      subject: draft.subject ?? '',
+      quoteTarget: draft.quoteTarget,
+      attachmentMetadataIds: draft.attachmentMetadataIds,
+      forwardedBlocks: draft.forwardedBlocks,
+      resolvedRecipients: resolved.recipients,
+      autosaveEnabled: draft.autosaveEnabled,
+      mayHaveBeenSent: draft.mayHaveBeenSent,
+    );
+  }
+
+  final int? id;
+  final DraftCausalToken? causalToken;
+  final DateTime? modifiedAt;
+  final List<String> jids;
+  final String body;
+  final String subject;
+  final DraftQuoteTarget? quoteTarget;
+  final List<String> attachmentMetadataIds;
+  final List<DraftForwardedBlock> forwardedBlocks;
+  final List<String> forwardedSourceAttachmentMetadataIds;
+  final List<ResolvedDraftRecipient> resolvedRecipients;
+  final bool autosaveEnabled;
+  final bool mayHaveBeenSent;
+
+  bool matchesReplyRecipients(Chat chat, List<ComposerRecipient> visible) {
+    final source = quoteTarget?.snapshot;
+    if (source == null ||
+        !source.isFromChat(chat) ||
+        visible.isEmpty ||
+        visible.length != resolvedRecipients.length) {
+      return false;
+    }
+    final destinations = {
+      for (final item in resolvedRecipients)
+        if (item.isAvailable)
+          (
+            item.recipient.transport,
+            normalizedAddressValue(item.recipient.address),
+          ),
+    };
+    if (destinations.length != visible.length) return false;
+    for (final chip in visible) {
+      final address = chip.target.composeAddress;
+      if ((chip.target.chat != null &&
+              !sameNormalizedAddressValue(
+                chip.target.chat!.accountJid,
+                chat.accountJid,
+              )) ||
+          !chip.included ||
+          !chip.available ||
+          address == null ||
+          !destinations.remove((
+            chip.target.configuredTransport,
+            normalizedAddressValue(address),
+          ))) {
+        return false;
+      }
+    }
+    return destinations.isEmpty;
+  }
+
+  @override
+  List<Object?> get props => [
+    id,
+    causalToken,
+    modifiedAt,
+    jids,
+    body,
+    subject,
+    quoteTarget,
+    attachmentMetadataIds,
+    forwardedBlocks,
+    forwardedSourceAttachmentMetadataIds,
+    resolvedRecipients,
+    autosaveEnabled,
+    mayHaveBeenSent,
+  ];
+}

@@ -155,13 +155,11 @@ class OperationProgressBar extends StatelessWidget {
   const OperationProgressBar({
     super.key,
     required this.animation,
-    required this.visible,
     required this.label,
     required this.animationDuration,
   });
 
   final Animation<double> animation;
-  final bool visible;
   final String label;
   final Duration animationDuration;
 
@@ -171,45 +169,36 @@ class OperationProgressBar extends StatelessWidget {
     final textTheme = context.textTheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final animationDuration = this.animationDuration;
     final barHeight = sizing.progressIndicatorBarHeight;
     final borderRadius = context.radius;
     return AnimatedSwitcher(
       duration: animationDuration,
-      child: !visible
-          ? const SizedBox.shrink()
-          : AnimatedBuilder(
-              animation: animation,
-              builder: (context, _) {
-                final percent = (animation.value * 100).clamp(0, 100).round();
-                return Column(
-                  crossAxisAlignment: .stretch,
-                  children: [
-                    Text(
-                      label,
-                      textAlign: .start,
-                      style: textTheme.secondaryControl,
-                    ),
-                    SizedBox(height: spacing.s),
-                    FractionallySizedBox(
-                      widthFactor: null,
-                      child: ShadProgress(
-                        value: animation.value.clamp(0.0, 1.0),
-                        minHeight: barHeight,
-                        backgroundColor: colors.border,
-                        color: colors.primary,
-                        borderRadius: borderRadius,
-                        innerBorderRadius: borderRadius,
-                        semanticsLabel: label,
-                        semanticsValue: context.l10n.commonPercentLabel(
-                          percent,
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
+      child: AnimatedBuilder(
+        animation: animation,
+        builder: (context, _) {
+          final percent = (animation.value * 100).clamp(0, 100).round();
+          return Column(
+            crossAxisAlignment: .stretch,
+            children: [
+              Text(label, textAlign: .start, style: textTheme.secondaryControl),
+              SizedBox(height: spacing.s),
+              FractionallySizedBox(
+                widthFactor: null,
+                child: ShadProgress(
+                  value: animation.value.clamp(0.0, 1.0),
+                  minHeight: barHeight,
+                  backgroundColor: colors.border,
+                  color: colors.primary,
+                  borderRadius: borderRadius,
+                  innerBorderRadius: borderRadius,
+                  semanticsLabel: label,
+                  semanticsValue: context.l10n.commonPercentLabel(percent),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }

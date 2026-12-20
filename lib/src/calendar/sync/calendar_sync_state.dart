@@ -399,25 +399,6 @@ class CalendarSyncState {
     );
   }
 
-  CalendarSyncState clearTimestamp() {
-    return CalendarSyncState(
-      schemaVersion: schemaVersion,
-      updatesSinceSnapshot: updatesSinceSnapshot,
-      lastArchiveResumeId: lastArchiveResumeId,
-      lastCoverageCompletedAt: lastCoverageCompletedAt,
-      calendarJid: calendarJid,
-      archiveJid: archiveJid,
-      coverageStatus: coverageStatus,
-      lastSnapshotChecksum: lastSnapshotChecksum,
-      snapshotCoverageStatus: snapshotCoverageStatus,
-      lastVerifiedSnapshotChecksum: lastVerifiedSnapshotChecksum,
-      lastVerifiedSnapshotStanzaId: lastVerifiedSnapshotStanzaId,
-      lastVerifiedSnapshotAt: lastVerifiedSnapshotAt,
-      recoveryCursorStatus: CalendarRecoveryCursorStatus.unknown,
-      snapshotPublishStatus: snapshotPublishStatus,
-    );
-  }
-
   String toJson() {
     return jsonEncode(<String, dynamic>{
       'schemaVersion': schemaVersion,
@@ -530,10 +511,6 @@ class CalendarSyncState {
 
   static Future<void> clear() async {
     await const PersonalCalendarSyncStateStore().delete();
-  }
-
-  static Future<void> clearLegacy() async {
-    await XmppStateStore().delete(key: stateKey);
   }
 
   @override

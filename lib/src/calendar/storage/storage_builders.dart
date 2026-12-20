@@ -12,21 +12,16 @@ import 'package:hive_ce/hive.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:path/path.dart' as p;
 
-const _guestPrefix = 'calendar_guest';
-const _authPrefix = 'calendar_auth';
-const _guestBoxName = 'guest_calendar_state';
-const _authBoxName = 'auth_calendar';
+const guestStoragePrefix = 'calendar_guest';
+const authStoragePrefix = 'calendar_auth';
+const guestStorageBoxName = 'guest_calendar_state';
+const authStorageBoxName = 'auth_calendar';
 const _authDirectoryPrefix = 'calendar_auth_v3';
-
-String get guestStoragePrefix => _guestPrefix;
-String get authStoragePrefix => _authPrefix;
-String get guestStorageBoxName => _guestBoxName;
-String get authStorageBoxName => _authBoxName;
 
 Future<Storage> buildGuestCalendarStorage() {
   return CalendarHydratedStorage.open(
-    boxName: _guestBoxName,
-    prefix: _guestPrefix,
+    boxName: guestStorageBoxName,
+    prefix: guestStoragePrefix,
   );
 }
 
@@ -41,19 +36,19 @@ Future<Storage> buildAuthCalendarStorage({
     storageRootPath: storageRootPath,
   );
   Future<CalendarHydratedStorage> openScopedStorage() {
-    if (Hive.isBoxOpen(_authBoxName)) {
+    if (Hive.isBoxOpen(authStorageBoxName)) {
       throw StateError('Authenticated calendar storage is already open.');
     }
     return CalendarHydratedStorage.open(
-      boxName: _authBoxName,
-      prefix: _authPrefix,
+      boxName: authStorageBoxName,
+      prefix: authStoragePrefix,
       encryptionCipher: HiveAesCipher(encryptionKey),
       path: storagePath,
     );
   }
 
   final storage = await openScopedStorage();
-  if (storage.read(_authPrefix) != null) {
+  if (storage.read(authStoragePrefix) != null) {
     return storage;
   }
   await storage.close();
@@ -117,7 +112,7 @@ Future<void> _importLegacyAuthCalendarStorage({
     return;
   }
   final currentBox = await Hive.openBox<dynamic>(
-    _authBoxName,
+    authStorageBoxName,
     encryptionCipher: cipher,
     path: storagePath,
   );
@@ -138,13 +133,13 @@ Future<void> _importLegacyAuthCalendarStorage({
 Future<Map<String, dynamic>> _readLegacyAuthCalendarEntries(
   HiveCipher cipher,
 ) async {
-  if (Hive.isBoxOpen(_authBoxName)) {
+  if (Hive.isBoxOpen(authStorageBoxName)) {
     return const {};
   }
   Box<dynamic>? legacyBox;
   try {
     legacyBox = await Hive.openBox<dynamic>(
-      _authBoxName,
+      authStorageBoxName,
       encryptionCipher: cipher,
     );
     if (legacyBox.get(_authCalendarStateStorageKey) == null) {
@@ -152,7 +147,7 @@ Future<Map<String, dynamic>> _readLegacyAuthCalendarEntries(
     }
     final entries = <String, dynamic>{};
     for (final key in legacyBox.keys.whereType<String>()) {
-      if (key.startsWith('${_authPrefix}_')) {
+      if (key.startsWith('${authStoragePrefix}_')) {
         entries[key] = legacyBox.get(key);
       }
     }
@@ -164,4 +159,5 @@ Future<Map<String, dynamic>> _readLegacyAuthCalendarEntries(
   }
 }
 
-String get _authCalendarStateStorageKey => '${_authPrefix}_$_authPrefix';
+String get _authCalendarStateStorageKey =>
+    '${authStoragePrefix}_$authStoragePrefix';

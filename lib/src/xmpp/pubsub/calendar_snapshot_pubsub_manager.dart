@@ -36,7 +36,6 @@ const String _snapshotEncoding = 'gzip+base64';
 const String _currentItemId = 'current';
 const String _defaultMaxItems = '$calendarSnapshotPubSubMaxItems';
 const String _sourceIdFallback = 'legacy';
-const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _bootstrapOperationName =
     'CalendarSnapshotPubSubManager.bootstrapOnNegotiations';
 const String _refreshOperationName =
@@ -263,9 +262,6 @@ final class CalendarSnapshotPubSubManager
 
   @override
   String get defaultMaxItemsValue => _defaultMaxItems;
-
-  @override
-  Duration get ensureNodeBackoff => _ensureNodeBackoff;
 
   @override
   String get bootstrapOperationName => _bootstrapOperationName;

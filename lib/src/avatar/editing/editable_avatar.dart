@@ -3,6 +3,7 @@
 
 import 'dart:typed_data';
 
+import 'package:axichat/src/avatar/avatar_editor_mode.dart';
 import 'package:axichat/src/avatar/avatar_image_utils.dart';
 import 'package:axichat/src/avatar/avatar_templates.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart' show AvatarUploadPayload;
@@ -61,18 +62,9 @@ class EditableAvatar {
     final left = (width - side) / 2;
     final top = (height - side) / 2;
     final cropRect = Rect.fromLTWH(left, top, side, side);
-    final processed = upload.avatar;
-    final hash = sha1.convert(processed.bytes).toString();
-    final payload = AvatarUploadPayload(
-      bytes: processed.bytes,
-      mimeType: processed.mimeType,
-      width: processed.width,
-      height: processed.height,
-      hash: hash,
-    );
     return EditableAvatar(
       source: AvatarSource.upload,
-      payload: payload,
+      payload: _uploadPayload(upload.avatar),
       sourceBytes: prepared.bytes,
       sourceWidth: prepared.width,
       sourceHeight: prepared.height,
@@ -89,7 +81,7 @@ class EditableAvatar {
     required double insetFraction,
     required int minJpegQuality,
     required int qualityStep,
-    double cropSide = 100000.0,
+    double cropSide = AvatarTemplate.defaultCropSide,
   }) async {
     final shouldInset = insetFraction > 0;
     final shouldFlatten =
@@ -110,42 +102,41 @@ class EditableAvatar {
         qualityStep: qualityStep,
       ),
     );
+    return EditableAvatar(
+      source: AvatarSource.template,
+      payload: _uploadPayload(processed),
+      template: template,
+      backgroundColor: background,
+    );
+  }
+
+  static AvatarUploadPayload _uploadPayload(ProcessedAvatar processed) {
     final hash = sha1.convert(processed.bytes).toString();
-    final payload = AvatarUploadPayload(
+    return AvatarUploadPayload(
       bytes: processed.bytes,
       mimeType: processed.mimeType,
       width: processed.width,
       height: processed.height,
       hash: hash,
     );
-    return EditableAvatar(
-      source: AvatarSource.template,
-      payload: payload,
-      template: template,
-      backgroundColor: background,
-    );
   }
 
-  bool get usesTemplateBackground {
-    final templateValue = template;
-    if (templateValue == null) return false;
-    if (templateValue.category == AvatarTemplateCategory.abstract) return false;
-    return templateValue.hasAlphaBackground;
-  }
-
-  Rect? resolveCropRect({required double minCropSide}) {
-    final width = sourceWidth?.toDouble();
-    final height = sourceHeight?.toDouble();
-    if (width == null || height == null || width <= 0 || height <= 0) {
-      return cropRect;
+  AvatarEditorMode get editorMode {
+    if (source == AvatarSource.upload && sourceBytes != null) {
+      return AvatarEditorMode.cropOnly;
     }
-    if (cropRect != null) return cropRect;
-    final side = width < height ? width : height;
-    final minSide = minCropSide < side ? minCropSide : side;
-    final left = (width - minSide) / 2;
-    final top = (height - minSide) / 2;
-    return Rect.fromLTWH(left, top, minSide, minSide);
+    final template = this.template;
+    if (template == null ||
+        template.category == AvatarTemplateCategory.abstract) {
+      return AvatarEditorMode.none;
+    }
+    return AvatarEditorMode.colorOnly;
   }
+
+  bool get usesTemplateBackground => template?.canCustomizeBackground ?? false;
+
+  Rect? resolveCropRect({required double minCropSide}) =>
+      cropRect ?? initialCropRect(minCropSide: minCropSide);
 
   Rect? initialCropRect({required double minCropSide}) {
     final width = sourceWidth?.toDouble();
@@ -224,15 +215,7 @@ class EditableAvatar {
         qualityStep: qualityStep,
       ),
     );
-    final hash = sha1.convert(processed.bytes).toString();
-    final nextPayload = AvatarUploadPayload(
-      bytes: processed.bytes,
-      mimeType: processed.mimeType,
-      width: processed.width,
-      height: processed.height,
-      hash: hash,
-    );
-    return copyWith(payload: nextPayload, cropRect: cropRect);
+    return copyWith(payload: _uploadPayload(processed), cropRect: cropRect);
   }
 
   EditableAvatar copyWith({

@@ -27,7 +27,9 @@ class EmailContactImportDialog extends StatefulWidget {
     return showFadeScaleDialog<void>(
       context: context,
       builder: (_) => BlocProvider(
-        create: (_) => EmailContactImportCubit(emailService: emailService),
+        create: (_) => EmailContactImportCubit(
+          importService: EmailContactImportService(emailService: emailService),
+        ),
         child: const EmailContactImportDialog(),
       ),
     );

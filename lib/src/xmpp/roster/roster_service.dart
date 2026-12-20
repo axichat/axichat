@@ -607,7 +607,7 @@ class XmppRosterManager extends mox.RosterManager {
     if (validatedRosterAddress(address) == null) return null;
     final subscription = node.attributes['subscription'] ?? 'none';
     if (subscription is! String ||
-        !{'none', 'to', 'from', 'both'}.contains(subscription) &&
+        !const {'none', 'to', 'from', 'both'}.contains(subscription) &&
             !(push && subscription == 'remove')) {
       return null;
     }

@@ -11,11 +11,14 @@ import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
+import 'package:axichat/src/xmpp/pubsub/pubsub_nodes.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
-const String chatSettingsPubSubNode = 'urn:axi:chat-settings';
-const String chatSettingsNotifyFeature = 'urn:axi:chat-settings+notify';
+export 'package:axichat/src/xmpp/pubsub/pubsub_nodes.dart'
+    show chatSettingsPubSubNode;
+
+const String chatSettingsNotifyFeature = '$chatSettingsPubSubNode+notify';
 const int chatSettingsSyncMaxPayloadBytes = 32 * 1024;
 const int chatSettingsSyncSourceIdMaxBytes = 128;
 
@@ -26,7 +29,6 @@ const String _accountAttr = 'account';
 const String _updatedAtAttr = 'updated_at';
 const String _sourceIdAttr = 'source_id';
 const String _defaultMaxItems = '1000';
-const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _bootstrapOperationName =
     'ChatSettingsPubSubManager.bootstrapOnNegotiations';
 const String _refreshOperationName =
@@ -118,6 +120,14 @@ final class ChatSettingsSyncPayload {
     }
   }
 
+  static final _conversationKeys = {
+    for (final field in ChatConversationSetting.values) field.syncKey,
+  };
+  static final _settingsByKey = {
+    for (final setting in ChatSettingId.syncedSettings)
+      setting.syncKey: setting,
+  };
+
   static Map<String, dynamic>? normalizeSettingsData(Object? raw) {
     if (raw is! Map) {
       return null;
@@ -125,7 +135,7 @@ final class ChatSettingsSyncPayload {
     final settings = <String, dynamic>{};
     for (final entry in raw.entries) {
       final key = entry.key.toString();
-      if (ChatConversationSetting.values.any((field) => field.syncKey == key)) {
+      if (_conversationKeys.contains(key)) {
         if (entry.value is bool) settings[key] = entry.value;
         continue;
       }
@@ -180,9 +190,7 @@ final class ChatSettingsSyncPayload {
       return reject('settings data');
     }
     if (accountJid == null &&
-        ChatConversationSetting.values.any(
-          (field) => settings[field.syncKey] is bool,
-        )) {
+        _conversationKeys.any((key) => settings[key] is bool)) {
       return reject('account required');
     }
     final payload = ChatSettingsSyncPayload(
@@ -203,9 +211,7 @@ final class ChatSettingsSyncPayload {
 
   mox.XMLNode toXml() {
     if (accountJid == null &&
-        ChatConversationSetting.values.any(
-          (field) => settings[field.syncKey] is bool,
-        )) {
+        _conversationKeys.any((key) => settings[key] is bool)) {
       throw StateError('Conversation settings require an account JID.');
     }
     final encodedSettings = this.encodedSettings;
@@ -249,14 +255,7 @@ final class ChatSettingsSyncPayload {
     });
   }
 
-  static ChatSettingId? settingIdForKey(String key) {
-    for (final settingId in ChatSettingId.syncedSettings) {
-      if (settingId.syncKey == key) {
-        return settingId;
-      }
-    }
-    return null;
-  }
+  static ChatSettingId? settingIdForKey(String key) => _settingsByKey[key];
 
   static Object? _normalizeSettingValue(
     ChatSettingId settingId,
@@ -364,9 +363,6 @@ final class ChatSettingsPubSubManager
 
   @override
   String get defaultMaxItemsValue => _defaultMaxItems;
-
-  @override
-  Duration get ensureNodeBackoff => _ensureNodeBackoff;
 
   @override
   String get bootstrapOperationName => _bootstrapOperationName;

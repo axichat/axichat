@@ -48,10 +48,6 @@ const String _participantRoleChairIcs = 'CHAIR';
 const String _participantRoleRequiredIcs = 'REQ-PARTICIPANT';
 const String _participantRoleOptionalIcs = 'OPT-PARTICIPANT';
 const String _participantRoleNonParticipantIcs = 'NON-PARTICIPANT';
-const String _participantRoleChairLabel = 'Chair';
-const String _participantRoleRequiredLabel = 'Required';
-const String _participantRoleOptionalLabel = 'Optional';
-const String _participantRoleNonParticipantLabel = 'Non-participant';
 
 const String _participantStatusNeedsActionIcs = 'NEEDS-ACTION';
 const String _participantStatusAcceptedIcs = 'ACCEPTED';
@@ -60,24 +56,12 @@ const String _participantStatusTentativeIcs = 'TENTATIVE';
 const String _participantStatusDelegatedIcs = 'DELEGATED';
 const String _participantStatusCompletedIcs = 'COMPLETED';
 const String _participantStatusInProcessIcs = 'IN-PROCESS';
-const String _participantStatusNeedsActionLabel = 'Needs action';
-const String _participantStatusAcceptedLabel = 'Accepted';
-const String _participantStatusDeclinedLabel = 'Declined';
-const String _participantStatusTentativeLabel = 'Tentative';
-const String _participantStatusDelegatedLabel = 'Delegated';
-const String _participantStatusCompletedLabel = 'Completed';
-const String _participantStatusInProcessLabel = 'In process';
 
 const String _participantTypeIndividualIcs = 'INDIVIDUAL';
 const String _participantTypeGroupIcs = 'GROUP';
 const String _participantTypeResourceIcs = 'RESOURCE';
 const String _participantTypeRoomIcs = 'ROOM';
 const String _participantTypeUnknownIcs = 'UNKNOWN';
-const String _participantTypeIndividualLabel = 'Individual';
-const String _participantTypeGroupLabel = 'Group';
-const String _participantTypeResourceLabel = 'Resource';
-const String _participantTypeRoomLabel = 'Room';
-const String _participantTypeUnknownLabel = 'Unknown';
 
 const List<String> _emptyParticipantAddresses = <String>[];
 const bool _calendarParticipantDefaultRsvp = false;
@@ -85,29 +69,37 @@ const bool _calendarParticipantDefaultRsvp = false;
 @HiveType(typeId: _calendarParticipantRoleTypeId)
 enum CalendarParticipantRole {
   @HiveField(_calendarParticipantRoleChairField)
-  chair,
+  chair(_calendarParticipantRoleChairField, _participantRoleChairIcs, 'Chair'),
   @HiveField(_calendarParticipantRoleRequiredField)
-  requiredParticipant,
+  requiredParticipant(
+    _calendarParticipantRoleRequiredField,
+    _participantRoleRequiredIcs,
+    'Required',
+  ),
   @HiveField(_calendarParticipantRoleOptionalField)
-  optionalParticipant,
+  optionalParticipant(
+    _calendarParticipantRoleOptionalField,
+    _participantRoleOptionalIcs,
+    'Optional',
+  ),
   @HiveField(_calendarParticipantRoleNonParticipantField)
-  nonParticipant;
+  nonParticipant(
+    _calendarParticipantRoleNonParticipantField,
+    _participantRoleNonParticipantIcs,
+    'Non-participant',
+  );
+
+  const CalendarParticipantRole(this.storageValue, this.icsValue, this._label);
+
+  final int storageValue;
+  final String icsValue;
+  final String _label;
 
   bool get isChair => this == CalendarParticipantRole.chair;
   bool get isRequired => this == CalendarParticipantRole.requiredParticipant;
   bool get isOptional => this == CalendarParticipantRole.optionalParticipant;
   bool get isEditableGuestRole => isRequired || isOptional;
   bool get isNonParticipant => this == CalendarParticipantRole.nonParticipant;
-
-  int get storageValue => switch (this) {
-    CalendarParticipantRole.chair => _calendarParticipantRoleChairField,
-    CalendarParticipantRole.requiredParticipant =>
-      _calendarParticipantRoleRequiredField,
-    CalendarParticipantRole.optionalParticipant =>
-      _calendarParticipantRoleOptionalField,
-    CalendarParticipantRole.nonParticipant =>
-      _calendarParticipantRoleNonParticipantField,
-  };
 
   static CalendarParticipantRole fromStorage(int value) => switch (value) {
     _calendarParticipantRoleChairField => CalendarParticipantRole.chair,
@@ -118,13 +110,6 @@ enum CalendarParticipantRole {
     _calendarParticipantRoleNonParticipantField =>
       CalendarParticipantRole.nonParticipant,
     _ => throw ArgumentError.value(value, 'value', 'Unknown participant role'),
-  };
-
-  String get icsValue => switch (this) {
-    CalendarParticipantRole.chair => _participantRoleChairIcs,
-    CalendarParticipantRole.requiredParticipant => _participantRoleRequiredIcs,
-    CalendarParticipantRole.optionalParticipant => _participantRoleOptionalIcs,
-    CalendarParticipantRole.nonParticipant => _participantRoleNonParticipantIcs,
   };
 
   static CalendarParticipantRole? fromIcsValue(
@@ -139,33 +124,63 @@ enum CalendarParticipantRole {
 }
 
 extension CalendarParticipantRoleLabelX on CalendarParticipantRole {
-  String get label => switch (this) {
-    CalendarParticipantRole.chair => _participantRoleChairLabel,
-    CalendarParticipantRole.requiredParticipant =>
-      _participantRoleRequiredLabel,
-    CalendarParticipantRole.optionalParticipant =>
-      _participantRoleOptionalLabel,
-    CalendarParticipantRole.nonParticipant =>
-      _participantRoleNonParticipantLabel,
-  };
+  String get label => _label;
 }
 
 @HiveType(typeId: _calendarParticipantStatusTypeId)
 enum CalendarParticipantStatus {
   @HiveField(_calendarParticipantStatusNeedsActionField)
-  needsAction,
+  needsAction(
+    _calendarParticipantStatusNeedsActionField,
+    _participantStatusNeedsActionIcs,
+    'Needs action',
+  ),
   @HiveField(_calendarParticipantStatusAcceptedField)
-  accepted,
+  accepted(
+    _calendarParticipantStatusAcceptedField,
+    _participantStatusAcceptedIcs,
+    'Accepted',
+  ),
   @HiveField(_calendarParticipantStatusDeclinedField)
-  declined,
+  declined(
+    _calendarParticipantStatusDeclinedField,
+    _participantStatusDeclinedIcs,
+    'Declined',
+  ),
   @HiveField(_calendarParticipantStatusTentativeField)
-  tentative,
+  tentative(
+    _calendarParticipantStatusTentativeField,
+    _participantStatusTentativeIcs,
+    'Tentative',
+  ),
   @HiveField(_calendarParticipantStatusDelegatedField)
-  delegated,
+  delegated(
+    _calendarParticipantStatusDelegatedField,
+    _participantStatusDelegatedIcs,
+    'Delegated',
+  ),
   @HiveField(_calendarParticipantStatusCompletedField)
-  completed,
+  completed(
+    _calendarParticipantStatusCompletedField,
+    _participantStatusCompletedIcs,
+    'Completed',
+  ),
   @HiveField(_calendarParticipantStatusInProcessField)
-  inProcess;
+  inProcess(
+    _calendarParticipantStatusInProcessField,
+    _participantStatusInProcessIcs,
+    'In process',
+  );
+
+  const CalendarParticipantStatus(
+    this.storageValue,
+    this.icsValue,
+    this._label,
+  );
+
+  final int storageValue;
+  final String icsValue;
+  final String _label;
 
   bool get isNeedsAction => this == CalendarParticipantStatus.needsAction;
   bool get isAccepted => this == CalendarParticipantStatus.accepted;
@@ -175,23 +190,6 @@ enum CalendarParticipantStatus {
   bool get isCompleted => this == CalendarParticipantStatus.completed;
   bool get isInProcess => this == CalendarParticipantStatus.inProcess;
   bool get isEventStatus => !isCompleted && !isInProcess;
-
-  int get storageValue => switch (this) {
-    CalendarParticipantStatus.needsAction =>
-      _calendarParticipantStatusNeedsActionField,
-    CalendarParticipantStatus.accepted =>
-      _calendarParticipantStatusAcceptedField,
-    CalendarParticipantStatus.declined =>
-      _calendarParticipantStatusDeclinedField,
-    CalendarParticipantStatus.tentative =>
-      _calendarParticipantStatusTentativeField,
-    CalendarParticipantStatus.delegated =>
-      _calendarParticipantStatusDelegatedField,
-    CalendarParticipantStatus.completed =>
-      _calendarParticipantStatusCompletedField,
-    CalendarParticipantStatus.inProcess =>
-      _calendarParticipantStatusInProcessField,
-  };
 
   static CalendarParticipantStatus fromStorage(int value) => switch (value) {
     _calendarParticipantStatusNeedsActionField =>
@@ -215,16 +213,6 @@ enum CalendarParticipantStatus {
     ),
   };
 
-  String get icsValue => switch (this) {
-    CalendarParticipantStatus.needsAction => _participantStatusNeedsActionIcs,
-    CalendarParticipantStatus.accepted => _participantStatusAcceptedIcs,
-    CalendarParticipantStatus.declined => _participantStatusDeclinedIcs,
-    CalendarParticipantStatus.tentative => _participantStatusTentativeIcs,
-    CalendarParticipantStatus.delegated => _participantStatusDelegatedIcs,
-    CalendarParticipantStatus.completed => _participantStatusCompletedIcs,
-    CalendarParticipantStatus.inProcess => _participantStatusInProcessIcs,
-  };
-
   static CalendarParticipantStatus? fromIcsValue(String? value) =>
       switch (value) {
         _participantStatusNeedsActionIcs =>
@@ -240,43 +228,32 @@ enum CalendarParticipantStatus {
 }
 
 extension CalendarParticipantStatusLabelX on CalendarParticipantStatus {
-  String get label => switch (this) {
-    CalendarParticipantStatus.needsAction => _participantStatusNeedsActionLabel,
-    CalendarParticipantStatus.accepted => _participantStatusAcceptedLabel,
-    CalendarParticipantStatus.declined => _participantStatusDeclinedLabel,
-    CalendarParticipantStatus.tentative => _participantStatusTentativeLabel,
-    CalendarParticipantStatus.delegated => _participantStatusDelegatedLabel,
-    CalendarParticipantStatus.completed => _participantStatusCompletedLabel,
-    CalendarParticipantStatus.inProcess => _participantStatusInProcessLabel,
-  };
+  String get label => _label;
 }
 
 @HiveType(typeId: _calendarParticipantTypeTypeId)
 enum CalendarParticipantType {
   @HiveField(_calendarParticipantTypeIndividualField)
-  individual,
+  individual(_participantTypeIndividualIcs, 'Individual'),
   @HiveField(_calendarParticipantTypeGroupField)
-  group,
+  group(_participantTypeGroupIcs, 'Group'),
   @HiveField(_calendarParticipantTypeResourceField)
-  resource,
+  resource(_participantTypeResourceIcs, 'Resource'),
   @HiveField(_calendarParticipantTypeRoomField)
-  room,
+  room(_participantTypeRoomIcs, 'Room'),
   @HiveField(_calendarParticipantTypeUnknownField)
-  unknown;
+  unknown(_participantTypeUnknownIcs, 'Unknown');
+
+  const CalendarParticipantType(this.icsValue, this._label);
+
+  final String icsValue;
+  final String _label;
 
   bool get isIndividual => this == CalendarParticipantType.individual;
   bool get isGroup => this == CalendarParticipantType.group;
   bool get isResource => this == CalendarParticipantType.resource;
   bool get isRoom => this == CalendarParticipantType.room;
   bool get isUnknown => this == CalendarParticipantType.unknown;
-
-  String get icsValue => switch (this) {
-    CalendarParticipantType.individual => _participantTypeIndividualIcs,
-    CalendarParticipantType.group => _participantTypeGroupIcs,
-    CalendarParticipantType.resource => _participantTypeResourceIcs,
-    CalendarParticipantType.room => _participantTypeRoomIcs,
-    CalendarParticipantType.unknown => _participantTypeUnknownIcs,
-  };
 
   static CalendarParticipantType? fromIcsValue(String? value) =>
       switch (value) {
@@ -290,25 +267,20 @@ enum CalendarParticipantType {
 }
 
 extension CalendarParticipantTypeLabelX on CalendarParticipantType {
-  String get label => switch (this) {
-    CalendarParticipantType.individual => _participantTypeIndividualLabel,
-    CalendarParticipantType.group => _participantTypeGroupLabel,
-    CalendarParticipantType.resource => _participantTypeResourceLabel,
-    CalendarParticipantType.room => _participantTypeRoomLabel,
-    CalendarParticipantType.unknown => _participantTypeUnknownLabel,
-  };
+  String get label => _label;
+}
+
+String _participantDisplayName(String? commonName, String address) {
+  final name = commonName?.trim();
+  return name == null || name.isEmpty ? address : name;
 }
 
 extension CalendarOrganizerDisplayX on CalendarOrganizer {
-  String get displayName => commonName != null && commonName!.trim().isNotEmpty
-      ? commonName!.trim()
-      : address;
+  String get displayName => _participantDisplayName(commonName, address);
 }
 
 extension CalendarAttendeeDisplayX on CalendarAttendee {
-  String get displayName => commonName != null && commonName!.trim().isNotEmpty
-      ? commonName!.trim()
-      : address;
+  String get displayName => _participantDisplayName(commonName, address);
 }
 
 @freezed

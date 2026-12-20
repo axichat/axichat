@@ -90,14 +90,11 @@ class SignupAvatarCubit extends Cubit<SignupAvatarState> {
       );
   static final int avatarMaxKilobytes = _defaultPipelineConfig.maxBytes ~/ 1024;
   static const int _sourceMaxBytes = 8 * 1024 * 1024;
-  static const double avatarInsetFraction = 0.10;
-  static const double avatarTransparentInsetFraction = 0.10;
   static const double minCropSide = 48.0;
   static const avatarCarouselInterval = Duration(seconds: 4);
   static const _avatarCarouselInitialBuffer = 4;
   static const _avatarCarouselSustainBuffer = 3;
   static const _avatarCarouselHistoryLimit = 12;
-  static const _avatarCarouselCropSide = 100000.0;
   static const _abstractWarmupDuration = Duration(seconds: 3);
 
   final List<AvatarTemplate> _templates;
@@ -226,8 +223,9 @@ class SignupAvatarCubit extends Cubit<SignupAvatarState> {
       _carousel.reset();
       emit(state.copyWith(processing: true, clearError: true));
       try {
-        final updated = await _buildAvatarFromTemplate(
+        final updated = await _pipeline.buildEditorTemplate(
           template: template,
+          currentBackground: state.backgroundColor,
           background: background,
           colors: colors,
         );
@@ -268,13 +266,13 @@ class SignupAvatarCubit extends Cubit<SignupAvatarState> {
 
     final resolvedBackground = _resolveTemplateBackground(
       template,
-      colors,
       requested: background,
     );
 
     try {
-      final avatar = await _buildAvatarFromTemplate(
+      final avatar = await _pipeline.buildEditorTemplate(
         template: template,
+        currentBackground: state.backgroundColor,
         background: resolvedBackground,
         colors: colors,
       );
@@ -496,40 +494,12 @@ class SignupAvatarCubit extends Cubit<SignupAvatarState> {
     await _refreshAvatarPayload(nextAvatar);
   }
 
-  Future<EditableAvatar> _buildAvatarFromTemplate({
-    required AvatarTemplate template,
-    required Color background,
-    required ShadColorScheme colors,
-  }) async {
-    final resolvedBackground = template.hasAlphaBackground
-        ? background
-        : state.backgroundColor == Colors.transparent
-        ? colors.accent
-        : state.backgroundColor;
-    final useTemplateInset =
-        template.category != AvatarTemplateCategory.abstract;
-    final padAlphaTemplate = template.hasAlphaBackground && useTemplateInset;
-    final insetFraction = useTemplateInset
-        ? (padAlphaTemplate
-              ? avatarTransparentInsetFraction
-              : avatarInsetFraction)
-        : 0.0;
-    return _pipeline.buildFromTemplate(
-      template: template,
-      background: resolvedBackground,
-      colors: colors,
-      insetFraction: insetFraction,
-      cropSide: _avatarCarouselCropSide,
-    );
-  }
-
   Future<void> _resumeAvatarCarouselIfNeeded() async {
     await _carousel.resume();
   }
 
   Color _resolveTemplateBackground(
-    AvatarTemplate template,
-    ShadColorScheme colors, {
+    AvatarTemplate template, {
     Color? requested,
   }) {
     if (requested != null) return requested;
@@ -547,22 +517,13 @@ class SignupAvatarCubit extends Cubit<SignupAvatarState> {
     AvatarCarouselBuildContext context,
   ) {
     final resolvedBackground = template.hasAlphaBackground
-        ? _resolveTemplateBackground(template, context.colors)
+        ? _resolveTemplateBackground(template)
         : context.currentBackground == Colors.transparent
         ? context.colors.accent
         : context.currentBackground;
-    final useTemplateInset =
-        template.category != AvatarTemplateCategory.abstract;
-    final padAlphaTemplate = template.hasAlphaBackground && useTemplateInset;
-    final insetFraction = useTemplateInset
-        ? (padAlphaTemplate
-              ? avatarTransparentInsetFraction
-              : avatarInsetFraction)
-        : 0.0;
-    return AvatarRenderSpec(
+    return AvatarRenderSpec.forTemplate(
+      template: template,
       background: resolvedBackground,
-      insetFraction: insetFraction,
-      cropSide: _avatarCarouselCropSide,
     );
   }
 

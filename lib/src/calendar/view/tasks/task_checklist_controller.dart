@@ -112,7 +112,7 @@ class TaskChecklistController extends ChangeNotifier {
 
   void removeItem(String id) {
     final next = _items.where((item) => item.id != id).toList(growable: true);
-    if (listEquals(next, _items)) {
+    if (next.length == _items.length) {
       return;
     }
     _items = next;

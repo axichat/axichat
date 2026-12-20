@@ -8,7 +8,6 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/transport.dart';
-import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/folders/bloc/folders_cubit.dart';

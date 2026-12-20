@@ -13,13 +13,16 @@ import 'package:axichat/src/storage/models/message_models.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_events.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_manager.dart';
+import 'package:axichat/src/xmpp/pubsub/pubsub_nodes.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 import 'package:moxlib/moxlib.dart' as moxlib;
 
+export 'package:axichat/src/xmpp/pubsub/pubsub_nodes.dart'
+    show folderCatalogNode;
+
 const String messageCollectionsPubSubNode = 'urn:axi:message-collections';
-const String folderCatalogNode = 'urn:axi:folders:1';
 const String messageCollectionsNotifyFeature = '$folderCatalogNode+notify';
 
 const String _entryTag = 'entry';
@@ -35,7 +38,6 @@ const String _updatedAtAttr = 'updated_at';
 const String _activeAttr = 'active';
 const String _sourceIdAttr = 'source_id';
 const String _defaultMaxItems = '1000';
-const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _messageCollectionsBootstrapOperationName =
     'MessageCollectionsPubSubManager.bootstrapOnNegotiations';
 const String _messageCollectionsRefreshOperationName =
@@ -408,8 +410,6 @@ abstract class _FolderNode<T extends MessageCollectionSyncItem>
   final String maxItemsValue;
   @override
   String get defaultMaxItemsValue => _defaultMaxItems;
-  @override
-  Duration get ensureNodeBackoff => _ensureNodeBackoff;
   @override
   String get bootstrapOperationName =>
       _messageCollectionsBootstrapOperationName;

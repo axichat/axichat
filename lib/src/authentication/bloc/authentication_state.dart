@@ -84,9 +84,6 @@ final class AuthenticationNone extends AuthenticationState {
   @override
   AuthenticationNone copyWithConfig(EndpointConfig config) =>
       AuthenticationNone(config: config);
-
-  @override
-  List<Object?> get props => [config];
 }
 
 final class AuthenticationCredentialStorageUnavailable
@@ -232,106 +229,93 @@ final class AuthenticationComplete extends AuthenticationState {
     bool? foregroundRestoring,
     AuthMessage? foregroundFailure,
     bool clearForegroundFailure = false,
-  }) => switch (this) {
-    AuthenticationExplicitLogoutInProgress() =>
-      AuthenticationExplicitLogoutInProgress(
+  }) {
+    final nextSessionAccess = sessionAccess ?? this.sessionAccess;
+    final nextSavedLoginAvailability =
+        savedLoginAvailability ?? this.savedLoginAvailability;
+    final nextForegroundRestoring =
+        foregroundRestoring ?? this.foregroundRestoring;
+    final nextForegroundFailure = clearForegroundFailure
+        ? null
+        : foregroundFailure ?? this.foregroundFailure;
+    return switch (this) {
+      AuthenticationExplicitLogoutInProgress() =>
+        AuthenticationExplicitLogoutInProgress(
+          config: config,
+          externalEmailAccounts: externalEmailAccounts,
+          sessionAccess: nextSessionAccess,
+          savedLoginAvailability: nextSavedLoginAvailability,
+          foregroundRestoring: nextForegroundRestoring,
+          foregroundFailure: nextForegroundFailure,
+        ),
+      AuthenticationCompleteFromSignup() => AuthenticationCompleteFromSignup(
         config: config,
+        notice: notice,
         externalEmailAccounts: externalEmailAccounts,
-        sessionAccess: sessionAccess ?? this.sessionAccess,
-        savedLoginAvailability:
-            savedLoginAvailability ?? this.savedLoginAvailability,
-        foregroundRestoring: foregroundRestoring ?? this.foregroundRestoring,
-        foregroundFailure: clearForegroundFailure
-            ? null
-            : foregroundFailure ?? this.foregroundFailure,
+        sessionAccess: nextSessionAccess,
+        savedLoginAvailability: nextSavedLoginAvailability,
+        foregroundRestoring: nextForegroundRestoring,
+        foregroundFailure: nextForegroundFailure,
       ),
-    AuthenticationCompleteFromSignup() => AuthenticationCompleteFromSignup(
-      config: config,
-      notice: notice,
-      externalEmailAccounts: externalEmailAccounts,
-      sessionAccess: sessionAccess ?? this.sessionAccess,
-      savedLoginAvailability:
-          savedLoginAvailability ?? this.savedLoginAvailability,
-      foregroundRestoring: foregroundRestoring ?? this.foregroundRestoring,
-      foregroundFailure: clearForegroundFailure
-          ? null
-          : foregroundFailure ?? this.foregroundFailure,
-    ),
-    AuthenticationPasswordChangeSuccess(:final message) =>
-      AuthenticationPasswordChangeSuccess(
-        message,
+      AuthenticationPasswordChangeSuccess(:final message) =>
+        AuthenticationPasswordChangeSuccess(
+          message,
+          config: config,
+          externalEmailAccounts: externalEmailAccounts,
+          sessionAccess: nextSessionAccess,
+          savedLoginAvailability: nextSavedLoginAvailability,
+          foregroundRestoring: nextForegroundRestoring,
+          foregroundFailure: nextForegroundFailure,
+        ),
+      AuthenticationPasswordChangeInProgress() =>
+        AuthenticationPasswordChangeInProgress(
+          config: config,
+          externalEmailAccounts: externalEmailAccounts,
+          sessionAccess: nextSessionAccess,
+          savedLoginAvailability: nextSavedLoginAvailability,
+          foregroundRestoring: nextForegroundRestoring,
+          foregroundFailure: nextForegroundFailure,
+        ),
+      AuthenticationPasswordChangeFailure(:final message) =>
+        AuthenticationPasswordChangeFailure(
+          message,
+          config: config,
+          externalEmailAccounts: externalEmailAccounts,
+          sessionAccess: nextSessionAccess,
+          savedLoginAvailability: nextSavedLoginAvailability,
+          foregroundRestoring: nextForegroundRestoring,
+          foregroundFailure: nextForegroundFailure,
+        ),
+      AuthenticationUnregisterInProgress() =>
+        AuthenticationUnregisterInProgress(
+          config: config,
+          externalEmailAccounts: externalEmailAccounts,
+          sessionAccess: nextSessionAccess,
+          savedLoginAvailability: nextSavedLoginAvailability,
+          foregroundRestoring: nextForegroundRestoring,
+          foregroundFailure: nextForegroundFailure,
+        ),
+      AuthenticationUnregisterFailure(:final message) =>
+        AuthenticationUnregisterFailure(
+          message,
+          config: config,
+          externalEmailAccounts: externalEmailAccounts,
+          sessionAccess: nextSessionAccess,
+          savedLoginAvailability: nextSavedLoginAvailability,
+          foregroundRestoring: nextForegroundRestoring,
+          foregroundFailure: nextForegroundFailure,
+        ),
+      AuthenticationComplete() => AuthenticationComplete(
         config: config,
+        notice: notice,
         externalEmailAccounts: externalEmailAccounts,
-        sessionAccess: sessionAccess ?? this.sessionAccess,
-        savedLoginAvailability:
-            savedLoginAvailability ?? this.savedLoginAvailability,
-        foregroundRestoring: foregroundRestoring ?? this.foregroundRestoring,
-        foregroundFailure: clearForegroundFailure
-            ? null
-            : foregroundFailure ?? this.foregroundFailure,
+        sessionAccess: nextSessionAccess,
+        savedLoginAvailability: nextSavedLoginAvailability,
+        foregroundRestoring: nextForegroundRestoring,
+        foregroundFailure: nextForegroundFailure,
       ),
-    AuthenticationPasswordChangeInProgress() =>
-      AuthenticationPasswordChangeInProgress(
-        config: config,
-        externalEmailAccounts: externalEmailAccounts,
-        sessionAccess: sessionAccess ?? this.sessionAccess,
-        savedLoginAvailability:
-            savedLoginAvailability ?? this.savedLoginAvailability,
-        foregroundRestoring: foregroundRestoring ?? this.foregroundRestoring,
-        foregroundFailure: clearForegroundFailure
-            ? null
-            : foregroundFailure ?? this.foregroundFailure,
-      ),
-    AuthenticationPasswordChangeFailure(:final message) =>
-      AuthenticationPasswordChangeFailure(
-        message,
-        config: config,
-        externalEmailAccounts: externalEmailAccounts,
-        sessionAccess: sessionAccess ?? this.sessionAccess,
-        savedLoginAvailability:
-            savedLoginAvailability ?? this.savedLoginAvailability,
-        foregroundRestoring: foregroundRestoring ?? this.foregroundRestoring,
-        foregroundFailure: clearForegroundFailure
-            ? null
-            : foregroundFailure ?? this.foregroundFailure,
-      ),
-    AuthenticationUnregisterInProgress() => AuthenticationUnregisterInProgress(
-      config: config,
-      externalEmailAccounts: externalEmailAccounts,
-      sessionAccess: sessionAccess ?? this.sessionAccess,
-      savedLoginAvailability:
-          savedLoginAvailability ?? this.savedLoginAvailability,
-      foregroundRestoring: foregroundRestoring ?? this.foregroundRestoring,
-      foregroundFailure: clearForegroundFailure
-          ? null
-          : foregroundFailure ?? this.foregroundFailure,
-    ),
-    AuthenticationUnregisterFailure(:final message) =>
-      AuthenticationUnregisterFailure(
-        message,
-        config: config,
-        externalEmailAccounts: externalEmailAccounts,
-        sessionAccess: sessionAccess ?? this.sessionAccess,
-        savedLoginAvailability:
-            savedLoginAvailability ?? this.savedLoginAvailability,
-        foregroundRestoring: foregroundRestoring ?? this.foregroundRestoring,
-        foregroundFailure: clearForegroundFailure
-            ? null
-            : foregroundFailure ?? this.foregroundFailure,
-      ),
-    AuthenticationComplete() => AuthenticationComplete(
-      config: config,
-      notice: notice,
-      externalEmailAccounts: externalEmailAccounts,
-      sessionAccess: sessionAccess ?? this.sessionAccess,
-      savedLoginAvailability:
-          savedLoginAvailability ?? this.savedLoginAvailability,
-      foregroundRestoring: foregroundRestoring ?? this.foregroundRestoring,
-      foregroundFailure: clearForegroundFailure
-          ? null
-          : foregroundFailure ?? this.foregroundFailure,
-    ),
-  };
+    };
+  }
 
   @override
   AuthenticationComplete copyWithConfig(EndpointConfig config) =>
@@ -403,17 +387,6 @@ final class AuthenticationCompleteFromSignup extends AuthenticationComplete {
         foregroundRestoring: foregroundRestoring,
         foregroundFailure: foregroundFailure,
       );
-
-  @override
-  List<Object?> get props => [
-    config,
-    notice,
-    externalEmailAccounts,
-    sessionAccess,
-    savedLoginAvailability,
-    foregroundRestoring,
-    foregroundFailure,
-  ];
 }
 
 final class AuthenticationPasswordChangeSuccess extends AuthenticationComplete {

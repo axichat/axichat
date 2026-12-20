@@ -31,7 +31,6 @@ import 'package:axichat/src/common/foreground_runtime_controller.dart';
 import 'package:axichat/src/common/foreground_task_messages.dart';
 import 'package:axichat/src/common/network_availability.dart';
 import 'package:axichat/src/common/policy.dart';
-import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/startup/auth_bootstrap.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -84,6 +83,31 @@ import 'package:provider/provider.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:axichat/src/localization/app_localizations.dart';
+
+export 'package:axichat/src/common/env.dart' show TargetPlatformExtension;
+
+extension on SettingsState {
+  void _applyNotificationSettings({
+    required Capability capability,
+    required NotificationService notifications,
+    required XmppService xmpp,
+  }) {
+    final enabled =
+        !capability.canBackgroundMessaging || backgroundMessagingEnabled;
+    notifications.updateRuntimeSettings(
+      backgroundMessageNotificationsEnabled: enabled,
+      chatNotificationsMuted: chatNotificationsMuted,
+      emailNotificationsMuted: emailNotificationsMuted,
+      notificationPreviewsEnabled: notificationPreviewsEnabled,
+    );
+    xmpp.updateForegroundNotificationSettings(
+      backgroundMessageNotificationsEnabled: enabled,
+      chatNotificationsMuted: chatNotificationsMuted,
+      emailNotificationsMuted: emailNotificationsMuted,
+      notificationPreviewsEnabled: notificationPreviewsEnabled,
+    );
+  }
+}
 
 class Axichat extends StatefulWidget {
   Axichat({
@@ -242,21 +266,10 @@ class _AxichatState extends State<Axichat> {
             settingsCubit.reconcileAppIconStyle,
             operationName: 'App.reconcileAppIconStyle',
           );
-          final settings = settingsCubit.state;
-          final messageNotificationsEnabled =
-              !widget._capability.canBackgroundMessaging ||
-              settings.backgroundMessagingEnabled;
-          context.read<NotificationService>().updateRuntimeSettings(
-            backgroundMessageNotificationsEnabled: messageNotificationsEnabled,
-            chatNotificationsMuted: settings.chatNotificationsMuted,
-            emailNotificationsMuted: settings.emailNotificationsMuted,
-            notificationPreviewsEnabled: settings.notificationPreviewsEnabled,
-          );
-          _xmppService.updateForegroundNotificationSettings(
-            backgroundMessageNotificationsEnabled: messageNotificationsEnabled,
-            chatNotificationsMuted: settings.chatNotificationsMuted,
-            emailNotificationsMuted: settings.emailNotificationsMuted,
-            notificationPreviewsEnabled: settings.notificationPreviewsEnabled,
+          settingsCubit.state._applyNotificationSettings(
+            capability: widget._capability,
+            notifications: context.read<NotificationService>(),
+            xmpp: _xmppService,
           );
           return settingsCubit;
         },
@@ -440,28 +453,10 @@ class _AxichatState extends State<Axichat> {
                               );
                           final notifications = locate<NotificationService>();
                           notifications.activateMessageAccount(accountJid);
-                          final messageNotificationsEnabled =
-                              !widget._capability.canBackgroundMessaging ||
-                              settings.backgroundMessagingEnabled;
-                          notifications.updateRuntimeSettings(
-                            backgroundMessageNotificationsEnabled:
-                                messageNotificationsEnabled,
-                            chatNotificationsMuted:
-                                settings.chatNotificationsMuted,
-                            emailNotificationsMuted:
-                                settings.emailNotificationsMuted,
-                            notificationPreviewsEnabled:
-                                settings.notificationPreviewsEnabled,
-                          );
-                          xmpp.updateForegroundNotificationSettings(
-                            backgroundMessageNotificationsEnabled:
-                                messageNotificationsEnabled,
-                            chatNotificationsMuted:
-                                settings.chatNotificationsMuted,
-                            emailNotificationsMuted:
-                                settings.emailNotificationsMuted,
-                            notificationPreviewsEnabled:
-                                settings.notificationPreviewsEnabled,
+                          settings._applyNotificationSettings(
+                            capability: widget._capability,
+                            notifications: notifications,
+                            xmpp: xmpp,
                           );
                           final override = settings.language.locale;
                           final locale = resolveAppLocale(
@@ -1159,20 +1154,10 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
           xmppEnabled: state.endpointConfig.xmppEnabled,
           emailEnabled: state.endpointConfig.smtpEnabled,
         );
-        final messageNotificationsEnabled =
-            !capability.canBackgroundMessaging ||
-            state.backgroundMessagingEnabled;
-        context.read<NotificationService>().updateRuntimeSettings(
-          backgroundMessageNotificationsEnabled: messageNotificationsEnabled,
-          chatNotificationsMuted: state.chatNotificationsMuted,
-          emailNotificationsMuted: state.emailNotificationsMuted,
-          notificationPreviewsEnabled: state.notificationPreviewsEnabled,
-        );
-        context.read<XmppService>().updateForegroundNotificationSettings(
-          backgroundMessageNotificationsEnabled: messageNotificationsEnabled,
-          chatNotificationsMuted: state.chatNotificationsMuted,
-          emailNotificationsMuted: state.emailNotificationsMuted,
-          notificationPreviewsEnabled: state.notificationPreviewsEnabled,
+        state._applyNotificationSettings(
+          capability: capability,
+          notifications: context.read<NotificationService>(),
+          xmpp: context.read<XmppService>(),
         );
       },
       builder: (_, state) {
@@ -2235,14 +2220,6 @@ extension ThemeExtension on BuildContext {
 
   BorderSide get borderSide =>
       BorderSide(color: colorScheme.border, width: borders.width);
-}
-
-extension TargetPlatformExtension on TargetPlatform {
-  bool get isApple =>
-      this == TargetPlatform.macOS || this == TargetPlatform.iOS;
-
-  bool get isMobile =>
-      this == TargetPlatform.android || this == TargetPlatform.iOS;
 }
 
 class ToggleSearchIntent extends Intent {

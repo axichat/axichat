@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data' show BytesBuilder, Uint16List;
 
 import 'package:axichat/src/accessibility/view/desktop_shortcuts.dart';
 import 'package:axichat/src/accessibility/view/shortcut_hint.dart';
@@ -250,13 +251,6 @@ Future<AttachmentPreviewData?> resolveAttachmentPreviewData({
             );
           }
         } on FormatException {
-          return AttachmentPreviewData.text(
-            file: file,
-            attachment: attachment,
-            report: report,
-            textContent: textContent.content,
-            truncated: textContent.truncated,
-          );
         }
       }
       return AttachmentPreviewData.text(
@@ -335,9 +329,11 @@ String? resolveAttachmentPreviewMime({
 }
 
 String? normalizedAttachmentPreviewMime(String? mime) {
-  final normalized = mime?.split(';').first.trim().toLowerCase();
-  if (normalized == null || normalized.isEmpty) return null;
-  return normalized;
+  if (mime == null) return null;
+  final separator = mime.indexOf(';');
+  final type = separator < 0 ? mime : mime.substring(0, separator);
+  final normalized = type.trim().toLowerCase();
+  return normalized.isEmpty ? null : normalized;
 }
 
 bool _isGenericAttachmentPreviewMime(String? mime) =>
@@ -359,20 +355,6 @@ bool isAttachmentTextPreviewType(String? mime, String filename) {
     'application/xhtml+xml',
     'application/rtf',
   };
-  const textExtensions = <String>{
-    '.txt',
-    '.md',
-    '.log',
-    '.csv',
-    '.tsv',
-    '.yaml',
-    '.yml',
-    '.json',
-    '.xml',
-    '.ini',
-    '.cfg',
-    '.rtf',
-  };
   final normalizedMime = normalizedAttachmentPreviewMime(mime);
   if (normalizedMime != null && normalizedMime.startsWith('text/')) {
     return true;
@@ -381,31 +363,27 @@ bool isAttachmentTextPreviewType(String? mime, String filename) {
     return true;
   }
   final extension = attachmentPreviewExtensionFromName(filename);
-  if (extension != null && textExtensions.contains(extension)) {
-    return true;
-  }
-  return false;
+  return _textPreviewMimeForExtension(extension) != null;
 }
 
 String? extensionBasedAttachmentPreviewMime(String fileName, String? path) {
   final extension =
       attachmentPreviewExtensionFromName(fileName) ??
       attachmentPreviewExtensionFromName(path ?? '');
-  if (extension == null) return null;
-  return switch (extension) {
-    '.md' => 'text/markdown',
-    '.csv' => 'text/csv',
-    '.tsv' => 'text/tab-separated-values',
-    '.json' => 'application/json',
-    '.xml' => 'application/xml',
-    '.txt' => 'text/plain',
-    '.yaml' || '.yml' => 'text/yaml',
-    '.log' => 'text/plain',
-    '.ini' || '.cfg' => 'text/plain',
-    '.rtf' => 'application/rtf',
-    _ => null,
-  };
+  return _textPreviewMimeForExtension(extension);
 }
+
+String? _textPreviewMimeForExtension(String? extension) => switch (extension) {
+  '.md' => 'text/markdown',
+  '.csv' => 'text/csv',
+  '.tsv' => 'text/tab-separated-values',
+  '.json' => 'application/json',
+  '.xml' => 'application/xml',
+  '.txt' || '.log' || '.ini' || '.cfg' => 'text/plain',
+  '.yaml' || '.yml' => 'text/yaml',
+  '.rtf' => 'application/rtf',
+  _ => null,
+};
 
 String? attachmentPreviewExtensionFromName(String name) {
   final index = name.lastIndexOf('.');
@@ -423,15 +401,13 @@ Future<AttachmentTextPreviewResult> readAttachmentTextPreview(File file) async {
     return const AttachmentTextPreviewResult(content: '', truncated: false);
   }
   final readSize = math.min(totalBytes, maxTextPreviewBytes);
-  final bytes = <int>[];
+  final bytes = BytesBuilder();
   final stream = file.openRead(0, readSize);
   await for (final chunk in stream) {
-    bytes.addAll(chunk);
+    bytes.add(chunk);
   }
   final truncated = totalBytes > bytes.length;
-  final decoded = await decodeAttachmentTextWithFallback(
-    Uint8List.fromList(bytes),
-  );
+  final decoded = await decodeAttachmentTextWithFallback(bytes.takeBytes());
   return AttachmentTextPreviewResult(
     content: truncated ? '$decoded$truncationSuffix' : decoded,
     truncated: truncated,
@@ -508,12 +484,12 @@ String _decodeUtf16(
   required bool littleEndian,
   int offset = 0,
 }) {
-  final codeUnits = <int>[];
-  for (var i = offset; i + 1 < bytes.length; i += 2) {
-    final codeUnit = littleEndian
+  final codeUnits = Uint16List((bytes.length - offset) ~/ 2);
+  for (var index = 0; index < codeUnits.length; index++) {
+    final i = offset + index * 2;
+    codeUnits[index] = littleEndian
         ? bytes[i] | (bytes[i + 1] << 8)
         : (bytes[i] << 8) | bytes[i + 1];
-    codeUnits.add(codeUnit);
   }
   return String.fromCharCodes(codeUnits);
 }

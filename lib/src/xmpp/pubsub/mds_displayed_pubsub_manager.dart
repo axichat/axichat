@@ -7,18 +7,20 @@ import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_forms.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
+import 'package:axichat/src/xmpp/pubsub/pubsub_nodes.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
-const String mdsDisplayedPubSubNode = 'urn:xmpp:mds:displayed:0';
-const String mdsDisplayedNotifyFeature = 'urn:xmpp:mds:displayed:0+notify';
+export 'package:axichat/src/xmpp/pubsub/pubsub_nodes.dart'
+    show mdsDisplayedPubSubNode;
+
+const String mdsDisplayedNotifyFeature = '$mdsDisplayedPubSubNode+notify';
 
 const String _displayedTag = 'displayed';
 const String _stanzaIdTag = 'stanza-id';
 const String _idAttr = 'id';
 const String _byAttr = 'by';
 const String _defaultMaxItems = 'max';
-const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _bootstrapOperationName =
     'MdsDisplayedPubSubManager.bootstrapOnNegotiations';
 const String _refreshOperationName =
@@ -46,11 +48,15 @@ final class MdsDisplayedPayload {
     if (chatId == null || chatId.isEmpty) {
       return null;
     }
-    final stanzaIds = node
-        .findTags(_stanzaIdTag)
-        .where((child) => child.xmlns == mox.stableIdXmlns);
-    if (stanzaIds.length != 1) return null;
-    final stanzaId = stanzaIds.single;
+    mox.XMLNode? stanzaId;
+    var matchingIds = 0;
+    for (final child in node.children) {
+      if (child.tag == _stanzaIdTag && child.xmlns == mox.stableIdXmlns) {
+        matchingIds++;
+        stanzaId = child;
+      }
+    }
+    if (matchingIds != 1 || stanzaId == null) return null;
     final id = stanzaId.attributes[_idAttr]?.toString().trim();
     final by = stanzaId.attributes[_byAttr]?.toString().trim();
     if (id == null || id.isEmpty || by == null || by.isEmpty) {
@@ -140,9 +146,6 @@ final class MdsDisplayedPubSubManager
   @override
   String get sendLastPublishedItemValue =>
       SendLastPublishedItemSetting.never.value;
-
-  @override
-  Duration get ensureNodeBackoff => _ensureNodeBackoff;
 
   @override
   String get bootstrapOperationName => _bootstrapOperationName;

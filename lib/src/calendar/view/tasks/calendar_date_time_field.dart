@@ -1381,7 +1381,7 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
                         final selectedDate = widget.selectedDate;
                         final isSelected =
                             selectedDate != null &&
-                            _isSameDay(date, selectedDate);
+                            DateUtils.isSameDay(date, selectedDate);
                         final isDisabled = !widget.isDateWithinBounds(date);
                         final weekStart = widget.highlightedWeekStart;
                         return Focus(
@@ -1404,7 +1404,7 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
                               ).formatFullDate(date),
                               variant: isSelected
                                   ? AxiButtonVariant.primary
-                                  : _isSameDay(date, today)
+                                  : DateUtils.isSameDay(date, today)
                                   ? AxiButtonVariant.outline
                                   : weekStart != null &&
                                         !date.isBefore(weekStart) &&
@@ -1446,10 +1446,6 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
         ),
       ),
     );
-  }
-
-  bool _isSameDay(DateTime a, DateTime b) {
-    return a.year == b.year && a.month == b.month && a.day == b.day;
   }
 }
 
@@ -1511,7 +1507,6 @@ class _DeadlineTimeSelectors extends StatelessWidget {
                   values: hourValues,
                   selectedValue: selectedHour,
                   onSelected: onHourSelected,
-                  formatter: (value) => value.toString().padLeft(2, '0'),
                 ),
               ),
               SizedBox(width: context.spacing.s),
@@ -1522,7 +1517,6 @@ class _DeadlineTimeSelectors extends StatelessWidget {
                   values: minuteValues,
                   selectedValue: selectedMinute,
                   onSelected: onMinuteSelected,
-                  formatter: (value) => value.toString().padLeft(2, '0'),
                 ),
               ),
             ],
@@ -1540,7 +1534,6 @@ class _DeadlineTimeDropdown extends StatelessWidget {
     required this.values,
     required this.selectedValue,
     required this.onSelected,
-    required this.formatter,
   });
 
   final String label;
@@ -1548,7 +1541,7 @@ class _DeadlineTimeDropdown extends StatelessWidget {
   final List<int> values;
   final int selectedValue;
   final ValueChanged<int> onSelected;
-  final String Function(int value) formatter;
+  static String _twoDigits(int value) => value.toString().padLeft(2, '0');
 
   @override
   Widget build(BuildContext context) {
@@ -1577,15 +1570,16 @@ class _DeadlineTimeDropdown extends StatelessWidget {
               onSelected(selected);
             },
             options: values
-                .map(
-                  (value) => AxiDropdownOption<int>(
+                .map((value) {
+                  final text = _twoDigits(value);
+                  return AxiDropdownOption<int>(
                     value: value,
-                    label: formatter(value),
-                    child: Text(formatter(value)),
-                  ),
-                )
+                    label: text,
+                    child: Text(text),
+                  );
+                })
                 .toList(growable: false),
-            selectedBuilder: (_, value) => Text(formatter(value)),
+            selectedBuilder: (_, value) => Text(_twoDigits(value)),
             decoration: null,
             padding: null,
             trailing: dropdownIcon,

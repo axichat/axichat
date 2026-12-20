@@ -18,13 +18,8 @@ export 'package:axichat/src/settings/bloc/desktop_shortcuts_cubit.dart';
 extension ShortcutKeyActivation on ShortcutKey {
   SingleActivator activator(TargetPlatform platform) => SingleActivator(
     trigger,
-    control:
-        modified &&
-        platform != TargetPlatform.macOS &&
-        platform != TargetPlatform.iOS,
-    meta:
-        modified &&
-        (platform == TargetPlatform.macOS || platform == TargetPlatform.iOS),
+    control: modified && !platform.isApple,
+    meta: modified && platform.isApple,
     shift: shift,
     includeRepeats: false,
   );

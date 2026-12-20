@@ -36,7 +36,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
   String get nodeId;
   String get maxItemsValue;
   String get defaultMaxItemsValue;
-  Duration get ensureNodeBackoff;
+  Duration get ensureNodeBackoff => const Duration(minutes: 5);
   String get bootstrapOperationName;
   String get refreshOperationName;
   XmppOperationKind? get operationKind;

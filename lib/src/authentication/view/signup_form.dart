@@ -205,15 +205,12 @@ class _SignupFormState extends State<SignupForm>
 
   void _onPressed(BuildContext context) {
     if (context.read<SignupAvatarCubit>().state.processing) return;
-    if (!_signupEndpointConfigured) {
+    final signupEndpointConfig = _resolvedSignupEndpointConfig;
+    if (signupEndpointConfig == null) {
       _goToSignupStep(0);
       setState(() {
         _errorText = context.l10n.signupCustomEndpointRequired;
       });
-      return;
-    }
-    final signupEndpointConfig = _resolvedSignupEndpointConfig;
-    if (signupEndpointConfig == null) {
       return;
     }
     final captchaSrc = _captchaSrcUrl?.trim() ?? '';
@@ -268,11 +265,8 @@ class _SignupFormState extends State<SignupForm>
   }
 
   Future<String> _loadCaptchaSrc() async {
-    if (!_signupEndpointConfigured) {
-      return '';
-    }
     final signupEndpointConfig = _resolvedSignupEndpointConfig;
-    if (!mounted || signupEndpointConfig == null) {
+    if (signupEndpointConfig == null || !mounted) {
       return '';
     }
     _lastCaptchaServer = signupEndpointConfig.domain;
@@ -395,19 +389,15 @@ class _SignupFormState extends State<SignupForm>
       ? _breachCheckResult
       : null;
 
-  AuthPasswordRisk? get _visiblePasswordRisk {
+  AuthPasswordRisk? _passwordRisk([AuthPasswordAssessment? assessment]) {
     if (!_usesStrictPasswordPolicy) {
       return null;
     }
     return authPasswordRiskForHostedPolicy(
-      assessment: _passwordAssessment,
+      assessment: assessment ?? _passwordAssessment,
       breachCheckResult: _currentBreachCheckResult,
     );
   }
-
-  bool get _passwordRiskAcknowledged =>
-      _acknowledgedPasswordRisk != null &&
-      _acknowledgedPasswordRisk == _visiblePasswordRisk;
 
   bool get _isUsernameValid => signupUsernameIsValid(_jidTextController.text);
 
@@ -426,18 +416,13 @@ class _SignupFormState extends State<SignupForm>
 
   bool get _captchaComplete => _captchaTextController.text.trim().isNotEmpty;
 
-  bool get _signupEndpointConfigured {
-    final config = widget.endpointConfig;
-    return config != null &&
-        config.domain.trim().isNotEmpty &&
-        !config.requiresCustomSignupEndpoint;
-  }
+  bool get _signupEndpointConfigured => _resolvedSignupEndpointConfig != null;
 
   AuthPasswordRisk? get _visibleSignupPasswordRisk {
     if (!_showPasswordRiskPrompt) {
       return null;
     }
-    return _visiblePasswordRisk;
+    return _passwordRisk();
   }
 
   int get _completedStepCount => [
@@ -493,8 +478,8 @@ class _SignupFormState extends State<SignupForm>
         _lastBreachCheckedPassword = passwordSnapshot;
       });
     }
-    final currentRisk = _visiblePasswordRisk;
-    if (currentRisk != null && !_passwordRiskAcknowledged) {
+    final currentRisk = _passwordRisk();
+    if (currentRisk != null && _acknowledgedPasswordRisk != currentRisk) {
       setState(() {
         _showPasswordRiskPrompt = true;
         _showPasswordRiskError = true;
@@ -539,7 +524,6 @@ class _SignupFormState extends State<SignupForm>
   Widget build(BuildContext context) {
     super.build(context);
     return BlocConsumer<AuthenticationCubit, AuthenticationState>(
-      // listenWhen: (previous, current) => current is AuthenticationSignupFailure && previous is!AuthenticationSignupFailure,
       listener: (context, state) {
         final selectedSignupServer = widget.endpointConfig?.domain;
         if (selectedSignupServer != null &&
@@ -608,6 +592,11 @@ class _SignupFormState extends State<SignupForm>
               rotationDuration: SignupAvatarCubit.avatarCarouselInterval,
               onTap: _openAvatarEditor,
             );
+            late final assessment = _passwordAssessment;
+            late final passwordRisk = _passwordRisk(assessment);
+            late final visiblePasswordRisk = _showPasswordRiskPrompt
+                ? passwordRisk
+                : null;
             final form = Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
@@ -1004,26 +993,23 @@ class _SignupFormState extends State<SignupForm>
                                     Padding(
                                       padding: fieldSpacing,
                                       child: AuthPasswordStrengthMeter(
-                                        assessment: _passwordAssessment,
-                                        showBreachWarning:
-                                            _visibleSignupPasswordRisk ==
-                                            AuthPasswordRisk.breached,
-                                        showSafetyUnavailableWarning:
-                                            _visibleSignupPasswordRisk ==
-                                            AuthPasswordRisk.unavailable,
+                                        assessment: assessment,
+                                        risk: visiblePasswordRisk,
                                         animationDuration:
                                             baseAnimationDuration,
                                       ),
                                     ),
                                     Padding(
-                                      padding:
-                                          _visibleSignupPasswordRisk == null
+                                      padding: visiblePasswordRisk == null
                                           ? EdgeInsets.zero
                                           : fieldSpacing,
                                       child: AuthPasswordRiskNotice(
                                         focusNode: _passwordRiskFocusNode,
-                                        risk: _visibleSignupPasswordRisk,
-                                        allowed: _passwordRiskAcknowledged,
+                                        risk: visiblePasswordRisk,
+                                        allowed:
+                                            _acknowledgedPasswordRisk != null &&
+                                            _acknowledgedPasswordRisk ==
+                                                passwordRisk,
                                         enabled: widget.enabled,
                                         busy: isBusy || _pwnedCheckInProgress,
                                         showError: _showPasswordRiskError,

@@ -3761,7 +3761,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                     'Preserved draft attachment metadata is missing.',
                   );
                 }
-                final providedMetadataIds = <String>[];
+                final includedMetadataIds = preservedMetadataIds.toSet();
                 for (final attachment in attachments) {
                   final metadata = await _attachmentMetadataForPersistenceInDb(
                     db,
@@ -3769,28 +3769,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                     committedAttachments: committedAttachments,
                   );
                   attachmentMetadataById[metadata.id] = metadata;
-                  if (!providedMetadataIds.contains(metadata.id)) {
-                    providedMetadataIds.add(metadata.id);
-                  }
+                  includedMetadataIds.add(metadata.id);
                 }
-                final includedMetadataIds = <String>{
-                  ...preservedMetadataIds,
-                  ...providedMetadataIds,
-                };
-                final orderedMetadataIds = <String>[];
-                for (final metadataId in baseAttachmentMetadataIds) {
-                  if (includedMetadataIds.contains(metadataId)) {
-                    orderedMetadataIds.add(metadataId);
-                  }
-                }
-                for (final metadataId in <String>[
-                  ...preservedMetadataIds,
-                  ...providedMetadataIds,
-                ]) {
-                  if (!orderedMetadataIds.contains(metadataId)) {
-                    orderedMetadataIds.add(metadataId);
-                  }
-                }
+                final orderedMetadataIds = baseAttachmentMetadataIds
+                    .where(includedMetadataIds.contains)
+                    .toList();
+                includedMetadataIds.removeAll(orderedMetadataIds);
+                orderedMetadataIds.addAll(includedMetadataIds);
                 final attachmentMetadataRows = orderedMetadataIds
                     .map((metadataId) => attachmentMetadataById[metadataId]!)
                     .toList(growable: false);
@@ -14413,42 +14398,56 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
+  static String? _normalizedReactionEmoji(String emoji) {
+    final trimmed = emoji.trim();
+    if (trimmed.isEmpty ||
+        !isWithinUtf8ByteLimit(trimmed, maxBytes: maxReactionEmojiBytes)) {
+      return null;
+    }
+    return trimmed;
+  }
+
+  Future<List<Reaction>> _reactionsForSender(Message message, String sender) =>
+      _dbOpReturning<XmppDatabase, List<Reaction>>(
+        (db) => db.getReactionsForMessageSender(
+          messageId: message.stanzaID,
+          senderJid: sender,
+          chatId: message.chatId,
+        ),
+      );
+
+  static List<String> _toggledReactionEmojis(
+    Iterable<String> current,
+    String emoji,
+  ) {
+    final emojis = current.toList();
+    if (!emojis.remove(emoji)) {
+      if (emojis.length >= maxReactionEmojisPerMessage) {
+        throw XmppReactionLimitException();
+      }
+      emojis.add(emoji);
+    }
+    return emojis.clampReactionEmojis();
+  }
+
   Future<bool> reactToMessageLocally({
     required String chatId,
     required String messageId,
     required String emoji,
   }) async {
-    final normalizedEmoji = emoji.trim();
-    if (normalizedEmoji.isEmpty) return false;
-    if (!isWithinUtf8ByteLimit(
-      normalizedEmoji,
-      maxBytes: maxReactionEmojiBytes,
-    )) {
-      return false;
-    }
+    final normalizedEmoji = _normalizedReactionEmoji(emoji);
+    if (normalizedEmoji == null) return false;
     final sender = myJid;
     if (sender == null) return false;
     final message = await _dbOpReturning<XmppDatabase, Message?>(
       (db) => db.getMessageByStanzaID(messageId, chatId: chatId),
     );
     if (message == null) return false;
-    final existing = await _dbOpReturning<XmppDatabase, List<Reaction>>(
-      (db) => db.getReactionsForMessageSender(
-        messageId: message.stanzaID,
-        senderJid: sender,
-        chatId: message.chatId,
-      ),
+    final existing = await _reactionsForSender(message, sender);
+    final sanitizedEmojis = _toggledReactionEmojis(
+      existing.map((reaction) => reaction.emoji),
+      normalizedEmoji,
     );
-    final emojis = existing.map((reaction) => reaction.emoji).toList();
-    if (emojis.contains(normalizedEmoji)) {
-      emojis.remove(normalizedEmoji);
-    } else {
-      if (emojis.length >= maxReactionEmojisPerMessage) {
-        throw XmppReactionLimitException();
-      }
-      emojis.add(normalizedEmoji);
-    }
-    final sanitizedEmojis = emojis.clampReactionEmojis();
     await _dbOp<XmppDatabase>(
       (db) => db.replaceReactions(
         messageId: message.stanzaID,
@@ -14467,14 +14466,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String messageId,
     required String emoji,
   }) async {
-    final normalizedEmoji = emoji.trim();
-    if (normalizedEmoji.isEmpty) return false;
-    if (!isWithinUtf8ByteLimit(
-      normalizedEmoji,
-      maxBytes: maxReactionEmojiBytes,
-    )) {
-      return false;
-    }
+    final normalizedEmoji = _normalizedReactionEmoji(emoji);
+    if (normalizedEmoji == null) return false;
     final context = await _resolveXmppChatSendContext(chatId);
     final message = await _dbOpReturning<XmppDatabase, Message?>(
       (db) => db.getMessageByStanzaID(messageId, chatId: chatId),
@@ -14487,24 +14480,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final resolvedChatType = context.chat.type;
     final sender = context.accountJid;
     final isGroupChat = resolvedChatType == ChatType.groupChat;
-    final existing = await _dbOpReturning<XmppDatabase, List<Reaction>>(
-      (db) => db.getReactionsForMessageSender(
-        messageId: message.stanzaID,
-        senderJid: sender,
-        chatId: message.chatId,
-      ),
+    final existing = await _reactionsForSender(message, sender);
+    final previousEmojis = existing.map((reaction) => reaction.emoji).toList();
+    final sanitizedEmojis = _toggledReactionEmojis(
+      previousEmojis,
+      normalizedEmoji,
     );
-    final emojis = existing.map((reaction) => reaction.emoji).toList();
-    final previousEmojis = List<String>.from(emojis);
-    if (emojis.contains(normalizedEmoji)) {
-      emojis.remove(normalizedEmoji);
-    } else {
-      if (emojis.length >= maxReactionEmojisPerMessage) {
-        throw XmppReactionLimitException();
-      }
-      emojis.add(normalizedEmoji);
-    }
-    final sanitizedEmojis = emojis.clampReactionEmojis();
     if (isGroupChat && !message.hasMucReference) {
       return false;
     }
@@ -14681,16 +14662,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await _markMessagesDisplayedLocallyAndCount(
       messages: messages,
       chatId: chatId,
-      selfJid: selfJid,
-      emailSelfJid: emailSelfJid,
     );
   }
 
   Future<int> _markMessagesDisplayedLocallyAndCount({
     required Iterable<Message> messages,
     required String chatId,
-    String? selfJid,
-    String? emailSelfJid,
     bool includeEmailBacked = true,
   }) async {
     final normalizedChatId = chatId.trim();
@@ -14786,7 +14763,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           myOccupantJid: myOccupantJid,
         ),
         chatId: normalizedChatId,
-        selfJid: accountJid,
         includeEmailBacked: false,
       );
       return XmppDisplayedThroughResult(

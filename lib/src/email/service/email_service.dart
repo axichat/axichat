@@ -6167,9 +6167,7 @@ class EmailService {
     if (source != null) {
       await _validateStoredReplyTarget(targetChat, source);
       localQuoteReference = source.message.stanzaID;
-      replyToRfc724Mid = source.message.isEmailBacked
-          ? _requiredEmailReplyWireId(source.message)
-          : null;
+      replyToRfc724Mid = _emailReplyWireId(source.message);
     } else {
       replyToRfc724Mid = null;
     }
@@ -6214,21 +6212,11 @@ class EmailService {
     if (normalizedSubject != null) {
       shareId = const Uuid().v4();
       final db = await _databaseBuilder();
-      final participants = _shareParticipants(
+      await _createMessageShare(
+        db: db,
         shareId: shareId,
         chats: [binding.chat],
-      );
-      final shareRecord = MessageShareData(
-        shareId: shareId,
-        originatorDcMsgId: null,
-        subjectToken: null,
         subject: normalizedSubject,
-        createdAt: DateTime.timestamp(),
-        participantCount: participants.length,
-      );
-      await db.createMessageShare(
-        share: shareRecord,
-        participants: participants,
       );
     }
     final result = await _sendAndRecordEmail(
@@ -6323,14 +6311,10 @@ class EmailService {
       storedQuotedStanzaId = source.message.stanzaID;
     }
     final targetChat = await _storedEmailOutboundChat(chatId: chatId);
-    if (source != null) {
-      await _validateStoredReplyTarget(targetChat, source);
-    }
     final String? replyToRfc724Mid;
     if (source != null) {
-      replyToRfc724Mid = source.message.isEmailBacked
-          ? _requiredEmailReplyWireId(source.message)
-          : null;
+      await _validateStoredReplyTarget(targetChat, source);
+      replyToRfc724Mid = _emailReplyWireId(source.message);
     } else {
       replyToRfc724Mid = null;
     }
@@ -6379,21 +6363,11 @@ class EmailService {
     if (normalizedSubject != null) {
       shareId = const Uuid().v4();
       final db = await _databaseBuilder();
-      final participants = _shareParticipants(
+      await _createMessageShare(
+        db: db,
         shareId: shareId,
         chats: [binding.chat],
-      );
-      final shareRecord = MessageShareData(
-        shareId: shareId,
-        originatorDcMsgId: null,
-        subjectToken: null,
         subject: normalizedSubject,
-        createdAt: DateTime.timestamp(),
-        participantCount: participants.length,
-      );
-      await db.createMessageShare(
-        share: shareRecord,
-        participants: participants,
       );
     }
     final pendingAttachment = effectiveAttachment.copyWith(
@@ -6533,9 +6507,7 @@ class EmailService {
       final source = await _storedReplySource(quotedMessage);
       quotedChat = source.chat;
       localQuoteReference = source.message.stanzaID;
-      replyToRfc724Mid = source.message.isEmailBacked
-          ? _requiredEmailReplyWireId(source.message)
-          : null;
+      replyToRfc724Mid = _emailReplyWireId(source.message);
     }
     final String effectiveShareId;
     final MessageShareData? existingShare;
@@ -6584,21 +6556,14 @@ class EmailService {
       body: calendarMethod == null ? attachment?.caption : bodyPayload.text,
       htmlBody: calendarMethod == null ? htmlCaption : bodyPayload.htmlBody,
     );
-    final participants = _shareParticipants(
+    await _createMessageShare(
+      db: db,
       shareId: effectiveShareId,
       chats: targetChatsByJid.values,
+      subject: effectiveSubject,
+      existingShare: existingShare,
       existingParticipants: existingParticipants,
     );
-    final shareRecord = MessageShareData(
-      shareId: effectiveShareId,
-      originatorDcAccountId: existingShare?.originatorDcAccountId,
-      originatorDcMsgId: existingShare?.originatorDcMsgId,
-      subjectToken: existingShare?.subjectToken,
-      subject: effectiveSubject,
-      createdAt: existingShare?.createdAt ?? DateTime.timestamp(),
-      participantCount: participants.length,
-    );
-    await db.createMessageShare(share: shareRecord, participants: participants);
 
     final statuses = <FanOutRecipientStatus>[
       for (final resolved in resolution.unresolved)
@@ -7219,11 +7184,17 @@ class EmailService {
     );
   }
 
+  List<MessageAttachmentData> _orderedMessageAttachments(
+    List<MessageAttachmentData> attachments,
+  ) =>
+      attachments.toList(growable: false)
+        ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+
   Future<List<EmailAttachment>> attachmentsForMessage(Message message) async {
     final messageId = message.stanzaID;
     await _ensureReady();
     final db = await _databaseBuilder();
-    final metadataIds = <String>[];
+    final metadataIds = <String>{};
     if (messageId.isNotEmpty) {
       var attachments = await db.getMessageAttachments(
         messageId,
@@ -7237,10 +7208,7 @@ class EmailService {
             chatId: message.chatId,
           );
         }
-        final ordered = attachments.whereType<MessageAttachmentData>().toList(
-          growable: false,
-        )..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
-        for (final attachment in ordered) {
+        for (final attachment in _orderedMessageAttachments(attachments)) {
           metadataIds.add(attachment.fileMetadataId);
         }
       }
@@ -7251,14 +7219,13 @@ class EmailService {
         metadataIds.add(fallbackId);
       }
     }
-    final orderedIds = LinkedHashSet<String>.from(metadataIds);
-    if (orderedIds.isEmpty) return const [];
+    if (metadataIds.isEmpty) return const [];
     final attachments = <EmailAttachment>[];
-    final metadataList = await db.getFileMetadataForIds(orderedIds);
+    final metadataList = await db.getFileMetadataForIds(metadataIds);
     final metadataById = {
       for (final metadata in metadataList) metadata.id: metadata,
     };
-    for (final metadataId in orderedIds) {
+    for (final metadataId in metadataIds) {
       final metadata = metadataById[metadataId];
       final path = metadata?.path;
       if (metadata == null || path == null || path.isEmpty) {
@@ -11790,35 +11757,23 @@ class EmailService {
       return text;
     }
     final messageId = message.stanzaID;
-    if (messageId.isNotEmpty) {
-      var attachments = await db.getMessageAttachments(
-        messageId,
-        chatId: message.chatId,
-      );
-      if (attachments.isNotEmpty) {
-        final transportGroupId = attachments.first.transportGroupId?.trim();
-        if (transportGroupId != null && transportGroupId.isNotEmpty) {
-          attachments = await db.getMessageAttachmentsForGroup(
-            transportGroupId,
-            chatId: message.chatId,
-          );
-        }
-        final ordered = attachments.whereType<MessageAttachmentData>().toList(
-          growable: false,
-        )..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
-        final metadata = await db.getFileMetadata(ordered.first.fileMetadataId);
-        if (metadata == null) {
-          return l10n.notificationAttachmentLabel;
-        }
-        final filename = metadata.filename.trim();
-        return filename.isEmpty
-            ? l10n.notificationAttachmentLabel
-            : l10n.notificationAttachmentLabelWithName(filename);
+    var attachments = messageId.isEmpty
+        ? const <MessageAttachmentData>[]
+        : await db.getMessageAttachments(messageId, chatId: message.chatId);
+    final String metadataId;
+    if (attachments.isNotEmpty) {
+      final transportGroupId = attachments.first.transportGroupId?.trim();
+      if (transportGroupId != null && transportGroupId.isNotEmpty) {
+        attachments = await db.getMessageAttachmentsForGroup(
+          transportGroupId,
+          chatId: message.chatId,
+        );
       }
-    }
-    final metadataId = message.fileMetadataID;
-    if (metadataId == null) {
-      return null;
+      metadataId = _orderedMessageAttachments(attachments).first.fileMetadataId;
+    } else {
+      final id = message.fileMetadataID;
+      if (id == null) return null;
+      metadataId = id;
     }
     final metadata = await db.getFileMetadata(metadataId);
     if (metadata == null) {
@@ -11937,9 +11892,12 @@ class EmailService {
     return chat;
   }
 
-  List<MessageParticipantData> _shareParticipants({
+  Future<void> _createMessageShare({
+    required XmppDatabase db,
     required String shareId,
     required Iterable<Chat> chats,
+    required String? subject,
+    MessageShareData? existingShare,
     Iterable<MessageParticipantData> existingParticipants = const [],
   }) {
     final participants = <String, MessageParticipantData>{};
@@ -11965,7 +11923,17 @@ class EmailService {
         ),
       );
     }
-    return participants.values.toList();
+    final rows = participants.values.toList();
+    final share = MessageShareData(
+      shareId: shareId,
+      originatorDcAccountId: existingShare?.originatorDcAccountId,
+      originatorDcMsgId: existingShare?.originatorDcMsgId,
+      subjectToken: existingShare?.subjectToken,
+      subject: subject,
+      createdAt: existingShare?.createdAt ?? DateTime.timestamp(),
+      participantCount: rows.length,
+    );
+    return db.createMessageShare(share: share, participants: rows);
   }
 
   Future<Chat> _waitForChat(int chatId, {required int accountId}) async {
@@ -12426,7 +12394,8 @@ class EmailService {
     }
   }
 
-  String _requiredEmailReplyWireId(Message message) {
+  String? _emailReplyWireId(Message message) {
+    if (!message.isEmailBacked) return null;
     final messageId = genuineEmailMessageId(message.originID);
     if (messageId == null) {
       throw const EmailServiceCrossAccountReplyUnavailableException();
@@ -16615,9 +16584,7 @@ class EmailService {
         chatId: chat.chatId,
       );
       _validateEmailReplyTarget(targetChat: chat, sourceChat: source.chat);
-      replyToRfc724Mid = source.message.isEmailBacked
-          ? _requiredEmailReplyWireId(source.message)
-          : null;
+      replyToRfc724Mid = _emailReplyWireId(source.message);
     } else {
       replyToRfc724Mid = null;
     }

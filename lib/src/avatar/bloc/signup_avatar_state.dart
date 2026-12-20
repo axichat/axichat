@@ -40,26 +40,12 @@ class SignupAvatarState extends Equatable {
 
   bool get canUseCarouselAvatar => !processing && carouselAvatar != null;
 
-  bool get canShuffleBackground {
-    final template = carouselAvatar?.template ?? avatar?.template;
-    if (template == null) return false;
-    if (template.category == AvatarTemplateCategory.abstract) return false;
-    return template.hasAlphaBackground;
-  }
+  bool get canShuffleBackground =>
+      (carouselAvatar?.template ?? avatar?.template)?.canCustomizeBackground ??
+      false;
 
-  AvatarEditorMode get editorMode {
-    final currentAvatar = avatar;
-    if (currentAvatar?.source == AvatarSource.upload &&
-        currentAvatar?.sourceBytes != null) {
-      return AvatarEditorMode.cropOnly;
-    }
-    final template = currentAvatar?.template;
-    if (template == null) return AvatarEditorMode.none;
-    if (template.category == AvatarTemplateCategory.abstract) {
-      return AvatarEditorMode.none;
-    }
-    return AvatarEditorMode.colorOnly;
-  }
+  AvatarEditorMode get editorMode =>
+      avatar?.editorMode ?? AvatarEditorMode.none;
 
   SignupAvatarState copyWith({
     Object? avatar = _unset,

@@ -373,9 +373,6 @@ class FoldersCubit extends Cubit<FoldersState> {
               receivedSnapshot = true;
               sink.add(items);
             },
-            handleError: (error, stackTrace, sink) {
-              sink.addError(error, stackTrace);
-            },
             handleDone: (sink) {
               if (!receivedSnapshot) sink.addError(XmppMessageException());
               sink.close();

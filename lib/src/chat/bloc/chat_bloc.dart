@@ -143,9 +143,7 @@ EventTransformer<ChatMessageSent> _dedupeConcurrentChatMessageSends() {
           completer.complete(
             ChatSendOutcome.blocked(
               message: ChatMessageKey.chatComposerSendFailed,
-              pendingAttachments: List<PendingAttachment>.from(
-                event.pendingAttachments,
-              ),
+              pendingAttachments: event.pendingAttachments,
             ),
           );
         }
@@ -6816,22 +6814,29 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
   }
 
+  void _completeBlockedSend(ChatMessageSent event, ChatMessageKey message) {
+    _completeChatMessageSent(
+      event,
+      outcome: ChatSendOutcome.blocked(
+        message: message,
+        pendingAttachments: event.pendingAttachments,
+      ),
+    );
+  }
+
   Future<void> _onChatMessageSent(
     ChatMessageSent event,
     Emitter<ChatState> emit,
   ) async {
     if (state.composerSendStatus.isLoading) {
-      _completeChatMessageSent(
-        event,
-        outcome: ChatSendOutcome.blocked(
-          message: ChatMessageKey.chatComposerSendFailed,
-          pendingAttachments: List<PendingAttachment>.from(
-            event.pendingAttachments,
-          ),
-        ),
-      );
+      _completeBlockedSend(event, ChatMessageKey.chatComposerSendFailed);
       return;
     }
+    void reportFailure(ChatMessageKey message) {
+      emit(state.copyWith(composerError: message));
+      _completeBlockedSend(event, message);
+    }
+
     emit(state.copyWith(composerSendStatus: RequestStatus.loading));
     try {
       await _messageService.runDraftSend(
@@ -6840,70 +6845,15 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
     } on DraftMutationException catch (error) {
       if (error != DraftMutationException.sendInProgress) rethrow;
-      emit(state.copyWith(composerError: ChatMessageKey.draftSendInProgress));
-      _completeChatMessageSent(
-        event,
-        outcome: ChatSendOutcome.blocked(
-          message: ChatMessageKey.draftSendInProgress,
-          pendingAttachments: List<PendingAttachment>.from(
-            event.pendingAttachments,
-          ),
-        ),
-      );
+      reportFailure(ChatMessageKey.draftSendInProgress);
     } on XmppAbortedException {
-      emit(
-        state.copyWith(composerError: ChatMessageKey.chatComposerSendFailed),
-      );
-      _completeChatMessageSent(
-        event,
-        outcome: ChatSendOutcome.blocked(
-          message: ChatMessageKey.chatComposerSendFailed,
-          pendingAttachments: List<PendingAttachment>.from(
-            event.pendingAttachments,
-          ),
-        ),
-      );
+      reportFailure(ChatMessageKey.chatComposerSendFailed);
     } on XmppException {
-      emit(
-        state.copyWith(composerError: ChatMessageKey.chatComposerSendFailed),
-      );
-      _completeChatMessageSent(
-        event,
-        outcome: ChatSendOutcome.blocked(
-          message: ChatMessageKey.chatComposerSendFailed,
-          pendingAttachments: List<PendingAttachment>.from(
-            event.pendingAttachments,
-          ),
-        ),
-      );
+      reportFailure(ChatMessageKey.chatComposerSendFailed);
     } on EmailProvisioningException {
-      emit(
-        state.copyWith(
-          composerError: ChatMessageKey.chatComposerEmailUnavailable,
-        ),
-      );
-      _completeChatMessageSent(
-        event,
-        outcome: ChatSendOutcome.blocked(
-          message: ChatMessageKey.chatComposerEmailUnavailable,
-          pendingAttachments: List<PendingAttachment>.from(
-            event.pendingAttachments,
-          ),
-        ),
-      );
+      reportFailure(ChatMessageKey.chatComposerEmailUnavailable);
     } on EmailServiceException {
-      emit(
-        state.copyWith(composerError: ChatMessageKey.chatComposerSendFailed),
-      );
-      _completeChatMessageSent(
-        event,
-        outcome: ChatSendOutcome.blocked(
-          message: ChatMessageKey.chatComposerSendFailed,
-          pendingAttachments: List<PendingAttachment>.from(
-            event.pendingAttachments,
-          ),
-        ),
-      );
+      reportFailure(ChatMessageKey.chatComposerSendFailed);
     } finally {
       emit(state.copyWith(composerSendStatus: RequestStatus.none));
     }
@@ -6915,67 +6865,45 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     DraftMutationOperation sendOperation,
   ) async {
     if (!sessionMode.allowsRemoteActivity) {
-      _completeChatMessageSent(
-        event,
-        outcome: ChatSendOutcome.blocked(
-          message: ChatMessageKey.chatComposerSendFailed,
-          pendingAttachments: List<PendingAttachment>.from(
-            event.pendingAttachments,
-          ),
-        ),
-      );
+      _completeBlockedSend(event, ChatMessageKey.chatComposerSendFailed);
       return;
     }
-    final selectedChat = state.chat;
-    if (selectedChat == null || selectedChat.chatId != event.chatId.trim()) {
-      _completeChatMessageSent(
-        event,
-        outcome: ChatSendOutcome.blocked(
-          message: ChatMessageKey.chatComposerSendFailed,
-          pendingAttachments: List<PendingAttachment>.from(
-            event.pendingAttachments,
-          ),
-        ),
-      );
+    final chat = state.chat;
+    if (chat == null || chat.chatId != event.chatId.trim()) {
+      _completeBlockedSend(event, ChatMessageKey.chatComposerSendFailed);
       return;
     }
     unawaited(
       fireAndForget(
-        () => _stopTyping(chat: selectedChat),
+        () => _stopTyping(chat: chat),
         operationName: 'send paused chat state before message',
         loggerName: 'ChatBloc',
       ),
     );
     emit(state.copyWith(typing: false));
-    final chat = selectedChat;
     if (chat.isAxiImServerAnnouncementThread) {
-      _completeChatMessageSent(
-        event,
-        outcome: ChatSendOutcome.blocked(
-          message: ChatMessageKey.chatComposerSendFailed,
-          pendingAttachments: List<PendingAttachment>.from(
-            event.pendingAttachments,
-          ),
-        ),
-      );
+      _completeBlockedSend(event, ChatMessageKey.chatComposerSendFailed);
       return;
     }
     final subject = event.subject;
     final quotedDraft = event.quotedDraft;
     final attachments = List<PendingAttachment>.from(event.pendingAttachments);
-    if (event.recipients.isEmpty) {
-      emit(
-        state.copyWith(
-          composerError: ChatMessageKey.chatComposerSelectRecipient,
-        ),
+    void blockSend(ChatMessageKey message, [DraftSendCheckpoint? checkpoint]) {
+      emit(state.copyWith(composerError: message));
+      final outcome = ChatSendOutcome.blocked(
+        message: message,
+        pendingAttachments: attachments,
       );
       _completeChatMessageSent(
         event,
-        outcome: ChatSendOutcome.blocked(
-          message: ChatMessageKey.chatComposerSelectRecipient,
-          pendingAttachments: attachments,
-        ),
+        outcome: checkpoint == null
+            ? outcome
+            : outcome.withDraftCheckpoint(checkpoint),
       );
+    }
+
+    if (event.recipients.isEmpty) {
+      blockSend(ChatMessageKey.chatComposerSelectRecipient);
       return;
     }
     final trimmedText = event.text.trim();
@@ -7000,16 +6928,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         !hasQueuedAttachments &&
         !hasSubject &&
         quotedDraft == null) {
-      emit(
-        state.copyWith(composerError: ChatMessageKey.chatComposerEmptyMessage),
-      );
-      _completeChatMessageSent(
-        event,
-        outcome: ChatSendOutcome.blocked(
-          message: ChatMessageKey.chatComposerEmptyMessage,
-          pendingAttachments: attachments,
-        ),
-      );
+      blockSend(ChatMessageKey.chatComposerEmptyMessage);
       return;
     }
     final forceEmail = state.forceEmailForSend(
@@ -7032,18 +6951,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final shouldSendEmailText = emailBody != null && !attachmentsViaEmail;
     final service = _emailService;
     if (requiresEmail && service == null) {
-      emit(
-        state.copyWith(
-          composerError: ChatMessageKey.chatComposerEmailUnavailable,
-        ),
-      );
-      _completeChatMessageSent(
-        event,
-        outcome: ChatSendOutcome.blocked(
-          message: ChatMessageKey.chatComposerEmailUnavailable,
-          pendingAttachments: attachments,
-        ),
-      );
+      blockSend(ChatMessageKey.chatComposerEmailUnavailable);
       return;
     }
     final invalidEmailRecipients = requiresEmail
@@ -7055,18 +6963,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           })
         : const <ComposerRecipient>[];
     if (requiresEmail && invalidEmailRecipients.isNotEmpty) {
-      emit(
-        state.copyWith(
-          composerError: ChatMessageKey.chatComposerEmailRecipientUnavailable,
-        ),
-      );
-      _completeChatMessageSent(
-        event,
-        outcome: ChatSendOutcome.blocked(
-          message: ChatMessageKey.chatComposerEmailRecipientUnavailable,
-          pendingAttachments: attachments,
-        ),
-      );
+      blockSend(ChatMessageKey.chatComposerEmailRecipientUnavailable);
       return;
     }
     ChatMessageKey? contentFailure;
@@ -7120,14 +7017,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
     }
     if (contentFailure != null) {
-      emit(state.copyWith(composerError: contentFailure));
-      _completeChatMessageSent(
-        event,
-        outcome: ChatSendOutcome.blocked(
-          message: contentFailure,
-          pendingAttachments: attachments,
-        ),
-      );
+      blockSend(contentFailure);
       return;
     }
     late final DraftSendCheckpoint? preparedCheckpoint;
@@ -7135,18 +7025,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final draftCausalToken = event.draftCausalToken;
     if (existingDraftId != null) {
       if (draftCausalToken == null) {
-        emit(
-          state.copyWith(
-            composerError: ChatMessageKey.draftConflictSendBlocked,
-          ),
-        );
-        _completeChatMessageSent(
-          event,
-          outcome: ChatSendOutcome.blocked(
-            message: ChatMessageKey.draftConflictSendBlocked,
-            pendingAttachments: attachments,
-          ),
-        );
+        blockSend(ChatMessageKey.draftConflictSendBlocked);
         return;
       }
     } else if (draftCausalToken != null) {
@@ -7155,17 +7034,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final quoteTarget = quotedDraft == null
         ? null
         : await draftQuoteTargetForMessage(quotedDraft);
-    void blockSend(ChatMessageKey message, [DraftSendCheckpoint? checkpoint]) {
-      emit(state.copyWith(composerError: message));
-      _completeChatMessageSent(
-        event,
-        outcome: ChatSendOutcome.blocked(
-          message: message,
-          pendingAttachments: attachments,
-        ).withDraftCheckpoint(checkpoint),
-      );
-    }
-
     if (quotedDraft != null && quoteTarget == null) {
       blockSend(ChatMessageKey.chatComposerSendFailed);
       return;
@@ -10710,14 +10578,18 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required Map<String, List<String>> attachmentsByMessageId,
     required Map<String, String> groupLeaderByMessageId,
   }) async {
+    final unfiltered = (
+      messages: messages,
+      attachmentsByMessageId: attachmentsByMessageId,
+      groupLeaderByMessageId: groupLeaderByMessageId,
+    );
     if (messages.isEmpty) {
-      return (
-        messages: messages,
-        attachmentsByMessageId: attachmentsByMessageId,
-        groupLeaderByMessageId: groupLeaderByMessageId,
-      );
+      return unfiltered;
     }
     final snapshotIds = await _snapshotMetadataIdsFor(attachmentsByMessageId);
+    if (snapshotIds.isEmpty) {
+      return unfiltered;
+    }
     final blockedKeys = <String>{};
     for (final entry in attachmentsByMessageId.entries) {
       if (entry.value.any(snapshotIds.contains)) {
@@ -10725,11 +10597,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
     }
     if (blockedKeys.isEmpty) {
-      return (
-        messages: messages,
-        attachmentsByMessageId: attachmentsByMessageId,
-        groupLeaderByMessageId: groupLeaderByMessageId,
-      );
+      return unfiltered;
     }
     for (final entry in groupLeaderByMessageId.entries) {
       if (blockedKeys.contains(entry.value)) {
@@ -10745,11 +10613,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       filteredMessages.add(message);
     }
     if (filteredMessages.length == messages.length) {
-      return (
-        messages: messages,
-        attachmentsByMessageId: attachmentsByMessageId,
-        groupLeaderByMessageId: groupLeaderByMessageId,
-      );
+      return unfiltered;
     }
     final retainedKeys = filteredMessages.map(_messageKey).toSet();
     final filteredAttachments = <String, List<String>>{};
@@ -10781,10 +10645,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required Map<String, Message> messageById,
     required Map<String, int> messageIndex,
   }) {
-    final candidates = attachments
-        .where((attachment) => messageById.containsKey(attachment.messageId))
-        .toList(growable: false);
-    if (candidates.isEmpty) return null;
     int compareCandidates(
       MessageAttachmentData left,
       MessageAttachmentData right,
@@ -10798,16 +10658,22 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return leftIndex.compareTo(rightIndex);
     }
 
-    final ordered = List<MessageAttachmentData>.from(candidates)
-      ..sort(compareCandidates);
-    final withContent = ordered
-        .where((attachment) {
-          final message = messageById[attachment.messageId];
-          return message != null && _hasRealAttachmentGroupContent(message);
-        })
-        .toList(growable: false);
-    final prioritized = withContent.isNotEmpty ? withContent : ordered;
-    return prioritized.first.messageId;
+    MessageAttachmentData? first;
+    MessageAttachmentData? firstWithContent;
+    for (final candidate in attachments) {
+      final message = messageById[candidate.messageId];
+      if (message == null) continue;
+      if (first == null || compareCandidates(candidate, first) < 0) {
+        first = candidate;
+      }
+      if ((firstWithContent == null ||
+              compareCandidates(candidate, firstWithContent) < 0) &&
+          _hasRealAttachmentGroupContent(message)) {
+        firstWithContent = candidate;
+      }
+    }
+    if (firstWithContent != null) return firstWithContent.messageId;
+    return first?.messageId;
   }
 
   bool _hasRealAttachmentGroupContent(Message message) {

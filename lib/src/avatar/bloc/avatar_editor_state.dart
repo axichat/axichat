@@ -27,26 +27,13 @@ extension AvatarEditorStateView on AvatarEditorState {
 
   bool get hasCarouselPreview => carouselAvatar != null;
 
-  AvatarEditorMode get editorMode {
-    final draftAvatar = this.draftAvatar;
-    if (draftAvatar?.source == AvatarSource.upload &&
-        draftAvatar?.sourceBytes != null) {
-      return AvatarEditorMode.cropOnly;
-    }
-    final templateValue = draftAvatar?.template;
-    if (templateValue == null) return AvatarEditorMode.none;
-    if (templateValue.category == AvatarTemplateCategory.abstract) {
-      return AvatarEditorMode.none;
-    }
-    return AvatarEditorMode.colorOnly;
-  }
+  AvatarEditorMode get editorMode =>
+      draftAvatar?.editorMode ?? AvatarEditorMode.none;
 
-  bool get canShuffleBackground {
-    final templateValue = carouselAvatar?.template ?? draftAvatar?.template;
-    if (templateValue == null) return false;
-    if (templateValue.category == AvatarTemplateCategory.abstract) return false;
-    return templateValue.hasAlphaBackground;
-  }
+  bool get canShuffleBackground =>
+      (carouselAvatar?.template ?? draftAvatar?.template)
+          ?.canCustomizeBackground ??
+      false;
 
   bool get isBusy => processing || shuffling || publishing;
 

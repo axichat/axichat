@@ -94,11 +94,13 @@ enum ComposerSendOutcomeStatus { completed, blocked, incomplete }
 
 final class ComposerSendProgress {
   ComposerSendProgress(Iterable<ComposerRecipientKey> rawSubmittedKeys)
-    : this._(_uniqueSubmittedKeys(rawSubmittedKeys));
+    : this._(<ComposerRecipientKey>{
+        for (final key in rawSubmittedKeys)
+          if (!key.isEmpty) key,
+      });
 
-  ComposerSendProgress._(List<ComposerRecipientKey> submittedKeys)
-    : submittedKeys = List<ComposerRecipientKey>.unmodifiable(submittedKeys),
-      _submittedKeySet = Set<ComposerRecipientKey>.unmodifiable(submittedKeys);
+  ComposerSendProgress._(this._submittedKeySet)
+    : submittedKeys = List<ComposerRecipientKey>.unmodifiable(_submittedKeySet);
 
   final List<ComposerRecipientKey> submittedKeys;
   final Set<ComposerRecipientKey> _submittedKeySet;
@@ -160,21 +162,21 @@ final class ComposerSendProgress {
     _mark(key, SendRecipientOutcome.notAttempted);
   }
 
-  void markCompletedAll(Iterable<ComposerRecipientKey> keys) {
-    for (final key in keys) {
-      markCompleted(key);
-    }
-  }
+  void markCompletedAll(Iterable<ComposerRecipientKey> keys) =>
+      _markAll(keys, SendRecipientOutcome.completed);
 
-  void markFailedAll(Iterable<ComposerRecipientKey> keys) {
-    for (final key in keys) {
-      markFailed(key);
-    }
-  }
+  void markFailedAll(Iterable<ComposerRecipientKey> keys) =>
+      _markAll(keys, SendRecipientOutcome.failed);
 
-  void markNotAttemptedAll(Iterable<ComposerRecipientKey> keys) {
+  void markNotAttemptedAll(Iterable<ComposerRecipientKey> keys) =>
+      _markAll(keys, SendRecipientOutcome.notAttempted);
+
+  void _markAll(
+    Iterable<ComposerRecipientKey> keys,
+    SendRecipientOutcome outcome,
+  ) {
     for (final key in keys) {
-      markNotAttempted(key);
+      _mark(key, outcome);
     }
   }
 
@@ -210,22 +212,6 @@ final class ComposerSendProgress {
       return;
     }
     _outcomes[key] = outcome;
-  }
-
-  static List<ComposerRecipientKey> _uniqueSubmittedKeys(
-    Iterable<ComposerRecipientKey> rawSubmittedKeys,
-  ) {
-    final keys = <ComposerRecipientKey>[];
-    final seen = <ComposerRecipientKey>{};
-    for (final key in rawSubmittedKeys) {
-      if (key.isEmpty) {
-        continue;
-      }
-      if (seen.add(key)) {
-        keys.add(key);
-      }
-    }
-    return keys;
   }
 }
 

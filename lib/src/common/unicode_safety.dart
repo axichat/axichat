@@ -86,3 +86,48 @@ bool _containsUnicodeControls(String value, Set<int> codePoints) {
   }
   return false;
 }
+
+const int _utf8OneByteMax = 0x7f;
+const int _utf8TwoByteMax = 0x7ff;
+const int _utf8ThreeByteMax = 0xffff;
+const int _utf8OneByteLength = 1;
+const int _utf8TwoByteLength = 2;
+const int _utf8ThreeByteLength = 3;
+const int _utf8FourByteLength = 4;
+
+String? clampUtf8Value(String? value, {required int maxBytes}) {
+  if (value == null || value.isEmpty) return value;
+  final end = _utf8PrefixEnd(value, maxBytes);
+  return end == value.length ? value : value.substring(0, end);
+}
+
+bool isWithinUtf8ByteLimit(String? value, {required int maxBytes}) {
+  if (value == null || value.isEmpty) return true;
+  return value.length <= maxBytes &&
+      _utf8PrefixEnd(value, maxBytes) == value.length;
+}
+
+int utf8ByteLength(String value) {
+  var count = 0;
+  for (final rune in value.runes) {
+    count += _utf8ByteLength(rune);
+  }
+  return count;
+}
+
+int _utf8PrefixEnd(String value, int maxBytes) {
+  var bytes = 0;
+  final runes = value.runes.iterator;
+  while (runes.moveNext()) {
+    bytes += _utf8ByteLength(runes.current);
+    if (bytes > maxBytes) return runes.rawIndex;
+  }
+  return value.length;
+}
+
+int _utf8ByteLength(int rune) {
+  if (rune <= _utf8OneByteMax) return _utf8OneByteLength;
+  if (rune <= _utf8TwoByteMax) return _utf8TwoByteLength;
+  if (rune <= _utf8ThreeByteMax) return _utf8ThreeByteLength;
+  return _utf8FourByteLength;
+}

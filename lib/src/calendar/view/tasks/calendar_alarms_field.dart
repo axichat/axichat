@@ -7,7 +7,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
-import 'package:axichat/src/calendar/models/calendar_attachment.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_date_time_field.dart';
@@ -17,11 +16,8 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 
-const String _emptyText = '';
-
 const int _alarmIndexOffset = 1;
 const int _alarmDefaultOffsetMinutes = 15;
-const int _alarmMinRepeatValue = 0;
 const int _alarmDaysPerWeek = 7;
 const int _alarmTextSelectionOffset = 0;
 
@@ -36,9 +32,11 @@ const Duration _alarmDefaultOffset = Duration(
   minutes: _alarmDefaultOffsetMinutes,
 );
 
-const List<CalendarAlarmRecipient> _emptyRecipients =
-    <CalendarAlarmRecipient>[];
-const List<CalendarAttachment> _emptyAlarmAttachments = <CalendarAttachment>[];
+int? _parseAlarmNumber(String raw, {required bool allowZero}) {
+  final value = int.tryParse(raw, radix: 10);
+  if (value == null || value < 0 || value == 0 && !allowZero) return null;
+  return value;
+}
 
 enum AlarmOffsetUnit { minutes, hours, days, weeks }
 
@@ -146,7 +144,8 @@ class _CalendarAlarmsFieldState extends State<CalendarAlarmsField> {
     final titleLabel = widget.title ?? context.l10n.calendarAlarmsTitle;
     final Widget addButton = _AlarmAddButton(
       onPressed: () {
-        final next = List<CalendarAlarm>.from(items)..add(_defaultAlarm());
+        final next = List<CalendarAlarm>.from(items)
+          ..add(_defaultAlarmTemplate);
         setState(() => _rowKeys.add(UniqueKey()));
         widget.onChanged(next);
       },
@@ -319,18 +318,18 @@ class _AlarmCardState extends State<_AlarmCard> {
   void initState() {
     super.initState();
     _repeatController = TextEditingController(
-      text: widget.alarm.repeat?.toString() ?? _emptyText,
+      text: widget.alarm.repeat?.toString() ?? '',
     );
   }
 
   @override
   void didUpdateWidget(covariant _AlarmCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final nextText = widget.alarm.repeat?.toString() ?? _emptyText;
-    final parsed = int.tryParse(_repeatController.text, radix: 10);
+    final nextText = widget.alarm.repeat?.toString() ?? '';
+    final parsed = _parseAlarmNumber(_repeatController.text, allowZero: true);
     if (oldWidget.alarm.repeat != widget.alarm.repeat &&
         _repeatController.text != nextText &&
-        !(parsed != null && parsed >= 0 && parsed == widget.alarm.repeat)) {
+        !(parsed != null && parsed == widget.alarm.repeat)) {
       _repeatController.dispose();
       _repeatController = TextEditingController.fromValue(
         TextEditingValue(
@@ -948,8 +947,7 @@ class _AlarmRepeatCountField extends StatelessWidget {
               return null;
             }
             if (value.isEmpty && duration == null) return null;
-            final parsed = int.tryParse(value, radix: 10);
-            return parsed != null && parsed >= _alarmMinRepeatValue
+            return _parseAlarmNumber(value, allowZero: true) != null
                 ? null
                 : context.l10n.calendarErrorInputInvalid;
           },
@@ -958,12 +956,7 @@ class _AlarmRepeatCountField extends StatelessWidget {
               onChanged(null);
               return;
             }
-            final parsed = int.tryParse(value, radix: 10);
-            onChanged(
-              parsed != null && parsed >= _alarmMinRepeatValue
-                  ? parsed
-                  : repeat,
-            );
+            onChanged(_parseAlarmNumber(value, allowZero: true) ?? repeat);
           },
         ),
       ],
@@ -1129,7 +1122,7 @@ class _AlarmDurationFieldState extends State<AlarmDurationField> {
     if (value != null) {
       _unit = _unitForDuration(value);
     }
-    final text = value == null ? _emptyText : _unit.valueFrom(value).toString();
+    final text = value == null ? '' : _unit.valueFrom(value).toString();
     if (_controller.text == text) return;
     _controller.dispose();
     _controller = TextEditingController.fromValue(
@@ -1142,8 +1135,11 @@ class _AlarmDurationFieldState extends State<AlarmDurationField> {
 
   bool _inputRepresents(Duration? value) {
     if (_controller.text.isEmpty) return value == null;
-    final parsed = int.tryParse(_controller.text, radix: 10);
-    if (parsed == null || parsed < 0 || parsed == 0 && !widget.allowZero) {
+    final parsed = _parseAlarmNumber(
+      _controller.text,
+      allowZero: widget.allowZero,
+    );
+    if (parsed == null) {
       return false;
     }
     try {
@@ -1178,8 +1174,8 @@ class _AlarmDurationFieldState extends State<AlarmDurationField> {
             widget.preserveUnchanged && current == null)) {
       return null;
     }
-    final parsed = int.tryParse(value, radix: 10);
-    if (parsed == null || parsed < 0 || parsed == 0 && !widget.allowZero) {
+    final parsed = _parseAlarmNumber(value, allowZero: widget.allowZero);
+    if (parsed == null) {
       return context.l10n.calendarErrorInputInvalid;
     }
     try {
@@ -1195,8 +1191,8 @@ class _AlarmDurationFieldState extends State<AlarmDurationField> {
       widget.onChanged(null);
       return;
     }
-    final parsed = int.tryParse(raw, radix: 10);
-    if (parsed == null || parsed < 0 || parsed == 0 && !widget.allowZero) {
+    final parsed = _parseAlarmNumber(raw, allowZero: widget.allowZero);
+    if (parsed == null) {
       widget.onChanged(widget.value);
       return;
     }
@@ -1332,9 +1328,8 @@ class _AlarmRecipientsFieldState extends State<_AlarmRecipientsField> {
     if (address.isEmpty) {
       return;
     }
-    final name = _nameController.text.trim().isEmpty
-        ? null
-        : _nameController.text.trim();
+    final trimmedName = _nameController.text.trim();
+    final name = trimmedName.isEmpty ? null : trimmedName;
     final next = List<CalendarAlarmRecipient>.from(widget.recipients);
     final exists = next.any(
       (recipient) => recipient.address.toLowerCase() == address.toLowerCase(),
@@ -1439,21 +1434,11 @@ const CalendarAlarm _defaultAlarmTemplate = CalendarAlarm(
   action: CalendarAlarmAction.display,
   trigger: CalendarAlarmTrigger(
     type: CalendarAlarmTriggerType.relative,
-    absolute: null,
     offset: _alarmDefaultOffset,
     relativeTo: CalendarAlarmRelativeTo.start,
     offsetDirection: CalendarAlarmOffsetDirection.before,
   ),
-  repeat: null,
-  duration: null,
-  description: null,
-  summary: null,
-  attachments: _emptyAlarmAttachments,
-  acknowledged: null,
-  recipients: _emptyRecipients,
 );
-
-CalendarAlarm _defaultAlarm() => _defaultAlarmTemplate;
 
 CalendarDateTime _defaultAbsoluteDateTime(DateTime? referenceStart) {
   final base = referenceStart ?? DateTime.now();

@@ -274,22 +274,21 @@ double _listActionWidth(
   }
   final size = desktop ? AxiButtonSize.sm : AxiButtonSize.regular;
   final edgeInset = desktop ? spacing.xs * 2 : 0.0;
-  final labelsWidth = labels.fold<double>(
-    0,
-    (width, text) =>
-        width +
-        TextPainter.computeWidth(
-          text: TextSpan(
-            text: text,
-            style: desktop
-                ? context.textTheme.compactButtonLabel
-                : context.textTheme.buttonLabel,
-          ),
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-          locale: Localizations.maybeLocaleOf(context),
-        ).ceilToDouble(),
-  );
+  final style = desktop
+      ? context.textTheme.compactButtonLabel
+      : context.textTheme.buttonLabel;
+  final direction = Directionality.of(context);
+  final scaler = MediaQuery.textScalerOf(context);
+  final locale = Localizations.maybeLocaleOf(context);
+  var labelsWidth = 0.0;
+  for (final text in labels) {
+    labelsWidth += TextPainter.computeWidth(
+      text: TextSpan(text: text, style: style),
+      textDirection: direction,
+      textScaler: scaler,
+      locale: locale,
+    ).ceilToDouble();
+  }
   return labelsWidth +
       iconsWidth +
       labels.length *
@@ -522,34 +521,26 @@ class _HomeNavigationRail extends StatelessWidget {
               : null,
           builder: (context, _, alertBadgeCounts) {
             final calendarDestinationIndex = _calendarDestinationIndex();
-            final destinations = <AxiRailDestination>[];
-            for (final tab in tabs) {
-              destinations.add(
+            final destinations = <AxiRailDestination>[
+              for (final tab in tabs)
                 AxiRailDestination(
                   icon: _tabIcon(tab.id, desktop: desktop),
                   label: tab.label,
                   badgeCount: badgeCounts[tab.id] ?? 0,
                 ),
-              );
               if (calendarDestinationIndex != null &&
-                  destinations.length == calendarDestinationIndex) {
-                destinations.add(
-                  AxiRailDestination(
-                    icon: LucideIcons.calendarClock,
-                    label: l10n.homeRailCalendar,
-                    badgeCount: alertBadgeCounts.total,
-                  ),
-                );
-                destinations.add(
-                  AxiRailDestination(
-                    icon: desktop
-                        ? LucideIcons200.video
-                        : LucideIcons.usersRound,
-                    label: l10n.meetingsTitle,
-                  ),
-                );
-              }
-            }
+                  calendarDestinationIndex > 0) ...[
+                AxiRailDestination(
+                  icon: LucideIcons.calendarClock,
+                  label: l10n.homeRailCalendar,
+                  badgeCount: alertBadgeCounts.total,
+                ),
+                AxiRailDestination(
+                  icon: desktop ? LucideIcons200.video : LucideIcons.usersRound,
+                  label: l10n.meetingsTitle,
+                ),
+              ],
+            ];
             assert(
               selectedIndex >= 0 && selectedIndex < tabs.length,
               'selectedIndex must be within tab bounds',
@@ -608,12 +599,11 @@ class _HomeNavigationRail extends StatelessWidget {
                     onMeetingsSelected();
                     return;
                   }
-                  final tabIndex = _tabIndexForDestination(
-                    index,
-                    calendarIndex,
+                  onDestinationSelected(
+                    calendarIndex != null && index > calendarIndex
+                        ? index - 2
+                        : index,
                   );
-                  if (tabIndex == null) return;
-                  onDestinationSelected(tabIndex);
                 },
               ),
             );
@@ -631,21 +621,6 @@ class _HomeNavigationRail extends StatelessWidget {
   int _destinationIndexForTab(int tabIndex, int? calendarDestinationIndex) {
     if (calendarDestinationIndex == null) return tabIndex;
     return tabIndex >= calendarDestinationIndex ? tabIndex + 2 : tabIndex;
-  }
-
-  int? _tabIndexForDestination(
-    int destinationIndex,
-    int? calendarDestinationIndex,
-  ) {
-    if (calendarDestinationIndex == null) return destinationIndex;
-    if (destinationIndex == calendarDestinationIndex ||
-        destinationIndex == calendarDestinationIndex + 1) {
-      return null;
-    }
-    if (destinationIndex > calendarDestinationIndex) {
-      return destinationIndex - 2;
-    }
-    return destinationIndex;
   }
 }
 

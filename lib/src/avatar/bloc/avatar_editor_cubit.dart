@@ -100,7 +100,6 @@ class AvatarEditorCubit extends Cubit<AvatarEditorState> {
   static const _avatarCarouselInitialBuffer = 4;
   static const _avatarCarouselSustainBuffer = 3;
   static const _avatarCarouselHistoryLimit = 12;
-  static const _avatarCarouselCropSide = 100000.0;
 
   final XmppService _xmppService;
   final AvatarPipeline _pipeline;
@@ -334,8 +333,9 @@ class AvatarEditorCubit extends Cubit<AvatarEditorState> {
     );
     try {
       final selectedBackground = background ?? state.backgroundColor;
-      final avatar = await _buildAvatarFromTemplate(
+      final avatar = await _pipeline.buildEditorTemplate(
         template: template,
+        currentBackground: state.backgroundColor,
         background: selectedBackground,
         colors: colors,
       );
@@ -361,15 +361,12 @@ class AvatarEditorCubit extends Cubit<AvatarEditorState> {
   Future<void> setBackgroundColor(Color color, ShadColorScheme colors) async {
     emit(state.copyWith(backgroundColor: color));
     final template = state.draftAvatar?.template;
-    final shouldRebuild =
-        template != null &&
-        template.category != AvatarTemplateCategory.abstract &&
-        template.hasAlphaBackground;
-    if (!shouldRebuild) return;
+    if (template == null || !template.canCustomizeBackground) return;
     emit(state.copyWith(processing: true, errorType: null));
     try {
-      final updated = await _buildAvatarFromTemplate(
+      final updated = await _pipeline.buildEditorTemplate(
         template: template,
+        currentBackground: state.backgroundColor,
         background: color,
         colors: colors,
       );
@@ -419,17 +416,16 @@ class AvatarEditorCubit extends Cubit<AvatarEditorState> {
     }
     final activeAvatar = state.carouselAvatar ?? state.draftAvatar;
     final template = activeAvatar?.template;
-    if (template == null) return;
-    if (template.category == AvatarTemplateCategory.abstract) return;
-    if (!template.hasAlphaBackground) return;
+    if (template == null || !template.canCustomizeBackground) return;
     final background = _randomAvatarBackgroundColor();
     final previewingCandidate =
         state.carouselAvatar != null || state.draftAvatar == null;
     if (previewingCandidate) {
       _carousel.reset();
       try {
-        final updated = await _buildAvatarFromTemplate(
+        final updated = await _pipeline.buildEditorTemplate(
           template: template,
+          currentBackground: state.backgroundColor,
           background: background,
           colors: colors,
         );
@@ -670,35 +666,9 @@ class AvatarEditorCubit extends Cubit<AvatarEditorState> {
         : context.currentBackground == Colors.transparent
         ? context.colors.accent
         : context.currentBackground;
-    final useTemplateInset =
-        template.category != AvatarTemplateCategory.abstract;
-    final insetFraction = useTemplateInset ? avatarInsetFraction : 0.0;
-    return AvatarRenderSpec(
-      background: resolvedBackground,
-      insetFraction: insetFraction,
-      cropSide: _avatarCarouselCropSide,
-    );
-  }
-
-  Future<EditableAvatar> _buildAvatarFromTemplate({
-    required AvatarTemplate template,
-    required Color background,
-    required ShadColorScheme colors,
-  }) async {
-    final resolvedBackground = template.hasAlphaBackground
-        ? background
-        : state.backgroundColor == Colors.transparent
-        ? colors.accent
-        : state.backgroundColor;
-    final useTemplateInset =
-        template.category != AvatarTemplateCategory.abstract;
-    final insetFraction = useTemplateInset ? avatarInsetFraction : 0.0;
-    return _pipeline.buildFromTemplate(
+    return AvatarRenderSpec.forTemplate(
       template: template,
       background: resolvedBackground,
-      colors: colors,
-      insetFraction: insetFraction,
-      cropSide: _avatarCarouselCropSide,
     );
   }
 
@@ -722,9 +692,6 @@ class AvatarEditorCubit extends Cubit<AvatarEditorState> {
           processing: false,
         ),
       );
-      if (!buildDraft) {
-        return;
-      }
     } on FormatException {
       emit(
         state.copyWith(

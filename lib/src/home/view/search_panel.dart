@@ -73,10 +73,7 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
     if (!widget.active || _programmaticChange) return;
     final locate = context.read;
     final state = locate<HomeBloc>().state;
-    final searchSlot = _resolveHomeSearchSlot(
-      activeTab: state.activeTab,
-      foldersSection: _HomeShellScope.maybeOf(context)?.foldersSection.value,
-    );
+    final searchSlot = _resolveHomeSearchSlot(context, state.activeTab);
     locate<HomeBloc>().add(
       HomeSearchQueryChanged(_controller.text, slot: searchSlot),
     );
@@ -105,10 +102,7 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
   void _syncSearchAvailability() {
     if (!widget.active) return;
     final state = context.read<HomeBloc>().state;
-    final searchSlot = _resolveHomeSearchSlot(
-      activeTab: state.activeTab,
-      foldersSection: _HomeShellScope.maybeOf(context)?.foldersSection.value,
-    );
+    final searchSlot = _resolveHomeSearchSlot(context, state.activeTab);
     _syncController(state.stateForSlot(searchSlot).query);
     final searchPresentation = _resolveHomeSearchPresentation(
       context,
@@ -142,12 +136,7 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
     return BlocConsumer<HomeBloc, HomeState>(
       listener: (context, state) {
         if (!widget.active) return;
-        final searchSlot = _resolveHomeSearchSlot(
-          activeTab: state.activeTab,
-          foldersSection: _HomeShellScope.maybeOf(
-            context,
-          )?.foldersSection.value,
-        );
+        final searchSlot = _resolveHomeSearchSlot(context, state.activeTab);
         final query = state.stateForSlot(searchSlot).query;
         final searchPresentation = _resolveHomeSearchPresentation(
           context,
@@ -171,12 +160,7 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
         final l10n = context.l10n;
         final spacing = context.spacing;
         final tab = state.activeTab;
-        final searchSlot = _resolveHomeSearchSlot(
-          activeTab: tab,
-          foldersSection: _HomeShellScope.maybeOf(
-            context,
-          )?.foldersSection.value,
-        );
+        final searchSlot = _resolveHomeSearchSlot(context, tab);
         final searchPresentation = _resolveHomeSearchPresentation(
           context,
           tabs: widget.tabs,
@@ -337,23 +321,21 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
                                         ),
                                       );
                                     },
-                                    options: SearchSortOrder.values
-                                        .map(
-                                          (order) =>
-                                              AxiDropdownOption<
-                                                SearchSortOrder
-                                              >(
-                                                value: order,
-                                                label: searchPresentation
-                                                    .sortLabels
-                                                    .label(order, l10n),
-                                                child: Text(
-                                                  searchPresentation.sortLabels
-                                                      .label(order, l10n),
-                                                ),
-                                              ),
-                                        )
-                                        .toList(),
+                                    options: SearchSortOrder.values.map((
+                                      order,
+                                    ) {
+                                      final label = order == sortValue
+                                          ? sortLabel
+                                          : searchPresentation.sortLabels.label(
+                                              order,
+                                              l10n,
+                                            );
+                                      return AxiDropdownOption<SearchSortOrder>(
+                                        value: order,
+                                        label: label,
+                                        child: Text(label),
+                                      );
+                                    }).toList(),
                                     selectedBuilder: (_, _) => Text(
                                       l10n.commonLabeledValue(
                                         l10n.commonSort,

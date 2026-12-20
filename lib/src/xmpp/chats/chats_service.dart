@@ -58,12 +58,10 @@ final class _TypingParticipantsSession {
           _linger,
           () => _expireParticipant(participantId),
         );
+        emit();
       default:
-        final removed = _participants.remove(participantId);
-        _expiry.remove(participantId)?.cancel();
-        if (!removed) return;
+        _expireParticipant(participantId);
     }
-    emit();
   }
 
   void clear() {
@@ -78,8 +76,9 @@ final class _TypingParticipantsSession {
   void emit() {
     final controller = _controller;
     if (controller == null || controller.isClosed) return;
-    final ordered = _participants.take(_maxCount + 1).toList(growable: false);
-    controller.add(List<String>.unmodifiable(ordered));
+    controller.add(
+      List<String>.unmodifiable(_participants.take(_maxCount + 1)),
+    );
   }
 
   void dispose() {
@@ -669,8 +668,11 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       }
     }
     return projected.copyWith(
-      chatSettingsPendingPatch: {...stored.settings.pendingPatch}
-        ..removeWhere((key, _) => ChatSettingId.deviceOnlyKeys.contains(key)),
+      chatSettingsPendingPatch: {
+        for (final entry in stored.settings.pendingPatch.entries)
+          if (!ChatSettingId.deviceOnlyKeys.contains(entry.key))
+            entry.key: entry.value,
+      },
     );
   }
 
@@ -1758,10 +1760,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       _cachedChatList = _emptyChatList;
       return _emptyChatList;
     }
-    final limited = chats.length > limit
-        ? chats.take(limit).toList(growable: false)
-        : chats;
-    final frozen = List<Chat>.unmodifiable(limited);
+    final frozen = List<Chat>.unmodifiable(
+      chats.length > limit ? chats.take(limit) : chats,
+    );
     _cachedChatList = frozen;
     return frozen;
   }
@@ -2603,8 +2604,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         for (final item in items) {
           final peer = _conversationIndexPeerForItem(item);
           if (peer == null || peer.isEmpty) continue;
-          if ((item.isDirect || item.isGroup) &&
-              _isConversationIndexLocalOnlyChatJid(peer)) {
+          if ((item.isDirect || item.isGroup) && _isLocalOnlyChatJid(peer)) {
             continue;
           }
           final isSelfChat = item.isDirect && peer == myJid;
@@ -2906,7 +2906,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   Future<void> _applyConversationIndexRetraction(mox.JID peerBare) async {
     final peer = peerBare.toBare().toString();
     if (peer.isEmpty) return;
-    if (_isConversationIndexLocalOnlyChatJid(peer)) return;
+    if (_isLocalOnlyChatJid(peer)) return;
     await _dbOp<XmppDatabase>((db) async {
       final existing = await _findConversationIndexChatForItem(
         db,
@@ -3303,7 +3303,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       if (peerJid == null) return null;
       final normalized = _normalizeBareChatJid(peerJid);
       if (normalized == null || normalized.isEmpty) return null;
-      if (_isConversationIndexLocalOnlyChatJid(normalized)) return null;
+      if (_isLocalOnlyChatJid(normalized)) return null;
       final accountJid = normalizedBareAddressValue(chat.accountJid);
       final principalJid = normalizedBareAddressValue(myJid);
       if (accountJid == null || principalJid == null) return null;
@@ -3322,7 +3322,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       if (peerJid == null) return null;
       final normalized = _normalizeBareChatJid(peerJid);
       if (normalized == null || normalized.isEmpty) return null;
-      if (_isConversationIndexLocalOnlyChatJid(normalized)) return null;
+      if (_isLocalOnlyChatJid(normalized)) return null;
       return (kind: ConvItemKind.group, peer: normalized, accountJid: null);
     }
     return null;
@@ -3332,22 +3332,11 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     return MessageTransport.email.addressKey(address);
   }
 
-  String? _normalizeBareChatJid(String jid) {
-    final trimmed = jid.trim();
-    if (trimmed.isEmpty) return null;
-    try {
-      return mox.JID.fromString(trimmed).toBare().toString();
-    } on Exception {
-      return null;
-    }
-  }
+  String? _normalizeBareChatJid(String jid) => _safeBareJid(jid.trim());
 
   bool _isLocalOnlyChatJid(String jid) =>
       isInternalArchiveStorageJid(jid) ||
       sameNormalizedAddressValue(jid, _signupWelcomeChatJid);
-
-  bool _isConversationIndexLocalOnlyChatJid(String jid) =>
-      _isLocalOnlyChatJid(jid);
 }
 
 class MUCManager extends mox.MUCManager {

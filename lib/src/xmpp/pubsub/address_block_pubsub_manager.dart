@@ -25,7 +25,6 @@ const String _blockUpdatedAtAttr = 'updated_at';
 const String _blockSourceIdAttr = 'source_id';
 const String _defaultMaxItems = '$addressBlockSyncMaxItems';
 const String _blockSourceIdFallback = syncLegacySourceId;
-const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _addressBlockBootstrapOperationName =
     'AddressBlockPubSubManager.bootstrapOnNegotiations';
 const String _addressBlockRefreshOperationName =
@@ -219,9 +218,6 @@ sealed class AddressBlockNodeManager
 
   @override
   String get defaultMaxItemsValue => _defaultMaxItems;
-
-  @override
-  Duration get ensureNodeBackoff => _ensureNodeBackoff;
 
   @override
   String get bootstrapOperationName => _addressBlockBootstrapOperationName;

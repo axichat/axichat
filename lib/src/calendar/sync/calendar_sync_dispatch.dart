@@ -6,11 +6,10 @@ import 'dart:async';
 import 'package:axichat/src/calendar/models/calendar_sync_message.dart';
 
 class CalendarSyncDispatch {
-  CalendarSyncDispatch({required this.inbound, Completer<bool>? completer})
-    : _completer = completer ?? Completer<bool>();
+  CalendarSyncDispatch({required this.inbound});
 
   final CalendarSyncInbound inbound;
-  final Completer<bool> _completer;
+  final _completer = Completer<bool>();
 
   Future<bool> get result => _completer.future;
 

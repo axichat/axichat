@@ -10,12 +10,15 @@ import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
+import 'package:axichat/src/xmpp/pubsub/pubsub_nodes.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
-const String contactsPubSubNode = 'urn:axi:contacts';
-const String contactsNotifyFeature = 'urn:axi:contacts+notify';
+export 'package:axichat/src/xmpp/pubsub/pubsub_nodes.dart'
+    show contactsPubSubNode;
+
+const String contactsNotifyFeature = '$contactsPubSubNode+notify';
 const String _contactTag = 'contact';
 const String _fieldTag = 'field';
 const String _addressKeyAttr = 'address_key';
@@ -37,7 +40,6 @@ const String _fieldLabelAttr = 'label';
 const String _fieldValueAttr = 'value';
 const String _fieldSortOrderAttr = 'sort_order';
 const String _defaultMaxItems = '1000';
-const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _bootstrapOperationName =
     'ContactsPubSubManager.bootstrapOnNegotiations';
 const String _refreshOperationName = 'ContactsPubSubManager.refreshFromServer';
@@ -358,9 +360,6 @@ final class ContactsPubSubManager
 
   @override
   String get defaultMaxItemsValue => _defaultMaxItems;
-
-  @override
-  Duration get ensureNodeBackoff => _ensureNodeBackoff;
 
   @override
   String get bootstrapOperationName => _bootstrapOperationName;

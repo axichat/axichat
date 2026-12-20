@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-enum RequestStatus { none, loading, success, failure }
+enum RequestStatus {
+  none,
+  loading,
+  success,
+  failure;
 
-extension RequestStatusFlags on RequestStatus {
-  bool get isNone => this == RequestStatus.none;
+  bool get isNone => this == none;
 
-  bool get isLoading => this == RequestStatus.loading;
+  bool get isLoading => this == loading;
 
-  bool get isSuccess => this == RequestStatus.success;
+  bool get isSuccess => this == success;
 
-  bool get isFailure => this == RequestStatus.failure;
+  bool get isFailure => this == failure;
 }

@@ -357,7 +357,6 @@ class ProfileCubit extends Cubit<ProfileState> {
     final samePrincipalJid = state.jid == _xmppService.myJid;
     if (!samePrincipalJid) {
       _invalidateProfileLoads();
-      _cancelGithubStars();
     }
     final cachedAvatar = _xmppService.cachedSelfAvatar;
     emit(

@@ -3,7 +3,6 @@
 
 import 'dart:io';
 
-import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/unicode_safety.dart';
 import 'package:delta_ffi/delta_safe.dart';

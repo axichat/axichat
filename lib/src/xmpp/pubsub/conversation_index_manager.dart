@@ -27,7 +27,6 @@ const _hiddenAttr = 'hidden';
 const _mutedUntilAttr = 'muted_until';
 const _archivedAttr = 'archived';
 const _linkedAccountAttr = 'linked_account';
-const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _conversationIndexBootstrapOperationName =
     'ConversationIndexManager.bootstrapOnNegotiations';
 const String _conversationIndexRefreshOperationName =
@@ -461,9 +460,6 @@ abstract class _ConversationItemPubSubManager
 
   @override
   String get defaultMaxItemsValue => _defaultMaxItems;
-
-  @override
-  Duration get ensureNodeBackoff => _ensureNodeBackoff;
 
   @override
   String get bootstrapOperationName => _bootstrapOperationName;

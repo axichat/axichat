@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
+import 'package:axichat/src/xmpp/pubsub/pubsub_nodes.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
 enum XmppOperationKind {
@@ -166,18 +167,18 @@ final class XmppPubSubOperation {
   bool get isFolderSync => isFolderNode(node);
 
   static bool isFolderNode(String? node) =>
-      node == 'urn:axi:recipient-folder-rules' ||
-      node == 'urn:axi:folders:1' ||
-      node?.startsWith('urn:axi:folders:1/') == true;
+      node == recipientFolderRulesPubSubNode ||
+      node == folderCatalogNode ||
+      node?.startsWith('$folderCatalogNode/') == true;
 
   String? featureLabel(AppLocalizations l10n) => switch (node) {
     mox.mamXmlns when _waitTimedOut => l10n.chatCapabilityMessageHistory,
-    'urn:axi:settings' => l10n.settingsButtonLabel,
-    'urn:axi:chat-settings' => l10n.chatSettings,
-    'urn:axi:contacts' => l10n.homeTabContacts,
-    'urn:axi:reminders' => l10n.calendarRemindersTitle,
-    'urn:axi:meeting_attendance' => l10n.homeRailCalendar,
-    'urn:xmpp:mds:displayed:0' => l10n.chatCapabilityReadReceipts,
+    settingsPubSubNode => l10n.settingsButtonLabel,
+    chatSettingsPubSubNode => l10n.chatSettings,
+    contactsPubSubNode => l10n.homeTabContacts,
+    remindersPubSubNode => l10n.calendarRemindersTitle,
+    meetingAttendancePubSubNode => l10n.homeRailCalendar,
+    mdsDisplayedPubSubNode => l10n.chatCapabilityReadReceipts,
     _ when isFolderSync => l10n.homeTabFolders,
     _ => null,
   };

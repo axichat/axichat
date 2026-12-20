@@ -5,6 +5,14 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+extension TargetPlatformExtension on TargetPlatform {
+  bool get isApple =>
+      this == TargetPlatform.macOS || this == TargetPlatform.iOS;
+
+  bool get isMobile =>
+      this == TargetPlatform.android || this == TargetPlatform.iOS;
+}
+
 enum FormFactor { handset, tablet, desktop }
 
 enum NavPlacement { bottom, rail }

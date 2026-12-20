@@ -71,12 +71,32 @@ class AvatarPipeline {
     );
   }
 
+  Future<EditableAvatar> buildEditorTemplate({
+    required AvatarTemplate template,
+    required Color background,
+    required Color currentBackground,
+    required ShadColorScheme colors,
+  }) async {
+    final resolvedBackground = template.hasAlphaBackground
+        ? background
+        : currentBackground == Colors.transparent
+        ? colors.accent
+        : currentBackground;
+    return buildFromTemplate(
+      template: template,
+      background: resolvedBackground,
+      colors: colors,
+      insetFraction: template.insetFraction,
+      cropSide: AvatarTemplate.defaultCropSide,
+    );
+  }
+
   Future<EditableAvatar> buildFromTemplate({
     required AvatarTemplate template,
     required Color background,
     required ShadColorScheme colors,
     required double insetFraction,
-    double cropSide = 100000.0,
+    double cropSide = AvatarTemplate.defaultCropSide,
   }) async {
     final rawBytes = await template.loadRawBytes();
     final bytes = rawBytes != null && rawBytes.isNotEmpty

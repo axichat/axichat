@@ -382,24 +382,6 @@ class AttachmentGalleryBloc
     return next.copyWith(entries: List.unmodifiable(filtered));
   }
 
-  bool _chatAllowsAutoDownload(
-    Chat? chat, {
-    required FileMetadataData metadata,
-  }) {
-    if (chat == null) return false;
-    return allowsAttachmentAutoDownload(
-      chat: chat,
-      metadata: metadata,
-      imagesEnabled: _xmppService.autoDownloadImages,
-      videosEnabled: _xmppService.autoDownloadVideos,
-      documentsEnabled: _xmppService.autoDownloadDocuments,
-      archivesEnabled: _xmppService.autoDownloadArchives,
-      chatBlocked: false,
-      requireKnownSize: false,
-      maxBytes: maxAttachmentAutoDownloadBytes,
-    );
-  }
-
   bool _chatAllowsAttachmentByPolicy({
     required Chat? chat,
     required Message message,
@@ -415,9 +397,16 @@ class AttachmentGalleryBloc
       AttachmentDownloadResolution.emailAttachment => true,
       AttachmentDownloadResolution.emailLinkMedia =>
         chat.allowsEmailRemoteImages(globalEnabled: _autoLoadEmailImages),
-      AttachmentDownloadResolution.attachment => _chatAllowsAutoDownload(
-        chat,
+      AttachmentDownloadResolution.attachment => allowsAttachmentAutoDownload(
+        chat: chat,
         metadata: metadata,
+        imagesEnabled: _xmppService.autoDownloadImages,
+        videosEnabled: _xmppService.autoDownloadVideos,
+        documentsEnabled: _xmppService.autoDownloadDocuments,
+        archivesEnabled: _xmppService.autoDownloadArchives,
+        chatBlocked: false,
+        requireKnownSize: false,
+        maxBytes: maxAttachmentAutoDownloadBytes,
       ),
     };
   }

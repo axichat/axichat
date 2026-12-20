@@ -5,23 +5,19 @@ import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/storage/models/chat_models.dart';
 
 const String _availabilityShareSourceTypeKey = 'type';
-const String _availabilityShareSourceChatJidKey = 'chatId';
+const String _availabilityChatIdKey = 'chatId';
 const String _availabilityShareSourcePersonalValue = 'personal';
 const String _availabilityShareSourceChatValue = 'chat';
 const ChatType _availabilityShareDefaultChatType = ChatType.chat;
 
-const String _availabilityShareRecordIdKey = 'id';
+const String _availabilityIdKey = 'id';
 const String _availabilityShareRecordSourceKey = 'source';
-const String _availabilityShareRecordChatJidKey = 'chatId';
 const String _availabilityShareRecordChatTypeKey = 'chatType';
-const String _availabilityShareRecordOverlayKey = 'overlay';
-const String _availabilityShareRecordUpdatedAtKey = 'updatedAt';
+const String _availabilityOverlayKey = 'overlay';
+const String _availabilityUpdatedAtKey = 'updatedAt';
 const String _availabilityShareRecordLockOverlayKey = 'lockOverlay';
 
-const String _availabilityPresetIdKey = 'id';
-const String _availabilityPresetOverlayKey = 'overlay';
 const String _availabilityPresetNameKey = 'name';
-const String _availabilityPresetUpdatedAtKey = 'updatedAt';
 
 enum CalendarAvailabilityShareSourceType {
   personal,
@@ -63,7 +59,7 @@ class CalendarAvailabilityShareSource {
 
   Map<String, dynamic> toJson() => {
     _availabilityShareSourceTypeKey: type.storageValue,
-    if (chatId != null) _availabilityShareSourceChatJidKey: chatId,
+    if (chatId != null) _availabilityChatIdKey: chatId,
   };
 
   static CalendarAvailabilityShareSource? fromJson(Map<String, dynamic> json) {
@@ -77,7 +73,7 @@ class CalendarAvailabilityShareSource {
     if (type.isPersonal) {
       return const CalendarAvailabilityShareSource.personal();
     }
-    final chatId = json[_availabilityShareSourceChatJidKey] as String?;
+    final chatId = json[_availabilityChatIdKey] as String?;
     if (chatId == null || chatId.trim().isEmpty) {
       return null;
     }
@@ -95,7 +91,7 @@ class CalendarAvailabilityShareSource {
 }
 
 class CalendarAvailabilityShareRecord {
-  CalendarAvailabilityShareRecord({
+  const CalendarAvailabilityShareRecord({
     required this.id,
     required this.source,
     required this.chatId,
@@ -132,30 +128,30 @@ class CalendarAvailabilityShareRecord {
   );
 
   Map<String, dynamic> toJson() => {
-    _availabilityShareRecordIdKey: id,
+    _availabilityIdKey: id,
     _availabilityShareRecordSourceKey: source.toJson(),
-    _availabilityShareRecordChatJidKey: chatId,
+    _availabilityChatIdKey: chatId,
     _availabilityShareRecordChatTypeKey: chatType.name,
-    _availabilityShareRecordOverlayKey: overlay.toJson(),
+    _availabilityOverlayKey: overlay.toJson(),
     if (lockOverlay) _availabilityShareRecordLockOverlayKey: lockOverlay,
     if (updatedAt != null)
-      _availabilityShareRecordUpdatedAtKey: updatedAt!.toIso8601String(),
+      _availabilityUpdatedAtKey: updatedAt!.toIso8601String(),
   };
 
   static CalendarAvailabilityShareRecord? fromJson(Map<String, dynamic> json) {
-    final id = json[_availabilityShareRecordIdKey] as String?;
+    final id = json[_availabilityIdKey] as String?;
     final sourceRaw = json[_availabilityShareRecordSourceKey];
-    final chatId = json[_availabilityShareRecordChatJidKey] as String?;
+    final chatId = json[_availabilityChatIdKey] as String?;
     final chatTypeValue = json[_availabilityShareRecordChatTypeKey] as String?;
-    final overlayRaw = json[_availabilityShareRecordOverlayKey];
+    final overlayRaw = json[_availabilityOverlayKey];
     final lockOverlay =
         json[_availabilityShareRecordLockOverlayKey] as bool? ?? false;
     if (id == null ||
         id.trim().isEmpty ||
-        sourceRaw is! Map ||
+        sourceRaw is! Map<Object?, Object?> ||
         chatId == null ||
         chatId.trim().isEmpty ||
-        overlayRaw is! Map) {
+        overlayRaw is! Map<Object?, Object?>) {
       return null;
     }
     final source = CalendarAvailabilityShareSource.fromJson(
@@ -164,15 +160,9 @@ class CalendarAvailabilityShareRecord {
     if (source == null) {
       return null;
     }
-    final overlay = CalendarAvailabilityOverlay.fromJson(
-      _normalizeJsonMap(overlayRaw),
-    );
+    final overlay = _readOverlay(overlayRaw);
     final chatType = _chatTypeFromString(chatTypeValue);
-    final updatedAtValue =
-        json[_availabilityShareRecordUpdatedAtKey] as String?;
-    final updatedAt = updatedAtValue == null
-        ? null
-        : DateTime.tryParse(updatedAtValue);
+    final updatedAt = _readUpdatedAt(json);
     return CalendarAvailabilityShareRecord(
       id: id,
       source: source,
@@ -186,7 +176,7 @@ class CalendarAvailabilityShareRecord {
 }
 
 class CalendarAvailabilityPreset {
-  CalendarAvailabilityPreset({
+  const CalendarAvailabilityPreset({
     required this.id,
     required this.overlay,
     this.name,
@@ -211,27 +201,24 @@ class CalendarAvailabilityPreset {
   );
 
   Map<String, dynamic> toJson() => {
-    _availabilityPresetIdKey: id,
-    _availabilityPresetOverlayKey: overlay.toJson(),
+    _availabilityIdKey: id,
+    _availabilityOverlayKey: overlay.toJson(),
     if (name != null) _availabilityPresetNameKey: name,
     if (updatedAt != null)
-      _availabilityPresetUpdatedAtKey: updatedAt!.toIso8601String(),
+      _availabilityUpdatedAtKey: updatedAt!.toIso8601String(),
   };
 
   static CalendarAvailabilityPreset? fromJson(Map<String, dynamic> json) {
-    final id = json[_availabilityPresetIdKey] as String?;
-    final overlayRaw = json[_availabilityPresetOverlayKey];
+    final id = json[_availabilityIdKey] as String?;
+    final overlayRaw = json[_availabilityOverlayKey];
     final name = json[_availabilityPresetNameKey] as String?;
-    if (id == null || id.trim().isEmpty || overlayRaw is! Map) {
+    if (id == null ||
+        id.trim().isEmpty ||
+        overlayRaw is! Map<Object?, Object?>) {
       return null;
     }
-    final overlay = CalendarAvailabilityOverlay.fromJson(
-      _normalizeJsonMap(overlayRaw),
-    );
-    final updatedAtValue = json[_availabilityPresetUpdatedAtKey] as String?;
-    final updatedAt = updatedAtValue == null
-        ? null
-        : DateTime.tryParse(updatedAtValue);
+    final overlay = _readOverlay(overlayRaw);
+    final updatedAt = _readUpdatedAt(json);
     return CalendarAvailabilityPreset(
       id: id,
       overlay: overlay,
@@ -239,6 +226,14 @@ class CalendarAvailabilityPreset {
       updatedAt: updatedAt,
     );
   }
+}
+
+CalendarAvailabilityOverlay _readOverlay(Map<Object?, Object?> raw) =>
+    CalendarAvailabilityOverlay.fromJson(_normalizeJsonMap(raw));
+
+DateTime? _readUpdatedAt(Map<String, dynamic> json) {
+  final value = json[_availabilityUpdatedAtKey] as String?;
+  return value == null ? null : DateTime.tryParse(value);
 }
 
 ChatType _chatTypeFromString(String? value) {
@@ -266,10 +261,10 @@ Map<String, dynamic> _normalizeJsonMap(Map<Object?, Object?> raw) {
 }
 
 Object? _normalizeJsonValue(Object? value) {
-  if (value is Map) {
+  if (value is Map<Object?, Object?>) {
     return _normalizeJsonMap(value);
   }
-  if (value is List) {
+  if (value is List<Object?>) {
     return value.map(_normalizeJsonValue).toList();
   }
   return value;

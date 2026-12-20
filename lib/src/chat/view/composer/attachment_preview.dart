@@ -995,10 +995,85 @@ class _BlockedAttachment extends StatelessWidget {
   }
 }
 
-mixin _GalleryMediaActions<T extends StatefulWidget>
+abstract class _MediaAttachment extends StatefulWidget {
+  const _MediaAttachment({
+    required this.metadata,
+    required this.hasLocalFile,
+    required this.messageDetails,
+    required this.detailOpticalOffsetFactors,
+    this.downloadDelegate,
+    this.metadataReloadDelegate,
+    this.typeReport,
+    this.galleryTapMode = false,
+  });
+
+  final FileMetadataData metadata;
+  final bool hasLocalFile;
+  final AttachmentDownloadDelegate? downloadDelegate;
+  final AttachmentMetadataReloadDelegate? metadataReloadDelegate;
+  final FileTypeReport? typeReport;
+  final bool galleryTapMode;
+  final List<InlineSpan> messageDetails;
+  final Map<int, double> detailOpticalOffsetFactors;
+}
+
+mixin _GalleryMediaActions<T extends _MediaAttachment>
     on State<T>, AutomaticKeepAliveClientMixin<T> {
+  var _downloading = false;
+  String? _downloadError;
   bool _galleryActionInProgress = false;
   String? _galleryActionError;
+
+  bool get _encrypted =>
+      widget.metadata.encryptionScheme?.trim().isNotEmpty == true;
+
+  Future<void> _downloadAttachment() async {
+    if (_downloading) return;
+    setState(() {
+      _downloading = true;
+      _downloadError = null;
+    });
+    updateKeepAlive();
+    final l10n = context.l10n;
+    try {
+      final allowed = await _confirmDownloadAllowed(
+        context,
+        metadata: widget.metadata,
+        report: widget.typeReport,
+        requireConfirmation: true,
+      );
+      if (!allowed || !mounted) return;
+      final downloadDelegate = widget.downloadDelegate;
+      if (downloadDelegate == null) {
+        _reportDownloadFailure(l10n.chatAttachmentUnavailable);
+        return;
+      }
+      final downloaded = await downloadDelegate.download();
+      if (!mounted) return;
+      if (!downloaded) {
+        _reportDownloadFailure(l10n.chatAttachmentUnavailable);
+      }
+    } on XmppFileTooBigException catch (error) {
+      if (!mounted) return;
+      _reportDownloadFailure(_attachmentTooLargeMessage(l10n, error.maxBytes));
+    } on Exception {
+      if (!mounted) return;
+      _reportDownloadFailure(l10n.chatAttachmentUnavailable);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _downloading = false;
+        });
+        updateKeepAlive();
+      }
+    }
+  }
+
+  void _reportDownloadFailure(String message) {
+    if (!mounted) return;
+    setState(() => _downloadError = message);
+    updateKeepAlive();
+  }
 
   Future<void> _runGalleryAction(
     FutureOr<void> Function(BuildContext, ValueChanged<String>) onPressed,
@@ -1022,28 +1097,20 @@ mixin _GalleryMediaActions<T extends StatefulWidget>
   }
 }
 
-class _ImageAttachment extends StatefulWidget {
+class _ImageAttachment extends _MediaAttachment {
   const _ImageAttachment({
-    required this.metadata,
-    required this.hasLocalFile,
-    required this.messageDetails,
-    required this.detailOpticalOffsetFactors,
-    this.downloadDelegate,
-    this.metadataReloadDelegate,
+    required super.metadata,
+    required super.hasLocalFile,
+    required super.messageDetails,
+    required super.detailOpticalOffsetFactors,
+    super.downloadDelegate,
+    super.metadataReloadDelegate,
     this.onGalleryPreviewMissing,
-    this.typeReport,
-    this.galleryTapMode = false,
+    super.typeReport,
+    super.galleryTapMode,
   });
 
-  final FileMetadataData metadata;
-  final bool hasLocalFile;
-  final AttachmentDownloadDelegate? downloadDelegate;
-  final AttachmentMetadataReloadDelegate? metadataReloadDelegate;
   final Future<void> Function()? onGalleryPreviewMissing;
-  final FileTypeReport? typeReport;
-  final bool galleryTapMode;
-  final List<InlineSpan> messageDetails;
-  final Map<int, double> detailOpticalOffsetFactors;
 
   @override
   State<_ImageAttachment> createState() => _ImageAttachmentState();
@@ -1053,13 +1120,8 @@ class _ImageAttachmentState extends State<_ImageAttachment>
     with
         AutomaticKeepAliveClientMixin<_ImageAttachment>,
         _GalleryMediaActions<_ImageAttachment> {
-  var _downloading = false;
-  String? _downloadError;
   Future<({bool allowed, Size? size})>? _previewValidation;
   Object? _previewValidationRequestKey;
-
-  bool get _encrypted =>
-      widget.metadata.encryptionScheme?.trim().isNotEmpty == true;
 
   @override
   bool get wantKeepAlive =>
@@ -1108,12 +1170,7 @@ class _ImageAttachmentState extends State<_ImageAttachment>
           galleryTapMode: widget.galleryTapMode,
           messageDetails: widget.messageDetails,
           detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
-          onPressed: _downloading
-              ? null
-              : () => _downloadAttachment(
-                  showFeedback: true,
-                  requireConfirmation: true,
-                ),
+          onPressed: _downloading ? null : () => _downloadAttachment(),
         );
       }
       return _RemoteImageAttachment(
@@ -1123,12 +1180,7 @@ class _ImageAttachmentState extends State<_ImageAttachment>
         galleryTapMode: widget.galleryTapMode,
         messageDetails: widget.messageDetails,
         detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
-        onPressed: _downloading
-            ? null
-            : () => _downloadAttachment(
-                showFeedback: true,
-                requireConfirmation: true,
-              ),
+        onPressed: _downloading ? null : () => _downloadAttachment(),
       );
     }
     final previewFile = localFile;
@@ -1344,65 +1396,6 @@ class _ImageAttachmentState extends State<_ImageAttachment>
           )
         : null;
     return (allowed: allowed, size: size);
-  }
-
-  Future<void> _downloadAttachment({
-    required bool showFeedback,
-    required bool requireConfirmation,
-  }) async {
-    if (_downloading) return;
-    setState(() {
-      _downloading = true;
-      _downloadError = null;
-    });
-    updateKeepAlive();
-    final l10n = context.l10n;
-    try {
-      final allowed = await _confirmDownloadAllowed(
-        context,
-        metadata: widget.metadata,
-        report: widget.typeReport,
-        requireConfirmation: requireConfirmation,
-      );
-      if (!allowed || !mounted) return;
-      final downloadDelegate = widget.downloadDelegate;
-      if (downloadDelegate == null) {
-        if (showFeedback) {
-          _reportDownloadFailure(l10n.chatAttachmentUnavailable);
-        }
-        return;
-      }
-      final downloaded = await downloadDelegate.download();
-      if (!mounted) return;
-      if (!downloaded && showFeedback) {
-        _reportDownloadFailure(l10n.chatAttachmentUnavailable);
-      }
-    } on XmppFileTooBigException catch (error) {
-      if (!mounted) return;
-      if (showFeedback) {
-        _reportDownloadFailure(
-          _attachmentTooLargeMessage(l10n, error.maxBytes),
-        );
-      }
-    } on Exception {
-      if (!mounted) return;
-      if (showFeedback) {
-        _reportDownloadFailure(l10n.chatAttachmentUnavailable);
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _downloading = false;
-        });
-        updateKeepAlive();
-      }
-    }
-  }
-
-  void _reportDownloadFailure(String message) {
-    if (!mounted) return;
-    setState(() => _downloadError = message);
-    updateKeepAlive();
   }
 }
 
@@ -1937,26 +1930,17 @@ double _attachmentImageAspectRatio(FileMetadataData metadata) {
   return _attachmentImageFallbackAspectRatio();
 }
 
-class _VideoAttachment extends StatefulWidget {
+class _VideoAttachment extends _MediaAttachment {
   const _VideoAttachment({
-    required this.metadata,
-    required this.hasLocalFile,
-    required this.messageDetails,
-    required this.detailOpticalOffsetFactors,
-    this.downloadDelegate,
-    this.metadataReloadDelegate,
-    this.typeReport,
-    this.galleryTapMode = false,
+    required super.metadata,
+    required super.hasLocalFile,
+    required super.messageDetails,
+    required super.detailOpticalOffsetFactors,
+    super.downloadDelegate,
+    super.metadataReloadDelegate,
+    super.typeReport,
+    super.galleryTapMode,
   });
-
-  final FileMetadataData metadata;
-  final bool hasLocalFile;
-  final AttachmentDownloadDelegate? downloadDelegate;
-  final AttachmentMetadataReloadDelegate? metadataReloadDelegate;
-  final FileTypeReport? typeReport;
-  final bool galleryTapMode;
-  final List<InlineSpan> messageDetails;
-  final Map<int, double> detailOpticalOffsetFactors;
 
   @override
   State<_VideoAttachment> createState() => _VideoAttachmentState();
@@ -1966,16 +1950,11 @@ class _VideoAttachmentState extends State<_VideoAttachment>
     with
         AutomaticKeepAliveClientMixin<_VideoAttachment>,
         _GalleryMediaActions<_VideoAttachment> {
-  var _downloading = false;
-  String? _downloadError;
   var _initFailed = false;
   VideoPlayerController? _controller;
   var _videoInitGeneration = 0;
   Future<void>? _playbackOperation;
   String? _playbackError;
-
-  bool get _encrypted =>
-      widget.metadata.encryptionScheme?.trim().isNotEmpty == true;
 
   @override
   bool get wantKeepAlive =>
@@ -2062,12 +2041,7 @@ class _VideoAttachmentState extends State<_VideoAttachment>
           galleryTapMode: widget.galleryTapMode,
           messageDetails: widget.messageDetails,
           detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
-          onPressed: _downloading
-              ? null
-              : () => _downloadAttachment(
-                  showFeedback: true,
-                  requireConfirmation: true,
-                ),
+          onPressed: _downloading ? null : () => _downloadAttachment(),
         );
       }
       return _RemoteVideoAttachment(
@@ -2077,12 +2051,7 @@ class _VideoAttachmentState extends State<_VideoAttachment>
         galleryTapMode: widget.galleryTapMode,
         messageDetails: widget.messageDetails,
         detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
-        onPressed: _downloading
-            ? null
-            : () => _downloadAttachment(
-                showFeedback: true,
-                requireConfirmation: true,
-              ),
+        onPressed: _downloading ? null : () => _downloadAttachment(),
       );
     }
     if (_initFailed) {
@@ -2305,65 +2274,6 @@ class _VideoAttachmentState extends State<_VideoAttachment>
       busy: !initialized || _galleryActionInProgress,
       child: preview,
     );
-  }
-
-  Future<void> _downloadAttachment({
-    required bool showFeedback,
-    required bool requireConfirmation,
-  }) async {
-    if (_downloading) return;
-    setState(() {
-      _downloading = true;
-      _downloadError = null;
-    });
-    updateKeepAlive();
-    final l10n = context.l10n;
-    try {
-      final allowed = await _confirmDownloadAllowed(
-        context,
-        metadata: widget.metadata,
-        report: widget.typeReport,
-        requireConfirmation: requireConfirmation,
-      );
-      if (!allowed || !mounted) return;
-      final downloadDelegate = widget.downloadDelegate;
-      if (downloadDelegate == null) {
-        if (showFeedback) {
-          _reportDownloadFailure(l10n.chatAttachmentUnavailable);
-        }
-        return;
-      }
-      final downloaded = await downloadDelegate.download();
-      if (!mounted) return;
-      if (!downloaded && showFeedback) {
-        _reportDownloadFailure(l10n.chatAttachmentUnavailable);
-      }
-    } on XmppFileTooBigException catch (error) {
-      if (!mounted) return;
-      if (showFeedback) {
-        _reportDownloadFailure(
-          _attachmentTooLargeMessage(l10n, error.maxBytes),
-        );
-      }
-    } on Exception {
-      if (!mounted) return;
-      if (showFeedback) {
-        _reportDownloadFailure(l10n.chatAttachmentUnavailable);
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _downloading = false;
-        });
-        updateKeepAlive();
-      }
-    }
-  }
-
-  void _reportDownloadFailure(String message) {
-    if (!mounted) return;
-    setState(() => _downloadError = message);
-    updateKeepAlive();
   }
 
   Future<void> _openVideoPreview(

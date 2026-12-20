@@ -36,7 +36,6 @@ import 'package:axichat/src/chats/view/chats_filter_button.dart';
 import 'package:axichat/src/chats/view/chats_list.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/composer_attachment_staging.dart';
-import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
@@ -98,10 +97,11 @@ List<HomeSearchFilter> _draftsSearchFilters(AppLocalizations l10n) => [
   ),
 ];
 
-HomeSearchSlot? _resolveHomeSearchSlot({
-  required HomeTab? activeTab,
-  required FolderHomeSection? foldersSection,
-}) {
+HomeSearchSlot? _resolveHomeSearchSlot(
+  BuildContext context,
+  HomeTab? activeTab,
+) {
+  final foldersSection = _HomeShellScope.maybeOf(context)?.foldersSection.value;
   final topLevelSlot = HomeSearchSlot.forTab(activeTab);
   if (topLevelSlot != null) {
     return topLevelSlot;
@@ -197,24 +197,6 @@ class HomeResolvedBadgeCounts {
   );
 }
 
-HomeResolvedBadgeCounts _homeResolvedBadgeCounts({
-  required int chatsUnreadCount,
-}) {
-  return HomeResolvedBadgeCounts(chats: chatsUnreadCount);
-}
-
-({int home, int contacts, int important, int spam, Map<HomeTab, int> tabs})
-_resolveHomeBadgeCounts({required int chatsUnreadCount}) {
-  final counts = _homeResolvedBadgeCounts(chatsUnreadCount: chatsUnreadCount);
-  return (
-    home: counts.home,
-    contacts: counts.contacts,
-    important: counts.important,
-    spam: counts.spam,
-    tabs: counts.tabs,
-  );
-}
-
 @visibleForTesting
 ({
   int contacts,
@@ -225,12 +207,12 @@ _resolveHomeBadgeCounts({required int chatsUnreadCount}) {
   Map<HomeTab, int> tabs,
 })
 resolveHomeBadgeCountsForTesting({required int chatsUnreadCount}) {
-  final counts = _resolveHomeBadgeCounts(chatsUnreadCount: chatsUnreadCount);
+  final counts = HomeResolvedBadgeCounts(chats: chatsUnreadCount);
   return (
     contacts: counts.contacts,
     important: counts.important,
     spam: counts.spam,
-    folders: counts.tabs[HomeTab.folders] ?? 0,
+    folders: counts.folders,
     home: counts.home,
     tabs: counts.tabs,
   );

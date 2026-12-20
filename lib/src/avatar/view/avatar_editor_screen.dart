@@ -245,12 +245,11 @@ class _AvatarSummaryCard extends StatelessWidget {
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final template = state.draftAvatar?.template;
+    final draftAvatar = state.draftAvatar;
     final showBackgroundPicker =
-        state.draftAvatar?.source == AvatarSource.template &&
-        template != null &&
-        template.category != AvatarTemplateCategory.abstract &&
-        template.hasAlphaBackground;
+        draftAvatar != null &&
+        draftAvatar.source == AvatarSource.template &&
+        draftAvatar.usesTemplateBackground;
     final size = isWide
         ? sizing.buttonHeightLg * 2
         : sizing.buttonHeightLg * 1.5;

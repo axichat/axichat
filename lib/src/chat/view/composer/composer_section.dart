@@ -145,21 +145,15 @@ class _InlineExpandedDraftComposerSection extends StatefulWidget {
 
 class _InlineExpandedDraftComposerSectionState
     extends State<_InlineExpandedDraftComposerSection>
-    implements _InlineComposerBinding {
-  late final TextEditingController _subjectController;
-  late final FocusNode _subjectFocusNode;
-  late final TextEditingController _bodyController;
-  late final FocusNode _bodyFocusNode;
-  String _lastBodyText = '';
-
+    with _InlineComposerBinding {
   @override
   void initState() {
     super.initState();
     _subjectController = TextEditingController()
       ..addListener(_handleSubjectChanged);
     _subjectFocusNode = FocusNode();
-    _bodyController = TextEditingController()..addListener(_handleTextChanged);
-    _bodyFocusNode = FocusNode();
+    _textController = TextEditingController()..addListener(_handleTextChanged);
+    _textFocusNode = FocusNode();
     widget.controller._attach(this);
   }
 
@@ -177,107 +171,25 @@ class _InlineExpandedDraftComposerSectionState
   @override
   void dispose() {
     widget.controller._detach(this);
-    _subjectController.removeListener(_handleSubjectChanged);
-    _subjectController.dispose();
-    _subjectFocusNode.dispose();
-    _bodyController.removeListener(_handleTextChanged);
-    _bodyController.dispose();
-    _bodyFocusNode.dispose();
+    _disposeEditingFields();
     super.dispose();
   }
 
+  @override
   void _handleTextChanged() {
-    final text = _bodyController.text;
+    final text = _textController.text;
     if (text == _lastBodyText) return;
     _lastBodyText = text;
     widget.onTextChanged(text);
   }
 
+  @override
   void _handleSubjectChanged() {
     widget.onSubjectChanged(_subjectController.text);
   }
 
   @override
-  String get text => _bodyController.text;
-
-  @override
-  TextSelection get textSelection => _bodyController.selection;
-
-  @override
-  String get subject => _subjectController.text;
-
-  @override
   bool get enabled => widget.enabled;
-
-  @override
-  bool get hasTextFocus => _bodyFocusNode.hasFocus;
-
-  @override
-  bool get hasInputFocus =>
-      _bodyFocusNode.hasFocus || _subjectFocusNode.hasFocus;
-
-  @override
-  void setTextValue(TextEditingValue value, {bool notify = true}) {
-    if (notify) {
-      _bodyController.value = value;
-      return;
-    }
-    _withoutTextChangeCallback(() {
-      _lastBodyText = value.text;
-      _bodyController.value = value;
-    });
-  }
-
-  @override
-  void setSubjectText(String text, {bool notify = true}) {
-    void update() {
-      _subjectController.value = TextEditingValue(
-        text: text,
-        selection: TextSelection.collapsed(offset: text.length),
-        composing: TextRange.empty,
-      );
-    }
-
-    if (notify) {
-      update();
-      return;
-    }
-    _withoutSubjectChangeCallback(update);
-  }
-
-  void _withoutTextChangeCallback(VoidCallback update) {
-    _bodyController.removeListener(_handleTextChanged);
-    try {
-      update();
-    } finally {
-      _bodyController.addListener(_handleTextChanged);
-    }
-  }
-
-  void _withoutSubjectChangeCallback(VoidCallback update) {
-    _subjectController.removeListener(_handleSubjectChanged);
-    try {
-      update();
-    } finally {
-      _subjectController.addListener(_handleSubjectChanged);
-    }
-  }
-
-  @override
-  void requestTextFocus() {
-    _bodyFocusNode.requestFocus();
-  }
-
-  @override
-  void requestSubjectFocus() {
-    _subjectFocusNode.requestFocus();
-  }
-
-  @override
-  void unfocus() {
-    _bodyFocusNode.unfocus();
-    _subjectFocusNode.unfocus();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -310,13 +222,7 @@ class _InlineExpandedDraftComposerSectionState
     final canDiscard =
         canUseActions && (widget.hasDraftContent || widget.hasTrackedDraft);
     final myJid = widget.selfJid;
-    final suggestionAddresses = <String>{
-      if (myJid != null && myJid.isNotEmpty) myJid,
-    };
-    final suggestionDomains = <String>{
-      EndpointConfig.defaultDomain,
-      if (myJid != null && myJid.isNotEmpty) mox.JID.fromString(myJid).domain,
-    };
+    final suggestions = _composerSuggestions(myJid);
     final subjectTrailing = AxiIconButton.secondary(
       iconData: Icons.minimize,
       tooltip: context.l10n.draftMinimize,
@@ -372,8 +278,8 @@ class _InlineExpandedDraftComposerSectionState
                   selfIdentity: widget.selfIdentity,
                   latestStatuses: widget.latestStatuses,
                   collapsedRecipientsByDefault: false,
-                  suggestionAddresses: suggestionAddresses,
-                  suggestionDomains: suggestionDomains,
+                  suggestionAddresses: suggestions.addresses,
+                  suggestionDomains: suggestions.domains,
                   recipientAddError: (target) =>
                       exceedsComposeRecipientLimit(
                         recipients: widget.recipients,
@@ -395,9 +301,9 @@ class _InlineExpandedDraftComposerSectionState
                   onRecipientRemoved: widget.onRecipientRemoved,
                   subjectController: _subjectController,
                   subjectFocusNode: _subjectFocusNode,
-                  bodyController: _bodyController,
-                  bodyFocusNode: _bodyFocusNode,
-                  onSubjectSubmitted: _bodyFocusNode.requestFocus,
+                  bodyController: _textController,
+                  bodyFocusNode: _textFocusNode,
+                  onSubjectSubmitted: _textFocusNode.requestFocus,
                   subjectTrailing: subjectTrailing,
                   loadingAttachments: false,
                   attachments: widget.pendingAttachments,
@@ -561,18 +467,107 @@ class _InlineComposerController {
   }
 }
 
-abstract class _InlineComposerBinding {
-  String get text;
-  TextSelection get textSelection;
-  String get subject;
+({Set<String> addresses, Set<String> domains}) _composerSuggestions(
+  String? jid,
+) {
+  return (
+    addresses: <String>{if (jid != null && jid.isNotEmpty) jid},
+    domains: <String>{
+      EndpointConfig.defaultDomain,
+      if (jid != null && jid.isNotEmpty) mox.JID.fromString(jid).domain,
+    },
+  );
+}
+
+mixin _InlineComposerBinding {
+  late final TextEditingController _subjectController;
+  late final FocusNode _subjectFocusNode;
+  late final TextEditingController _textController;
+  late final FocusNode _textFocusNode;
+  String _lastBodyText = '';
+
+  void _handleTextChanged();
+  void _handleSubjectChanged();
+
+  void _disposeEditingFields() {
+    _subjectController.removeListener(_handleSubjectChanged);
+    _subjectController.dispose();
+    _subjectFocusNode.dispose();
+    _textController.removeListener(_handleTextChanged);
+    _textController.dispose();
+    _textFocusNode.dispose();
+  }
+
+  String get text => _textController.text;
+
+  TextSelection get textSelection => _textController.selection;
+
+  String get subject => _subjectController.text;
+
   bool get enabled;
-  bool get hasTextFocus;
-  bool get hasInputFocus;
-  void setTextValue(TextEditingValue value, {bool notify = true});
-  void setSubjectText(String text, {bool notify = true});
-  void requestTextFocus();
-  void requestSubjectFocus();
-  void unfocus();
+
+  bool get hasTextFocus => _textFocusNode.hasFocus;
+
+  bool get hasInputFocus =>
+      _textFocusNode.hasFocus || _subjectFocusNode.hasFocus;
+
+  void setTextValue(TextEditingValue value, {bool notify = true}) {
+    if (notify) {
+      _textController.value = value;
+      return;
+    }
+    _withoutTextChangeCallback(() {
+      _lastBodyText = value.text;
+      _textController.value = value;
+    });
+  }
+
+  void setSubjectText(String text, {bool notify = true}) {
+    void update() {
+      _subjectController.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+        composing: TextRange.empty,
+      );
+    }
+
+    if (notify) {
+      update();
+      return;
+    }
+    _withoutSubjectChangeCallback(update);
+  }
+
+  void _withoutTextChangeCallback(VoidCallback update) {
+    _textController.removeListener(_handleTextChanged);
+    try {
+      update();
+    } finally {
+      _textController.addListener(_handleTextChanged);
+    }
+  }
+
+  void _withoutSubjectChangeCallback(VoidCallback update) {
+    _subjectController.removeListener(_handleSubjectChanged);
+    try {
+      update();
+    } finally {
+      _subjectController.addListener(_handleSubjectChanged);
+    }
+  }
+
+  void requestTextFocus() {
+    _textFocusNode.requestFocus();
+  }
+
+  void requestSubjectFocus() {
+    _subjectFocusNode.requestFocus();
+  }
+
+  void unfocus() {
+    _textFocusNode.unfocus();
+    _subjectFocusNode.unfocus();
+  }
 }
 
 class _ChatComposerSection extends StatefulWidget {
@@ -682,14 +677,9 @@ class _ChatComposerSection extends StatefulWidget {
 }
 
 class _ChatComposerSectionState extends State<_ChatComposerSection>
-    implements _InlineComposerBinding {
+    with _InlineComposerBinding {
   bool _subjectExpanded = false;
-  late final TextEditingController _subjectController;
-  late final FocusNode _subjectFocusNode;
-  late final TextEditingController _textController;
-  late final FocusNode _textFocusNode;
   late final FocusNode _attachmentButtonFocusNode;
-  String _lastBodyText = '';
 
   @override
   void initState() {
@@ -715,16 +705,12 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
   @override
   void dispose() {
     widget.controller._detach(this);
-    _subjectController.removeListener(_handleSubjectChanged);
-    _subjectController.dispose();
-    _subjectFocusNode.dispose();
-    _textController.removeListener(_handleTextChanged);
-    _textController.dispose();
-    _textFocusNode.dispose();
+    _disposeEditingFields();
     _attachmentButtonFocusNode.dispose();
     super.dispose();
   }
 
+  @override
   void _handleTextChanged() {
     final text = _textController.text;
     if (text == _lastBodyText) return;
@@ -732,6 +718,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
     widget.onTextChanged(text);
   }
 
+  @override
   void _handleSubjectChanged() {
     widget.onSubjectChanged(_subjectController.text);
   }
@@ -748,86 +735,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
   }
 
   @override
-  String get text => _textController.text;
-
-  @override
-  TextSelection get textSelection => _textController.selection;
-
-  @override
-  String get subject => _subjectController.text;
-
-  @override
   bool get enabled => widget.enabled;
-
-  @override
-  bool get hasTextFocus => _textFocusNode.hasFocus;
-
-  @override
-  bool get hasInputFocus =>
-      _textFocusNode.hasFocus || _subjectFocusNode.hasFocus;
-
-  @override
-  void setTextValue(TextEditingValue value, {bool notify = true}) {
-    if (notify) {
-      _textController.value = value;
-      return;
-    }
-    _withoutTextChangeCallback(() {
-      _lastBodyText = value.text;
-      _textController.value = value;
-    });
-  }
-
-  @override
-  void setSubjectText(String text, {bool notify = true}) {
-    void update() {
-      _subjectController.value = TextEditingValue(
-        text: text,
-        selection: TextSelection.collapsed(offset: text.length),
-        composing: TextRange.empty,
-      );
-    }
-
-    if (notify) {
-      update();
-      return;
-    }
-    _withoutSubjectChangeCallback(update);
-  }
-
-  void _withoutTextChangeCallback(VoidCallback update) {
-    _textController.removeListener(_handleTextChanged);
-    try {
-      update();
-    } finally {
-      _textController.addListener(_handleTextChanged);
-    }
-  }
-
-  void _withoutSubjectChangeCallback(VoidCallback update) {
-    _subjectController.removeListener(_handleSubjectChanged);
-    try {
-      update();
-    } finally {
-      _subjectController.addListener(_handleSubjectChanged);
-    }
-  }
-
-  @override
-  void requestTextFocus() {
-    _textFocusNode.requestFocus();
-  }
-
-  @override
-  void requestSubjectFocus() {
-    _subjectFocusNode.requestFocus();
-  }
-
-  @override
-  void unfocus() {
-    _textFocusNode.unfocus();
-    _subjectFocusNode.unfocus();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -835,13 +743,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
     final spacing = context.spacing;
     final myJid = widget.selfJid;
     final sendingFromAddress = widget.sendingFromAddress?.trim();
-    final suggestionAddresses = <String>{
-      if (myJid != null && myJid.isNotEmpty) myJid,
-    };
-    final suggestionDomains = <String>{
-      EndpointConfig.defaultDomain,
-      if (myJid != null && myJid.isNotEmpty) mox.JID.fromString(myJid).domain,
-    };
+    final suggestions = _composerSuggestions(myJid);
     final width = MediaQuery.sizeOf(context).width;
     final composerHorizontalInset = spacing.l;
     final desktopComposerHorizontalInset = spacing.l;
@@ -849,8 +751,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
         ? desktopComposerHorizontalInset
         : composerHorizontalInset;
     final cutoutBalanceInset = context.sizing.iconButtonTapTarget / 2;
-    final leftPadding = math.max(0.0, horizontalPadding - cutoutBalanceInset);
-    final rightPadding = math.max(0.0, horizontalPadding - cutoutBalanceInset);
+    final sidePadding = math.max(0.0, horizontalPadding - cutoutBalanceInset);
     final pendingAttachments = widget.pendingAttachments;
     final hasQueuedAttachments = pendingAttachments.any(
       (attachment) =>
@@ -904,9 +805,9 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
             color: colors.background,
             child: Padding(
               padding: .fromLTRB(
-                leftPadding,
+                sidePadding,
                 spacing.xs,
-                rightPadding,
+                sidePadding,
                 spacing.s,
               ),
               child: Column(
@@ -1055,8 +956,8 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
               selfIdentity: widget.selfIdentity,
               latestStatuses: widget.latestStatuses,
               collapsedByDefault: true,
-              suggestionAddresses: suggestionAddresses,
-              suggestionDomains: suggestionDomains,
+              suggestionAddresses: suggestions.addresses,
+              suggestionDomains: suggestions.domains,
               recipientAddError: (target) =>
                   exceedsComposeRecipientLimit(
                     recipients: widget.recipients,

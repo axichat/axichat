@@ -611,7 +611,6 @@ mixin BlockingService on XmppBase, BaseStreamService {
       }
       remoteByAddress[normalized] = item;
     }
-    final remoteIds = remoteByAddress.keys.toSet();
 
     final localItems =
         await _dbOpReturning<XmppDatabase, List<AddressBlockEntry>>(
@@ -702,7 +701,7 @@ mixin BlockingService on XmppBase, BaseStreamService {
         (store) => store.writeAll(
           data: {
             atKey: snapshotTimestamp.toIso8601String(),
-            idsKey: remoteIds.toList(growable: false),
+            idsKey: remoteByAddress.keys.toList(growable: false),
           },
         ),
       );
@@ -776,7 +775,7 @@ mixin BlockingService on XmppBase, BaseStreamService {
   );
 
   final Logger _blockingLogger = Logger('BlockingService');
-  final Set<String> _blockedJids = <String>{};
+  Set<String> _blockedJids = <String>{};
   StreamSubscription<List<BlocklistData>>? _blocklistSubscription;
   bool _blocklistCacheReady = false;
   int _principalBlocklistRevision = 0;
@@ -799,13 +798,11 @@ mixin BlockingService on XmppBase, BaseStreamService {
   }
 
   Future<void> _updateBlocklistCache(List<BlocklistData> items) async {
-    final previous = Set<String>.from(_blockedJids);
+    final previous = _blockedJids;
     final next = <String>{
       for (final entry in items) ?normalizedBlockJid(entry.jid)?.toString(),
     };
-    _blockedJids
-      ..clear()
-      ..addAll(next);
+    _blockedJids = next;
     _blocklistCacheReady = true;
     scheduleForegroundNotificationSnapshotPublish();
     final newlyBlocked = next.difference(previous);

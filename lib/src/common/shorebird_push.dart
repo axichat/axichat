@@ -8,10 +8,13 @@ const bool kEnableShorebird = bool.fromEnvironment(
   defaultValue: true,
 );
 
-enum ShorebirdUpdateStatus { upToDate, restartRequired, unavailable, failed }
+enum ShorebirdUpdateStatus {
+  upToDate,
+  restartRequired,
+  unavailable,
+  failed;
 
-extension ShorebirdUpdateStatusX on ShorebirdUpdateStatus {
-  bool get requiresRestart => this == ShorebirdUpdateStatus.restartRequired;
+  bool get requiresRestart => this == restartRequired;
 }
 
 final class ShorebirdCheckResult {

@@ -54,11 +54,7 @@ class BlocklistEntry {
   bool get isXmpp => transport.isXmpp;
 
   bool matchesAddress(String? address) {
-    return BlocklistOperation(
-      type: BlocklistOperationType.block,
-      address: this.address,
-      transport: transport,
-    ).matches(address: address, transport: transport);
+    return _matchesBlocklistAddress(this.address, address, transport);
   }
 }
 
@@ -295,20 +291,11 @@ final class BlocklistOperation extends Equatable {
         operationTransport != transport) {
       return false;
     }
-    final operationAddress = _normalizedBlocklistOperationAddress(
+    return _matchesBlocklistAddress(
       this.address,
+      address,
       operationTransport ?? transport,
     );
-    final targetAddress = _normalizedBlocklistOperationAddress(
-      address,
-      transport ?? operationTransport,
-    );
-    if (operationAddress == null ||
-        targetAddress == null ||
-        operationAddress != targetAddress) {
-      return false;
-    }
-    return true;
   }
 
   @override
@@ -322,6 +309,16 @@ final class BlocklistOperation extends Equatable {
     reportReason,
     xmppAccountJid,
   ];
+}
+
+bool _matchesBlocklistAddress(
+  String? address,
+  String? candidate,
+  MessageTransport? transport,
+) {
+  final normalized = _normalizedBlocklistOperationAddress(address, transport);
+  final target = _normalizedBlocklistOperationAddress(candidate, transport);
+  return normalized != null && normalized == target;
 }
 
 String? _normalizedBlocklistOperationAddress(

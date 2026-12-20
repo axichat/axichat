@@ -14,7 +14,6 @@ import 'package:axichat/src/chat/view/composer/attachment_preview.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/export_file_saver.dart';
 import 'package:axichat/src/common/file_type_detector.dart';
-import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/unicode_safety.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -594,15 +593,10 @@ class AttachmentGalleryEntry extends StatelessWidget {
     final metadataId = metadata.id;
     final locate = context.read;
     final chat = entry.chat;
-    final isEmailChat =
-        (chat?.defaultTransport.isEmail ?? false) ||
-        message.deltaMsgId != null ||
-        message.deltaChatId != null;
     final downloadResolution = resolveAttachmentDownloadResolution(
       message: message,
       metadataId: metadataId,
       chat: chat,
-      isEmailChat: isEmailChat,
     );
     final blocked = context.select<BlocklistCubit?, bool?>(
       (bloc) => downloadResolution == AttachmentDownloadResolution.attachment
@@ -1357,9 +1351,6 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
     try {
       await operation();
     } on ExportCancelledException {
-    } on XmppFileTooBigException {
-      if (!mounted) return;
-      _reportFailure(context.l10n.chatAttachmentUnavailable);
     } on XmppMessageException {
       if (!mounted) return;
       _reportFailure(context.l10n.chatAttachmentUnavailable);

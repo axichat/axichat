@@ -6,36 +6,35 @@ import 'package:axichat/src/authentication/password_safety.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 class AuthPasswordStrengthMeter extends StatelessWidget {
   const AuthPasswordStrengthMeter({
     super.key,
     required this.assessment,
     required this.animationDuration,
-    this.showBreachWarning = false,
-    this.showSafetyUnavailableWarning = false,
+    this.risk,
   });
 
   final AuthPasswordAssessment assessment;
   final Duration animationDuration;
-  final bool showBreachWarning;
-  final bool showSafetyUnavailableWarning;
+  final AuthPasswordRisk? risk;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
+    final fillColor = switch (assessment.strengthLevel) {
+      AuthPasswordStrengthLevel.empty => colors.mutedForeground,
+      AuthPasswordStrengthLevel.weak => colors.destructive,
+      AuthPasswordStrengthLevel.medium => axiWarning,
+      AuthPasswordStrengthLevel.stronger => axiGreen,
+    };
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: assessment.strengthFraction),
       duration: animationDuration,
       curve: Curves.easeInOut,
       builder: (context, animatedFraction, _) {
-        final fillColor =
-            assessment.strengthLevel == AuthPasswordStrengthLevel.empty
-            ? colors.mutedForeground
-            : _colorForLevel(assessment.strengthLevel, colors);
         final barHeight = sizing.progressIndicatorBarHeight;
         final barRadius = context.radius;
         return Column(
@@ -80,27 +79,12 @@ class AuthPasswordStrengthMeter extends StatelessWidget {
             ),
             AnimatedSwitcher(
               duration: animationDuration,
-              child: _AuthPasswordSafetyMessage(
-                showBreachWarning: showBreachWarning,
-                showSafetyUnavailableWarning: showSafetyUnavailableWarning,
-              ),
+              child: _AuthPasswordSafetyMessage(risk: risk),
             ),
           ],
         );
       },
     );
-  }
-
-  Color _colorForLevel(
-    AuthPasswordStrengthLevel level,
-    ShadColorScheme colors,
-  ) {
-    return switch (level) {
-      AuthPasswordStrengthLevel.empty ||
-      AuthPasswordStrengthLevel.weak => colors.destructive,
-      AuthPasswordStrengthLevel.medium => axiWarning,
-      AuthPasswordStrengthLevel.stronger => axiGreen,
-    };
   }
 }
 
@@ -163,16 +147,14 @@ class AuthPasswordRiskNotice extends StatelessWidget {
 }
 
 class _AuthPasswordSafetyMessage extends StatelessWidget {
-  const _AuthPasswordSafetyMessage({
-    required this.showBreachWarning,
-    required this.showSafetyUnavailableWarning,
-  });
+  const _AuthPasswordSafetyMessage({required this.risk});
 
-  final bool showBreachWarning;
-  final bool showSafetyUnavailableWarning;
+  final AuthPasswordRisk? risk;
 
   @override
   Widget build(BuildContext context) {
+    final showBreachWarning = risk == AuthPasswordRisk.breached;
+    final showSafetyUnavailableWarning = risk == AuthPasswordRisk.unavailable;
     if (!showBreachWarning && !showSafetyUnavailableWarning) {
       return const SizedBox.shrink();
     }

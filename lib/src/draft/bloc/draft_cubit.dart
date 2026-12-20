@@ -20,8 +20,7 @@ import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/synthetic_reply.dart';
 import 'package:axichat/src/common/transport.dart';
-import 'package:axichat/src/draft/bloc/compose_window_cubit.dart'
-    show ComposeDraftSeed;
+import 'package:axichat/src/draft/compose_draft_seed.dart';
 import 'package:axichat/src/draft/draft_recipient_service.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
@@ -63,9 +62,12 @@ class DraftSearchSnapshot extends Equatable {
   final bool filterAttachmentsOnly;
   final DraftSortOrder sortOrder;
 
-  bool matches(Draft draft) =>
-      (!filterAttachmentsOnly || draft.hasAttachments) &&
-      (query.isEmpty || draft.matchesSearchQuery(query.toLowerCase()));
+  bool Function(Draft) createMatcher() {
+    final needle = query.toLowerCase();
+    return (draft) =>
+        (!filterAttachmentsOnly || draft.hasAttachments) &&
+        (needle.isEmpty || draft.matchesSearchQuery(needle));
+  }
 
   @override
   List<Object?> get props => [query, filterAttachmentsOnly, sortOrder];
@@ -574,13 +576,14 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     bool Function()? active,
   }) async {
     final snapshot = _searchSnapshot;
+    final matches = snapshot.createMatcher();
     final visible = {
       for (final draft in _items ?? const <Draft>[])
-        if (snapshot.matches(draft)) draft.draftSyncId,
+        if (matches(draft)) draft.draftSyncId,
     };
     return _messageService.loadOlderDraftsPage(
       includeDraft: (draft) =>
-          !visible.contains(draft.draftSyncId) && snapshot.matches(draft),
+          !visible.contains(draft.draftSyncId) && matches(draft),
       isCurrent: () =>
           identical(_searchSnapshot, snapshot) && (active == null || active()),
     );
@@ -1712,8 +1715,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     ).trim();
     final htmlBody = assembled.htmlBody;
     final hasBody = trimmedBody.isNotEmpty;
-    final attachmentsForSend = attachments;
-    final hasAttachments = attachmentsForSend.isNotEmpty;
+    final hasAttachments = attachments.isNotEmpty;
     if (!hasBody && !hasAttachments) {
       throw const DraftSendNoContentException();
     }
@@ -1721,7 +1723,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       throw const DraftSendNoRecipientsException();
     }
     final uploads = List<XmppAttachmentUpload?>.filled(
-      attachmentsForSend.length,
+      attachments.length,
       null,
     );
 
@@ -1802,13 +1804,13 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         text: targetBody,
         html: targetHtml,
       );
-      for (var index = 0; index < attachmentsForSend.length; index += 1) {
+      for (var index = 0; index < attachments.length; index += 1) {
         final appliesCaption =
             !separateText && targetBody.isNotEmpty && index == 0;
         if (!isXmppMessageContentWithinLimits(
           text: appliesCaption
               ? targetBody
-              : attachmentsForSend[index].caption?.trim() ?? '',
+              : attachments[index].caption?.trim() ?? '',
           htmlBody: appliesCaption ? targetHtml : null,
           quotedBody: index == 0 && !separateText
               ? quotedMessage?.readableText
@@ -1852,7 +1854,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           chatId: entry.key,
           caption: target.body,
           draft: draft,
-          attachments: attachmentsForSend,
+          attachments: attachments,
           htmlCaption: target.html,
           quotedMessage: target.quote,
           reusableUploads: reusable,
@@ -1893,14 +1895,12 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         await sendCaptioned();
         return;
       }
-      final attachmentGroupId = attachmentsForSend.length > 1
-          ? uuid.v4()
-          : null;
+      final attachmentGroupId = attachments.length > 1 ? uuid.v4() : null;
       final groupQuotedStanzaId = attachmentGroupId == null
           ? null
           : targetQuotedReferenceId;
-      for (var index = 0; index < attachmentsForSend.length; index += 1) {
-        final attachment = attachmentsForSend[index];
+      for (var index = 0; index < attachments.length; index += 1) {
+        final attachment = attachments[index];
         final shouldApplyCaption = targetBody.isNotEmpty && index == 0;
         final resolvedAttachment = shouldApplyCaption
             ? attachment.copyWith(caption: targetBody)
@@ -1952,19 +1952,21 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       return failure;
     }
 
-    final pendingTargets = targets.toList();
-    var uploadsReady = false;
-    while (pendingTargets.isNotEmpty && !uploadsReady) {
-      final target = pendingTargets.removeAt(0);
+    final pendingTargets = targets.toList(growable: false);
+    var next = 0;
+    while (next < pendingTargets.length) {
+      final target = pendingTargets[next++];
       final sent = await trySendToTarget(target, updateUploads: true);
-      uploadsReady =
-          sent && !preparedTargets[target.chatId]!.chat.isAxichatWelcomeThread;
+      if (sent &&
+          !preparedTargets[target.chatId]!.chat.isAxichatWelcomeThread) {
+        break;
+      }
     }
-    if (pendingTargets.isNotEmpty) {
+    if (next < pendingTargets.length) {
       await Future.wait(
-        pendingTargets.map(
-          (target) => trySendToTarget(target, updateUploads: false),
-        ),
+        pendingTargets
+            .skip(next)
+            .map((target) => trySendToTarget(target, updateUploads: false)),
       );
     }
     return failure;
@@ -1995,7 +1997,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
 
   List<Draft> _computeVisibleItems(List<Draft> items) {
     final snapshot = _searchSnapshot;
-    final visibleItems = items.where(snapshot.matches).toList();
+    final visibleItems = items.where(snapshot.createMatcher()).toList();
     visibleItems.sort(snapshot.sortOrder.compare);
     return visibleItems;
   }

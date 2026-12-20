@@ -21,7 +21,7 @@ class ShortcutHint extends StatelessWidget {
     final parts = shortcutParts(shortcut, localizations);
     if (parts.isEmpty) return const SizedBox.shrink();
     return Semantics(
-      label: parts.join(_usesSymbolicModifiers() ? ' ' : ' + '),
+      label: parts.join(defaultTargetPlatform.isApple ? ' ' : ' + '),
       excludeSemantics: true,
       child: Wrap(
         spacing: spacing.xs,
@@ -58,14 +58,14 @@ String shortcutLabel(BuildContext context, MenuSerializableShortcut shortcut) =>
     shortcutParts(
       shortcut,
       MaterialLocalizations.of(context),
-    ).join(_usesSymbolicModifiers() ? ' ' : ' + ');
+    ).join(defaultTargetPlatform.isApple ? ' ' : ' + ');
 
 List<String> shortcutParts(
   MenuSerializableShortcut shortcut,
   MaterialLocalizations localizations,
 ) {
   final serialized = shortcut.serializeForMenu();
-  final usesSymbols = _usesSymbolicModifiers();
+  final usesSymbols = defaultTargetPlatform.isApple;
   final labels = <String>[];
 
   void addModifier(bool? flag, LogicalKeyboardKey key) {
@@ -200,11 +200,6 @@ String _triggerLabel(
     return label.toUpperCase();
   }
   return trigger.debugName ?? '';
-}
-
-bool _usesSymbolicModifiers() {
-  return defaultTargetPlatform == TargetPlatform.macOS ||
-      defaultTargetPlatform == TargetPlatform.iOS;
 }
 
 MenuSerializableShortcut escapeShortcut() =>

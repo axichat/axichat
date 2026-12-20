@@ -8,6 +8,7 @@ import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
+import 'package:axichat/src/xmpp/pubsub/pubsub_nodes.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
@@ -23,7 +24,7 @@ final class MeetingAttendancePubSubManager
   MeetingAttendancePubSubManager() : super(managerId);
 
   static const String managerId = 'axi.meeting_attendance';
-  static const String node = 'urn:axi:meeting_attendance';
+  static const String node = meetingAttendancePubSubNode;
   static const String notifyFeature = '$node+notify';
   static const int maxPayloadBytes = 64 * 1024;
 
@@ -33,8 +34,6 @@ final class MeetingAttendancePubSubManager
   String get maxItemsValue => '1000';
   @override
   String get defaultMaxItemsValue => '1000';
-  @override
-  Duration get ensureNodeBackoff => const Duration(minutes: 5);
   @override
   String get bootstrapOperationName =>
       'MeetingAttendancePubSubManager.bootstrap';

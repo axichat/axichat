@@ -24,14 +24,13 @@ extension _MeetingSchedulingSend on MeetingSchedulingService {
     _validateSchedulingPayload(ics);
     _validateSchedulingSubject(subject);
     final temporaryDirectoryId = const Uuid().v4();
-    visibleRecipients = List.unmodifiable(visibleRecipients);
-    var recipients = visibleRecipients;
+    var recipients = List<EmailRecipientIntent>.unmodifiable(visibleRecipients);
     Directory? directory;
     File? file;
     try {
       recipients = await _recipientsForAccount(
         meetingKey.deltaAccountId,
-        visibleRecipients,
+        recipients,
       );
       directory = await _tempDirectoryBuilder(temporaryDirectoryId);
       file = File(p.join(directory.path, method.meetingAttachmentName));

@@ -71,7 +71,6 @@ const String _attachmentHeightAttr = 'height';
 const int _draftItemLimit = 1000;
 const String _defaultMaxItems = '$_draftItemLimit';
 const int _draftSyncMaxForwardedBlocks = 4;
-const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _draftsPubSubBootstrapOperationName =
     'DraftsPubSubManager.bootstrapOnNegotiations';
 const String _draftsPubSubRefreshOperationName =
@@ -1804,9 +1803,6 @@ final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
 
   @override
   String get defaultMaxItemsValue => _defaultMaxItems;
-
-  @override
-  Duration get ensureNodeBackoff => _ensureNodeBackoff;
 
   @override
   String get bootstrapOperationName => _draftsPubSubBootstrapOperationName;
