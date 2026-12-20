@@ -92,6 +92,7 @@ enum ChatMessageKey {
   chatPinPermissionDenied,
   chatPinMessageUnavailable,
   chatPinnedMissingMessage,
+  chatHistoryTargetUnavailable,
   chatMessageAlreadyPinned,
   chatMessagePinned,
   chatMessageUnpinned,
@@ -258,6 +259,8 @@ extension ChatMessageKeyL10n on ChatMessageKey {
     ChatMessageKey.chatPinPermissionDenied => l10n.chatPinPermissionDenied,
     ChatMessageKey.chatPinMessageUnavailable => l10n.chatPinMessageUnavailable,
     ChatMessageKey.chatPinnedMissingMessage => l10n.chatPinnedMissingMessage,
+    ChatMessageKey.chatHistoryTargetUnavailable =>
+      l10n.chatHistoryTargetUnavailable,
     ChatMessageKey.chatMessageAlreadyPinned => l10n.chatMessageAlreadyPinned,
     ChatMessageKey.chatMessagePinned => l10n.chatMessagePinned,
     ChatMessageKey.chatMessageUnpinned => l10n.chatMessageUnpinned,

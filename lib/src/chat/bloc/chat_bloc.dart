@@ -1402,6 +1402,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   Future<bool> _subscribeThroughMessage({
     required Chat chat,
     required Message target,
+    ChatEvent? historyJump,
     int? minLimit,
   }) async {
     final timestamp = target.timestamp;
@@ -1415,6 +1416,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       throughDeltaMsgId: target.deltaMsgId,
       filter: state.viewFilter,
     );
+    if (historyJump != null && !_isCurrentHistoryJump(historyJump, chat)) {
+      return false;
+    }
     var desiredLimit = throughCount > _currentMessageLimit
         ? throughCount
         : _currentMessageLimit;
@@ -5388,13 +5392,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
       return;
     }
-    _pendingScrollTargetMessageId = target.stanzaID;
-    await _subscribeThroughMessage(chat: chat, target: target);
-    if (!_isCurrentHistoryJump(event, chat)) return;
-    if (_containsMessageId(state.items, target.stanzaID)) {
-      _pendingScrollTargetMessageId = null;
-      _emitScrollTargetRequest(emit, target.stanzaID);
-    }
+    await _requestHistoryTarget(event, chat, target, emit);
   }
 
   Future<void> _onChatImportantMessageSelected(
@@ -5440,13 +5438,40 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             messageId: messageId,
           );
     if (!_isCurrentHistoryJump(event, chat)) return;
-    if (target == null || target.timestamp == null) {
+    if (target == null ||
+        target.timestamp == null ||
+        target.chatId != chat.chatId) {
       _pendingScrollTargetMessageId = null;
+      emit(
+        _attachToast(
+          state,
+          const ChatToast(
+            message: ChatMessageKey.chatHistoryTargetUnavailable,
+            variant: ChatToastVariant.warning,
+          ),
+        ),
+      );
       return;
     }
+    await _requestHistoryTarget(event, chat, target, emit);
+  }
+
+  Future<void> _requestHistoryTarget(
+    ChatEvent event,
+    Chat chat,
+    Message target,
+    Emitter<ChatState> emit,
+  ) async {
     _pendingScrollTargetMessageId = target.stanzaID;
-    await _subscribeThroughMessage(chat: chat, target: target);
-    if (!_isCurrentHistoryJump(event, chat)) return;
+    await _subscribeThroughMessage(
+      chat: chat,
+      target: target,
+      historyJump: event,
+    );
+    if (!_isCurrentHistoryJump(event, chat) ||
+        _pendingScrollTargetMessageId != target.stanzaID) {
+      return;
+    }
     if (_containsMessageId(state.items, target.stanzaID)) {
       _pendingScrollTargetMessageId = null;
       _emitScrollTargetRequest(emit, target.stanzaID);

@@ -200,12 +200,14 @@ class _ChatHistoryScope extends InheritedWidget {
     required this.onWriteRequested,
     required super.child,
     this.onTimelineMetricsChanged,
+    this.layoutKey,
     this.chatId,
   });
 
   final AxiCollectionFocusController controller;
   final Future<bool> Function(Object) revealItem;
   final VoidCallback? onTimelineMetricsChanged;
+  final GlobalKey? layoutKey;
   final ValueChanged<String> onEnterItem;
   final bool Function() isSeeking;
   final VoidCallback? onWriteRequested;
@@ -524,8 +526,265 @@ class _TimelineOverlayLayout extends MultiChildLayoutDelegate {
       jumpHeight != oldDelegate.jumpHeight;
 }
 
+class _TimelineList extends ListView {
+  _TimelineList({
+    required this.layoutKey,
+    required this.items,
+    required this.indices,
+    required super.key,
+    required super.controller,
+    required super.reverse,
+    required super.padding,
+    required super.physics,
+    required super.scrollCacheExtent,
+    required super.addSemanticIndexes,
+    required super.findChildIndexCallback,
+    required super.itemCount,
+    required super.itemBuilder,
+  }) : super.builder();
+
+  final GlobalKey? layoutKey;
+  final List<ChatTimelineItem> items;
+  final Map<String, int> indices;
+
+  @override
+  Widget buildChildLayout(BuildContext context) => _TimelineSliver(
+    key: layoutKey,
+    delegate: childrenDelegate,
+    indices: indices,
+    items: items,
+  );
+}
+
+class _TimelineSliver extends SliverList {
+  const _TimelineSliver({
+    super.key,
+    required super.delegate,
+    required this.indices,
+    required this.items,
+  });
+
+  final List<ChatTimelineItem> items;
+  final Map<String, int> indices;
+
+  @override
+  _RenderTimeline createRenderObject(BuildContext context) => _RenderTimeline(
+    childManager: context as SliverMultiBoxAdaptorElement,
+    indices: indices,
+    items: items,
+  );
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderTimeline renderObject) {
+    renderObject.indices = indices;
+    renderObject.items = items;
+  }
+}
+
+class _TimelineDestination {
+  _TimelineDestination(this.id, this.anchor, this.hold, this.alignTop);
+
+  final String id;
+  final RenderBox? Function()? anchor;
+  final bool hold;
+  final bool alignTop;
+  final result = Completer<bool>();
+
+  void finish(bool positioned) {
+    if (!result.isCompleted) result.complete(positioned);
+  }
+}
+
+class _RenderTimeline extends RenderSliverList {
+  _RenderTimeline({
+    required super.childManager,
+    required this.indices,
+    required this.items,
+  });
+
+  List<ChatTimelineItem> items;
+  Map<String, int> indices;
+  _TimelineDestination? _destination;
+
+  Future<bool> reveal(
+    String id, {
+    RenderBox? Function()? anchor,
+    bool hold = false,
+    bool alignTop = true,
+  }) {
+    release();
+    _visible.clear();
+    final destination = _TimelineDestination(id, anchor, hold, alignTop);
+    _destination = destination;
+    markNeedsLayout();
+    return destination.result.future;
+  }
+
+  void release({String? only}) {
+    if (only != null && _destination?.id != only) return;
+    _destination?.finish(false);
+    _destination = null;
+  }
+
+  @override
+  void detach() {
+    release();
+    _visible.clear();
+    super.detach();
+  }
+
+  RenderBox? _row(int index) {
+    for (var row = firstChild; row != null; row = childAfter(row)) {
+      if (indexOf(row) == index) return row;
+    }
+    return null;
+  }
+
+  bool _seed(int index) {
+    final box = constraints.asBoxConstraints();
+    if (firstChild != null) collectGarbage(childCount, 0);
+    if (!addInitialChild(index: index)) return false;
+    firstChild!.layout(box, parentUsesSize: true);
+    var before = 0.0;
+    while (indexOf(firstChild!) > 0 &&
+        before < constraints.viewportMainAxisExtent) {
+      final row = insertAndLayoutLeadingChild(box, parentUsesSize: true);
+      if (row == null) break;
+      before += row.size.height;
+    }
+    final first = indexOf(firstChild!);
+    var offset = first == index ? 0.0 : first * before / (index - first);
+    for (var row = firstChild; row != null; row = childAfter(row)) {
+      (row.parentData! as SliverMultiBoxAdaptorParentData).layoutOffset =
+          offset;
+      offset += row.size.height;
+    }
+    return true;
+  }
+
+  double _offset(RenderBox row, _TimelineDestination destination) {
+    final start = childScrollOffset(row)!;
+    if (!destination.alignTop) return start;
+    final anchor = destination.anchor?.call();
+    final inset = anchor != null && anchor.hasSize
+        ? anchor.localToGlobal(Offset.zero, ancestor: row).dy
+        : 0.0;
+    return constraints.axisDirection == AxisDirection.up
+        ? start + row.size.height - inset - constraints.viewportMainAxisExtent
+        : start + inset;
+  }
+
+  bool _correct(double offset) {
+    final delta = math.max(0.0, offset) - constraints.scrollOffset;
+    if (delta.abs() <= precisionErrorTolerance) return false;
+    geometry = SliverGeometry(scrollOffsetCorrection: delta);
+    return true;
+  }
+
+  final _visible = <({String id, double start, double height})>[];
+  double _previousScroll = 0;
+
+  void _rememberVisibleRows() {
+    _visible.clear();
+    if (constraints.axisDirection != AxisDirection.up) return;
+    _previousScroll = constraints.scrollOffset;
+    final end = _previousScroll + constraints.viewportMainAxisExtent;
+    for (var row = firstChild; row != null; row = childAfter(row)) {
+      final start = childScrollOffset(row)!;
+      if (start >= end) break;
+      final index = indexOf(row);
+      if (start + row.size.height <= _previousScroll || index >= items.length) {
+        continue;
+      }
+      final item = items[index];
+      if (item is ChatTimelineMessageItem) {
+        _visible.add((id: item.id, start: start, height: row.size.height));
+      }
+    }
+  }
+
+  double _displacement() {
+    if (_visible.isEmpty || constraints.axisDirection != AxisDirection.up) {
+      return 0;
+    }
+    var row = firstChild;
+    if (row == null) return 0;
+    final firstOffset = childScrollOffset(row);
+    if (firstOffset == null) return 0;
+    final pixels = constraints.scrollOffset;
+    final extent = constraints.viewportMainAxisExtent;
+    final box = constraints.asBoxConstraints();
+    if (pixels == 0 && _previousScroll == 0) {
+      final newest = _visible.first;
+      if (indices[newest.id] != 0 || indexOf(row) != 0) return 0;
+      row.layout(box, parentUsesSize: true);
+      return math.max(0.0, row.size.height - math.max(extent, newest.height));
+    }
+
+    var start = firstOffset;
+    for (final previous in _visible) {
+      final index = indices[previous.id];
+      if (index == null ||
+          previous.start >= pixels + extent ||
+          previous.start + previous.height <= pixels) {
+        continue;
+      }
+      while (row != null && indexOf(row) < index) {
+        row.layout(box, parentUsesSize: true);
+        start += row.size.height;
+        row = childAfter(row);
+      }
+      if (row == null) return 0;
+      if (indexOf(row) != index) continue;
+      row.layout(box, parentUsesSize: true);
+      if (row.size.height == previous.height) return start - previous.start;
+      if (_visible.length == 1 && row.size.height >= extent) {
+        return start + row.size.height - previous.start - previous.height;
+      }
+    }
+    return 0;
+  }
+
+  @override
+  void performLayout() {
+    final destination = _destination;
+    final index = destination == null ? null : indices[destination.id];
+    if (destination != null && index == null) release();
+    if (index != null && destination != null && _row(index) == null) {
+      if (destination.result.isCompleted || !_seed(index)) {
+        release();
+      } else if (_correct(_offset(lastChild!, destination))) {
+        return;
+      }
+    }
+    final delta = _displacement();
+    if (delta.abs() > precisionErrorTolerance &&
+        _correct(constraints.scrollOffset + delta)) {
+      _visible.clear();
+      return;
+    }
+    super.performLayout();
+    if (geometry!.scrollOffsetCorrection != null) return;
+    if (index == null || destination == null || _destination != destination) {
+      _rememberVisibleRows();
+      return;
+    }
+    final row = _row(index);
+    if (row == null) {
+      release();
+      return;
+    }
+    final end = geometry!.scrollExtent - constraints.viewportMainAxisExtent;
+    if (_correct(math.min(end, _offset(row, destination)))) return;
+    _rememberVisibleRows();
+    destination.finish(true);
+    if (!destination.hold) release();
+  }
+}
+
 class _ChatMessageListState extends State<_ChatMessageList>
     with SingleTickerProviderStateMixin, AxiPageFade {
+  final _localLayoutKey = GlobalKey();
   bool _scrollToBottomVisible = false;
   bool _renderedMessagesNotificationScheduled = false;
   bool _renderedMessagesNotificationForced = false;
@@ -587,6 +846,11 @@ class _ChatMessageListState extends State<_ChatMessageList>
     final itemBuilder = widget.itemBuilder;
     final messageListOptions = widget.messageListOptions;
     final scrollToBottomOptions = widget.scrollToBottomOptions;
+    final history = _ChatHistoryScope.maybeOf(context);
+    final layoutKey = history?.layoutKey ?? _localLayoutKey;
+    final jumpInset =
+        context.spacing.xs +
+        (widget.readOnly ? MediaQuery.paddingOf(context).bottom : 0);
     final jump =
         widget.showSearchResults ||
             scrollToBottomOptions.disabled ||
@@ -595,19 +859,25 @@ class _ChatMessageListState extends State<_ChatMessageList>
         : scrollToBottomOptions.scrollToBottomBuilder?.call(
                 _scrollController,
               ) ??
-              DefaultScrollToBottom(
-                scrollController: _scrollController,
-                onScrollToBottomPress: widget.onUserScrollIntent,
-                readOnly: widget.readOnly,
-                backgroundColor: context.colorScheme.background,
-                textColor: context.colorScheme.primary,
-                left: null,
-                right: null,
+              Positioned(
+                bottom: jumpInset,
+                child: AxiIconButton.outline(
+                  key: const ValueKey('chat-jump-to-latest'),
+                  iconData: LucideIcons.arrowDown,
+                  semanticLabel: context.l10n.chatHistoryLatest,
+                  tooltip: context.l10n.chatHistoryLatest,
+                  onPressed: () {
+                    widget.onUserScrollIntent();
+                    final layout = layoutKey.currentContext?.findRenderObject();
+                    if (items.isNotEmpty && layout is _RenderTimeline) {
+                      unawaited(layout.reveal(items.first.id, alignTop: false));
+                    }
+                  },
+                ),
               );
     final failed = widget.failed && !_leftAfterFailure;
     final showHistoryFooter =
         widget.isLoadingEarlier || failed || widget.exhausted;
-    final history = _ChatHistoryScope.maybeOf(context);
     final rows = AxiCollectionFocus(
       controller: history?.controller,
       itemKeys: [
@@ -635,7 +905,10 @@ class _ChatMessageListState extends State<_ChatMessageList>
                           onNotification: _handleEmailHtmlEmbeddedScrollIntent,
                           child: Listener(
                             onPointerSignal: _handlePointerSignal,
-                            child: ListView.builder(
+                            child: _TimelineList(
+                              layoutKey: layoutKey,
+                              items: items,
+                              indices: itemIndexById,
                               key: widget.showSearchResults
                                   ? const PageStorageKey('chat-search-results')
                                   : PageStorageKey((
@@ -769,16 +1042,11 @@ class _ChatMessageListState extends State<_ChatMessageList>
             Positioned.fill(
               child: ClipRect(
                 child: CustomMultiChildLayout(
-                  delegate: _TimelineOverlayLayout(switch (jump) {
-                    null => 0,
-                    DefaultScrollToBottom() =>
-                      jump.height +
-                          (jump.bottom ?? 0) +
-                          (jump.readOnly
-                              ? MediaQuery.paddingOf(context).bottom
-                              : 0),
-                    _ => context.sizing.iconButtonTapTarget,
-                  }),
+                  delegate: _TimelineOverlayLayout(
+                    jump == null
+                        ? 0
+                        : context.sizing.iconButtonTapTarget + jumpInset,
+                  ),
                   children: [
                     if (jump != null)
                       LayoutId(
@@ -857,7 +1125,12 @@ class _ChatMessageListState extends State<_ChatMessageList>
   bool _handleScrollNotification(ScrollNotification notification) {
     if (notification.depth != 0) return false;
     if (notification is ScrollStartNotification &&
-        notification.dragDetails != null) {
+        notification.dragDetails == null) {
+      final layout = _ChatHistoryScope.maybeOf(
+        context,
+      )?.layoutKey?.currentContext?.findRenderObject();
+      if (layout is _RenderTimeline) layout.release();
+    } else if (notification is ScrollStartNotification) {
       widget.onUserScrollIntent();
     } else if (notification is ScrollUpdateNotification &&
         notification.dragDetails != null) {
