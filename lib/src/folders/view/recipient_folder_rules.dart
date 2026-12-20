@@ -4,11 +4,16 @@
 import 'dart:async';
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/avatar/avatar_presentation.dart';
+import 'package:axichat/src/common/compose_recipient.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/email/bloc/email_recipient_search_cubit.dart';
 import 'package:axichat/src/folders/bloc/folders_cubit.dart';
 import 'package:axichat/src/folders/view/folder_picker_sheet.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/storage/database.dart';
+import 'package:axichat/src/storage/models.dart';
+import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -33,9 +38,12 @@ Future<void> showRecipientFolderRules(BuildContext context) =>
 Future<void> _showRulesSheet(BuildContext context, Widget child) {
   final sheet = ShadTheme(
     data: ShadTheme.of(context),
-    child: BlocProvider.value(
-      value: context.read<FoldersCubit>(),
-      child: child,
+    child: RepositoryProvider.value(
+      value: context.read<XmppService>(),
+      child: BlocProvider.value(
+        value: context.read<FoldersCubit>(),
+        child: child,
+      ),
     ),
   );
   return showAdaptiveBottomSheet<void>(
@@ -87,19 +95,18 @@ class _RecipientRulesList extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  l10n.commonLabeledValue(
-                    rule.matchFrom
-                        ? l10n.chatForwardedFromLabel
-                        : l10n.emailRecipientRuleAddress,
-                    rule.address,
+                if (rule.conditions.senders.isNotEmpty)
+                  Text(
+                    l10n.commonLabeledValue(
+                      l10n.chatForwardedFromLabel,
+                      rule.conditions.senders.join(', '),
+                    ),
                   ),
-                ),
-                if (rule.recipientAddress case final recipient?)
+                if (rule.conditions.recipients.isNotEmpty)
                   Text(
                     l10n.commonLabeledValue(
                       l10n.emailRecipientRuleAddress,
-                      recipient,
+                      rule.conditions.recipients.join(', '),
                     ),
                   ),
                 Text(rule.accountJid, style: context.textTheme.muted),
@@ -138,17 +145,15 @@ class _RecipientRuleEditor extends StatefulWidget {
   State<_RecipientRuleEditor> createState() => _RecipientRuleEditorState();
 }
 
-enum _RuleRecipientCondition { address, subaddress }
-
 class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
-  late final TextEditingController _from;
-  late final TextEditingController _recipient;
-  late final TextEditingController _tag;
+  final _from = TextEditingController();
+  final _recipient = TextEditingController();
+  final _senders = <String>{};
+  final _recipients = <String>{};
   late final String _ruleId;
   String? _account;
   String? _collection;
   late bool _enabled;
-  _RuleRecipientCondition _condition = _RuleRecipientCondition.address;
 
   @override
   void initState() {
@@ -158,30 +163,23 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
     _account = rule == null ? widget.accountJid : rule.accountJid;
     _collection = rule?.collectionId;
     _enabled = rule?.enabled ?? true;
-    _from = TextEditingController(
-      text: rule?.matchFrom == true ? rule!.address : null,
-    );
-    final recipient = switch (rule) {
-      null => widget.address,
-      final rule when rule.matchFrom => rule.recipientAddress,
-      final rule => rule.address,
-    };
-    _recipient = TextEditingController(text: recipient);
-    final mailbox = _account;
-    final tag = mailbox != null && recipient != null
-        ? emailSubaddressTag(recipient, mailbox: mailbox)
-        : null;
-    if (tag != null) {
-      _condition = _RuleRecipientCondition.subaddress;
+    if (rule != null) {
+      _senders.addAll(rule.conditions.senders);
+      _recipients.addAll(rule.conditions.recipients);
+    } else if (widget.address case final address?) {
+      final normalized = RecipientRuleConditions.address(address);
+      if (normalized == null) {
+        _recipient.text = address;
+      } else {
+        _recipients.add(normalized);
+      }
     }
-    _tag = TextEditingController(text: tag);
   }
 
   @override
   void dispose() {
     _from.dispose();
     _recipient.dispose();
-    _tag.dispose();
     super.dispose();
   }
 
@@ -197,58 +195,54 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
     final deleted = await context.read<FoldersCubit>().saveRecipientRule(
       ruleId: rule.ruleId,
       accountJid: rule.accountJid,
-      address: rule.address,
+      conditions: rule.conditions,
       collectionId: rule.collectionId,
       enabled: rule.enabled,
-      matchFrom: rule.matchFrom,
-      recipientAddress: rule.recipientAddress,
       deleted: true,
     );
     if (!mounted || !deleted) return;
     Navigator.of(context).pop();
   }
 
-  String? _subaddressForTag(String tag) {
-    final account = addressAutocompleteParts(validatedEmailAddress(_account));
-    if (account == null || tag.isEmpty) return null;
-    return validatedEmailAddress(
-      '${account.localPart}+$tag@${account.domainPart}',
+  String? _recipientAddress(String raw) {
+    final value = raw.trim();
+    if (value.contains('@')) return RecipientRuleConditions.address(value);
+    final mailbox = addressAutocompleteParts(validatedEmailAddress(_account));
+    final tag = value.startsWith('+') ? value.substring(1) : value;
+    if (mailbox == null || tag.isEmpty) return null;
+    return RecipientRuleConditions.address(
+      '${mailbox.localPart}+$tag@${mailbox.domainPart}',
     );
   }
 
-  String? get _recipientAddress => switch (_condition) {
-    _RuleRecipientCondition.address => validatedEmailAddress(_recipient.text),
-    _RuleRecipientCondition.subaddress => _subaddressForTag(_tag.text.trim()),
-  };
-
-  void _updateInput(String _) {
+  void _updateInput() {
     context.read<FoldersCubit>().clearRuleFailure();
     setState(() {});
   }
 
-  Future<void> _save() async {
+  bool _add(Set<String> addresses, String? address) {
+    if (address == null) return false;
+    context.read<FoldersCubit>().clearRuleFailure();
+    setState(() => addresses.add(address));
+    return true;
+  }
+
+  void _remove(Set<String> addresses, String key) {
+    context.read<FoldersCubit>().clearRuleFailure();
+    setState(() => addresses.remove(key));
+  }
+
+  Future<void> _save(RecipientRuleConditions conditions) async {
     if (context.explainDisabledEdit(context.settingOfflineReason)) return;
     final account = _account;
     final collection = _collection;
-    final from = validatedEmailAddress(_from.text);
-    final recipient = _recipientAddress;
     if (account == null || collection == null) return;
-    final String address;
-    if (from != null) {
-      address = from;
-    } else if (recipient != null) {
-      address = recipient;
-    } else {
-      return;
-    }
     final saved = await context.read<FoldersCubit>().saveRecipientRule(
       ruleId: _ruleId,
       accountJid: account,
-      address: address,
+      conditions: conditions,
       collectionId: collection,
       enabled: _enabled,
-      matchFrom: from != null,
-      recipientAddress: from == null ? null : recipient,
     );
     if (!mounted || !saved) return;
     Navigator.of(context).pop();
@@ -266,18 +260,16 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
     final mailboxes = <String>{...state.mailboxes, ?_account};
     final busy = state.ruleSaving || state.loadingActions.isNotEmpty;
     final offlineReason = context.settingOfflineReason;
-    final validFrom = validatedEmailAddress(_from.text);
-    final validRecipient = _recipientAddress;
-    final enteredRecipient = _condition == _RuleRecipientCondition.address
-        ? _recipient.text.trim()
-        : _tag.text.trim();
-    final fromInvalid = _from.text.trim().isNotEmpty && validFrom == null;
-    final recipientInvalid =
-        enteredRecipient.isNotEmpty && validRecipient == null;
-    final validConditions =
-        !fromInvalid &&
-        !recipientInvalid &&
-        (validFrom != null || validRecipient != null);
+    final from = RecipientRuleConditions.address(_from.text);
+    final to = _recipientAddress(_recipient.text);
+    final fromInvalid = _from.text.trim().isNotEmpty && from == null;
+    final recipientInvalid = _recipient.text.trim().isNotEmpty && to == null;
+    final conditions = fromInvalid || recipientInvalid
+        ? null
+        : RecipientRuleConditions.parse(
+            senders: [..._senders, ?from],
+            recipients: [..._recipients, ?to],
+          );
     final editing = widget.rule != null;
     final saveButton = AxiButton.primary(
       widthBehavior: editing
@@ -290,9 +282,9 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
               offlineReason != null ||
               !state.mailboxes.contains(_account) ||
               !folders.any((folder) => folder.id == _collection) ||
-              !validConditions
+              conditions == null
           ? null
-          : () => unawaited(_save()),
+          : () => unawaited(_save(conditions)),
       child: Text(l10n.commonSave),
     );
     return AxiSheetScaffold.scroll(
@@ -369,85 +361,41 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
           style: context.textTheme.supporting,
         ),
         SizedBox(height: context.spacing.m),
-        Text(
-          l10n.chatForwardedFromLabel,
-          style: context.textTheme.small.strong,
-        ),
-        SizedBox(height: context.spacing.s),
-        AxiInput(
+        _RuleAddressBar(
+          mailbox: _account,
+          bySender: true,
           controller: _from,
-          onChanged: _updateInput,
+          addresses: _senders,
+          invalid: fromInvalid,
           enabled: !busy,
-          variant: AxiInputVariant.outlined,
-          keyboardType: TextInputType.emailAddress,
-          autocorrect: false,
-          semanticsLabel: l10n.chatForwardedFromLabel,
-          placeholder: Text(l10n.externalEmailAccountAddressLabel),
+          onInputChanged: _updateInput,
+          onAdd: (value) =>
+              _add(_senders, RecipientRuleConditions.address(value)),
+          onRemove: (key) => _remove(_senders, key),
         ),
-        if (fromInvalid) AxiErrorText(l10n.externalEmailAccountInvalidAddress),
         SizedBox(height: context.spacing.m),
+        _RuleAddressBar(
+          mailbox: _account,
+          bySender: false,
+          controller: _recipient,
+          addresses: _recipients,
+          invalid: recipientInvalid,
+          enabled: !busy,
+          onInputChanged: _updateInput,
+          onAdd: (value) => _add(_recipients, _recipientAddress(value)),
+          onRemove: (key) => _remove(_recipients, key),
+        ),
+        SizedBox(height: context.spacing.s),
         Text(
-          l10n.recipientsFallbackLabel,
-          style: context.textTheme.small.strong,
+          to != null && !_recipient.text.contains('@')
+              ? to
+              : l10n.emailRecipientRuleSubaddressHelp(
+                  l10n.emailRecipientRuleExampleTag,
+                  _recipientAddress(l10n.emailRecipientRuleExampleTag) ??
+                      l10n.emailRecipientRuleExampleAddress,
+                ),
+          style: context.textTheme.supporting,
         ),
-        SizedBox(height: context.spacing.s),
-        ConstrainedBox(
-          constraints: BoxConstraints(minHeight: context.sizing.inputHeight),
-          child: AxiDropdown<_RuleRecipientCondition>(
-            widthBehavior: AxiButtonWidth.expand,
-            buttonSize: AxiButtonSize.regular,
-            value: _condition,
-            enabled: !busy,
-            semanticLabel: l10n.recipientsFallbackLabel,
-            options: [
-              AxiDropdownOption(
-                value: _RuleRecipientCondition.address,
-                label: l10n.emailRecipientRuleAddress,
-              ),
-              AxiDropdownOption(
-                value: _RuleRecipientCondition.subaddress,
-                label: l10n.emailRecipientRuleSubaddress,
-              ),
-            ],
-            onChanged: (value) => setState(() => _condition = value),
-          ),
-        ),
-        SizedBox(height: context.spacing.s),
-        if (_condition == _RuleRecipientCondition.address)
-          AxiInput(
-            controller: _recipient,
-            onChanged: _updateInput,
-            enabled: !busy,
-            variant: AxiInputVariant.outlined,
-            keyboardType: TextInputType.emailAddress,
-            autocorrect: false,
-            semanticsLabel: l10n.emailRecipientRuleAddress,
-            placeholder: Text(l10n.externalEmailAccountAddressLabel),
-          )
-        else ...[
-          AxiInput(
-            controller: _tag,
-            onChanged: _updateInput,
-            enabled: !busy && _account != null,
-            variant: AxiInputVariant.outlined,
-            autocorrect: false,
-            semanticsLabel: l10n.emailRecipientRuleTag,
-            placeholder: Text(l10n.emailRecipientRuleTag),
-          ),
-          if (validRecipient != null)
-            Text(validRecipient, style: context.textTheme.supporting),
-          Text(
-            l10n.emailRecipientRuleSubaddressHelp(switch (_subaddressForTag(
-              l10n.emailRecipientRuleExampleTag,
-            )) {
-              final example? => example,
-              null => l10n.emailRecipientRuleExampleAddress,
-            }),
-            style: context.textTheme.supporting,
-          ),
-        ],
-        if (recipientInvalid)
-          AxiErrorText(l10n.externalEmailAccountInvalidAddress),
         SizedBox(height: context.spacing.m),
         AxiAdaptiveRow(
           leading: _RequiredRuleLabel(l10n.folderPickerTitle),
@@ -497,6 +445,75 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _RuleAddressBar extends StatelessWidget {
+  const _RuleAddressBar({
+    required this.mailbox,
+    required this.bySender,
+    required this.controller,
+    required this.addresses,
+    required this.invalid,
+    required this.enabled,
+    required this.onAdd,
+    required this.onInputChanged,
+    required this.onRemove,
+  });
+
+  final String? mailbox;
+  final bool bySender;
+  final TextEditingController controller;
+  final Set<String> addresses;
+  final bool invalid;
+  final bool enabled;
+  final VoidCallback onInputChanged;
+  final bool Function(String) onAdd;
+  final ValueChanged<String> onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return BlocProvider(
+      key: ValueKey(mailbox),
+      create: (context) => EmailRecipientSearchCubit(
+        messageService: context.read<XmppService>(),
+        accountJid: mailbox,
+        suggestSenders: bySender,
+      ),
+      child: BlocBuilder<EmailRecipientSearchCubit, EmailRecipientSearchState>(
+        builder: (context, state) => RecipientChipsBar(
+          headerLabel: bySender
+              ? l10n.chatForwardedFromLabel
+              : l10n.emailRecipientRuleAddress,
+          inputController: controller,
+          onInputChanged: onInputChanged,
+          inputHint: bySender
+              ? l10n.externalEmailAccountAddressLabel
+              : l10n.emailRecipientRuleAddressHint,
+          inputError: invalid ? l10n.externalEmailAccountInvalidAddress : null,
+          editingEnabled: enabled,
+          suggestionScope: RecipientSuggestionScope.emailRules,
+          deliveryMode: RecipientDeliveryMode.email,
+          recipients: [
+            for (final address in addresses)
+              ComposerRecipient(
+                target: Contact.address(
+                  address: address,
+                  transport: MessageTransport.email,
+                ),
+                recipientKey: ComposerRecipientKey(address),
+              ),
+          ],
+          availableChats: const [],
+          databaseSuggestionAddresses: state.matchingAddresses,
+          latestStatuses: const {},
+          selfIdentity: const SelfAvatar(),
+          onRecipientAdded: onAdd,
+          onRecipientRemoved: onRemove,
+        ),
+      ),
     );
   }
 }

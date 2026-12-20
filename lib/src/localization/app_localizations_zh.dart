@@ -10540,22 +10540,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailSentAs => '发件显示名称';
 
   @override
-  String get emailRecipientRuleSubaddress => '子地址';
-
-  @override
   String get emailRecipientRuleNoMailbox => '请连接邮件账号以创建规则。';
 
   @override
-  String get emailRecipientRuleConditions => '按发件人、收件人或两者同时匹配。';
+  String get emailRecipientRuleConditions => '填写一个或两个字段。每个已填写的字段都必须至少匹配一个地址。';
 
   @override
   String get emailRecipientRuleRequired => '必填';
 
   @override
-  String get emailRecipientRuleTag => '标签';
-
-  @override
-  String get emailRecipientRuleRecipientCondition => '收件人条件';
+  String get emailRecipientRuleAddressHint => '电子邮件地址或标签';
 
   @override
   String get emailRecipientRuleExampleTag => 'shopping';
@@ -10564,8 +10558,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailRecipientRuleExampleAddress => 'alice+shopping@axi.im';
 
   @override
-  String emailRecipientRuleSubaddressHelp(String example) {
-    return '在电子邮件地址中添加标签来整理收到的邮件。例如，$example。';
+  String emailRecipientRuleSubaddressHelp(String tag, String example) {
+    return '输入 $tag 或 +$tag 即可匹配 $example。';
   }
 }
 
@@ -21108,22 +21102,16 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailSentAs => '寄件顯示名稱';
 
   @override
-  String get emailRecipientRuleSubaddress => '子地址';
-
-  @override
   String get emailRecipientRuleNoMailbox => '請連接電郵帳戶以建立規則。';
 
   @override
-  String get emailRecipientRuleConditions => '按寄件人、收件人或兩者同時配對。';
+  String get emailRecipientRuleConditions => '填寫一個或兩個欄位。每個已填寫的欄位都必須至少符合一個地址。';
 
   @override
   String get emailRecipientRuleRequired => '必填';
 
   @override
-  String get emailRecipientRuleTag => '標籤';
-
-  @override
-  String get emailRecipientRuleRecipientCondition => '收件人條件';
+  String get emailRecipientRuleAddressHint => '電郵地址或標籤';
 
   @override
   String get emailRecipientRuleExampleTag => 'shopping';
@@ -21132,7 +21120,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailRecipientRuleExampleAddress => 'alice+shopping@axi.im';
 
   @override
-  String emailRecipientRuleSubaddressHelp(String example) {
-    return '在電郵地址中加入標籤來整理收到的電郵。例如，$example。';
+  String emailRecipientRuleSubaddressHelp(String tag, String example) {
+    return '輸入 $tag 或 +$tag 即可配對 $example。';
   }
 }

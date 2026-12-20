@@ -20,21 +20,32 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
     $RecipientFolderRulesTable rule,
     $EmailRecipientsTable header,
   ) {
+    final from = header.kind.equalsValue(EmailRecipientKind.from);
+    Expression<bool> hasAddress(
+      Expression<bool> isSender, [
+      Expression<String>? address,
+    ]) => existsQuery(
+      select(recipientFolderRuleAddresses)..where(
+        (entry) =>
+            entry.ruleId.equalsExp(rule.ruleId) &
+            entry.fromSender.equalsExp(isSender) &
+            (address == null
+                ? const Constant(true)
+                : entry.address.equalsExp(address)),
+      ),
+    );
     final recipient = alias(emailRecipients, 'rule_recipient');
-    final additionalMatch = existsQuery(
+    final matchesRecipient = existsQuery(
       select(recipient)..where(
         (entry) =>
             entry.chatId.equalsExp(header.chatId) &
             entry.messageId.equalsExp(header.messageId) &
-            entry.address.equalsExp(rule.recipientAddress) &
-            entry.kind.equalsValue(EmailRecipientKind.from).not(),
+            entry.kind.equalsValue(EmailRecipientKind.from).not() &
+            hasAddress(const Constant(false), entry.address),
       ),
     );
-    return rule.address.equalsExp(header.address) &
-        rule.matchFrom.equalsExp(
-          header.kind.equalsValue(EmailRecipientKind.from),
-        ) &
-        (rule.recipientAddress.isNull() | additionalMatch);
+    return hasAddress(from, header.address) &
+        (hasAddress(from.not()).not() | (from & matchesRecipient));
   }
 
   Expression<bool> _recipientRuleMembership(
@@ -136,6 +147,7 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
     chats,
     emailRecipients,
     recipientFolderRules,
+    recipientFolderRuleAddresses,
     messageCollectionMemberships,
     messageCollections,
     privateContactRecords,
@@ -664,19 +676,66 @@ LIMIT ?
     });
   }
 
+  JoinedSelectStatement<HasResultSet, dynamic> _ruleRows({
+    bool includeDeleted = false,
+    String? ruleId,
+  }) {
+    final query = select(recipientFolderRules).join([
+      innerJoin(
+        recipientFolderRuleAddresses,
+        recipientFolderRuleAddresses.ruleId.equalsExp(
+          recipientFolderRules.ruleId,
+        ),
+      ),
+    ]);
+    if (!includeDeleted) {
+      query.where(recipientFolderRules.deleted.equals(false));
+    }
+    if (ruleId != null) query.where(recipientFolderRules.ruleId.equals(ruleId));
+    return query
+      ..orderBy([OrderingTerm.asc(recipientFolderRuleAddresses.position)]);
+  }
+
+  List<RecipientFolderRule> _readRules(List<TypedResult> rows) {
+    final grouped =
+        <RecipientFolderRuleRecord, List<RecipientFolderRuleAddress>>{};
+    for (final row in rows) {
+      grouped
+          .putIfAbsent(row.readTable(recipientFolderRules), () => [])
+          .add(row.readTable(recipientFolderRuleAddresses));
+    }
+    return grouped.entries.map((entry) {
+      final row = entry.key;
+      final conditions = RecipientRuleConditions.parse(
+        senders: entry.value.where((a) => a.fromSender).map((a) => a.address),
+        recipients: entry.value
+            .where((a) => !a.fromSender)
+            .map((a) => a.address),
+      );
+      if (conditions == null) {
+        throw const FormatException('Invalid folder rule.');
+      }
+      return RecipientFolderRule(
+        ruleId: row.ruleId,
+        updateId: row.updateId,
+        accountJid: row.accountJid,
+        collectionId: row.collectionId,
+        updatedAtUs: row.updatedAtUs,
+        enabled: row.enabled,
+        deleted: row.deleted,
+        conditions: conditions,
+      );
+    }).toList()..sort(
+      (a, b) => a.conditions.firstAddress.compareTo(b.conditions.firstAddress),
+    );
+  }
+
   Stream<List<RecipientFolderRule>> watchRecipientFolderRules() =>
-      (select(recipientFolderRules)
-            ..where((rule) => rule.deleted.equals(false))
-            ..orderBy([(rule) => OrderingTerm(expression: rule.address)]))
-          .watch();
+      _ruleRows().watch().map(_readRules);
 
   Future<List<RecipientFolderRule>> getRecipientFolderRules({
     bool includeDeleted = false,
-  }) {
-    final query = select(recipientFolderRules);
-    if (!includeDeleted) query.where((rule) => rule.deleted.equals(false));
-    return query.get();
-  }
+  }) async => _readRules(await _ruleRows(includeDeleted: includeDeleted).get());
 
   Stream<Set<String>> watchRecipientMessageFolders({
     required String chatId,
@@ -720,19 +779,14 @@ LIMIT ?
     if (rule.ruleId.isEmpty ||
         rule.updateId.isEmpty ||
         rule.accountJid != _recipientAddress(rule.accountJid) ||
-        rule.address != _recipientAddress(rule.address) ||
-        (rule.recipientAddress != null &&
-            (!rule.matchFrom ||
-                rule.recipientAddress !=
-                    _recipientAddress(rule.recipientAddress!))) ||
         rule.collectionId.isEmpty ||
         rule.updatedAtUs < 0) {
       throw const FormatException('Invalid recipient folder rule.');
     }
     await transaction(() async {
-      final existing = await (select(
-        recipientFolderRules,
-      )..where((entry) => entry.ruleId.equals(rule.ruleId))).getSingleOrNull();
+      final existing = _readRules(
+        await _ruleRows(ruleId: rule.ruleId, includeDeleted: true).get(),
+      ).singleOrNull;
       if (existing != null) {
         if (existing.updateId == rule.updateId) {
           if (existing != rule) {
@@ -750,7 +804,36 @@ LIMIT ?
           }
         }
       }
-      await into(recipientFolderRules).insertOnConflictUpdate(rule);
+      await into(recipientFolderRules).insertOnConflictUpdate(
+        RecipientFolderRuleRecord(
+          ruleId: rule.ruleId,
+          updateId: rule.updateId,
+          accountJid: rule.accountJid,
+          collectionId: rule.collectionId,
+          enabled: rule.enabled,
+          deleted: rule.deleted,
+          updatedAtUs: rule.updatedAtUs,
+        ),
+      );
+      if (existing?.conditions == rule.conditions) return;
+      await (delete(
+        recipientFolderRuleAddresses,
+      )..where((row) => row.ruleId.equals(rule.ruleId))).go();
+      await batch((batch) {
+        batch.insertAll(recipientFolderRuleAddresses, [
+          for (final (fromSender, addresses) in [
+            (true, rule.conditions.senders),
+            (false, rule.conditions.recipients),
+          ])
+            for (final (position, address) in addresses.indexed)
+              RecipientFolderRuleAddress(
+                ruleId: rule.ruleId,
+                fromSender: fromSender,
+                address: address,
+                position: position,
+              ),
+        ]);
+      });
     });
   }
 }

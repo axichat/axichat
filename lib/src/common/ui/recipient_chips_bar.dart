@@ -32,11 +32,12 @@ enum RecipientSuggestionScope {
   messaging,
   contacts,
   emailGuests,
+  emailRules,
   blocklist;
 
   bool get excludesRoomAddresses => switch (this) {
     messaging || contacts => true,
-    emailGuests || blocklist => false,
+    emailGuests || emailRules || blocklist => false,
   };
 }
 
@@ -95,10 +96,16 @@ class RecipientChipsBar extends StatefulWidget {
     this.editingEnabled = true,
     this.autofocus = false,
     this.inputController,
+    this.onInputChanged,
     this.inputFocusNode,
     this.inputError,
     this.inputHint,
   }) : assert(
+         suggestionScope != RecipientSuggestionScope.emailRules ||
+             (onRecipientAdded != null &&
+                 deliveryMode == RecipientDeliveryMode.email),
+       ),
+       assert(
          (onRecipientAdded == null) != (onAddressWithTransportAdded == null),
        );
 
@@ -140,6 +147,7 @@ class RecipientChipsBar extends StatefulWidget {
   final bool editingEnabled;
   final bool autofocus;
   final TextEditingController? inputController;
+  final VoidCallback? onInputChanged;
   final FocusNode? inputFocusNode;
   final String? inputError;
   final String? inputHint;
@@ -525,7 +533,9 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
         (hasDeliverySelector || mode != null
             ? l10n.emailRecipientTo
             : l10n.recipientsHeaderTitle);
-    final header = !showDeliveryModes && mode != null
+    final emailRule =
+        widget.suggestionScope == RecipientSuggestionScope.emailRules;
+    final header = !showDeliveryModes && mode != null && !emailRule
         ? '$headerLabel · ${mode.label(l10n)}'
         : headerLabel;
     final avatarPathsByJid = _avatarPathsByJid;
@@ -653,6 +663,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
             fieldInnerPadding:
                 recipientHeaderTextInset(context) - context.spacing.s,
             backgroundColor: barBackground,
+            outlinedFieldLabel: emailRule ? headerLabel : null,
             avatarPathsByJid: _avatarPathsByJid,
             selfIdentity: widget.selfIdentity,
             showSuggestionsWhenEmpty: widget.showSuggestionsWhenEmpty,
@@ -675,7 +686,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(
           onInvoke: (_) {
-            _toggleBarCollapsed();
+            unawaited(_toggleBarCollapsed());
             return null;
           },
         ),
@@ -750,7 +761,9 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                         overflow: showDeliveryModes
                             ? TextOverflow.ellipsis
                             : null,
-                        style: context.textTheme.secondaryControl,
+                        style: emailRule
+                            ? context.textTheme.small.strong
+                            : context.textTheme.secondaryControl,
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -1357,6 +1370,9 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
 
   Future<bool> _handleManualEntry(_RecipientEntry entry, String value) async {
     final trimmed = value.trim();
+    if (widget.suggestionScope == RecipientSuggestionScope.emailRules) {
+      return widget.onRecipientAdded!(trimmed);
+    }
     if (widget.allowAddressTargets && _acceptsTypedAddress(trimmed)) {
       if (_isRoomNick(trimmed)) return false;
       if (_isOwnAddress(trimmed)) {
@@ -1440,6 +1456,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     if (entry.lastInput == entry.controller.text) return;
     final previousMode = _visibleDeliveryMode;
     entry.lastInput = entry.controller.text;
+    widget.onInputChanged?.call();
     if (previousMode != _visibleDeliveryMode) {
       _syncRenderedRecipients();
     }
@@ -1736,7 +1753,18 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     _syncRenderedRecipients();
   }
 
-  void _toggleBarCollapsed() {
+  Future<void> _toggleBarCollapsed() async {
+    if (!_barCollapsed &&
+        widget.suggestionScope == RecipientSuggestionScope.emailRules &&
+        _primaryEntry.controller.text.trim().isNotEmpty) {
+      final added = await submitAddress();
+      if (!mounted ||
+          !added ||
+          _barCollapsed ||
+          _primaryEntry.controller.text.isNotEmpty) {
+        return;
+      }
+    }
     final next = !_barCollapsed;
     setState(() {
       _barCollapsed = next;
@@ -2774,6 +2802,7 @@ class _RecipientAutocompleteField extends StatelessWidget {
     required this.tapRegionGroup,
     required this.fieldOuterPadding,
     required this.fieldInnerPadding,
+    required this.outlinedFieldLabel,
     required this.backgroundColor,
     required this.avatarPathsByJid,
     required this.selfIdentity,
@@ -2794,6 +2823,7 @@ class _RecipientAutocompleteField extends StatelessWidget {
   final Object tapRegionGroup;
   final double fieldOuterPadding;
   final double fieldInnerPadding;
+  final String? outlinedFieldLabel;
   final Color backgroundColor;
   final Map<String, String> avatarPathsByJid;
   final SelfAvatar selfIdentity;
@@ -2818,6 +2848,7 @@ class _RecipientAutocompleteField extends StatelessWidget {
         tapRegionGroup: tapRegionGroup,
         fieldOuterPadding: fieldOuterPadding,
         fieldInnerPadding: fieldInnerPadding,
+        outlinedFieldLabel: outlinedFieldLabel,
         backgroundColor: backgroundColor,
         avatarPathsByJid: avatarPathsByJid,
         selfIdentity: selfIdentity,
@@ -2843,6 +2874,7 @@ class _RecipientAutocompleteOverlay extends StatefulWidget {
     required this.tapRegionGroup,
     required this.fieldOuterPadding,
     required this.fieldInnerPadding,
+    required this.outlinedFieldLabel,
     required this.backgroundColor,
     required this.avatarPathsByJid,
     required this.selfIdentity,
@@ -2863,6 +2895,7 @@ class _RecipientAutocompleteOverlay extends StatefulWidget {
   final Object tapRegionGroup;
   final double fieldOuterPadding;
   final double fieldInnerPadding;
+  final String? outlinedFieldLabel;
   final Color backgroundColor;
   final Map<String, String> avatarPathsByJid;
   final SelfAvatar selfIdentity;
@@ -3205,6 +3238,41 @@ final class _RecipientAutocompleteOverlayState
         child: ValueListenableBuilder<TextEditingValue>(
           valueListenable: widget.controller,
           builder: (context, value, _) {
+            if (widget.outlinedFieldLabel case final label?) {
+              return AxiInput(
+                variant: AxiInputVariant.outlined,
+                controller: widget.controller,
+                focusNode: widget.focusNode,
+                enabled: widget.editingEnabled,
+                autofocus: widget.autofocus,
+                groupId: widget.tapRegionGroup,
+                semanticsLabel: label,
+                placeholder: Text(hintText),
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.go,
+                autocorrect: false,
+                onEditingComplete: widget.focusNode.requestFocus,
+                onPressedOutside: _handleOutsideTap,
+                onSubmitted: (_) async {
+                  await widget.onSubmitted();
+                },
+                trailing: value.text.trim().isEmpty
+                    ? null
+                    : AxiIconButton.ghost(
+                        iconData: LucideIcons.plus,
+                        semanticLabel: context.l10n.commonAdd,
+                        tooltip: context.l10n.commonAdd,
+                        iconSize: context.sizing.inputSuffixIconSize,
+                        buttonSize: context.sizing.inputSuffixButtonSize,
+                        tapTargetSize: context.sizing.iconButtonSize,
+                        onPressed: widget.editingEnabled
+                            ? () async {
+                                await widget.onSubmitted();
+                              }
+                            : null,
+                      ),
+              );
+            }
             final triggerWidth = _triggerWidth(
               context: context,
               textStyle: textStyle,

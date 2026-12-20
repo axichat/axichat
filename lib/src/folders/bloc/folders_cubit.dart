@@ -5,7 +5,6 @@ import 'dart:async';
 
 import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/address_tools.dart';
-import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
@@ -147,12 +146,10 @@ class FoldersCubit extends Cubit<FoldersState> {
   Future<bool> saveRecipientRule({
     String? ruleId,
     required String accountJid,
-    required String address,
+    required RecipientRuleConditions conditions,
     required String collectionId,
     required bool enabled,
     bool deleted = false,
-    bool matchFrom = false,
-    String? recipientAddress,
   }) {
     if (!allowMutations || _ruleSaveTask != null) return Future.value(false);
     late final Future<bool> task;
@@ -160,11 +157,9 @@ class FoldersCubit extends Cubit<FoldersState> {
         _saveRecipientRule(
           ruleId: ruleId,
           accountJid: accountJid,
-          address: address,
+          conditions: conditions,
           collectionId: collectionId,
           enabled: enabled,
-          matchFrom: matchFrom,
-          recipientAddress: recipientAddress,
           deleted: deleted,
         ).whenComplete(() {
           if (identical(task, _ruleSaveTask)) _ruleSaveTask = null;
@@ -176,17 +171,12 @@ class FoldersCubit extends Cubit<FoldersState> {
   Future<bool> _saveRecipientRule({
     String? ruleId,
     required String accountJid,
-    required String address,
+    required RecipientRuleConditions conditions,
     required String collectionId,
     required bool enabled,
     bool deleted = false,
-    bool matchFrom = false,
-    String? recipientAddress,
   }) async {
-    final matchAddress = validatedEmailAddress(address)?.toLowerCase();
-    if ((!deleted && enabled && !state.mailboxes.contains(accountJid)) ||
-        matchAddress == null ||
-        !matchAddress.isValidEmailAddress) {
+    if (!deleted && enabled && !state.mailboxes.contains(accountJid)) {
       emit(state.copyWith(ruleFailed: true));
       return false;
     }
@@ -196,11 +186,9 @@ class FoldersCubit extends Cubit<FoldersState> {
       await _xmppService.saveRecipientFolderRule(
         ruleId: ruleId,
         accountJid: accountJid,
-        address: matchAddress,
+        conditions: conditions,
         collectionId: collectionId,
         enabled: enabled,
-        matchFrom: matchFrom,
-        recipientAddress: recipientAddress,
         deleted: deleted,
       );
       if (generation != _ruleGeneration) return false;

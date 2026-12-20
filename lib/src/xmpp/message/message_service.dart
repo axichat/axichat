@@ -9203,12 +9203,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<RecipientFolderRule> saveRecipientFolderRule({
     String? ruleId,
     required String accountJid,
-    required String address,
+    required RecipientRuleConditions conditions,
     required String collectionId,
     required bool enabled,
     bool deleted = false,
-    bool matchFrom = false,
-    String? recipientAddress,
   }) {
     final epoch = lifecycleEpoch;
     Future<RecipientFolderRule> save() async {
@@ -9218,13 +9216,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         throw XmppMessageException();
       }
       final account = validatedEmailAddress(accountJid)?.toLowerCase();
-      final matchAddress = validatedEmailAddress(address)?.toLowerCase();
-      final recipient = validatedEmailAddress(recipientAddress)?.toLowerCase();
       final id = ruleId ?? const Uuid().v4();
-      if (account == null ||
-          matchAddress == null ||
-          (recipientAddress != null && (!matchFrom || recipient == null)) ||
-          !RecipientFolderRulesSnapshot.isValidRuleId(id)) {
+      if (account == null || !RecipientFolderRulesSnapshot.isValidRuleId(id)) {
         throw const FormatException('Invalid recipient rule.');
       }
       final manager = _connection
@@ -9244,12 +9237,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (existing?.deleted == true && !deleted) throw XmppMessageException();
       final updatedAtUs = DateTime.timestamp().microsecondsSinceEpoch;
       final staged = RecipientFolderRule(
-        matchFrom: matchFrom,
-        recipientAddress: recipient,
+        conditions: conditions,
         ruleId: id,
         updateId: const Uuid().v4(),
         accountJid: account,
-        address: matchAddress,
         collectionId: collectionId,
         updatedAtUs: existing != null && existing.updatedAtUs >= updatedAtUs
             ? existing.updatedAtUs + 1

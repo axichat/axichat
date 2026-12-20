@@ -11376,24 +11376,18 @@ class AppLocalizationsDe extends AppLocalizations {
   String get emailSentAs => 'Gesendet als';
 
   @override
-  String get emailRecipientRuleSubaddress => 'Unteradresse';
-
-  @override
   String get emailRecipientRuleNoMailbox =>
       'Verbinde ein E-Mail-Konto, um eine Regel zu erstellen.';
 
   @override
   String get emailRecipientRuleConditions =>
-      'Nach Absender, Empfänger oder beidem filtern.';
+      'Fülle ein oder beide Felder aus. In jedem ausgefüllten Feld muss mindestens eine Adresse übereinstimmen.';
 
   @override
   String get emailRecipientRuleRequired => 'Erforderlich';
 
   @override
-  String get emailRecipientRuleTag => 'Zusatz';
-
-  @override
-  String get emailRecipientRuleRecipientCondition => 'Empfängerbedingung';
+  String get emailRecipientRuleAddressHint => 'E-Mail-Adresse oder Zusatz';
 
   @override
   String get emailRecipientRuleExampleTag => 'einkauf';
@@ -11402,7 +11396,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get emailRecipientRuleExampleAddress => 'alice+einkauf@axi.im';
 
   @override
-  String emailRecipientRuleSubaddressHelp(String example) {
-    return 'Füge deiner E-Mail-Adresse einen Zusatz hinzu, um eingehende E-Mails zu sortieren. Zum Beispiel $example.';
+  String emailRecipientRuleSubaddressHelp(String tag, String example) {
+    return 'Gib $tag oder +$tag ein, um nach $example zu filtern.';
   }
 }

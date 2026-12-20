@@ -4952,17 +4952,16 @@
   "historyCheckingEmail": "Checking email history",
   "historyImportingEmail": "Importing email",
   "emailSentAs": "Sent as",
-  "emailRecipientRuleSubaddress": "Subaddress",
   "emailRecipientRuleNoMailbox": "Connect an email account to create a rule.",
-  "emailRecipientRuleConditions": "Match the sender, the recipient, or both.",
+  "emailRecipientRuleConditions": "Fill in one or both fields. Each filled field must match at least one address.",
   "emailRecipientRuleRequired": "Required",
-  "emailRecipientRuleTag": "Tag",
-  "emailRecipientRuleRecipientCondition": "Recipient condition",
+  "emailRecipientRuleAddressHint": "Email address or tag",
   "emailRecipientRuleExampleTag": "shopping",
   "emailRecipientRuleExampleAddress": "alice+shopping@axi.im",
-  "emailRecipientRuleSubaddressHelp": "Add a tag to your email address to organize incoming mail. For example, {example}.",
+  "emailRecipientRuleSubaddressHelp": "Type {tag} or +{tag} to match {example}.",
   "@emailRecipientRuleSubaddressHelp": {
     "placeholders": {
+      "tag": {"type": "String"},
       "example": {"type": "String"}
     }
   }

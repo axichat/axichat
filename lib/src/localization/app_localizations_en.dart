@@ -11166,24 +11166,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emailSentAs => 'Sent as';
 
   @override
-  String get emailRecipientRuleSubaddress => 'Subaddress';
-
-  @override
   String get emailRecipientRuleNoMailbox =>
       'Connect an email account to create a rule.';
 
   @override
   String get emailRecipientRuleConditions =>
-      'Match the sender, the recipient, or both.';
+      'Fill in one or both fields. Each filled field must match at least one address.';
 
   @override
   String get emailRecipientRuleRequired => 'Required';
 
   @override
-  String get emailRecipientRuleTag => 'Tag';
-
-  @override
-  String get emailRecipientRuleRecipientCondition => 'Recipient condition';
+  String get emailRecipientRuleAddressHint => 'Email address or tag';
 
   @override
   String get emailRecipientRuleExampleTag => 'shopping';
@@ -11192,7 +11186,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emailRecipientRuleExampleAddress => 'alice+shopping@axi.im';
 
   @override
-  String emailRecipientRuleSubaddressHelp(String example) {
-    return 'Add a tag to your email address to organize incoming mail. For example, $example.';
+  String emailRecipientRuleSubaddressHelp(String tag, String example) {
+    return 'Type $tag or +$tag to match $example.';
   }
 }

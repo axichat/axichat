@@ -4581,13 +4581,11 @@
   "historyCheckingEmail": "Comprobando el historial de correo",
   "historyImportingEmail": "Importando correo",
   "emailSentAs": "Enviado como",
-  "emailRecipientRuleSubaddress": "Subdirección",
   "emailRecipientRuleNoMailbox": "Conecta una cuenta de correo para crear una regla.",
-  "emailRecipientRuleConditions": "Filtra por remitente, destinatario o ambos.",
+  "emailRecipientRuleConditions": "Rellena uno o ambos campos. Debe coincidir al menos una dirección de cada campo rellenado.",
   "emailRecipientRuleRequired": "Obligatorio",
-  "emailRecipientRuleTag": "Etiqueta",
-  "emailRecipientRuleRecipientCondition": "Condición de destinatario",
+  "emailRecipientRuleAddressHint": "Correo o etiqueta",
   "emailRecipientRuleExampleTag": "compras",
   "emailRecipientRuleExampleAddress": "alice+compras@axi.im",
-  "emailRecipientRuleSubaddressHelp": "Añade una etiqueta a tu dirección de correo para organizar los mensajes que recibes. Por ejemplo, {example}."
+  "emailRecipientRuleSubaddressHelp": "Escribe {tag} o +{tag} para filtrar por {example}."
 }

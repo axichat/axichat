@@ -4581,13 +4581,11 @@
   "historyCheckingEmail": "正在检查邮件历史",
   "historyImportingEmail": "正在导入邮件",
   "emailSentAs": "发件显示名称",
-  "emailRecipientRuleSubaddress": "子地址",
   "emailRecipientRuleNoMailbox": "请连接邮件账号以创建规则。",
-  "emailRecipientRuleConditions": "按发件人、收件人或两者同时匹配。",
+  "emailRecipientRuleConditions": "填写一个或两个字段。每个已填写的字段都必须至少匹配一个地址。",
   "emailRecipientRuleRequired": "必填",
-  "emailRecipientRuleTag": "标签",
-  "emailRecipientRuleRecipientCondition": "收件人条件",
+  "emailRecipientRuleAddressHint": "电子邮件地址或标签",
   "emailRecipientRuleExampleTag": "shopping",
   "emailRecipientRuleExampleAddress": "alice+shopping@axi.im",
-  "emailRecipientRuleSubaddressHelp": "在电子邮件地址中添加标签来整理收到的邮件。例如，{example}。"
+  "emailRecipientRuleSubaddressHelp": "输入 {tag} 或 +{tag} 即可匹配 {example}。"
 }

@@ -19108,12 +19108,6 @@ abstract class AppLocalizations {
   /// **'Sent as'**
   String get emailSentAs;
 
-  /// No description provided for @emailRecipientRuleSubaddress.
-  ///
-  /// In en, this message translates to:
-  /// **'Subaddress'**
-  String get emailRecipientRuleSubaddress;
-
   /// No description provided for @emailRecipientRuleNoMailbox.
   ///
   /// In en, this message translates to:
@@ -19123,7 +19117,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailRecipientRuleConditions.
   ///
   /// In en, this message translates to:
-  /// **'Match the sender, the recipient, or both.'**
+  /// **'Fill in one or both fields. Each filled field must match at least one address.'**
   String get emailRecipientRuleConditions;
 
   /// No description provided for @emailRecipientRuleRequired.
@@ -19132,17 +19126,11 @@ abstract class AppLocalizations {
   /// **'Required'**
   String get emailRecipientRuleRequired;
 
-  /// No description provided for @emailRecipientRuleTag.
+  /// No description provided for @emailRecipientRuleAddressHint.
   ///
   /// In en, this message translates to:
-  /// **'Tag'**
-  String get emailRecipientRuleTag;
-
-  /// No description provided for @emailRecipientRuleRecipientCondition.
-  ///
-  /// In en, this message translates to:
-  /// **'Recipient condition'**
-  String get emailRecipientRuleRecipientCondition;
+  /// **'Email address or tag'**
+  String get emailRecipientRuleAddressHint;
 
   /// No description provided for @emailRecipientRuleExampleTag.
   ///
@@ -19159,8 +19147,8 @@ abstract class AppLocalizations {
   /// No description provided for @emailRecipientRuleSubaddressHelp.
   ///
   /// In en, this message translates to:
-  /// **'Add a tag to your email address to organize incoming mail. For example, {example}.'**
-  String emailRecipientRuleSubaddressHelp(String example);
+  /// **'Type {tag} or +{tag} to match {example}.'**
+  String emailRecipientRuleSubaddressHelp(String tag, String example);
 }
 
 class _AppLocalizationsDelegate

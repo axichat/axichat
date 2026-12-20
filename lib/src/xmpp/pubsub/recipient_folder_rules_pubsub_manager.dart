@@ -6,8 +6,8 @@ import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
-import 'package:axichat/src/storage/database.dart' show RecipientFolderRule;
-import 'package:axichat/src/storage/models.dart' show SystemMessageCollection;
+import 'package:axichat/src/storage/models.dart'
+    show RecipientFolderRule, RecipientRuleConditions, SystemMessageCollection;
 import 'package:axichat/src/xmpp/pubsub/message_collections_pubsub_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
@@ -55,7 +55,8 @@ final class RecipientFolderRulesSnapshot {
         (version != '1' &&
             version != '2' &&
             version != '3' &&
-            version != '4') ||
+            version != '4' &&
+            version != '5') ||
         (itemId != null && itemId != RecipientFolderRulesSnapshot.itemId) ||
         !isWithinUtf8ByteLimit(node.toXml(), maxBytes: maxMessageHtmlBytes)) {
       return reject('invalid-envelope');
@@ -67,17 +68,18 @@ final class RecipientFolderRulesSnapshot {
     final rules = <String, RecipientFolderRule>{};
     final collections = <String, MessageCollectionRecordSyncPayload>{};
     for (final child in node.children) {
-      if (child.tag == 'recipient-rule' ||
-          (version != '1' && child.tag == 'from-rule')) {
-        final rule = _readRule(
-          child,
-          allowCombined: version == '3' || version == '4',
-        );
+      if (version == '5'
+          ? child.tag == 'rule'
+          : child.tag == 'recipient-rule' ||
+                (version != '1' && child.tag == 'from-rule')) {
+        final rule = _readRule(child, version: version);
         if (rule == null || rules.containsKey(rule.ruleId)) {
           return reject('invalid-or-duplicate-rule');
         }
         rules[rule.ruleId] = rule;
-      } else if (version != '4' && child.tag == 'collection') {
+      } else if (version != '4' &&
+          version != '5' &&
+          child.tag == 'collection') {
         final collection = MessageCollectionRecordSyncPayload.fromXml(child);
         if (collection == null ||
             collections.containsKey(collection.collectionId)) {
@@ -93,6 +95,7 @@ final class RecipientFolderRulesSnapshot {
         .where((id) => !SystemMessageCollection.isSystemId(id))
         .toSet();
     if (version != '4' &&
+        version != '5' &&
         (requiredCollections.length != collections.length ||
             !requiredCollections.every(collections.containsKey))) {
       return reject('inconsistent-rule-collections');
@@ -106,7 +109,7 @@ final class RecipientFolderRulesSnapshot {
 
   static RecipientFolderRule? _readRule(
     mox.XMLNode node, {
-    required bool allowCombined,
+    required String version,
   }) {
     final namespace = node.attributes['xmlns'];
     if (namespace != null &&
@@ -118,11 +121,45 @@ final class RecipientFolderRulesSnapshot {
     final account = validatedEmailAddress(
       node.attributes['account']?.toString(),
     )?.toLowerCase();
-    final address = validatedEmailAddress(
-      node.attributes['address']?.toString(),
-    )?.toLowerCase();
-    final rawRecipient = node.attributes['recipient_address']?.toString();
-    final recipient = validatedEmailAddress(rawRecipient)?.toLowerCase();
+    final senders = <String>[];
+    final recipients = <String>[];
+    if (version == '5') {
+      if (node.attributes.containsKey('address') ||
+          node.attributes.containsKey('recipient_address')) {
+        return null;
+      }
+      for (final field in node.children) {
+        final xmlns = field.attributes['xmlns'];
+        if (xmlns != null && xmlns != RecipientFolderRulesPubSubManager.node) {
+          return null;
+        }
+        final address = field.attributes['address']?.toString();
+        if (address == null || field.children.isNotEmpty) return null;
+        switch (field.tag) {
+          case 'from':
+            senders.add(address);
+          case 'recipient':
+            recipients.add(address);
+          default:
+            return null;
+        }
+      }
+    } else {
+      final address = node.attributes['address']?.toString();
+      if (address == null || node.children.isNotEmpty) return null;
+      (node.tag == 'from-rule' ? senders : recipients).add(address);
+      final recipient = node.attributes['recipient_address']?.toString();
+      if (recipient != null) {
+        if (node.tag != 'from-rule' || (version != '3' && version != '4')) {
+          return null;
+        }
+        recipients.add(recipient);
+      }
+    }
+    final conditions = RecipientRuleConditions.parse(
+      senders: senders,
+      recipients: recipients,
+    );
     final collection = node.attributes['collection_id']?.toString();
     final updated = int.tryParse(
       node.attributes['updated_at_us']?.toString() ?? '',
@@ -135,10 +172,7 @@ final class RecipientFolderRulesSnapshot {
         !isValidRuleId(updateId) ||
         account == null ||
         !account.isValidEmailAddress ||
-        address == null ||
-        !address.isValidEmailAddress ||
-        (rawRecipient != null &&
-            (!allowCombined || node.tag != 'from-rule' || recipient == null)) ||
+        conditions == null ||
         collection == null ||
         collection.trim().isEmpty ||
         updated == null ||
@@ -152,11 +186,9 @@ final class RecipientFolderRulesSnapshot {
       ruleId: ruleId,
       updateId: updateId,
       accountJid: account,
-      address: address,
+      conditions: conditions,
       collectionId: collection,
       updatedAtUs: updated,
-      matchFrom: node.tag == 'from-rule',
-      recipientAddress: recipient,
       enabled: enabled == '1',
       deleted: deleted == '1',
     );
@@ -165,23 +197,27 @@ final class RecipientFolderRulesSnapshot {
   mox.XMLNode toXml() => mox.XMLNode.xmlns(
     tag: 'recipient-rules',
     xmlns: RecipientFolderRulesPubSubManager.node,
-    attributes: {'version': '4', 'principal': principalJid},
+    attributes: {'version': '5', 'principal': principalJid},
     children: [
       for (final rule in rules)
         mox.XMLNode.xmlns(
-          tag: rule.matchFrom ? 'from-rule' : 'recipient-rule',
+          tag: 'rule',
           xmlns: RecipientFolderRulesPubSubManager.node,
           attributes: {
             'rule_id': rule.ruleId,
             'update_id': rule.updateId,
             'account': rule.accountJid,
-            'address': rule.address,
-            'recipient_address': ?rule.recipientAddress,
             'collection_id': rule.collectionId,
             'updated_at_us': rule.updatedAtUs.toString(),
             'enabled': rule.enabled ? '1' : '0',
             'deleted': rule.deleted ? '1' : '0',
           },
+          children: [
+            for (final address in rule.conditions.senders)
+              mox.XMLNode(tag: 'from', attributes: {'address': address}),
+            for (final address in rule.conditions.recipients)
+              mox.XMLNode(tag: 'recipient', attributes: {'address': address}),
+          ],
         ),
     ],
   );

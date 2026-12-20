@@ -4581,13 +4581,11 @@
   "historyCheckingEmail": "正在檢查電郵歷史",
   "historyImportingEmail": "正在匯入電郵",
   "emailSentAs": "寄件顯示名稱",
-  "emailRecipientRuleSubaddress": "子地址",
   "emailRecipientRuleNoMailbox": "請連接電郵帳戶以建立規則。",
-  "emailRecipientRuleConditions": "按寄件人、收件人或兩者同時配對。",
+  "emailRecipientRuleConditions": "填寫一個或兩個欄位。每個已填寫的欄位都必須至少符合一個地址。",
   "emailRecipientRuleRequired": "必填",
-  "emailRecipientRuleTag": "標籤",
-  "emailRecipientRuleRecipientCondition": "收件人條件",
+  "emailRecipientRuleAddressHint": "電郵地址或標籤",
   "emailRecipientRuleExampleTag": "shopping",
   "emailRecipientRuleExampleAddress": "alice+shopping@axi.im",
-  "emailRecipientRuleSubaddressHelp": "在電郵地址中加入標籤來整理收到的電郵。例如，{example}。"
+  "emailRecipientRuleSubaddressHelp": "輸入 {tag} 或 +{tag} 即可配對 {example}。"
 }
