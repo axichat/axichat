@@ -41,7 +41,6 @@ class AxiInput extends StatefulWidget {
     this.style,
     this.strutStyle,
     this.textAlign = TextAlign.start,
-    this.textDirection,
     this.readOnly = false,
     this.canRequestFocus = true,
     this.retainInputConnectionOnReadOnly = false,
@@ -67,7 +66,6 @@ class AxiInput extends StatefulWidget {
     this.cursorWidth = 2.0,
     this.cursorHeight,
     this.cursorRadius,
-    this.cursorOpacityAnimates,
     this.cursorColor,
     this.selectionHeightStyle = ui.BoxHeightStyle.tight,
     this.selectionWidthStyle = ui.BoxWidthStyle.tight,
@@ -148,8 +146,6 @@ class AxiInput extends StatefulWidget {
 
   final TextAlign textAlign;
 
-  final TextDirection? textDirection;
-
   final bool readOnly;
   final bool canRequestFocus;
 
@@ -198,8 +194,6 @@ class AxiInput extends StatefulWidget {
   final double? cursorHeight;
 
   final Radius? cursorRadius;
-
-  final bool? cursorOpacityAnimates;
 
   final Color? cursorColor;
 
@@ -460,19 +454,12 @@ class AxiInputState extends State<AxiInput>
       });
     }
 
-    switch (Theme.of(context).platform) {
-      case TargetPlatform.iOS:
-      case TargetPlatform.macOS:
-      case TargetPlatform.linux:
-      case TargetPlatform.windows:
-      case TargetPlatform.fuchsia:
-      case TargetPlatform.android:
-        if (cause == SelectionChangedCause.longPress) {
-          _editableText?.bringIntoView(selection.extent);
-        }
+    final platform = Theme.of(context).platform;
+    if (cause == SelectionChangedCause.longPress) {
+      _editableText?.bringIntoView(selection.extent);
     }
 
-    switch (Theme.of(context).platform) {
+    switch (platform) {
       case TargetPlatform.iOS:
       case TargetPlatform.fuchsia:
       case TargetPlatform.android:
@@ -656,7 +643,8 @@ class AxiInputState extends State<AxiInput>
     final effectiveGap =
         widget.gap ?? theme.inputTheme.gap ?? context.spacing.s;
 
-    final defaultSelectionControls = switch (Theme.of(context).platform) {
+    final platform = Theme.of(context).platform;
+    final defaultSelectionControls = switch (platform) {
       TargetPlatform.iOS => cupertinoTextSelectionHandleControls,
       TargetPlatform.macOS => cupertinoDesktopTextSelectionHandleControls,
       TargetPlatform.android ||
@@ -677,7 +665,7 @@ class AxiInputState extends State<AxiInput>
     final effectiveMaxLengthEnforcement =
         widget.maxLengthEnforcement ??
         LengthLimitingTextInputFormatter.getDefaultMaxLengthEnforcement(
-          Theme.of(context).platform,
+          platform,
         );
 
     final effectiveInputFormatters = <TextInputFormatter>[

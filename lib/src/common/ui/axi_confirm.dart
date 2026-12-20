@@ -60,15 +60,13 @@ Future<bool?> confirm(
     onRouteCreated: onRouteCreated,
     builder: (dialogContext) {
       final pop = Navigator.of(dialogContext).pop;
-      final Widget confirmButton = destructiveConfirm
-          ? AxiButton.destructive(
-              onPressed: () => pop(true),
-              child: Text(confirmLabel),
-            )
-          : AxiButton.primary(
-              onPressed: () => pop(true),
-              child: Text(confirmLabel),
-            );
+      final confirmButton = AxiButton(
+        variant: destructiveConfirm
+            ? AxiButtonVariant.destructive
+            : AxiButtonVariant.primary,
+        onPressed: () => pop(true),
+        child: Text(confirmLabel),
+      );
       return AxiDialog(
         mobileActionDirection: destructiveConfirm ? null : VerticalDirection.up,
         constraints: BoxConstraints(
@@ -300,14 +298,16 @@ class EmailSendReviewContent extends StatelessWidget {
   final List<String> attachmentNames;
   final ValueChanged<bool>? onDontShowAgainChanged;
 
+  static String _previewLines(List<String> values) => values
+      .map((value) => value.trim())
+      .where((value) => value.isNotEmpty)
+      .join('\n');
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final maxPreviewHeight = context.sizing.emailSendPreviewMaxHeight;
-    final attachmentsText = attachmentNames
-        .map((name) => name.trim())
-        .where((name) => name.isNotEmpty)
-        .join('\n');
+    final attachmentsText = _previewLines(attachmentNames);
     return Column(
       mainAxisSize: .min,
       crossAxisAlignment: .stretch,
@@ -315,10 +315,7 @@ class EmailSendReviewContent extends StatelessWidget {
       children: [
         _EmailSendPreview(
           label: l10n.emailSendConfirmRecipientsLabel,
-          value: recipients
-              .map((recipient) => recipient.trim())
-              .where((recipient) => recipient.isNotEmpty)
-              .join('\n'),
+          value: _previewLines(recipients),
           maxHeight: maxPreviewHeight,
         ),
         _EmailSendPreview(

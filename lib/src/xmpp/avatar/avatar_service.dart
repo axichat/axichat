@@ -481,7 +481,6 @@ mixin AvatarService on XmppBase, BaseStreamService {
   static const int _maxAvatarBytes = 512 * 1024;
   static const int _maxAvatarBase64Length = ((_maxAvatarBytes + 2) ~/ 3) * 4;
   static const int _avatarBytesCacheLimit = 64;
-  static const int _safeAvatarBytesCacheLimit = _avatarBytesCacheLimit;
   static const int _conversationAvatarChatStart = 0;
   static const int _conversationAvatarChatEnd = 0;
   static const int _avatarCacheScopeSegmentLength = 32;
@@ -741,27 +740,24 @@ mixin AvatarService on XmppBase, BaseStreamService {
         p.equals(leftPath, rightPath);
   }
 
-  Uint8List? cachedAvatarBytes(String path) {
-    final normalizedPath = path.trim();
-    if (normalizedPath.isEmpty ||
-        !_avatarStorageValueIsInActiveScope(normalizedPath)) {
-      return null;
-    }
-    final bytes = _avatarBytesCache.remove(normalizedPath);
-    if (bytes == null) return null;
-    _avatarBytesCache[normalizedPath] = bytes;
-    return bytes;
-  }
+  Uint8List? cachedAvatarBytes(String path) =>
+      _readAvatarBytes(_avatarBytesCache, path);
 
-  Uint8List? cachedSafeAvatarBytes(String path) {
+  Uint8List? cachedSafeAvatarBytes(String path) =>
+      _readAvatarBytes(_safeAvatarBytesCache, path);
+
+  Uint8List? _readAvatarBytes(
+    LinkedHashMap<String, Uint8List> cache,
+    String path,
+  ) {
     final normalizedPath = path.trim();
     if (normalizedPath.isEmpty ||
         !_avatarStorageValueIsInActiveScope(normalizedPath)) {
       return null;
     }
-    final bytes = _safeAvatarBytesCache.remove(normalizedPath);
+    final bytes = cache.remove(normalizedPath);
     if (bytes == null) return null;
-    _safeAvatarBytesCache[normalizedPath] = bytes;
+    cache[normalizedPath] = bytes;
     return bytes;
   }
 
@@ -812,41 +808,34 @@ mixin AvatarService on XmppBase, BaseStreamService {
     return safeBytes;
   }
 
-  void _cacheAvatarBytes(String path, Uint8List bytes) {
-    if (bytes.isEmpty) return;
-    final normalizedPath = path.trim();
-    if (normalizedPath.isEmpty ||
-        !_avatarStorageValueIsInActiveScope(normalizedPath)) {
-      return;
-    }
-    _avatarBytesCache.remove(normalizedPath);
-    _avatarBytesCache[normalizedPath] = bytes;
-    while (_avatarBytesCache.length > _avatarBytesCacheLimit) {
-      _avatarBytesCache.remove(_avatarBytesCache.keys.first);
-    }
-  }
+  void _cacheAvatarBytes(String path, Uint8List bytes) =>
+      _storeAvatarBytes(_avatarBytesCache, path, bytes);
 
-  void _cacheSafeAvatarBytes(String path, Uint8List bytes) {
+  void _cacheSafeAvatarBytes(String path, Uint8List bytes) =>
+      _storeAvatarBytes(_safeAvatarBytesCache, path, bytes);
+
+  void _storeAvatarBytes(
+    LinkedHashMap<String, Uint8List> cache,
+    String path,
+    Uint8List bytes,
+  ) {
     if (bytes.isEmpty) return;
     final normalizedPath = path.trim();
     if (normalizedPath.isEmpty ||
         !_avatarStorageValueIsInActiveScope(normalizedPath)) {
       return;
     }
-    _safeAvatarBytesCache.remove(normalizedPath);
-    _safeAvatarBytesCache[normalizedPath] = bytes;
-    while (_safeAvatarBytesCache.length > _safeAvatarBytesCacheLimit) {
-      _safeAvatarBytesCache.remove(_safeAvatarBytesCache.keys.first);
+    cache.remove(normalizedPath);
+    cache[normalizedPath] = bytes;
+    while (cache.length > _avatarBytesCacheLimit) {
+      cache.remove(cache.keys.first);
     }
   }
 
   void _evictCachedAvatarBytes(String path) {
-    _avatarBytesCache.remove(path.trim());
-    _evictCachedSafeAvatarBytes(path);
-  }
-
-  void _evictCachedSafeAvatarBytes(String path) {
-    _safeAvatarBytesCache.remove(path.trim());
+    final normalizedPath = path.trim();
+    _avatarBytesCache.remove(normalizedPath);
+    _safeAvatarBytesCache.remove(normalizedPath);
   }
 
   @override

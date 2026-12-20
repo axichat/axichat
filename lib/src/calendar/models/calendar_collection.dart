@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hive_ce/hive.dart';
-
-import 'calendar_ics_raw.dart';
 
 part 'calendar_collection.freezed.dart';
 part 'calendar_collection.g.dart';

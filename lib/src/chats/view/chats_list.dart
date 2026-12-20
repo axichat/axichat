@@ -917,7 +917,6 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView>
       );
       return;
     }
-    final currentJids = _displayedItems.map((chat) => chat.chatId).toSet();
     final newJids = newItems.map((chat) => chat.chatId).toSet();
     var retainedCount = 0;
     for (final chat in _displayedItems) {
@@ -926,10 +925,7 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView>
       }
     }
     final removedCount = _displayedItems.length - retainedCount;
-    final insertedCount = newItems
-        .where((chat) => !currentJids.contains(chat.chatId))
-        .length;
-    final stableRetainedChatIds = _stableRetainedChatIds(newItems);
+    final (insertedCount, stableRetainedChatIds) = _compareChatOrder(newItems);
     final movedCount = retainedCount - stableRetainedChatIds.length;
     if (removedCount + insertedCount + movedCount >
         largeAnimatedDeltaItemCount) {
@@ -998,7 +994,7 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView>
     }
   }
 
-  Set<String> _stableRetainedChatIds(List<Chat> newItems) {
+  (int, Set<String>) _compareChatOrder(List<Chat> newItems) {
     final oldIndexByChatId = <String, int>{};
     for (var index = 0; index < _displayedItems.length; index++) {
       oldIndexByChatId[_displayedItems[index].chatId] = index;
@@ -1016,7 +1012,10 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView>
     final stablePositions = _longestIncreasingSubsequencePositions(
       retainedOldIndexes,
     );
-    return {for (final position in stablePositions) retainedChatIds[position]};
+    return (
+      newItems.length - retainedChatIds.length,
+      {for (final position in stablePositions) retainedChatIds[position]},
+    );
   }
 
   List<int> _longestIncreasingSubsequencePositions(List<int> values) {

@@ -4759,6 +4759,37 @@ class _ChatState extends State<_ChatSession> {
     final navigator = Navigator.of(context, rootNavigator: true);
     final sizing = context.sizing;
     final shadThemeData = ShadTheme.of(context);
+
+    Future<void> exitRoom(
+      BuildContext context,
+      ChatEvent Function({
+        required String chatId,
+        required Completer<void> completer,
+      })
+      request,
+    ) async {
+      if (!mounted || !context.mounted) {
+        throw XmppMessageException();
+      }
+      final drawerLocate = context.read;
+      final chat = drawerLocate<ChatBloc>().state.chat;
+      if (chat == null || chat.chatId != chatId) {
+        throw XmppMessageException();
+      }
+      final completer = Completer<void>();
+      drawerLocate<ChatBloc>().add(
+        request(chatId: chat.chatId, completer: completer),
+      );
+      await completer.future;
+      if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      navigator.pop();
+      if (mounted && locate<ChatsCubit>().state.openJid == chat.chatId) {
+        await locate<ChatsCubit>().closeChatAfterRoomExit();
+      }
+    }
+
     await showGeneralDialog(
       context: context,
       useRootNavigator: true,
@@ -4915,70 +4946,14 @@ class _ChatState extends State<_ChatSession> {
                                   );
                                   return completer.future;
                                 },
-                                onLeaveRoom: () async {
-                                  if (!mounted || !context.mounted) {
-                                    throw XmppMessageException();
-                                  }
-                                  final drawerLocate = context.read;
-                                  final chatState =
-                                      drawerLocate<ChatBloc>().state;
-                                  final chat = chatState.chat;
-                                  if (chat == null || chat.chatId != chatId) {
-                                    throw XmppMessageException();
-                                  }
-                                  final completer = Completer<void>();
-                                  drawerLocate<ChatBloc>().add(
-                                    ChatLeaveRoomRequested(
-                                      chatId: chat.chatId,
-                                      completer: completer,
-                                    ),
-                                  );
-                                  await completer.future;
-                                  if (!context.mounted ||
-                                      ModalRoute.of(context)?.isCurrent !=
-                                          true) {
-                                    return;
-                                  }
-                                  navigator.pop();
-                                  if (mounted &&
-                                      locate<ChatsCubit>().state.openJid ==
-                                          chat.chatId) {
-                                    await locate<ChatsCubit>()
-                                        .closeChatAfterRoomExit();
-                                  }
-                                },
-                                onDestroyRoom: () async {
-                                  if (!mounted || !context.mounted) {
-                                    throw XmppMessageException();
-                                  }
-                                  final drawerLocate = context.read;
-                                  final chatState =
-                                      drawerLocate<ChatBloc>().state;
-                                  final chat = chatState.chat;
-                                  if (chat == null || chat.chatId != chatId) {
-                                    throw XmppMessageException();
-                                  }
-                                  final completer = Completer<void>();
-                                  drawerLocate<ChatBloc>().add(
-                                    ChatDestroyRoomRequested(
-                                      chatId: chat.chatId,
-                                      completer: completer,
-                                    ),
-                                  );
-                                  await completer.future;
-                                  if (!context.mounted ||
-                                      ModalRoute.of(context)?.isCurrent !=
-                                          true) {
-                                    return;
-                                  }
-                                  navigator.pop();
-                                  if (mounted &&
-                                      locate<ChatsCubit>().state.openJid ==
-                                          chat.chatId) {
-                                    await locate<ChatsCubit>()
-                                        .closeChatAfterRoomExit();
-                                  }
-                                },
+                                onLeaveRoom: () => exitRoom(
+                                  context,
+                                  ChatLeaveRoomRequested.new,
+                                ),
+                                onDestroyRoom: () => exitRoom(
+                                  context,
+                                  ChatDestroyRoomRequested.new,
+                                ),
                                 onClose: navigator.pop,
                               ),
                             ),

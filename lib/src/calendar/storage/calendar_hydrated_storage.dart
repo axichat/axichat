@@ -3,14 +3,12 @@
 
 import 'dart:async';
 
-import 'package:hydrated_bloc/hydrated_bloc.dart';
-import 'package:hive_ce/hive.dart';
-import 'package:logging/logging.dart';
-
-import 'package:axichat/src/storage/hive_extensions.dart';
 import 'package:axichat/src/calendar/models/calendar_exceptions.dart';
-
-import 'calendar_hive_adapters.dart';
+import 'package:axichat/src/calendar/storage/calendar_hive_adapters.dart';
+import 'package:axichat/src/storage/hive_extensions.dart';
+import 'package:hive_ce/hive.dart';
+import 'package:hydrated_bloc/hydrated_bloc.dart';
+import 'package:logging/logging.dart';
 
 class CalendarHydratedStorage implements Storage {
   CalendarHydratedStorage._(this._box, this._prefix);

@@ -2,67 +2,24 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the assets/licenses/flutter_bsd.txt file.
 
-// ignore_for_file: implementation_imports, deprecated_member_use, deprecated_member_use_from_same_package
-
-library;
-
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui hide TextStyle;
 
-import 'package:characters/characters.dart'
-    show CharacterRange, StringCharacters;
+import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
+import 'package:axichat/src/common/ui/axi_motion.dart';
+import 'package:axichat/src/common/ui/axi_spell_check.dart';
+import 'package:axichat/src/common/ui/typing_text_input.dart';
+import 'package:axichat/src/common/util/web_browser.dart'
+    if (dart.library.js_interop) 'package:axichat/src/common/util/web_browser_web.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart'
-    show ContentInsertionConfiguration, TextEditingController;
-import 'package:axichat/src/common/util/web_browser.dart'
-    if (dart.library.js_interop) 'package:axichat/src/common/util/web_browser_web.dart';
-import 'package:flutter/src/widgets/actions.dart';
-import 'package:flutter/src/widgets/app_lifecycle_listener.dart';
-import 'package:flutter/src/widgets/autofill.dart';
-import 'package:flutter/src/widgets/automatic_keep_alive.dart';
-import 'package:flutter/src/widgets/basic.dart';
-import 'package:flutter/src/widgets/binding.dart';
-import 'package:flutter/src/widgets/constants.dart';
-import 'package:flutter/src/widgets/context_menu_button_item.dart';
-import 'package:flutter/src/widgets/debug.dart';
-import 'package:flutter/src/widgets/default_selection_style.dart';
-import 'package:flutter/src/widgets/default_text_editing_shortcuts.dart';
-import 'package:flutter/src/widgets/focus_manager.dart';
-import 'package:flutter/src/widgets/focus_scope.dart';
-import 'package:flutter/src/widgets/focus_traversal.dart';
-import 'package:flutter/src/widgets/framework.dart';
-import 'package:flutter/src/widgets/localizations.dart';
-import 'package:flutter/src/widgets/magnifier.dart';
-import 'package:flutter/src/widgets/media_query.dart';
-import 'package:flutter/src/widgets/notification_listener.dart';
-import 'package:flutter/src/widgets/scroll_configuration.dart';
-import 'package:flutter/src/widgets/scroll_controller.dart';
-import 'package:flutter/src/widgets/scroll_notification.dart';
-import 'package:flutter/src/widgets/scroll_notification_observer.dart';
-import 'package:flutter/src/widgets/scroll_physics.dart';
-import 'package:flutter/src/widgets/scrollable.dart';
-import 'package:flutter/src/widgets/scrollable_helpers.dart';
-import 'package:flutter/src/widgets/shortcuts.dart';
-import 'package:flutter/src/widgets/size_changed_layout_notifier.dart';
-import 'package:flutter/src/widgets/tap_region.dart';
-import 'package:flutter/src/widgets/text.dart';
-import 'package:flutter/src/widgets/text_editing_intents.dart';
-import 'package:flutter/src/widgets/text_selection.dart';
-import 'package:flutter/src/widgets/text_selection_toolbar_anchors.dart';
-import 'package:flutter/src/widgets/ticker_provider.dart';
-import 'package:flutter/src/widgets/undo_history.dart';
-import 'package:flutter/src/widgets/view.dart';
-import 'package:flutter/src/widgets/widget_span.dart';
-
-import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
-import 'package:axichat/src/common/ui/axi_motion.dart';
-import 'package:axichat/src/common/ui/axi_spell_check.dart';
-import 'package:axichat/src/common/ui/typing_text_input.dart';
+    hide SpellCheckConfiguration, buildTextSpanWithSpellCheckSuggestions;
+import 'package:material_ui/material_ui.dart' show kMinInteractiveDimension;
 
 export 'package:flutter/services.dart'
     show
@@ -220,54 +177,6 @@ class _RenderCompositionCallback extends RenderProxyBox {
   }
 }
 
-/// A controller for an editable text field.
-///
-/// Whenever the user modifies a text field with an associated
-/// [TextEditingController], the text field updates [value] and the controller
-/// notifies its listeners. Listeners can then read the [text] and [selection]
-/// properties to learn what the user has typed or how the selection has been
-/// updated.
-///
-/// Similarly, if you modify the [text] or [selection] properties, the text
-/// field will be notified and will update itself appropriately.
-///
-/// A [TextEditingController] can also be used to provide an initial value for a
-/// text field. If you build a text field with a controller that already has
-/// [text], the text field will use that text as its initial value.
-///
-/// The [value] (as well as [text] and [selection]) of this controller can be
-/// updated from within a listener added to this controller. Be aware of
-/// infinite loops since the listener will also be notified of the changes made
-/// from within itself. Modifying the composing region from within a listener
-/// can also have a bad interaction with some input methods. Gboard, for
-/// example, will try to restore the composing region of the text if it was
-/// modified programmatically, creating an infinite loop of communications
-/// between the framework and the input method. Consider using
-/// [TextInputFormatter]s instead for as-you-type text modification.
-///
-/// If both the [text] and [selection] properties need to be changed, set the
-/// controller's [value] instead. Setting [text] will clear the selection
-/// and composing range.
-///
-/// Remember to [dispose] of the [TextEditingController] when it is no longer
-/// needed. This will ensure we discard any resources used by the object.
-///
-/// {@tool dartpad}
-/// This example creates a [TextField] with a [TextEditingController] whose
-/// change listener forces the entered text to be lower case and keeps the
-/// cursor at the end of the input.
-///
-/// ** See code in examples/api/lib/widgets/editable_text/text_editing_controller.0.dart **
-/// {@end-tool}
-///
-/// See also:
-///
-///  * [TextField], which is a Material Design text field that can be controlled
-///    with a [TextEditingController].
-///  * [EditableText], which is a raw region of editable text that can be
-///    controlled with a [TextEditingController].
-///  * Learn how to use a [TextEditingController] in one of our [cookbook recipes](https://docs.flutter.dev/cookbook/forms/text-field-changes#2-use-a-texteditingcontroller).
-/// Toolbar configuration for [EditableText].
 // A time-value pair that represents a key frame in an animation.
 class _KeyFrame {
   const _KeyFrame(this.time, this.value);
@@ -3152,7 +3061,7 @@ class EditableTextState extends State<EditableText>
     }
 
     // Restart or stop the blinking cursor when TickerMode changes.
-    final newTickerEnabled = TickerMode.of(context);
+    final newTickerEnabled = TickerMode.valuesOf(context).enabled;
     if (_tickersEnabled != newTickerEnabled) {
       _tickersEnabled = newTickerEnabled;
       if (_showBlinkingCursor) {
@@ -3308,13 +3217,7 @@ class EditableTextState extends State<EditableText>
           ? widget.style.merge(const TextStyle(fontWeight: FontWeight.bold))
           : widget.style;
       if (_hasInputConnection) {
-        _textInputConnection!.setStyle(
-          fontFamily: _style.fontFamily,
-          fontSize: _style.fontSize,
-          fontWeight: _style.fontWeight,
-          textDirection: _textDirection,
-          textAlign: widget.textAlign,
-        );
+        _textInputConnection!.updateStyle(_inputStyle);
       }
     }
 
@@ -3323,6 +3226,7 @@ class EditableTextState extends State<EditableText>
     }
     final canPaste = widget.selectionControls is TextSelectionHandleControls
         ? pasteEnabled
+        // ignore: deprecated_member_use
         : widget.selectionControls?.canPaste(this) ?? false;
     if (widget.selectionEnabled && pasteEnabled && canPaste) {
       clipboardStatus.update();
@@ -3924,6 +3828,14 @@ class EditableTextState extends State<EditableText>
       .autofillConfiguration
       .enabled;
 
+  TextInputStyle get _inputStyle => TextInputStyle(
+    fontFamily: _style.fontFamily,
+    fontSize: _style.fontSize,
+    fontWeight: _style.fontWeight,
+    textDirection: _textDirection,
+    textAlign: widget.textAlign,
+  );
+
   // Must be called after layout.
   // See https://github.com/flutter/flutter/issues/126312
   void _openInputConnection() {
@@ -3953,13 +3865,7 @@ class EditableTextState extends State<EditableText>
       _updateSizeAndTransform();
       _schedulePeriodicPostFrameCallbacks();
       _textInputConnection!
-        ..setStyle(
-          fontFamily: _style.fontFamily,
-          fontSize: _style.fontSize,
-          fontWeight: _style.fontWeight,
-          textDirection: _textDirection,
-          textAlign: widget.textAlign,
-        )
+        ..updateStyle(_inputStyle)
         ..setEditingState(localValue)
         ..show();
       if (_needsAutofill) {
@@ -4025,13 +3931,7 @@ class EditableTextState extends State<EditableText>
 
     newConnection
       ..show()
-      ..setStyle(
-        fontFamily: _style.fontFamily,
-        fontSize: _style.fontSize,
-        fontWeight: _style.fontWeight,
-        textDirection: _textDirection,
-        textAlign: widget.textAlign,
-      )
+      ..updateStyle(_inputStyle)
       ..setEditingState(_value);
     _lastKnownRemoteTextEditingValue = _value;
   }
@@ -6298,8 +6198,10 @@ class EditableTextState extends State<EditableText>
             (widget.selectionControls is TextSelectionHandleControls
                 ? copyEnabled
                 : copyEnabled &&
+                      // ignore: deprecated_member_use
                       (widget.selectionControls?.canCopy(this) ?? false))
         ? () {
+            // ignore: deprecated_member_use
             controls?.handleCopy(this);
             copySelection(SelectionChangedCause.toolbar);
           }
@@ -6312,8 +6214,10 @@ class EditableTextState extends State<EditableText>
             (widget.selectionControls is TextSelectionHandleControls
                 ? cutEnabled
                 : cutEnabled &&
+                      // ignore: deprecated_member_use
                       (widget.selectionControls?.canCut(this) ?? false))
         ? () {
+            // ignore: deprecated_member_use
             controls?.handleCut(this);
             cutSelection(SelectionChangedCause.toolbar);
           }
@@ -6326,9 +6230,11 @@ class EditableTextState extends State<EditableText>
             (widget.selectionControls is TextSelectionHandleControls
                 ? pasteEnabled
                 : pasteEnabled &&
+                      // ignore: deprecated_member_use
                       (widget.selectionControls?.canPaste(this) ?? false)) &&
             (clipboardStatus.value == ClipboardStatus.pasteable)
         ? () {
+            // ignore: deprecated_member_use
             controls?.handlePaste(this);
             pasteText(SelectionChangedCause.toolbar);
           }

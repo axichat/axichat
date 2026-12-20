@@ -841,9 +841,8 @@ class _TransportStatusChips extends StatelessWidget {
             kDemoSelfJid;
     return BlocBuilder<ConnectivityCubit, ConnectivityState>(
       builder: (_, connectivityState) {
-        final connectionState = _xmppStateForHome(
-          connectivityState,
-          demoOffline: demoOffline,
+        final connectionState = connectivityState.xmppStateForDisplay(
+          showDemoStatus: demoOffline,
         );
         final sessionEmailState = demoOffline
             ? const EmailSyncState.ready()
@@ -1094,19 +1093,6 @@ Future<void> _refreshHomeList(BuildContext context, HomeTab tab) async {
     if (tab != HomeTab.contacts) message = context.l10n.chatsRefreshFailed;
   }
   if (message != null) FeedbackToast.showError(context, message);
-}
-
-ConnectionState _xmppStateForHome(
-  ConnectivityState state, {
-  required bool demoOffline,
-}) {
-  if (demoOffline) return ConnectionState.connected;
-  return switch (state) {
-    ConnectivityConnected() => ConnectionState.connected,
-    ConnectivityConnecting() => ConnectionState.connecting,
-    ConnectivityError() => ConnectionState.error,
-    ConnectivityNotConnected() => ConnectionState.notConnected,
-  };
 }
 
 String _rosterFailureToastMessage(

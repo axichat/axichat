@@ -41,33 +41,10 @@ mixin ReminderSyncService on XmppBase, BaseStreamService
   @override
   Stream<Map<ReminderTarget, ReminderRule>> watchReminderRules() {
     final account = _reminderAccount();
-    final key = _reminderRulesKey(account);
-    return createSingleStateStoreStream(
-      watchFunction: (store) async =>
-          Stream<Map<ReminderTarget, ReminderRule>>.multi((listener) {
-            if (myJid != account) {
-              listener.close();
-              return;
-            }
-            final changes = store.watch<Object?>(key: key);
-            if (changes == null) {
-              listener.addError(XmppAbortedException());
-              listener.close();
-              return;
-            }
-            final subscription = changes
-                .map(_readReminderRules)
-                .listen(
-                  listener.add,
-                  onError: listener.addError,
-                  onDone: listener.close,
-                );
-            listener
-              ..onCancel = subscription.cancel
-              ..onPause = subscription.pause
-              ..onResume = subscription.resume
-              ..add(_readReminderRules(store.read(key: key)));
-          }),
+    return _watchAccountState(
+      account: account,
+      key: _reminderRulesKey(account),
+      decode: _readReminderRules,
     );
   }
 

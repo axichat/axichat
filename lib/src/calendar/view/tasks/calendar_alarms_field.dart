@@ -800,15 +800,16 @@ class _AlarmSelectRow<T> extends StatelessWidget {
     required this.label,
     required this.value,
     required this.options,
-    required this.labelFor,
-    required this.onChanged,
-  });
+    required String Function(T value) labelFor,
+    required ValueChanged<T> onChanged,
+  }) : _labelFor = labelFor,
+       _onChanged = onChanged;
 
   final String label;
   final T value;
   final List<T> options;
-  final String Function(T value) labelFor;
-  final ValueChanged<T> onChanged;
+  final String Function(T value) _labelFor;
+  final ValueChanged<T> _onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -819,19 +820,18 @@ class _AlarmSelectRow<T> extends StatelessWidget {
         SizedBox(height: context.spacing.xxs),
         AxiDropdown<T>(
           value: value,
-          onChanged: (selected) {
-            onChanged(selected);
-          },
+          onChanged: _onChanged,
           options: options
-              .map(
-                (option) => AxiDropdownOption<T>(
+              .map((option) {
+                final optionLabel = _labelFor(option);
+                return AxiDropdownOption<T>(
                   value: option,
-                  label: labelFor(option),
-                  child: Text(labelFor(option)),
-                ),
-              )
+                  label: optionLabel,
+                  child: Text(optionLabel),
+                );
+              })
               .toList(growable: false),
-          selectedBuilder: (_, selected) => Text(labelFor(selected)),
+          selectedBuilder: (_, selected) => Text(_labelFor(selected)),
           decoration: ShadDecoration(
             color: calendarContainerColor,
             border: ShadBorder.all(

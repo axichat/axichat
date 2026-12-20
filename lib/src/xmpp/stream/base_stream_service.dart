@@ -34,6 +34,39 @@ mixin BaseStreamService on XmppBase {
     );
   }
 
+  Stream<T> _watchAccountState<T>({
+    required String account,
+    required RegisteredStateKey key,
+    required T Function(Object?) decode,
+  }) {
+    return createSingleStateStoreStream(
+      watchFunction: (store) async => Stream<T>.multi((listener) {
+        if (myJid != account) {
+          listener.close();
+          return;
+        }
+        final changes = store.watch<Object?>(key: key);
+        if (changes == null) {
+          listener.addError(XmppAbortedException());
+          listener.close();
+          return;
+        }
+        final subscription = changes
+            .map(decode)
+            .listen(
+              listener.add,
+              onError: listener.addError,
+              onDone: listener.close,
+            );
+        listener
+          ..onCancel = subscription.cancel
+          ..onPause = subscription.pause
+          ..onResume = subscription.resume
+          ..add(decode(store.read(key: key)));
+      }),
+    );
+  }
+
   Stream<T> _watchLoadedDatabase<T, D extends Database>({
     required bool Function() ready,
     required Future<Stream<T>> Function(D db) watch,

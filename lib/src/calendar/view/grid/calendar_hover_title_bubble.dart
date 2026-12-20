@@ -2,10 +2,9 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/calendar/view/grid/calendar_hover_title_scope.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'calendar_hover_title_scope.dart';
 
 class CalendarHoverTitleBubble extends StatelessWidget {
   const CalendarHoverTitleBubble({super.key});

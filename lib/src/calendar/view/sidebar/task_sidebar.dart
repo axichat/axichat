@@ -6872,6 +6872,9 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
                     )
                   : null,
             );
+            final fieldPadding = EdgeInsetsDirectional.only(
+              start: desktop ? spacing.s : 0,
+            );
             return SliverMainAxisGroup(
               slivers: [
                 SliverToBoxAdapter(
@@ -6890,16 +6893,9 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
                               ? spacing.m
                               : spacing.s,
                         ),
+                        Padding(padding: fieldPadding, child: field),
                         Padding(
-                          padding: EdgeInsetsDirectional.only(
-                            start: desktop ? spacing.s : 0,
-                          ),
-                          child: field,
-                        ),
-                        Padding(
-                          padding: EdgeInsetsDirectional.only(
-                            start: desktop ? spacing.s : 0,
-                          ),
+                          padding: fieldPadding,
                           child: TaskFieldCharacterHint(
                             controller: widget.controller,
                           ),

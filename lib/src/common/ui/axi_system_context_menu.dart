@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/common/ui/axi_editable_text.dart' as axi;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-
-import 'axi_editable_text.dart' as axi;
 
 class AxiSystemContextMenu extends StatefulWidget {
   const AxiSystemContextMenu._({

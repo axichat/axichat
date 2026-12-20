@@ -18,6 +18,16 @@ sealed class ConnectivityState {
   final bool hasActiveEmailSession;
   final NetworkAvailability networkAvailability;
 
+  ConnectionState xmppStateForDisplay({required bool showDemoStatus}) {
+    if (showDemoStatus) return ConnectionState.connected;
+    return switch (this) {
+      ConnectivityConnected() => ConnectionState.connected,
+      ConnectivityConnecting() => ConnectionState.connecting,
+      ConnectivityError() => ConnectionState.error,
+      ConnectivityNotConnected() => ConnectionState.notConnected,
+    };
+  }
+
   bool get isNetworkUnavailable =>
       networkAvailability.isUnavailable && !demoOffline;
 }

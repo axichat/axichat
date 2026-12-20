@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:material_ui/material_ui.dart';
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/axi_input.dart';
+import 'package:axichat/src/common/ui/axi_input_form_field.dart';
 import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:flutter/services.dart';
-
-import 'axi_input.dart';
-import 'axi_input_form_field.dart';
+import 'package:material_ui/material_ui.dart';
 
 class AxiTextFormField extends StatefulWidget {
   const AxiTextFormField({

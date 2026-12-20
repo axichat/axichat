@@ -12,8 +12,6 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-const IconData _taskCopyConfirmIcon = LucideIcons.copy;
-
 class CalendarTaskCopyDecision {
   const CalendarTaskCopyDecision({
     required this.addToPersonal,
@@ -90,7 +88,7 @@ class _CalendarTaskCopyDecisionSheetState
               : AxiButtonWidth.fit,
           onPressed: _handleConfirmPressed,
           leading: Icon(
-            _taskCopyConfirmIcon,
+            LucideIcons.copy,
             size: context.sizing.menuItemIconSize,
           ),
           child: Text(l10n.chatTaskCopyConfirmLabel),
@@ -107,8 +105,8 @@ class _CalendarTaskCopyDecisionSheetState
         SizedBox(height: context.spacing.m),
         _TaskCopySectionLabel(text: l10n.chatTaskCopyCalendarsLabel),
         if (widget.canAddToPersonal)
-          _TaskCopyToggle(
-            label: l10n.chatTaskCopyPersonalLabel,
+          AxiSwitch(
+            label: Text(l10n.chatTaskCopyPersonalLabel),
             value: _addToPersonal,
             onChanged: (value) => setState(() {
               _addToPersonal = value;
@@ -116,8 +114,8 @@ class _CalendarTaskCopyDecisionSheetState
           ),
         if (widget.canAddToChat) ...[
           SizedBox(height: context.spacing.s),
-          _TaskCopyToggle(
-            label: l10n.chatTaskCopyChatLabel,
+          AxiSwitch(
+            label: Text(l10n.chatTaskCopyChatLabel),
             value: _addToChat,
             onChanged: (value) => setState(() {
               _addToChat = value;
@@ -156,22 +154,5 @@ class _TaskCopySectionLabel extends StatelessWidget {
       padding: .only(bottom: context.spacing.s),
       child: Text(text, style: context.textTheme.sectionLabelM),
     );
-  }
-}
-
-class _TaskCopyToggle extends StatelessWidget {
-  const _TaskCopyToggle({
-    required this.label,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final String label;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return AxiSwitch(label: Text(label), value: value, onChanged: onChanged);
   }
 }

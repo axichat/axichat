@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/calendar/models/calendar_availability.dart';
+import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
+import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/calendar/models/day_event.dart';
+import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
-
-import 'calendar_availability.dart';
-import 'calendar_critical_path.dart';
-import 'calendar_task.dart';
-import 'day_event.dart';
-import 'reminder_preferences.dart';
 
 part 'calendar_fragment.freezed.dart';
 part 'calendar_fragment.g.dart';

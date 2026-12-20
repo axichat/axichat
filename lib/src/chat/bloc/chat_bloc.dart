@@ -6824,8 +6824,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     } on DraftMutationException catch (error) {
       if (error != DraftMutationException.sendInProgress) rethrow;
       reportFailure(ChatMessageKey.draftSendInProgress);
-    } on XmppAbortedException {
-      reportFailure(ChatMessageKey.chatComposerSendFailed);
     } on XmppException {
       reportFailure(ChatMessageKey.chatComposerSendFailed);
     } on EmailProvisioningException {
@@ -7370,9 +7368,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               draftCheckpoint: remainingCheckpoint,
             );
       if (shouldClearComposer) {
-        if (event.accepted != null) {
-          event.accepted!.complete(preparedDraft);
-        }
+        event.accepted?.complete(preparedDraft);
         try {
           if (preparedDraft != null) {
             await _messageService.markDraftSent(

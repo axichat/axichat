@@ -4,12 +4,12 @@
 
 import 'dart:math' as math;
 
+import 'package:axichat/src/common/ui/axi_editable_text.dart'
+    show EditableTextContextMenuBuilder;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart'
     show SpellCheckResults, SpellCheckService, SuggestionSpan, TextEditingValue;
-
-import 'axi_editable_text.dart' show EditableTextContextMenuBuilder;
 
 @immutable
 class SpellCheckConfiguration {

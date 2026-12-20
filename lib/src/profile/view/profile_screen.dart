@@ -55,19 +55,6 @@ enum ProfilePage {
   linkedXmppAccounts,
 }
 
-ConnectionState _xmppStateFor(
-  ConnectivityState state, {
-  required bool demoOffline,
-}) {
-  if (demoOffline) return ConnectionState.connected;
-  return switch (state) {
-    ConnectivityConnected() => ConnectionState.connected,
-    ConnectivityConnecting() => ConnectionState.connecting,
-    ConnectivityError() => ConnectionState.error,
-    ConnectivityNotConnected() => ConnectionState.notConnected,
-  };
-}
-
 EmailSyncState _emailStateFor(
   ConnectivityState state, {
   required bool demoOffline,
@@ -798,9 +785,8 @@ class _ProfileCardSection extends StatelessWidget {
     final l10n = context.l10n;
     return BlocBuilder<ProfileCubit, ProfileState>(
       builder: (context, profileState) {
-        final ConnectionState connectionState = _xmppStateFor(
-          connectivityState,
-          demoOffline: demoOffline,
+        final connectionState = connectivityState.xmppStateForDisplay(
+          showDemoStatus: demoOffline,
         );
         final usernameStyle = context.textTheme.large.copyWith(
           fontWeight: FontWeight.w700,

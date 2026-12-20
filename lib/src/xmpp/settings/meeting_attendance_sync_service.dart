@@ -43,33 +43,10 @@ mixin MeetingAttendanceSyncService on XmppBase, BaseStreamService
   @override
   Stream<Map<String, MeetingAttendanceChoice>> watchMeetingAttendance() {
     final account = _attendanceAccount();
-    final key = _attendanceRulesKey(account);
-    return createSingleStateStoreStream(
-      watchFunction: (store) async =>
-          Stream<Map<String, MeetingAttendanceChoice>>.multi((listener) {
-            if (myJid != account) {
-              listener.close();
-              return;
-            }
-            final changes = store.watch<Object?>(key: key);
-            if (changes == null) {
-              listener.addError(XmppAbortedException());
-              listener.close();
-              return;
-            }
-            final subscription = changes
-                .map(_readMeetingAttendanceChoices)
-                .listen(
-                  listener.add,
-                  onError: listener.addError,
-                  onDone: listener.close,
-                );
-            listener
-              ..onCancel = subscription.cancel
-              ..onPause = subscription.pause
-              ..onResume = subscription.resume
-              ..add(_readMeetingAttendanceChoices(store.read(key: key)));
-          }),
+    return _watchAccountState(
+      account: account,
+      key: _attendanceRulesKey(account),
+      decode: _readMeetingAttendanceChoices,
     );
   }
 

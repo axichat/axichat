@@ -702,18 +702,20 @@ extension MessageEvent on mox.MessageEvent {
     if (replyBody != null) {
       final start = reply?.start;
       final end = reply?.end;
-      final codePoints = replyBody.runes.toList(growable: false);
-      if (start != null &&
-          end != null &&
-          start >= 0 &&
-          start <= end &&
-          end <= codePoints.length) {
-        return String.fromCharCodes(<int>[
-          ...codePoints.sublist(0, start),
-          ...codePoints.sublist(end),
-        ]);
+      if (start == null || end == null || start < 0 || start >= end) {
+        return replyBody;
       }
-      return replyBody;
+      final runes = replyBody.runes.iterator;
+      var startOffset = 0;
+      for (var index = 0; index < end; index++) {
+        if (!runes.moveNext()) return replyBody;
+        if (index == start) startOffset = runes.rawIndex;
+      }
+      return replyBody.replaceRange(
+        startOffset,
+        runes.rawIndex + runes.currentSize,
+        '',
+      );
     }
     final body = get<mox.MessageBodyData>()?.body;
     if (body != null && body.isNotEmpty) return body;
@@ -745,11 +747,9 @@ extension MessageEvent on mox.MessageEvent {
 bool _hasOversizedMessageBody(mox.MessageEvent event, Logger log) {
   final body = event.extensions.get<mox.MessageBodyData>()?.body;
   if (body != null && !isMessageTextWithinLimit(body)) {
-    if (!isWithinUtf8ByteLimit(body, maxBytes: maxMessageTextBytes)) {
-      final sizeBytes = utf8ByteLength(body);
-      log.warning('Dropped message with oversized text payload ($sizeBytes)');
-      return true;
-    }
+    final sizeBytes = utf8ByteLength(body);
+    log.warning('Dropped message with oversized text payload ($sizeBytes)');
+    return true;
   }
   return false;
 }

@@ -57,20 +57,23 @@ final class AppOwnedFileReference {
     }
     if (value.startsWith(_prefix)) {
       try {
-        final decoded = jsonDecode(value.substring(_prefix.length));
-        if (decoded is Map<String, dynamic> &&
-            decoded.length == 3 &&
-            decoded['databasePrefix'] is String &&
-            decoded['segments'] is List &&
-            (decoded['segments'] as List).every((part) => part is String)) {
+        final Object? decoded = jsonDecode(value.substring(_prefix.length));
+        if (decoded
+            case {
+              'databasePrefix': final String databasePrefix,
+              'area': final String areaName,
+              'segments': final List<Object?> segments,
+            }
+            when decoded.length == 3 &&
+                segments.every((part) => part is String)) {
           final area = AppOwnedStorageArea.values
-              .where((area) => area.name == decoded['area'])
+              .where((area) => area.name == areaName)
               .singleOrNull;
           if (area != null) {
             final reference = AppOwnedFileReference.portable(
-              databasePrefix: decoded['databasePrefix'] as String,
+              databasePrefix: databasePrefix,
               area: area,
-              segments: List<String>.from(decoded['segments'] as List),
+              segments: segments.cast<String>(),
             );
             if (reference.storageValue == value) return reference;
           }

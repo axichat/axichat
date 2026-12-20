@@ -8,21 +8,19 @@ library;
 
 import 'dart:ui' as ui show BoxHeightStyle, BoxWidthStyle;
 
+import 'package:axichat/src/common/ui/axi_editable_text.dart' as axi;
+import 'package:axichat/src/common/ui/axi_motion.dart';
+import 'package:axichat/src/common/ui/axi_spell_check.dart';
+import 'package:axichat/src/common/ui/axi_system_context_menu.dart';
+import 'package:axichat/src/common/ui/axi_text_selection.dart';
+import 'package:axichat/src/common/ui/typing_text_input.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' hide SpellCheckConfiguration;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:material_ui/material_ui.dart' hide SpellCheckConfiguration;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
-
-import 'package:axichat/src/common/ui/axi_motion.dart';
-
-import 'axi_editable_text.dart' as axi;
-import 'axi_spell_check.dart';
-import 'axi_system_context_menu.dart';
-import 'axi_text_selection.dart';
-import 'typing_text_input.dart';
+import 'package:material_ui/material_ui.dart' hide SpellCheckConfiguration;
 
 export 'package:flutter/services.dart'
     show

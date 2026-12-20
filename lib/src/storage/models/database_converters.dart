@@ -6,14 +6,6 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
-class JsonConverter<V> extends TypeConverter<Map<String, V>, String> {
-  @override
-  Map<String, V> fromSql(String fromDb) => jsonDecode(fromDb) as Map<String, V>;
-
-  @override
-  String toSql(Map<String, V> value) => jsonEncode(value);
-}
-
 class HashesConverter
     extends TypeConverter<Map<mox.HashFunction, String>, String> {
   @override

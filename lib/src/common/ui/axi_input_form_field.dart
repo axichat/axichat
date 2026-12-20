@@ -3,16 +3,14 @@
 
 import 'dart:ui' as ui;
 
+import 'package:axichat/src/common/ui/axi_editable_text.dart' as axi;
+import 'package:axichat/src/common/ui/axi_input.dart';
+import 'package:axichat/src/common/ui/axi_spell_check.dart';
 import 'package:axichat/src/common/ui/focus_extensions.dart';
-
 import 'package:flutter/gestures.dart';
-import 'package:material_ui/material_ui.dart' hide SpellCheckConfiguration;
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart' hide SpellCheckConfiguration;
 import 'package:shadcn_ui/shadcn_ui.dart';
-
-import 'axi_editable_text.dart' as axi;
-import 'axi_input.dart';
-import 'axi_spell_check.dart';
 
 class AxiInputFormField extends ShadFormBuilderField<String> {
   AxiInputFormField({
@@ -48,7 +46,6 @@ class AxiInputFormField extends ShadFormBuilderField<String> {
     TextStyle? style,
     StrutStyle? strutStyle,
     TextAlign textAlign = TextAlign.start,
-    TextDirection? textDirection,
     bool autofocus = false,
     String obscuringCharacter = '•',
     bool obscureText = false,
@@ -71,7 +68,6 @@ class AxiInputFormField extends ShadFormBuilderField<String> {
     double cursorWidth = 2.0,
     double? cursorHeight,
     Radius? cursorRadius,
-    bool? cursorOpacityAnimates,
     Color? cursorColor,
     ui.BoxHeightStyle selectionHeightStyle = ui.BoxHeightStyle.tight,
     ui.BoxWidthStyle selectionWidthStyle = ui.BoxWidthStyle.tight,
@@ -171,12 +167,10 @@ class AxiInputFormField extends ShadFormBuilderField<String> {
              onPressedAlwaysCalled: onPressedAlwaysCalled,
              onPressedOutside: onPressedOutside,
              keyboardAppearance: keyboardAppearance,
-             cursorOpacityAnimates: cursorOpacityAnimates,
              readOnly: readOnly,
              retainInputConnectionOnReadOnly: retainInputConnectionOnReadOnly,
              strutStyle: strutStyle,
              textAlign: textAlign,
-             textDirection: textDirection,
              obscuringCharacter: obscuringCharacter,
              showCursor: showCursor,
              maxLength: maxLength,

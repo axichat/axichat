@@ -23,9 +23,8 @@ class ProfileTile extends StatelessWidget {
     return BlocBuilder<ConnectivityCubit, ConnectivityState>(
       builder: (_, connectivityState) {
         final demoOffline = connectivityState.demoOffline;
-        final connectionState = _xmppStateFor(
-          connectivityState,
-          demoOffline: demoOffline,
+        final connectionState = connectivityState.xmppStateForDisplay(
+          showDemoStatus: demoOffline,
         );
         final sessionEmailState = demoOffline
             ? const EmailSyncState.ready()
@@ -68,19 +67,6 @@ class ProfileTile extends StatelessWidget {
       },
     );
   }
-}
-
-ConnectionState _xmppStateFor(
-  ConnectivityState state, {
-  required bool demoOffline,
-}) {
-  if (demoOffline) return ConnectionState.connected;
-  return switch (state) {
-    ConnectivityConnected() => ConnectionState.connected,
-    ConnectivityConnecting() => ConnectionState.connecting,
-    ConnectivityError() => ConnectionState.error,
-    ConnectivityNotConnected() => ConnectionState.notConnected,
-  };
 }
 
 class _ProfileTileSurface extends StatefulWidget {

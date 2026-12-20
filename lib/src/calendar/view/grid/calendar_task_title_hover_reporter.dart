@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/calendar/view/grid/calendar_hover_title_scope.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'calendar_hover_title_scope.dart';
 
 class CalendarTaskTitleHoverReporter extends StatelessWidget {
   const CalendarTaskTitleHoverReporter({
