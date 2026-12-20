@@ -270,6 +270,7 @@ class AxiPopover extends StatefulWidget {
     this.onTapOutside,
     this.focusNode,
     this.initialFocusNode,
+    this.associatedEditor,
     this.semanticsLabel,
     this.anchor,
     this.shadows,
@@ -304,6 +305,8 @@ class AxiPopover extends StatefulWidget {
   final VoidCallback? onTapOutside;
   final FocusNode? focusNode;
   final FocusNode? initialFocusNode;
+
+  final FocusNode? associatedEditor;
   final String? semanticsLabel;
   final ShadAnchorBase? anchor;
   final List<BoxShadow>? shadows;
@@ -337,6 +340,7 @@ final class _AxiPopoverState extends State<AxiPopover>
   );
   final _layoutPortal = OverlayPortalController();
   final Object _surfaceGroupId = Object();
+  final _triggerFocus = FocusNode(debugLabel: 'Axi popover trigger');
   final FocusScopeNode _popoverFocusScopeNode = FocusScopeNode(
     debugLabel: 'Axi popover',
   );
@@ -427,6 +431,7 @@ final class _AxiPopoverState extends State<AxiPopover>
     widget.controller.hideForDetachedOwner();
     widget.controller._detachFocusScope(_popoverFocusScopeNode);
     _outsideTouchTapRecognizer.dispose();
+    _triggerFocus.dispose();
     _popoverFocusScopeNode.dispose();
     _inputPopoverAnimation.dispose();
     super.dispose();
@@ -469,6 +474,15 @@ final class _AxiPopoverState extends State<AxiPopover>
   void _handleControllerChanged() {
     if (!mounted) {
       return;
+    }
+    if (widget.controller.isOpen &&
+        !widget.controller._openedWithKeyboard &&
+        !widget.preserveTextInputFocus &&
+        !_triggerFocus.hasFocus &&
+        widget.controller._openerFocusNode != widget.associatedEditor &&
+        widget.controller._openerFocusNode?.isTextInputFocused == true) {
+      widget.controller._openerFocusNode =
+          _triggerFocus.traversalDescendants.singleOrNull ?? _triggerFocus;
     }
     if (widget.preserveTextInputFocus || _usesLayoutPortal) {
       if (widget.controller.isOpen) {
@@ -595,7 +609,8 @@ final class _AxiPopoverState extends State<AxiPopover>
         ? surfaceGroupIds
         : ancestorGroupIds;
     final trigger = Focus(
-      canRequestFocus: false,
+      focusNode: _triggerFocus,
+      includeSemantics: false,
       skipTraversal: true,
       onKeyEvent: _handleEscape,
       child: AxiPopoverRegion(groupIds: childGroupIds, child: widget.child),

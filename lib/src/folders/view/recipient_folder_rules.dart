@@ -495,6 +495,7 @@ class _RuleAddressBar extends StatelessWidget {
           inputError: invalid ? l10n.externalEmailAccountInvalidAddress : null,
           editingEnabled: enabled,
           suggestionScope: RecipientSuggestionScope.emailRules,
+          horizontalPadding: context.spacing.s,
           deliveryMode: RecipientDeliveryMode.email,
           recipients: [
             for (final address in addresses)

@@ -6536,6 +6536,7 @@ class _ChatState extends State<_ChatSession> {
     required bool sending,
     required bool attachmentsEnabled,
     required TextEditingController textController,
+    required FocusNode textFocusNode,
     required FocusNode attachmentButtonFocusNode,
     required ChatState chatState,
   }) {
@@ -6547,6 +6548,7 @@ class _ChatState extends State<_ChatSession> {
             enabled: !_inlineComposerEditingLocked,
             controller: _emojiPopoverController,
             textController: textController,
+            textFocusNode: textFocusNode,
           ),
         ),
       ),

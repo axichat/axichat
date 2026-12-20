@@ -217,6 +217,7 @@ class _RecipientDeliverySection extends StatelessWidget {
               child: Text('$label · $count', style: context.textTheme.metadata),
             ),
             Wrap(
+              crossAxisAlignment: .center,
               spacing: context.spacing.s,
               runSpacing: context.spacing.s,
               children: children,
@@ -663,7 +664,6 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
             fieldInnerPadding:
                 recipientHeaderTextInset(context) - context.spacing.s,
             backgroundColor: barBackground,
-            outlinedFieldLabel: emailRule ? headerLabel : null,
             avatarPathsByJid: _avatarPathsByJid,
             selfIdentity: widget.selfIdentity,
             showSuggestionsWhenEmpty: widget.showSuggestionsWhenEmpty,
@@ -676,6 +676,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
           ),
         ),
     };
+    final input = fields[hasDeliverySelector ? mode?.transport : null];
     final headerToggle = FocusableActionDetector(
       enabled: widget.editingEnabled,
       focusNode: _headerFocusNode,
@@ -918,6 +919,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                                       null,
                                 ))
                               Wrap(
+                                crossAxisAlignment: .center,
                                 spacing: spacing.s,
                                 runSpacing: spacing.s,
                                 children: [
@@ -943,9 +945,12 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                                               widget.deliveryModes.contains(
                                                 mode,
                                               ))))
-                                    fields[hasDeliverySelector
-                                        ? mode?.transport
-                                        : null]!,
+                                    emailRule
+                                        ? Semantics(
+                                            label: headerLabel,
+                                            child: input!,
+                                          )
+                                        : input!,
                                 ],
                               ),
                             if (widget.inputError case final error?)
@@ -2772,7 +2777,6 @@ class _RecipientAutocompleteField extends StatelessWidget {
     required this.tapRegionGroup,
     required this.fieldOuterPadding,
     required this.fieldInnerPadding,
-    required this.outlinedFieldLabel,
     required this.backgroundColor,
     required this.avatarPathsByJid,
     required this.selfIdentity,
@@ -2794,7 +2798,6 @@ class _RecipientAutocompleteField extends StatelessWidget {
   final Object tapRegionGroup;
   final double fieldOuterPadding;
   final double fieldInnerPadding;
-  final String? outlinedFieldLabel;
   final Color backgroundColor;
   final Map<String, String> avatarPathsByJid;
   final SelfAvatar selfIdentity;
@@ -2819,7 +2822,6 @@ class _RecipientAutocompleteField extends StatelessWidget {
         tapRegionGroup: tapRegionGroup,
         fieldOuterPadding: fieldOuterPadding,
         fieldInnerPadding: fieldInnerPadding,
-        outlinedFieldLabel: outlinedFieldLabel,
         backgroundColor: backgroundColor,
         avatarPathsByJid: avatarPathsByJid,
         selfIdentity: selfIdentity,
@@ -2844,7 +2846,6 @@ class _RecipientAutocompleteOverlay extends StatefulWidget {
     required this.tapRegionGroup,
     required this.fieldOuterPadding,
     required this.fieldInnerPadding,
-    required this.outlinedFieldLabel,
     required this.backgroundColor,
     required this.avatarPathsByJid,
     required this.selfIdentity,
@@ -2866,7 +2867,6 @@ class _RecipientAutocompleteOverlay extends StatefulWidget {
   final Object tapRegionGroup;
   final double fieldOuterPadding;
   final double fieldInnerPadding;
-  final String? outlinedFieldLabel;
   final Color backgroundColor;
   final Map<String, String> avatarPathsByJid;
   final SelfAvatar selfIdentity;
@@ -3209,41 +3209,6 @@ final class _RecipientAutocompleteOverlayState
         child: ValueListenableBuilder<TextEditingValue>(
           valueListenable: widget.controller,
           builder: (context, value, _) {
-            if (widget.outlinedFieldLabel case final label?) {
-              return AxiInput(
-                variant: AxiInputVariant.outlined,
-                controller: widget.controller,
-                focusNode: widget.focusNode,
-                enabled: widget.editingEnabled,
-                autofocus: widget.autofocus,
-                groupId: widget.tapRegionGroup,
-                semanticsLabel: label,
-                placeholder: Text(hintText),
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: .go,
-                autocorrect: false,
-                onEditingComplete: widget.focusNode.requestFocus,
-                onPressedOutside: _handleOutsideTap,
-                onSubmitted: (_) async {
-                  await widget.onSubmitted();
-                },
-                trailing: value.text.trim().isEmpty
-                    ? null
-                    : AxiIconButton.ghost(
-                        iconData: LucideIcons.plus,
-                        semanticLabel: context.l10n.commonAdd,
-                        tooltip: context.l10n.commonAdd,
-                        iconSize: context.sizing.inputSuffixIconSize,
-                        buttonSize: context.sizing.inputSuffixButtonSize,
-                        tapTargetSize: context.sizing.iconButtonSize,
-                        onPressed: widget.editingEnabled
-                            ? () async {
-                                await widget.onSubmitted();
-                              }
-                            : null,
-                      ),
-              );
-            }
             final triggerWidth = _triggerWidth(
               context: context,
               textStyle: textStyle,
@@ -3274,11 +3239,9 @@ final class _RecipientAutocompleteOverlayState
                     child: Padding(
                       padding: .symmetric(horizontal: widget.fieldInnerPadding),
                       child: AxiTextField(
-                        minimumTapHeight: desktop
-                            ? context.sizing.compactControlSize
-                            : null,
+                        minimumTapHeight: context.sizing.iconButtonSize,
                         autofocus: widget.autofocus,
-                        readOnly: !widget.editingEnabled,
+                        enabled: widget.editingEnabled,
                         groupId: widget.tapRegionGroup,
                         controller: widget.controller,
                         focusNode: widget.focusNode,
@@ -3312,6 +3275,7 @@ final class _RecipientAutocompleteOverlayState
                           hintText: hintText,
                           hintStyle: textStyle.copyWith(color: hintColor),
                           isDense: true,
+                          visualDensity: VisualDensity.standard,
                           filled: false,
                           border: InputBorder.none,
                           enabledBorder: InputBorder.none,
@@ -3321,10 +3285,10 @@ final class _RecipientAutocompleteOverlayState
                           contentPadding: .zero,
                         ),
                         style: textStyle,
-                        cursorHeight: textStyle.fontSize,
                         textInputAction: .go,
                         onEditingComplete: () =>
                             widget.focusNode.requestFocus(),
+                        onTap: _syncPortalVisibility,
                         onTapOutside: _handleOutsideTap,
                         textAlignVertical: TextAlignVertical.center,
                         onSubmitted: (_) async {

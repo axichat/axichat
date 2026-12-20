@@ -666,6 +666,7 @@ class _ChatComposerSection extends StatefulWidget {
     required bool canSend,
     required bool sending,
     required TextEditingController textController,
+    required FocusNode textFocusNode,
     required FocusNode attachmentButtonFocusNode,
   })
   buildComposerAccessories;
@@ -874,6 +875,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
       canSend: sendEnabled,
       sending: widget.sending,
       textController: _textController,
+      textFocusNode: _textFocusNode,
       attachmentButtonFocusNode: _attachmentButtonFocusNode,
     );
     final showAttachmentTray = pendingAttachments.isNotEmpty;
@@ -1685,16 +1687,19 @@ class _EmojiPickerAccessory extends StatelessWidget {
     required this.enabled,
     required this.controller,
     required this.textController,
+    required this.textFocusNode,
   });
 
   final AxiPopoverController controller;
   final bool enabled;
   final TextEditingController textController;
+  final FocusNode textFocusNode;
 
   @override
   Widget build(BuildContext context) {
     return AxiPopover(
       controller: controller,
+      associatedEditor: textFocusNode,
       avoidKeyboard: true,
       child: _ChatComposerIconButton(
         icon: LucideIcons.smile,

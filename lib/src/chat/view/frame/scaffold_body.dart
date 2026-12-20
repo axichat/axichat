@@ -1299,12 +1299,14 @@ class _ChatScaffoldBody extends StatelessWidget {
                             required bool canSend,
                             required bool sending,
                             required TextEditingController textController,
+                            required FocusNode textFocusNode,
                             required FocusNode attachmentButtonFocusNode,
                           }) => owner._composerAccessories(
                             canSend: canSend,
                             sending: sending,
                             attachmentsEnabled: attachmentsEnabled,
                             textController: textController,
+                            textFocusNode: textFocusNode,
                             attachmentButtonFocusNode:
                                 attachmentButtonFocusNode,
                             chatState: state,
