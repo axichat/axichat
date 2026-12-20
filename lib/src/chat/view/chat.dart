@@ -6072,7 +6072,9 @@ class _ChatState extends State<_ChatSession> {
     final locate = context.read;
     final reportSendFailure = ComposeSourceScope.sendFailureReporterOf(context);
     final sendRevision = _inlineComposerRevision;
-    final sendOrigin = FocusScope.of(context).focusedControlInTree;
+    final sendOrigin = composerHadInputFocus
+        ? FocusScope.of(context).focusedControlInTree
+        : null;
     final submittedSignature = _currentInlineDraftSignature(chatState);
     final rawComposerText = _inlineComposerController.text;
     final rawText =
@@ -6187,10 +6189,7 @@ class _ChatState extends State<_ChatSession> {
         setState(() => _acceptedInlineSendDraft = acceptedDraft);
         _resetInlineComposer(
           clearInlineComposerDraftId: true,
-          requestFocus:
-              composerHadInputFocus &&
-              sendOrigin != null &&
-              sendOrigin.focusedControlInTree == sendOrigin,
+          restoreFocusFrom: sendOrigin,
           composerExpandedAfterReset: restoreComposerExpanded,
         );
       }
@@ -6241,8 +6240,9 @@ class _ChatState extends State<_ChatSession> {
           FeedbackToast.error(message: context.l10n.draftSentClearFailed),
         );
       }
-      await _handleInlineComposerSendComplete(
-        preserveTextInputFocus: composerHadInputFocus,
+      _handleInlineComposerSendComplete(
+        composerHadInputFocus: composerHadInputFocus,
+        sendOrigin: sendOrigin,
         restoreComposerExpanded: restoreComposerExpanded,
       );
       return;
@@ -6617,7 +6617,7 @@ class _ChatState extends State<_ChatSession> {
 
   void _resetInlineComposer({
     required bool clearInlineComposerDraftId,
-    bool requestFocus = false,
+    FocusNode? restoreFocusFrom,
     bool composerExpandedAfterReset = false,
   }) {
     _clearInlineComposerControllers();
@@ -6629,7 +6629,8 @@ class _ChatState extends State<_ChatSession> {
       );
     });
     _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
-    if (requestFocus) {
+    if (restoreFocusFrom != null &&
+        restoreFocusFrom.focusedControlInTree == restoreFocusFrom) {
       _inlineComposerController.requestTextFocus();
     }
   }
@@ -6906,14 +6907,15 @@ class _ChatState extends State<_ChatSession> {
     _resetInlineComposer(clearInlineComposerDraftId: true);
   }
 
-  Future<void> _handleInlineComposerSendComplete({
-    required bool preserveTextInputFocus,
+  void _handleInlineComposerSendComplete({
+    required bool composerHadInputFocus,
+    required FocusNode? sendOrigin,
     required bool restoreComposerExpanded,
-  }) async {
-    if (preserveTextInputFocus) {
+  }) {
+    if (composerHadInputFocus) {
       _resetInlineComposer(
         clearInlineComposerDraftId: true,
-        requestFocus: true,
+        restoreFocusFrom: sendOrigin,
         composerExpandedAfterReset: restoreComposerExpanded,
       );
     } else {
