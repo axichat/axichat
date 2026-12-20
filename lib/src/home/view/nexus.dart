@@ -466,8 +466,6 @@ List<AppBarActionItem> _createNexusHeaderActions(
 }) {
   final l10n = context.l10n;
   final locate = context.read;
-  final shortcut = findActionShortcut(EnvScope.of(context).platform);
-  final shortcutText = shortcutLabel(context, shortcut);
   final searchPresentation = _resolveHomeSearchPresentation(
     context,
     tabs: tabs,
@@ -488,7 +486,7 @@ List<AppBarActionItem> _createNexusHeaderActions(
         key: 'accessibility-actions',
         label: l10n.accessibilityActionsLabel,
         iconData: LucideIcons.lifeBuoy,
-        tooltip: l10n.accessibilityActionsShortcutTooltip(shortcutText),
+        tooltip: actionsTooltip(context),
         onPressed: () => locate<AccessibilityActionBloc>().add(
           const AccessibilityMenuOpened(),
         ),

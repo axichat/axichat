@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:axichat/src/accessibility/view/desktop_shortcuts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -169,10 +170,29 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
     node.requestFocus();
   }
 
+  void _moveMonth(DateTime date, int offset) {
+    final DateTime month = DateTime(
+      widget.state.selectedDate.year,
+      widget.state.selectedDate.month + offset,
+    );
+    final int lastDay = DateUtils.getDaysInMonth(month.year, month.month);
+    widget.onDateSelected(
+      DateTime(month.year, month.month, date.day.clamp(1, lastDay)),
+    );
+  }
+
   KeyEventResult _handleDateKey(DateTime date, KeyEvent event) {
     if (!_dateFocusNodes[date]!.hasPrimaryFocus ||
-        (event is! KeyDownEvent && event is! KeyRepeatEvent) ||
-        HardwareKeyboard.instance.isControlPressed ||
+        (event is! KeyDownEvent && event is! KeyRepeatEvent)) {
+      return KeyEventResult.ignored;
+    }
+    if (DesktopShortcuts.handle(context, event, {
+      DesktopCommand.previous: () => _moveMonth(date, -1),
+      DesktopCommand.next: () => _moveMonth(date, 1),
+    })) {
+      return KeyEventResult.handled;
+    }
+    if (HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isMetaPressed ||
         HardwareKeyboard.instance.isAltPressed ||
         HardwareKeyboard.instance.isShiftPressed) {
@@ -185,19 +205,6 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
       if (event is KeyDownEvent) {
         widget.onDateSelected(date);
       }
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.pageUp ||
-        key == LogicalKeyboardKey.pageDown) {
-      final int offset = key == LogicalKeyboardKey.pageUp ? -1 : 1;
-      final DateTime month = DateTime(
-        widget.state.selectedDate.year,
-        widget.state.selectedDate.month + offset,
-      );
-      final int lastDay = DateUtils.getDaysInMonth(month.year, month.month);
-      widget.onDateSelected(
-        DateTime(month.year, month.month, date.day.clamp(1, lastDay)),
-      );
       return KeyEventResult.handled;
     }
     final int? dayOffset = switch (key) {

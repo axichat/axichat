@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:axichat/src/accessibility/view/desktop_shortcuts.dart';
 import 'package:axichat/src/accessibility/bloc/accessibility_action_bloc.dart';
 import 'package:axichat/src/accessibility/bloc/accessibility_chat_bloc.dart';
 import 'package:axichat/src/accessibility/view/shortcut_hint.dart';
@@ -12,7 +13,7 @@ import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/chat/view/composer/attachment_preview.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
-import 'package:axichat/src/common/env.dart';
+
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
@@ -2571,7 +2572,10 @@ class _KeyboardShortcutLegend extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final platformShortcut = findActionShortcut(EnvScope.of(context).platform);
+    final platformShortcut = DesktopShortcuts.hint(
+      context,
+      DesktopCommand.actions,
+    );
     final escapeShortcutValue = escapeShortcut();
     const nextFocusShortcut = SingleActivator(LogicalKeyboardKey.tab);
     const previousFocusShortcut = SingleActivator(
@@ -2592,13 +2596,15 @@ class _KeyboardShortcutLegend extends StatelessWidget {
     const firstItemShortcut = SingleActivator(LogicalKeyboardKey.home);
     const lastItemShortcut = SingleActivator(LogicalKeyboardKey.end);
     final entries = [
-      _ShortcutLegendEntry(
-        label: l10n.accessibilityShortcutOpenMenu,
-        shortcut: platformShortcut,
-        focusNode: firstEntryFocusNode,
-      ),
+      if (platformShortcut != null)
+        _ShortcutLegendEntry(
+          label: l10n.accessibilityShortcutOpenMenu,
+          shortcut: platformShortcut,
+          focusNode: firstEntryFocusNode,
+        ),
       _ShortcutLegendEntry(
         label: l10n.accessibilityShortcutBack,
+        focusNode: platformShortcut == null ? firstEntryFocusNode : null,
         shortcut: escapeShortcutValue,
       ),
       _ShortcutLegendEntry(

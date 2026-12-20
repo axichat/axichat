@@ -18,6 +18,7 @@ Future<bool?> confirm(
   AxiStatusChipTone titleChipTone = AxiStatusChipTone.neutral,
   bool destructiveConfirm = true,
   bool barrierDismissible = true,
+  void Function(Route<bool>)? onRouteCreated,
   TextAlign messageAlign = TextAlign.start,
   String? checkboxLabel,
   String? checkedMessage,
@@ -50,6 +51,7 @@ Future<bool?> confirm(
   return showFadeScaleDialog<bool>(
     context: context,
     barrierDismissible: barrierDismissible,
+    onRouteCreated: onRouteCreated,
     builder: (dialogContext) {
       final pop = Navigator.of(dialogContext).pop;
       final Widget confirmButton = destructiveConfirm

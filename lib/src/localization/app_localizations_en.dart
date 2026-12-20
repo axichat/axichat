@@ -2990,6 +2990,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accessibilityShortcutLastItem => 'Last item';
 
   @override
+  String get shortcutEnableTitle => 'Enable keyboard shortcuts?';
+
+  @override
+  String get shortcutEnableDescription =>
+      'Enable shortcuts on this device and run the command now. You can change them in Settings.';
+
+  @override
+  String get shortcutEnable => 'Enable';
+
+  @override
+  String get shortcutKeepOff => 'Keep off';
+
+  @override
+  String get shortcutRestore => 'Restore defaults';
+
+  @override
+  String get shortcutUnassigned => 'Unassigned';
+
+  @override
+  String get shortcutRecord => 'Press a key combination. Escape cancels.';
+
+  @override
+  String get shortcutReserved =>
+      'Choose another combination with Ctrl or ⌘ and a letter or number.';
+
+  @override
+  String get shortcutDuplicate => 'This shortcut is already in use.';
+
+  @override
+  String get shortcutNavigation => 'Keyboard navigation';
+
+  @override
+  String get shortcutZoomReset => 'Reset zoom';
+
+  @override
   String get accessibilityKeyboardShortcutsTitle => 'Keyboard shortcuts';
 
   @override
@@ -10334,8 +10369,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attachmentAlreadyZoomedOut => 'Already zoomed out';
 
   @override
-  String get attachmentImageNavigationHint =>
-      'Use arrow keys to pan, plus or minus to zoom, and 0 to fit the image.';
+  String get attachmentImageNavigationHint => 'Use arrow keys to pan.';
 
   @override
   String get backgroundMessagingWaitingForNetwork => 'Waiting for network';

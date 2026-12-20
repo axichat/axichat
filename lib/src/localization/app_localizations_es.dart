@@ -3046,6 +3046,41 @@ class AppLocalizationsEs extends AppLocalizations {
   String get accessibilityShortcutLastItem => 'Último elemento';
 
   @override
+  String get shortcutEnableTitle => '¿Activar atajos de teclado?';
+
+  @override
+  String get shortcutEnableDescription =>
+      'Activa los atajos en este dispositivo y ejecuta el comando ahora. Puedes cambiarlos en Ajustes.';
+
+  @override
+  String get shortcutEnable => 'Activar';
+
+  @override
+  String get shortcutKeepOff => 'Mantener desactivados';
+
+  @override
+  String get shortcutRestore => 'Restaurar valores predeterminados';
+
+  @override
+  String get shortcutUnassigned => 'Sin asignar';
+
+  @override
+  String get shortcutRecord => 'Pulsa una combinación. Esc para cancelar.';
+
+  @override
+  String get shortcutReserved =>
+      'Elige otra combinación con Ctrl o ⌘ y una letra o un número.';
+
+  @override
+  String get shortcutDuplicate => 'Este atajo ya está en uso.';
+
+  @override
+  String get shortcutNavigation => 'Navegación por teclado';
+
+  @override
+  String get shortcutZoomReset => 'Restablecer zoom';
+
+  @override
   String get accessibilityKeyboardShortcutsTitle => 'Atajos de teclado';
 
   @override
@@ -10514,7 +10549,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get attachmentImageNavigationHint =>
-      'Usa las flechas para desplazarte, más o menos para ajustar el zoom y 0 para ajustar la imagen.';
+      'Usa las flechas para desplazarte.';
 
   @override
   String get backgroundMessagingWaitingForNetwork => 'Esperando la red';

@@ -2814,6 +2814,39 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accessibilityShortcutLastItem => '最后一个项目';
 
   @override
+  String get shortcutEnableTitle => '启用键盘快捷键？';
+
+  @override
+  String get shortcutEnableDescription => '在此设备上启用快捷键并立即执行命令。你可以在设置中更改快捷键。';
+
+  @override
+  String get shortcutEnable => '启用';
+
+  @override
+  String get shortcutKeepOff => '保持关闭';
+
+  @override
+  String get shortcutRestore => '恢复默认设置';
+
+  @override
+  String get shortcutUnassigned => '未分配';
+
+  @override
+  String get shortcutRecord => '按下组合键。按 Esc 取消。';
+
+  @override
+  String get shortcutReserved => '请选择 Ctrl 或 ⌘ 加字母或数字的其他组合。';
+
+  @override
+  String get shortcutDuplicate => '此快捷键已被占用。';
+
+  @override
+  String get shortcutNavigation => '键盘导航';
+
+  @override
+  String get shortcutZoomReset => '重置缩放';
+
+  @override
   String get accessibilityKeyboardShortcutsTitle => '键盘快捷键';
 
   @override
@@ -9770,7 +9803,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attachmentAlreadyZoomedOut => '已缩小到最小';
 
   @override
-  String get attachmentImageNavigationHint => '使用方向键平移，加号或减号缩放，按 0 使图像适应窗口。';
+  String get attachmentImageNavigationHint => '使用方向键平移。';
 
   @override
   String get backgroundMessagingWaitingForNetwork => '等待网络连接';
@@ -13338,6 +13371,39 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get accessibilityShortcutLastItem => '最後一個項目';
+
+  @override
+  String get shortcutEnableTitle => '啟用鍵盤快捷鍵？';
+
+  @override
+  String get shortcutEnableDescription => '在此裝置上啟用快捷鍵並立即執行指令。你可以在設定中更改快捷鍵。';
+
+  @override
+  String get shortcutEnable => '啟用';
+
+  @override
+  String get shortcutKeepOff => '保持關閉';
+
+  @override
+  String get shortcutRestore => '還原預設值';
+
+  @override
+  String get shortcutUnassigned => '未指定';
+
+  @override
+  String get shortcutRecord => '按下組合鍵。按 Esc 取消。';
+
+  @override
+  String get shortcutReserved => '請選擇 Ctrl 或 ⌘ 加字母或數字的其他組合。';
+
+  @override
+  String get shortcutDuplicate => '此快捷鍵已被使用。';
+
+  @override
+  String get shortcutNavigation => '鍵盤導覽';
+
+  @override
+  String get shortcutZoomReset => '重設縮放';
 
   @override
   String get accessibilityKeyboardShortcutsTitle => '鍵盤捷徑';
@@ -20297,7 +20363,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get attachmentAlreadyZoomedOut => '已縮小至最小';
 
   @override
-  String get attachmentImageNavigationHint => '使用方向鍵平移，加號或減號縮放，按 0 使圖像配合視窗大小。';
+  String get attachmentImageNavigationHint => '使用方向鍵平移。';
 
   @override
   String get backgroundMessagingWaitingForNetwork => '等待網絡連線';

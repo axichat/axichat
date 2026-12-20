@@ -3061,6 +3061,41 @@ class AppLocalizationsDe extends AppLocalizations {
   String get accessibilityShortcutLastItem => 'Letztes Element';
 
   @override
+  String get shortcutEnableTitle => 'Tastenkürzel aktivieren?';
+
+  @override
+  String get shortcutEnableDescription =>
+      'Aktiviere Tastenkürzel auf diesem Gerät und führe den Befehl jetzt aus. Du kannst die Kürzel in den Einstellungen ändern.';
+
+  @override
+  String get shortcutEnable => 'Aktivieren';
+
+  @override
+  String get shortcutKeepOff => 'Deaktiviert lassen';
+
+  @override
+  String get shortcutRestore => 'Standard wiederherstellen';
+
+  @override
+  String get shortcutUnassigned => 'Nicht zugewiesen';
+
+  @override
+  String get shortcutRecord => 'Tastenkombination drücken. Esc zum Abbrechen.';
+
+  @override
+  String get shortcutReserved =>
+      'Wähle eine andere Kombination mit Strg oder ⌘ und einem Buchstaben oder einer Zahl.';
+
+  @override
+  String get shortcutDuplicate => 'Dieses Tastenkürzel wird bereits verwendet.';
+
+  @override
+  String get shortcutNavigation => 'Tastaturnavigation';
+
+  @override
+  String get shortcutZoomReset => 'Zoom zurücksetzen';
+
+  @override
   String get accessibilityKeyboardShortcutsTitle => 'Tastaturkürzel';
 
   @override
@@ -10529,7 +10564,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get attachmentImageNavigationHint =>
-      'Mit den Pfeiltasten verschieben, mit Plus oder Minus zoomen und mit 0 das Bild einpassen.';
+      'Mit den Pfeiltasten verschieben.';
 
   @override
   String get backgroundMessagingWaitingForNetwork => 'Warten auf Netzwerk';

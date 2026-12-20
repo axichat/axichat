@@ -3,7 +3,9 @@
 
 import 'dart:math' as math;
 
+import 'package:axichat/src/accessibility/view/desktop_shortcuts.dart';
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/accessibility/view/shortcut_hint.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -771,13 +773,16 @@ class _IconControlButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shortcut = icon == Icons.undo_rounded
-        ? context.l10n.calendarShortcutUndo
-        : context.l10n.calendarShortcutRedo;
-    final String message = context.l10n.commonShortcutTooltip(
-      tooltip,
-      shortcut,
+    final shortcut = DesktopShortcuts.hint(
+      context,
+      icon == Icons.undo_rounded ? DesktopCommand.undo : DesktopCommand.redo,
     );
+    final message = shortcut == null
+        ? tooltip
+        : context.l10n.commonShortcutTooltip(
+            tooltip,
+            shortcutLabel(context, shortcut),
+          );
     return _CompactNavButton(
       icon: icon,
       tooltip: unavailableReason ?? message,

@@ -6,6 +6,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:axichat/src/accessibility/view/desktop_shortcuts.dart';
+import 'package:axichat/src/accessibility/view/shortcut_hint.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/attachments/view/attachment_pdf_preview.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
@@ -1117,23 +1119,22 @@ class _AttachmentImageViewerState extends State<AttachmentImageViewer> {
 
   KeyEventResult _handleKey(KeyEvent event, Size viewport) {
     if (!_imageFocus.hasPrimaryFocus ||
-        (event is! KeyDownEvent && event is! KeyRepeatEvent) ||
-        HardwareKeyboard.instance.isControlPressed ||
+        (event is! KeyDownEvent && event is! KeyRepeatEvent)) {
+      return KeyEventResult.ignored;
+    }
+    if (DesktopShortcuts.handle(context, event, {
+      DesktopCommand.imageZoomIn: () => _zoom(viewport, _zoomStep),
+      DesktopCommand.imageZoomOut: () => _zoom(viewport, 1 / _zoomStep),
+      DesktopCommand.fitImage: _fitImage,
+    })) {
+      return KeyEventResult.handled;
+    }
+    if (HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isMetaPressed ||
         HardwareKeyboard.instance.isAltPressed) {
       return KeyEventResult.ignored;
     }
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.add:
-      case LogicalKeyboardKey.equal:
-      case LogicalKeyboardKey.numpadAdd:
-        _zoom(viewport, _zoomStep);
-      case LogicalKeyboardKey.minus:
-      case LogicalKeyboardKey.numpadSubtract:
-        _zoom(viewport, 1 / _zoomStep);
-      case LogicalKeyboardKey.digit0:
-      case LogicalKeyboardKey.numpad0:
-        _fitImage();
       case LogicalKeyboardKey.arrowLeft:
         _pan(viewport, const Offset(1, 0));
       case LogicalKeyboardKey.arrowRight:
@@ -1204,6 +1205,16 @@ class _AttachmentImageViewerState extends State<AttachmentImageViewer> {
         ),
       );
       final l10n = context.l10n;
+      final navigationHint = [
+        l10n.attachmentImageNavigationHint,
+        for (final (command, label) in [
+          (DesktopCommand.imageZoomIn, l10n.attachmentZoomIn),
+          (DesktopCommand.imageZoomOut, l10n.attachmentZoomOut),
+          (DesktopCommand.fitImage, l10n.attachmentFitImage),
+        ])
+          if (DesktopShortcuts.hint(context, command) case final key?)
+            l10n.commonShortcutTooltip(label, shortcutLabel(context, key)),
+      ].join(' ');
       final fullscreenLabel = widget._fullscreen
           ? l10n.attachmentExitFullscreen
           : l10n.attachmentEnterFullscreen;
@@ -1249,7 +1260,7 @@ class _AttachmentImageViewerState extends State<AttachmentImageViewer> {
                     container: true,
                     image: true,
                     label: widget.label,
-                    hint: l10n.attachmentImageNavigationHint,
+                    hint: navigationHint,
                     value: l10n.commonPercentLabel((scale * 100).round()),
                     increasedValue: l10n.commonPercentLabel(
                       ((scale * _zoomStep).clamp(

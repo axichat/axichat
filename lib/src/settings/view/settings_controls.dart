@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/accessibility/view/desktop_shortcuts.dart';
 import 'package:axichat/src/common/ui/history_import_sheet.dart';
 import 'package:axichat/src/profile/view/hosted_access_dialog.dart';
 import 'dart:async';
@@ -906,7 +907,7 @@ class _SettingsControlsState extends State<SettingsControls> {
                       semanticsLabel:
                           context.l10n.accessibilityKeyboardShortcutsTitle,
                       builder: (context) =>
-                          _KeyboardNavigationHelp(platform: env.platform),
+                          KeyboardShortcutSettings(platform: env.platform),
                     ),
                   ),
                 _SettingsLinkButton(
@@ -2867,14 +2868,15 @@ class _RenderDonationHeartViewport extends RenderProxyBox {
   }
 }
 
-class _KeyboardNavigationHelp extends StatelessWidget {
-  const _KeyboardNavigationHelp({required this.platform});
+class KeyboardShortcutSettings extends StatelessWidget {
+  const KeyboardShortcutSettings({super.key, required this.platform});
 
   final TargetPlatform platform;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final state = DesktopShortcuts.maybeOf(context);
     return AxiDialogScaffold.scroll(
       header: AxiDialogHeader(
         title: Text(l10n.accessibilityKeyboardShortcutsTitle),
@@ -2886,21 +2888,99 @@ class _KeyboardNavigationHelp extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: context.spacing.s,
           children: [
-            _KeyboardShortcutRow(
-              label: l10n.draftCompose,
-              shortcuts: [composeShortcutActivator(platform)],
+            if (state != null)
+              MergeSemantics(
+                child: AxiAdaptiveRow(
+                  allowLeadingWrap: true,
+                  leading: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(l10n.shortcutEnable, style: context.textTheme.body),
+                      Text(
+                        l10n.settingsSyncStatusDeviceOnly,
+                        style: context.textTheme.supporting,
+                      ),
+                    ],
+                  ),
+                  trailing: AxiSwitch(
+                    value: state.enabled == true,
+                    onChanged: (enabled) => context
+                        .read<DesktopShortcutsCubit>()
+                        .setEnabled(enabled),
+                  ),
+                ),
+              ),
+            for (final group in [
+              (
+                l10n.appTitle,
+                {
+                  DesktopCommand.compose: l10n.draftCompose,
+                  DesktopCommand.search: l10n.commonSearch,
+                  DesktopCommand.calendar: l10n.homeRailCalendar,
+                  DesktopCommand.actions: l10n.commonActions,
+                  if (DesktopCommand.settings.availableOn(platform))
+                    DesktopCommand.settings: l10n.settingsButtonLabel,
+                },
+              ),
+              (
+                l10n.homeRailCalendar,
+                {
+                  DesktopCommand.today: l10n.calendarToday,
+                  DesktopCommand.previous: l10n.calendarPreviousDate,
+                  DesktopCommand.next: l10n.calendarNextDate,
+                  DesktopCommand.undo: l10n.commonUndo,
+                  DesktopCommand.redo: l10n.commonRedo,
+                  DesktopCommand.zoomIn: l10n.attachmentZoomIn,
+                  DesktopCommand.zoomOut: l10n.attachmentZoomOut,
+                  DesktopCommand.resetZoom: l10n.shortcutZoomReset,
+                },
+              ),
+              (
+                l10n.attachmentGalleryImagesLabel,
+                {
+                  DesktopCommand.imageZoomIn: l10n.attachmentZoomIn,
+                  DesktopCommand.imageZoomOut: l10n.attachmentZoomOut,
+                  DesktopCommand.fitImage: l10n.attachmentFitImage,
+                },
+              ),
+            ]) ...[
+              Divider(
+                height: context.spacing.s,
+                thickness: context.borderSide.width,
+                color: context.borderSide.color,
+              ),
+              Semantics(
+                header: true,
+                child: Text(group.$1, style: context.textTheme.sectionTitle),
+              ),
+              for (final entry in group.$2.entries)
+                _ShortcutBindingRow(
+                  command: entry.key,
+                  label: entry.value,
+                  platform: platform,
+                  state: state,
+                ),
+            ],
+            if (state != null)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: AxiButton.ghost(
+                  onPressed: state.overrides.isEmpty
+                      ? null
+                      : () => context
+                            .read<DesktopShortcutsCubit>()
+                            .restoreDefaults(),
+                  child: Text(l10n.shortcutRestore),
+                ),
+              ),
+            Divider(
+              height: context.spacing.s,
+              thickness: context.borderSide.width,
+              color: context.borderSide.color,
             ),
-            _KeyboardShortcutRow(
-              label: l10n.commonSearch,
-              shortcuts: [searchShortcutActivator(platform)],
-            ),
-            _KeyboardShortcutRow(
-              label: l10n.homeRailCalendar,
-              shortcuts: [calendarShortcutActivator(platform)],
-            ),
-            _KeyboardShortcutRow(
-              label: l10n.accessibilityShortcutOpenMenu,
-              shortcuts: [findActionShortcut(platform)],
+            Text(
+              l10n.shortcutNavigation,
+              style: context.textTheme.sectionTitle,
             ),
             _KeyboardShortcutRow(
               label: l10n.commonMoreOptions,
@@ -2972,6 +3052,160 @@ class _KeyboardNavigationHelp extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+class _ShortcutBindingRow extends StatelessWidget {
+  const _ShortcutBindingRow({
+    required this.command,
+    required this.label,
+    required this.platform,
+    required this.state,
+  });
+
+  final DesktopCommand command;
+  final String label;
+  final TargetPlatform platform;
+  final DesktopShortcutsState? state;
+
+  @override
+  Widget build(BuildContext context) {
+    final keys = state?.keys(command) ?? command.defaults;
+    final shortcut = keys.firstOrNull?.activator(platform);
+    final display = shortcut == null
+        ? context.l10n.shortcutUnassigned
+        : shortcutLabel(context, shortcut);
+    return AxiAdaptiveRow(
+      leading: Text(label, style: context.textTheme.body),
+      trailing: AxiButton.outline(
+        key: ValueKey(command),
+        semanticLabel: context.l10n.commonShortcutTooltip(label, display),
+        onPressed: state == null
+            ? null
+            : () async {
+                final locate = context.read;
+                await showFadeScaleDialog<void>(
+                  context: context,
+                  builder: (_) => BlocProvider.value(
+                    value: locate<DesktopShortcutsCubit>(),
+                    child: _ShortcutRecorder(
+                      command: command,
+                      label: label,
+                      platform: platform,
+                    ),
+                  ),
+                );
+              },
+        child: Text(display),
+      ),
+    );
+  }
+}
+
+class _ShortcutRecorder extends StatefulWidget {
+  const _ShortcutRecorder({
+    required this.command,
+    required this.label,
+    required this.platform,
+  });
+  final DesktopCommand command;
+  final String label;
+  final TargetPlatform platform;
+
+  @override
+  State<_ShortcutRecorder> createState() => _ShortcutRecorderState();
+}
+
+class _ShortcutRecorderState extends State<_ShortcutRecorder> {
+  BindingError? _error;
+
+  KeyEventResult _record(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.handled;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape) {
+      Navigator.of(context).pop();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.tab ||
+        key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.space) {
+      return KeyEventResult.ignored;
+    }
+    if (key.synonyms.isNotEmpty &&
+        const [
+          LogicalKeyboardKey.control,
+          LogicalKeyboardKey.meta,
+          LogicalKeyboardKey.shift,
+          LogicalKeyboardKey.alt,
+        ].any(key.synonyms.contains)) {
+      return KeyEventResult.handled;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    final apple = widget.platform == TargetPlatform.macOS;
+    final result =
+        keyboard.isAltPressed ||
+            keyboard.isMetaPressed != apple ||
+            keyboard.isControlPressed == apple
+        ? BindingError.reserved
+        : context.read<DesktopShortcutsCubit>().assign(
+            widget.command,
+            ShortcutKey(key, shift: keyboard.isShiftPressed),
+          );
+    if (result == null) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _error = result);
+    }
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Focus(
+      autofocus: true,
+      onKeyEvent: _record,
+      child: AxiDialog(
+        constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
+        title: Text(widget.label, style: context.modalHeaderTextStyle),
+        actions: [
+          AxiButton.outline(
+            onPressed: () {
+              context.read<DesktopShortcutsCubit>().assign(
+                widget.command,
+                null,
+              );
+              Navigator.of(context).pop();
+            },
+            child: Text(l10n.commonClear),
+          ),
+          AxiButton.secondary(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(l10n.commonCancel),
+          ),
+        ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: context.spacing.s,
+          children: [
+            Text(l10n.shortcutRecord),
+            if (_error case final error?)
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  error == BindingError.duplicate
+                      ? l10n.shortcutDuplicate
+                      : l10n.shortcutReserved,
+                  style: context.textTheme.small.copyWith(
+                    color: context.colorScheme.destructive,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

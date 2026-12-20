@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:axichat/src/accessibility/view/desktop_shortcuts.dart';
 import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 
@@ -55,7 +56,7 @@ import 'package:flutter/scheduler.dart'
     show SchedulerBinding, SchedulerPhase, Ticker;
 import 'package:flutter/services.dart';
 import 'package:flutter/semantics.dart' show OrdinalSortKey;
-import 'package:axichat/src/calendar/view/shell/calendar_keyboard_scope.dart';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -392,33 +393,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       return false;
     }
   }
-
-  Map<LogicalKeySet, Intent> get _zoomShortcuts => {
-    LogicalKeySet(LogicalKeyboardKey.control, LogicalKeyboardKey.equal):
-        const _ZoomIntent(_ZoomAction.zoomIn),
-    LogicalKeySet(LogicalKeyboardKey.control, LogicalKeyboardKey.numpadAdd):
-        const _ZoomIntent(_ZoomAction.zoomIn),
-    LogicalKeySet(LogicalKeyboardKey.meta, LogicalKeyboardKey.equal):
-        const _ZoomIntent(_ZoomAction.zoomIn),
-    LogicalKeySet(LogicalKeyboardKey.meta, LogicalKeyboardKey.numpadAdd):
-        const _ZoomIntent(_ZoomAction.zoomIn),
-    LogicalKeySet(LogicalKeyboardKey.control, LogicalKeyboardKey.minus):
-        const _ZoomIntent(_ZoomAction.zoomOut),
-    LogicalKeySet(
-      LogicalKeyboardKey.control,
-      LogicalKeyboardKey.numpadSubtract,
-    ): const _ZoomIntent(
-      _ZoomAction.zoomOut,
-    ),
-    LogicalKeySet(LogicalKeyboardKey.meta, LogicalKeyboardKey.minus):
-        const _ZoomIntent(_ZoomAction.zoomOut),
-    LogicalKeySet(LogicalKeyboardKey.meta, LogicalKeyboardKey.numpadSubtract):
-        const _ZoomIntent(_ZoomAction.zoomOut),
-    LogicalKeySet(LogicalKeyboardKey.control, LogicalKeyboardKey.digit0):
-        const _ZoomIntent(_ZoomAction.reset),
-    LogicalKeySet(LogicalKeyboardKey.meta, LogicalKeyboardKey.digit0):
-        const _ZoomIntent(_ZoomAction.reset),
-  };
 
   void zoomIn() {
     if (_canZoomIn) _setZoomIndex(_zoomIndex + 1);
@@ -3387,26 +3361,15 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       return KeyEventResult.ignored;
     }
     final key = event.logicalKey;
-    if (HardwareKeyboard.instance.isControlPressed ||
-        HardwareKeyboard.instance.isMetaPressed) {
-      final Intent? intent = switch (key) {
-        LogicalKeyboardKey.keyZ =>
-          HardwareKeyboard.instance.isShiftPressed
-              ? const CalendarRedoIntent()
-              : const CalendarUndoIntent(),
-        LogicalKeyboardKey.keyY => const CalendarRedoIntent(),
-        LogicalKeyboardKey.keyT => const CalendarNavigateTodayIntent(),
-        _ => null,
-      };
-      if (intent == null) return KeyEventResult.ignored;
-      Actions.maybeInvoke(context, intent);
+    if (DesktopShortcuts.handle(context, event, {
+      DesktopCommand.previous: () => _handleHeaderNavigate(-1),
+      DesktopCommand.next: () => _handleHeaderNavigate(1),
+    })) {
       return KeyEventResult.handled;
     }
-    if (!HardwareKeyboard.instance.isShiftPressed &&
-        (key == LogicalKeyboardKey.pageUp ||
-            key == LogicalKeyboardKey.pageDown)) {
-      _handleHeaderNavigate(key == LogicalKeyboardKey.pageUp ? -1 : 1);
-      return KeyEventResult.handled;
+    if (HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed) {
+      return KeyEventResult.ignored;
     }
     if (!_focusNode.hasPrimaryFocus) return KeyEventResult.ignored;
     if (key == LogicalKeyboardKey.tab) {
@@ -3930,7 +3893,11 @@ class _CalendarWeekView extends StatelessWidget {
             canRequestFocus: false,
             onKeyEvent: gridState._handlePeriodKey,
             child: Shortcuts(
-              shortcuts: gridState._zoomShortcuts,
+              shortcuts: DesktopShortcuts.bindings(context, const {
+                DesktopCommand.zoomIn: _ZoomIntent(_ZoomAction.zoomIn),
+                DesktopCommand.zoomOut: _ZoomIntent(_ZoomAction.zoomOut),
+                DesktopCommand.resetZoom: _ZoomIntent(_ZoomAction.reset),
+              }),
               child: Actions(
                 actions: {
                   _ZoomIntent: CallbackAction<_ZoomIntent>(

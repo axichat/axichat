@@ -5259,6 +5259,72 @@ abstract class AppLocalizations {
   /// **'Last item'**
   String get accessibilityShortcutLastItem;
 
+  /// No description provided for @shortcutEnableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable keyboard shortcuts?'**
+  String get shortcutEnableTitle;
+
+  /// No description provided for @shortcutEnableDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable shortcuts on this device and run the command now. You can change them in Settings.'**
+  String get shortcutEnableDescription;
+
+  /// No description provided for @shortcutEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable'**
+  String get shortcutEnable;
+
+  /// No description provided for @shortcutKeepOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep off'**
+  String get shortcutKeepOff;
+
+  /// No description provided for @shortcutRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore defaults'**
+  String get shortcutRestore;
+
+  /// No description provided for @shortcutUnassigned.
+  ///
+  /// In en, this message translates to:
+  /// **'Unassigned'**
+  String get shortcutUnassigned;
+
+  /// No description provided for @shortcutRecord.
+  ///
+  /// In en, this message translates to:
+  /// **'Press a key combination. Escape cancels.'**
+  String get shortcutRecord;
+
+  /// No description provided for @shortcutReserved.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose another combination with Ctrl or ⌘ and a letter or number.'**
+  String get shortcutReserved;
+
+  /// No description provided for @shortcutDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'This shortcut is already in use.'**
+  String get shortcutDuplicate;
+
+  /// No description provided for @shortcutNavigation.
+  ///
+  /// In en, this message translates to:
+  /// **'Keyboard navigation'**
+  String get shortcutNavigation;
+
+  /// No description provided for @shortcutZoomReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset zoom'**
+  String get shortcutZoomReset;
+
   /// No description provided for @accessibilityKeyboardShortcutsTitle.
   ///
   /// In en, this message translates to:
@@ -17683,7 +17749,7 @@ abstract class AppLocalizations {
   /// No description provided for @attachmentImageNavigationHint.
   ///
   /// In en, this message translates to:
-  /// **'Use arrow keys to pan, plus or minus to zoom, and 0 to fit the image.'**
+  /// **'Use arrow keys to pan.'**
   String get attachmentImageNavigationHint;
 
   /// No description provided for @backgroundMessagingWaitingForNetwork.

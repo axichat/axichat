@@ -3064,6 +3064,42 @@ class AppLocalizationsFr extends AppLocalizations {
   String get accessibilityShortcutLastItem => 'Dernier élément';
 
   @override
+  String get shortcutEnableTitle => 'Activer les raccourcis clavier ?';
+
+  @override
+  String get shortcutEnableDescription =>
+      'Activez les raccourcis sur cet appareil et lancez la commande maintenant. Vous pouvez les modifier dans les paramètres.';
+
+  @override
+  String get shortcutEnable => 'Activer';
+
+  @override
+  String get shortcutKeepOff => 'Laisser désactivés';
+
+  @override
+  String get shortcutRestore => 'Rétablir les valeurs par défaut';
+
+  @override
+  String get shortcutUnassigned => 'Non attribué';
+
+  @override
+  String get shortcutRecord =>
+      'Appuyez sur une combinaison de touches. Échap pour annuler.';
+
+  @override
+  String get shortcutReserved =>
+      'Choisissez une autre combinaison avec Ctrl ou ⌘ et une lettre ou un chiffre.';
+
+  @override
+  String get shortcutDuplicate => 'Ce raccourci est déjà utilisé.';
+
+  @override
+  String get shortcutNavigation => 'Navigation au clavier';
+
+  @override
+  String get shortcutZoomReset => 'Réinitialiser le zoom';
+
+  @override
   String get accessibilityKeyboardShortcutsTitle => 'Raccourcis clavier';
 
   @override
@@ -10559,7 +10595,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get attachmentImageNavigationHint =>
-      'Utilisez les flèches pour déplacer l’image, plus ou moins pour zoomer, et 0 pour ajuster l’image.';
+      'Utilisez les flèches pour déplacer l’image.';
 
   @override
   String get backgroundMessagingWaitingForNetwork => 'En attente du réseau';

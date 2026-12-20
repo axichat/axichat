@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/accessibility/view/desktop_shortcuts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -68,40 +69,18 @@ class _CalendarKeyboardScopeState extends State<CalendarKeyboardScope> {
     debugLabel: _keyboardScopeFocusLabel,
   );
 
-  Map<ShortcutActivator, Intent> get _shortcuts {
-    final Map<ShortcutActivator, Intent> shortcuts =
-        Map<ShortcutActivator, Intent>.from(_undoRedoShortcuts);
-    if (widget.onNavigatePrevious != null) {
-      shortcuts[const SingleActivator(LogicalKeyboardKey.pageUp)] =
-          const CalendarNavigatePreviousIntent();
-    }
-    if (widget.onNavigateNext != null) {
-      shortcuts[const SingleActivator(LogicalKeyboardKey.pageDown)] =
-          const CalendarNavigateNextIntent();
-    }
-    if (widget.onJumpToToday != null) {
-      shortcuts[const SingleActivator(LogicalKeyboardKey.keyT, control: true)] =
-          const CalendarNavigateTodayIntent();
-      shortcuts[const SingleActivator(LogicalKeyboardKey.keyT, meta: true)] =
-          const CalendarNavigateTodayIntent();
-    }
-    if (widget.onCancelDrag != null) {
-      shortcuts.addAll(_cancelShortcuts);
-    }
-    return shortcuts;
-  }
-
-  static const Map<ShortcutActivator, Intent> _undoRedoShortcuts = {
-    SingleActivator(LogicalKeyboardKey.keyZ, control: true):
-        CalendarUndoIntent(),
-    SingleActivator(LogicalKeyboardKey.keyZ, meta: true): CalendarUndoIntent(),
-    SingleActivator(LogicalKeyboardKey.keyZ, control: true, shift: true):
-        CalendarRedoIntent(),
-    SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true):
-        CalendarRedoIntent(),
-    SingleActivator(LogicalKeyboardKey.keyY, control: true):
-        CalendarRedoIntent(),
-    SingleActivator(LogicalKeyboardKey.keyY, meta: true): CalendarRedoIntent(),
+  Map<ShortcutActivator, Intent> get _shortcuts => {
+    ...DesktopShortcuts.bindings(context, {
+      if (widget.canUndo) DesktopCommand.undo: const CalendarUndoIntent(),
+      if (widget.canRedo) DesktopCommand.redo: const CalendarRedoIntent(),
+      if (widget.onNavigatePrevious != null)
+        DesktopCommand.previous: const CalendarNavigatePreviousIntent(),
+      if (widget.onNavigateNext != null)
+        DesktopCommand.next: const CalendarNavigateNextIntent(),
+      if (widget.onJumpToToday != null)
+        DesktopCommand.today: const CalendarNavigateTodayIntent(),
+    }),
+    if (widget.onCancelDrag != null) ..._cancelShortcuts,
   };
 
   static const Map<ShortcutActivator, Intent> _cancelShortcuts =

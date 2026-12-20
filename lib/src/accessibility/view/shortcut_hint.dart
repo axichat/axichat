@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/accessibility/view/desktop_shortcuts.dart';
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -105,14 +107,13 @@ List<String> shortcutParts(
   return labels;
 }
 
-MenuSerializableShortcut findActionShortcut(TargetPlatform platform) {
-  final isApple =
-      platform == TargetPlatform.macOS || platform == TargetPlatform.iOS;
-  return SingleActivator(
-    LogicalKeyboardKey.keyK,
-    meta: isApple,
-    control: !isApple,
-  );
+String actionsTooltip(BuildContext context) {
+  final shortcut = DesktopShortcuts.hint(context, DesktopCommand.actions);
+  return shortcut == null
+      ? context.l10n.commonActions
+      : context.l10n.accessibilityActionsShortcutTooltip(
+          shortcutLabel(context, shortcut),
+        );
 }
 
 String _modifierLabel(
@@ -178,6 +179,8 @@ String _triggerLabel(
   MaterialLocalizations localizations,
 ) {
   final graphicEquivalents = <LogicalKeyboardKey, String>{
+    LogicalKeyboardKey.pageUp: 'PgUp',
+    LogicalKeyboardKey.pageDown: 'PgDn',
     LogicalKeyboardKey.arrowLeft: '←',
     LogicalKeyboardKey.arrowRight: '→',
     LogicalKeyboardKey.arrowUp: '↑',

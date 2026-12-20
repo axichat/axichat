@@ -195,14 +195,10 @@ class _AccessibilityFindActionRailItem extends StatelessWidget {
       child: collapsed ? const SizedBox.shrink() : Text(l10n.commonActions),
     );
     if (!collapsed) return button;
-    final shortcut = findActionShortcut(EnvScope.of(context).platform);
+    final tooltip = actionsTooltip(context);
     return AxiTooltip(
       preferTrailing: true,
-      builder: (_) => Text(
-        l10n.accessibilityActionsShortcutTooltip(
-          shortcutLabel(context, shortcut),
-        ),
-      ),
+      builder: (_) => Text(tooltip),
       child: button,
     );
   }

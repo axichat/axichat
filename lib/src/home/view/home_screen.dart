@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:axichat/src/accessibility/view/desktop_shortcuts.dart';
 import 'package:lucide_icons_flutter/lucide_icons_200.dart';
 
 import 'package:axichat/src/accessibility/bloc/accessibility_action_bloc.dart';
@@ -3307,12 +3308,11 @@ class AuthenticatedActionLayer extends StatelessWidget {
       child: ComposeSourceScope(
         child: Builder(
           builder: (context) {
-            final platform = EnvScope.of(context).platform;
             return Shortcuts(
-              shortcuts: {
-                findActionShortcut(platform): const OpenFindActionIntent(),
-                composeShortcutActivator(platform): const ComposeIntent(),
-              },
+              shortcuts: DesktopShortcuts.bindings(context, const {
+                DesktopCommand.actions: OpenFindActionIntent(),
+                DesktopCommand.compose: ComposeIntent(),
+              }),
               child: Actions(
                 actions: {
                   ComposeIntent: CallbackAction<ComposeIntent>(
@@ -3367,16 +3367,12 @@ class _HomeActionLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final platform = EnvScope.of(context).platform;
-    final searchActivator = searchShortcutActivator(platform);
-    final calendarActivator = calendarShortcutActivator(platform);
-
     return Shortcuts(
-      shortcuts: {
-        searchActivator: const ToggleSearchIntent(),
-        if (EnvScope.of(context).supportsDesktopShortcuts)
-          calendarActivator: const ToggleCalendarIntent(),
-      },
+      shortcuts: DesktopShortcuts.bindings(context, {
+        DesktopCommand.search: const ToggleSearchIntent(),
+        if (EnvScope.of(context).supportsDesktopShortcuts && hasCalendarBloc)
+          DesktopCommand.calendar: const ToggleCalendarIntent(),
+      }),
       child: Actions(
         actions: {
           if (EnvScope.of(context).commandSurface == CommandSurface.sheet)
