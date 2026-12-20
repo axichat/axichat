@@ -1,5 +1,6 @@
 pub use deltachat::*;
 
+mod mail_tls;
 mod self_key;
 
 #[no_mangle]
@@ -438,14 +439,13 @@ pub extern "C" fn axichat_dc_run_operation(id: u64) -> *mut c_char {
                 let fetched = tokio::select! {
                     biased;
                     _ = cancellation.signal.notified() => false,
-                    result = context.background_fetch() => result.is_ok(),
+                    result = mail_tls::fetch(context) => result,
                     _ = tokio::time::sleep(Duration::from_secs(operation.argument)) => false,
                 };
                 if fetched { "1" } else { "0" }.to_string()
             }
             (_NativeOperationResource::Context(context), 2) => {
-                #[allow(deprecated)]
-                let configure = context.configure();
+                let configure = mail_tls::configure(context);
                 tokio::pin!(configure);
                 let result = loop {
                     if cancellation.stopped.load(Ordering::Acquire) {
@@ -464,7 +464,12 @@ pub extern "C" fn axichat_dc_run_operation(id: u64) -> *mut c_char {
             }
             (_NativeOperationResource::Context(context), kind @ (3 | 4)) => {
                 if kind == 3 && !cancellation.stopped.load(Ordering::Acquire) {
-                    context.start_io().await;
+                    if !mail_tls::ready(context).await {
+                        return mail_tls::ERROR.to_string();
+                    }
+                    if !cancellation.stopped.load(Ordering::Acquire) {
+                        context.start_io().await;
+                    }
                 } else {
                     context.stop_io().await;
                 }
@@ -474,9 +479,11 @@ pub extern "C" fn axichat_dc_run_operation(id: u64) -> *mut c_char {
                 String::new()
             }
             (_NativeOperationResource::Accounts(accounts), kind @ (3 | 4)) => {
-                let mut accounts = accounts.write().await;
+                let accounts = accounts.write().await;
                 if !cancellation.stopped.load(Ordering::Acquire) && kind == 3 {
-                    accounts.start_io().await;
+                    if !mail_tls::start_accounts(&accounts).await {
+                        return mail_tls::ERROR.to_string();
+                    }
                 } else {
                     accounts.stop_io().await;
                 }
@@ -502,14 +509,11 @@ pub extern "C" fn axichat_dc_run_operation(id: u64) -> *mut c_char {
                 .to_string()
             }
             (_NativeOperationResource::Accounts(accounts), 6) => {
-                let fetch = accounts
-                    .read()
-                    .await
-                    .background_fetch(Duration::from_secs(operation.argument));
+                let fetch = mail_tls::fetch_accounts(accounts, Duration::from_secs(operation.argument));
                 let fetched = tokio::select! {
                     biased;
                     _ = cancellation.signal.notified() => false,
-                    _ = fetch => true,
+                    result = fetch => result,
                 };
                 if fetched { "1" } else { "0" }.to_string()
             }
@@ -598,6 +602,7 @@ async fn run_history_page(job: &HistoryJob) -> String {
         _ = operation.cancellation.signal.notified() => "Canceled".to_string(),
         _ = tokio::time::sleep_until(job.deadline.into()) => "Mailbox history timed out".to_string(),
         result = async {
+            if !mail_tls::ready(context).await { return mail_tls::ERROR.to_string(); }
             if operation.kind == 7 {
                 deltachat_core::inbox_history_page(context, operation.argument as u32).await
             } else if let Some(request) = operation.request.as_deref() {
@@ -666,8 +671,7 @@ pub unsafe extern "C" fn axichat_dc_configure_wait(context: *mut dc_context_t) -
         return _string_to_c("Missing configuration context".to_string());
     };
     let context = context.clone();
-    #[allow(deprecated)]
-    let result = _block_on(context.configure());
+    let result = _block_on(mail_tls::configure(&context));
     _string_to_c(match result {
         Ok(()) => String::new(),
         Err(error) => deltachat_core::authentication::encode_error(&error),
@@ -2359,13 +2363,10 @@ pub unsafe extern "C" fn axichat_dc_accounts_background_fetch(
 
     {
         let accounts = &*accounts;
-        let background_fetch = {
-            let accounts = _block_on(accounts.read());
-            accounts.background_fetch(Duration::from_secs(timeout_seconds))
-        };
+        let background_fetch = mail_tls::fetch_accounts(accounts, Duration::from_secs(timeout_seconds));
         _block_on(async {
             tokio::select! {
-                _ = background_fetch => 1,
+                result = background_fetch => i32::from(result),
                 _ = stop_signal.notified() => 0,
             }
         })
@@ -2407,9 +2408,7 @@ pub unsafe extern "C" fn axichat_dc_context_background_fetch(
     let context = &*context;
     _block_on(async {
         tokio::select! {
-            result = context.background_fetch() => {
-                if result.is_ok() { 1 } else { 0 }
-            },
+            result = mail_tls::fetch(context) => i32::from(result),
             _ = tokio::time::sleep(Duration::from_secs(timeout_seconds)) => 0,
             _ = stop_signal.notified() => 0,
         }
@@ -2535,6 +2534,102 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).expect("create test database directory");
         dir.join("db.sqlite")
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn restored_mail_tls_preserves_accounts_and_upgrades_every_candidate(
+    ) -> anyhow::Result<()> {
+        let path = unique_db_path("mail-tls");
+        let ctx = ContextBuilder::new(path.clone()).open().await?;
+        let mut initial = json!({
+            "addr":"alice@example.org","provider_id":"test","oauth2":true,
+            "imap_user":"test", "imap_password":"synthetic secret",
+            "smtp_user":"test", "smtp_password":"another synthetic secret",
+            "imap":[
+                {"connection":{"security":"Tls","host":"imap.example.org","port":993},"user":"test"},
+                {"connection":{"security":"Plain","host":"imap.example.org","port":143},"user":"user"}
+            ],
+            "smtp":[
+                {"connection":{"security":"Starttls","host":"smtp.example.org","port":587},"user":"user"},
+                {"connection":{"security":"Plain","host":"smtp.example.org","port":2525},"user":"test"}
+            ]
+        });
+        let mut expected = initial.clone();
+        expected["certificate_checks"] = json!("Strict");
+        expected["imap"][1]["connection"]["security"] = json!("Starttls");
+        expected["smtp"][1]["connection"]["security"] = json!("Starttls");
+        for preference in [
+            "OldAutomatic",
+            "Automatic",
+            "AcceptInvalidCertificates",
+            "AcceptInvalidCertificates2",
+            "Strict",
+        ] {
+            initial["certificate_checks"] = json!(preference);
+            ctx.sql().execute(
+                "INSERT OR REPLACE INTO transports (addr,entered_param,configured_param) VALUES ('alice@example.org','original',?)",
+                (initial.to_string(),),
+            ).await?;
+            assert!(mail_tls::ready(&ctx).await);
+            let (entered, actual) = ctx
+                .sql()
+                .query_row(
+                    "SELECT entered_param,configured_param FROM transports",
+                    (),
+                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+                )
+                .await?;
+            assert_eq!(entered, "original");
+            assert_eq!(serde_json::from_str::<Value>(&actual)?, expected);
+        }
+        ctx.sql().execute("CREATE TRIGGER deny_updates BEFORE UPDATE ON transports BEGIN SELECT RAISE(ABORT, 'unexpected write'); END",()).await?;
+        drop(ctx);
+        let ctx = ContextBuilder::new(path.clone()).open().await?;
+        assert!(mail_tls::ready(&ctx).await);
+        drop(ctx);
+        std::fs::remove_dir_all(path.parent().unwrap())?;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn mail_tls_rejects_plain_setup_and_rolls_back_failed_repairs() -> anyhow::Result<()> {
+        use deltachat_core::config::Config;
+        let path = unique_db_path("mail-tls-rollback");
+        let ctx = ContextBuilder::new(path.clone()).open().await?;
+        for (imap, smtp) in [("3", "1"), ("2", "3"), ("0", "0")] {
+            ctx.set_config(Config::MailSecurity, Some(imap)).await?;
+            ctx.set_config(Config::SendSecurity, Some(smtp)).await?;
+            assert_eq!(
+                mail_tls::configure(&ctx).await.unwrap_err().to_string(),
+                mail_tls::ERROR
+            );
+        }
+        let original = json!({"certificate_checks":"OldAutomatic","imap":[],
+            "smtp":[{"connection":{"security":"Plain"}}]})
+        .to_string();
+        ctx.sql().execute(
+            "INSERT INTO transports (addr,entered_param,configured_param) VALUES ('alice@example.org','original',?)",
+            (&original,),
+        ).await?;
+        ctx.sql().execute("CREATE TRIGGER fail_upgrade BEFORE UPDATE ON transports WHEN NEW.configured_param LIKE '%Starttls%' BEGIN SELECT RAISE(ABORT, 'test'); END",()).await?;
+        assert!(!mail_tls::ready(&ctx).await);
+        assert!(!mail_tls::fetch(&ctx).await);
+        assert_eq!(
+            ctx.sql()
+                .query_row("SELECT configured_param FROM transports", (), |row| row
+                    .get::<_, String>(
+                    0
+                ))
+                .await?,
+            original
+        );
+        ctx.sql()
+            .execute("UPDATE transports SET configured_param='{}'", ())
+            .await?;
+        assert!(!mail_tls::ready(&ctx).await);
+        drop(ctx);
+        std::fs::remove_dir_all(path.parent().unwrap())?;
+        Ok(())
     }
 
     #[test]
