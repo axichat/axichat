@@ -31,30 +31,22 @@ final class HostedEntitlement extends Equatable {
   const HostedEntitlement({
     required this.customerId,
     required this.externalSending,
-    required this.expiresAt,
+    required this.refreshAt,
     required this.billingSynced,
     required this.entitlements,
     this.accessPolicy,
-    this.planName,
-    this.purchaseAvailable = false,
   });
 
   final String customerId;
   final bool externalSending;
-  final DateTime? expiresAt;
+  final DateTime? refreshAt;
   final bool billingSynced;
   final List<String> entitlements;
   final String? accessPolicy;
-  final String? planName;
-  final bool purchaseAvailable;
 
   bool get isIncluded => accessPolicy == 'included';
 
   bool get billingSyncPending => !isIncluded && !billingSynced;
-
-  bool allowsExternalSending(DateTime now) =>
-      externalSending &&
-      (isIncluded || (expiresAt != null && now.isBefore(expiresAt!)));
 
   factory HostedEntitlement.fromJson(Object? value) {
     if (value
@@ -78,16 +70,9 @@ final class HostedEntitlement extends Equatable {
           final String policy => policy,
           _ => null,
         },
-        purchaseAvailable:
-            value['billing_action'] == 'purchase' &&
-            value['subscription_management_required'] == false,
-        planName: switch (value['plan_name']) {
-          final String name when name.trim().isNotEmpty => name.trim(),
-          _ => null,
-        },
         customerId: customerId,
         externalSending: externalSending,
-        expiresAt: seconds == 0
+        refreshAt: seconds == 0
             ? null
             : DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true),
         billingSynced: billingSynced,
@@ -104,16 +89,11 @@ final class HostedEntitlement extends Equatable {
   Map<String, Object?> toJson() => {
     'customer_id': customerId,
     'external_sending': externalSending,
-    'access_expires_at': expiresAt == null
+    'access_expires_at': refreshAt == null
         ? 0
-        : expiresAt!.millisecondsSinceEpoch ~/ 1000,
+        : refreshAt!.millisecondsSinceEpoch ~/ 1000,
     'billing_synced': billingSynced,
     if (accessPolicy != null) 'access_policy': accessPolicy,
-    if (purchaseAvailable) ...{
-      'billing_action': 'purchase',
-      'subscription_management_required': false,
-    },
-    if (planName != null) 'plan_name': planName,
     'entitlements': entitlements,
   };
 
@@ -121,26 +101,11 @@ final class HostedEntitlement extends Equatable {
   List<Object?> get props => [
     customerId,
     externalSending,
-    expiresAt,
+    refreshAt,
     billingSynced,
     accessPolicy,
     entitlements,
-    planName,
-    purchaseAvailable,
   ];
-}
-
-final class HostedSendingGrant {
-  const HostedSendingGrant.untilDenied() : expiresAt = null;
-
-  const HostedSendingGrant.expiring(DateTime this.expiresAt);
-
-  final DateTime? expiresAt;
-
-  bool allowsSubmissionAt(DateTime now) {
-    final deadline = expiresAt;
-    return deadline == null || now.isBefore(deadline);
-  }
 }
 
 final class HostedAccountSnapshot extends Equatable {
@@ -150,7 +115,6 @@ final class HostedAccountSnapshot extends Equatable {
     this.failure,
     this.refreshing = false,
     this.retryAt,
-    this.evaluatedAt,
   });
 
   final String? accountJid;
@@ -158,12 +122,11 @@ final class HostedAccountSnapshot extends Equatable {
   final HostedRefreshFailure? failure;
   final bool refreshing;
   final DateTime? retryAt;
-  final DateTime? evaluatedAt;
 
   bool? get externalSendingAllowed {
-    final instant = evaluatedAt;
-    if (instant == null) return null;
-    return entitlement?.allowsExternalSending(instant);
+    final decision = entitlement;
+    if (decision == null || decision.billingSyncPending) return null;
+    return decision.externalSending;
   }
 
   @override
@@ -173,7 +136,6 @@ final class HostedAccountSnapshot extends Equatable {
     failure,
     refreshing,
     retryAt,
-    evaluatedAt,
   ];
 }
 
@@ -230,28 +192,28 @@ class HostedAccountService {
     if (principal == null) return null;
     if (!isHostedAccount(principal)) return true;
     if (principal != snapshot.accountJid) return null;
-    return snapshot.entitlement?.allowsExternalSending(_now().toUtc());
+    return snapshot.externalSendingAllowed;
   }
 
-  Future<HostedSendingGrant?> externalSendingGrantFor(String accountJid) async {
+  Future<bool> authorizeExternalSending(String accountJid) async {
     final principal = normalizedAccountJid(accountJid);
     if (principal == null ||
         principal != snapshot.accountJid ||
         !isHostedAccount(principal)) {
-      return null;
+      return false;
     }
-    if (snapshot.entitlement == null) {
+    if (_restoring case final restoring?) {
+      if (!_persistGrant) return true;
       final generation = _generation;
-      await refresh().timeout(const Duration(seconds: 2), onTimeout: () {});
+      await restoring;
       if (generation != _generation || principal != snapshot.accountJid) {
-        return null;
+        return false;
       }
     }
-    final entitlement = snapshot.entitlement;
-    if (entitlement == null) return const HostedSendingGrant.untilDenied();
-    if (!entitlement.allowsExternalSending(_now().toUtc())) return null;
-    if (entitlement.isIncluded) return const HostedSendingGrant.untilDenied();
-    return HostedSendingGrant.expiring(entitlement.expiresAt!);
+    final allowed = snapshot.externalSendingAllowed;
+    if (allowed != null) return allowed;
+    if (_retryTimer?.isActive != true) unawaited(refresh());
+    return true;
   }
 
   static String? normalizedAccountJid(String? value) {
@@ -652,7 +614,7 @@ class HostedAccountService {
                 entitlement: previous,
               ),
             );
-            final deadline = entitlement.expiresAt;
+            final deadline = entitlement.refreshAt;
             final now = _now();
             _scheduleAccessCheck(
               refreshAt: deadline != null && deadline.isAfter(now)
@@ -726,7 +688,7 @@ class HostedAccountService {
   void _scheduleAccessCheck({DateTime? refreshAt}) {
     _accessTimer?.cancel();
     final entitlement = snapshot.entitlement;
-    final deadline = refreshAt ?? entitlement?.expiresAt;
+    final deadline = refreshAt ?? entitlement?.refreshAt;
     final now = _now();
     if (entitlement == null ||
         !entitlement.externalSending ||
@@ -737,7 +699,6 @@ class HostedAccountService {
     final generation = _generation;
     _accessTimer = Timer(deadline.difference(now), () {
       if (generation != _generation) return;
-      if (!entitlement.isIncluded) _publish(snapshot);
       unawaited(refresh());
     });
   }
@@ -749,14 +710,7 @@ class HostedAccountService {
   }
 
   void _publish(HostedAccountSnapshot value) {
-    _snapshot = HostedAccountSnapshot(
-      accountJid: value.accountJid,
-      entitlement: value.entitlement,
-      failure: value.failure,
-      refreshing: value.refreshing,
-      retryAt: value.retryAt,
-      evaluatedAt: _now().toUtc(),
-    );
+    _snapshot = value;
     _changes.add(_snapshot);
   }
 

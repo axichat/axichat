@@ -47,9 +47,7 @@ class _UnregisterFormState extends State<UnregisterForm> {
     final approved = await confirm(
       context,
       title: context.l10n.authUnregisterConfirmTitle,
-      message: context.read<ProfileCubit>().state.usesHostedPolicy
-          ? '${context.l10n.authUnregisterConfirmMessage}\n\n${context.l10n.hostedAccountDeletionSubscriptionNotice}'
-          : context.l10n.authUnregisterConfirmMessage,
+      message: context.l10n.authUnregisterConfirmMessage,
       confirmLabel: context.l10n.authUnregisterConfirmAction,
       cancelLabel: context.l10n.commonGoBack,
       destructiveConfirm: true,
@@ -103,20 +101,6 @@ class _UnregisterFormState extends State<UnregisterForm> {
                     ),
                   ),
                   SizedBox(height: spacing.l),
-                  BlocSelector<ProfileCubit, ProfileState, bool>(
-                    selector: (profile) => profile.usesHostedPolicy,
-                    builder: (context, hosted) => hosted
-                        ? Padding(
-                            padding: .all(context.spacing.s),
-                            child: Text(
-                              context
-                                  .l10n
-                                  .hostedAccountDeletionSubscriptionNotice,
-                              style: context.textTheme.supporting,
-                            ),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
                   Padding(
                     padding: .symmetric(horizontal: spacing.s),
                     child: Text(

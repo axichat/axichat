@@ -610,17 +610,11 @@ abstract class AppLocalizations {
   /// **'Sign in again'**
   String get conversationAccountSignInRequired;
 
-  /// No description provided for @conversationAccountAccessUnknown.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not confirm email sending access'**
-  String get conversationAccountAccessUnknown;
-
-  /// No description provided for @conversationAccountPlanRestricted.
+  /// No description provided for @conversationAccountSendingDenied.
   ///
   /// In en, this message translates to:
   /// **'External sending access is unavailable'**
-  String get conversationAccountPlanRestricted;
+  String get conversationAccountSendingDenied;
 
   /// Label below the address of the account the conversation currently uses.
   ///
@@ -640,35 +634,11 @@ abstract class AppLocalizations {
   /// **'{count, plural, one {Remove 1 chat from the chat list? Messages will be kept unless you also choose to delete them.} other {Remove # chats from the chat list? Messages will be kept unless you also choose to delete them.}}'**
   String chatSelectionRemoveConfirmMessage(num count);
 
-  /// No description provided for @settingsCurrentPlan.
+  /// No description provided for @settingsSendingAccess.
   ///
   /// In en, this message translates to:
   /// **'Sending access'**
-  String get settingsCurrentPlan;
-
-  /// No description provided for @settingsPlanFree.
-  ///
-  /// In en, this message translates to:
-  /// **'Free'**
-  String get settingsPlanFree;
-
-  /// No description provided for @settingsPlanPro.
-  ///
-  /// In en, this message translates to:
-  /// **'Pro'**
-  String get settingsPlanPro;
-
-  /// No description provided for @settingsPlanUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Unavailable'**
-  String get settingsPlanUnavailable;
-
-  /// No description provided for @settingsSubscriptionManagement.
-  ///
-  /// In en, this message translates to:
-  /// **'Manage your subscription at axi.chat.'**
-  String get settingsSubscriptionManagement;
+  String get settingsSendingAccess;
 
   /// No description provided for @chatSettingsChattingWith.
   ///
@@ -2697,12 +2667,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{scheme, select, blue{Blue} gray{Gray} green{Green} neutral{Neutral} orange{Orange} red{Red} rose{Rose} slate{Slate} stone{Stone} violet{Violet} yellow{Yellow} zinc{Zinc} other{{scheme}}}'**
   String settingsPaletteName(String scheme);
-
-  /// No description provided for @settingsPlanNameUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Plan name unavailable'**
-  String get settingsPlanNameUnavailable;
 
   /// No description provided for @draftEmptyTitle.
   ///
@@ -5791,23 +5755,11 @@ abstract class AppLocalizations {
   /// **'Sending from this mailbox is currently unavailable. You can use your main account in a separate chat.'**
   String get chatExternalMailboxReadOnlyDescription;
 
-  /// No description provided for @chatExternalMailboxUpgrade.
-  ///
-  /// In en, this message translates to:
-  /// **'Upgrade'**
-  String get chatExternalMailboxUpgrade;
-
   /// No description provided for @chatExternalMailboxNotLinked.
   ///
   /// In en, this message translates to:
   /// **'Sent messages only · Connect {mailbox} on this device for incoming mail and history.'**
   String chatExternalMailboxNotLinked(String mailbox);
-
-  /// No description provided for @chatExternalMailboxReadOnly.
-  ///
-  /// In en, this message translates to:
-  /// **'Mail received at {mailbox} is read-only on this plan.'**
-  String chatExternalMailboxReadOnly(String mailbox);
 
   /// No description provided for @chatExternalMailboxReplyFromPrincipal.
   ///
@@ -18145,7 +18097,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailProviderFastmailHelp.
   ///
   /// In en, this message translates to:
-  /// **'Create an app password with mail access. The Basic plan does not include IMAP/SMTP access.'**
+  /// **'Check that your account supports IMAP/SMTP. Create an app password with mail access.'**
   String get emailProviderFastmailHelp;
 
   /// No description provided for @emailProviderAppPasswordHelp.
@@ -18163,13 +18115,13 @@ abstract class AppLocalizations {
   /// No description provided for @emailProviderMailComHelp.
   ///
   /// In en, this message translates to:
-  /// **'IMAP/SMTP requires mail.com Premium and must be enabled in mailbox settings. Use an app password if your account requires one.'**
+  /// **'Enable IMAP/SMTP in your mail.com mailbox settings. Use an app password if your account requires one.'**
   String get emailProviderMailComHelp;
 
   /// No description provided for @emailProviderZohoHelp.
   ///
   /// In en, this message translates to:
-  /// **'This preset uses Zoho’s US personal-account servers. For organization accounts or another region, use manual settings with the server names shown in Zoho Mail. Enable IMAP and check your plan’s eligibility.'**
+  /// **'This preset uses Zoho’s US personal-account servers. For organization accounts or another region, use manual settings with the server names shown in Zoho Mail. Enable IMAP in Zoho Mail.'**
   String get emailProviderZohoHelp;
 
   /// No description provided for @emailProviderTelekomHelp.
@@ -18526,18 +18478,6 @@ abstract class AppLocalizations {
   /// **'Hide calendar source'**
   String get attachmentCalendarHideSource;
 
-  /// No description provided for @accountWebsitePlansAction.
-  ///
-  /// In en, this message translates to:
-  /// **'View plans'**
-  String get accountWebsitePlansAction;
-
-  /// No description provided for @accountWebsiteBillingAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Manage subscription on website'**
-  String get accountWebsiteBillingAction;
-
   /// No description provided for @settingsAllowOfflineAccess.
   ///
   /// In en, this message translates to:
@@ -18682,35 +18622,11 @@ abstract class AppLocalizations {
   /// **'In your provider’s Spam/Junk folder'**
   String get spamSourceProvider;
 
-  /// No description provided for @hostedAccessAllowed.
-  ///
-  /// In en, this message translates to:
-  /// **'External email sending enabled'**
-  String get hostedAccessAllowed;
-
-  /// No description provided for @hostedAccessIncluded.
-  ///
-  /// In en, this message translates to:
-  /// **'External sending is included at no charge'**
-  String get hostedAccessIncluded;
-
   /// No description provided for @hostedAccessRestricted.
   ///
   /// In en, this message translates to:
   /// **'External email sending unavailable on this account'**
   String get hostedAccessRestricted;
-
-  /// No description provided for @hostedAccessUnknown.
-  ///
-  /// In en, this message translates to:
-  /// **'Sending access has not been confirmed'**
-  String get hostedAccessUnknown;
-
-  /// No description provided for @hostedAccessSelfHosted.
-  ///
-  /// In en, this message translates to:
-  /// **'All client features enabled'**
-  String get hostedAccessSelfHosted;
 
   /// No description provided for @hostedAccessRefresh.
   ///
@@ -18733,7 +18649,7 @@ abstract class AppLocalizations {
   /// No description provided for @hostedAccessInvalidResponse.
   ///
   /// In en, this message translates to:
-  /// **'Sending access could not be checked because the billing response was invalid. Try refreshing again.'**
+  /// **'The server returned an invalid response. Refresh to check sending access again.'**
   String get hostedAccessInvalidResponse;
 
   /// No description provided for @hostedAccessBillingUnavailable.
@@ -18753,12 +18669,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sending access could not be checked. Try again when connected to Axichat.'**
   String get hostedAccessTemporaryFailure;
-
-  /// No description provided for @hostedAccessSyncPending.
-  ///
-  /// In en, this message translates to:
-  /// **'The billing provider has not finished updating this account. We will check again shortly.'**
-  String get hostedAccessSyncPending;
 
   /// No description provided for @hostedAccessMailPassword.
   ///
@@ -18783,12 +18693,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reply recipients could not be read. Try again when the original email is available.'**
   String get chatReplyAllUnavailable;
-
-  /// No description provided for @hostedAccountDeletionSubscriptionNotice.
-  ///
-  /// In en, this message translates to:
-  /// **'Deleting your Axichat account does not cancel a separate Stripe subscription. Manage that subscription separately on the website. Account deletion does not require billing to be available.'**
-  String get hostedAccountDeletionSubscriptionNotice;
 
   /// No description provided for @unknownSendersViewAll.
   ///
@@ -18837,12 +18741,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Clear search'**
   String get searchClear;
-
-  /// No description provided for @checkSendingAccess.
-  ///
-  /// In en, this message translates to:
-  /// **'Check email sending'**
-  String get checkSendingAccess;
 
   /// No description provided for @manageSendingAccess.
   ///

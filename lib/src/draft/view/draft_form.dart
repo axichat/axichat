@@ -3458,7 +3458,7 @@ class DraftFormState extends State<DraftForm> {
       DraftSendFailureType.draftConflict => l10n.draftConflictSendBlocked,
       DraftSendFailureType.sendInProgress => l10n.draftSendInProgress,
       DraftSendFailureType.externalSendingUnavailable =>
-        l10n.conversationAccountPlanRestricted,
+        l10n.conversationAccountSendingDenied,
       DraftSendFailureType.attachmentUploadFailed =>
         l10n.messageErrorFileUploadFailure,
       DraftSendFailureType.sendFailed => l10n.draftSendFailed,

@@ -96,7 +96,7 @@ enum AccessibilityActionError {
     draftSendConflict => l10n.draftConflictSendBlocked,
     draftSendInProgress => l10n.draftSendInProgress,
     draftSendFailed => l10n.draftSendFailed,
-    externalSendingUnavailable => l10n.conversationAccountPlanRestricted,
+    externalSendingUnavailable => l10n.conversationAccountSendingDenied,
     draftDiscardFailed => l10n.draftDiscardFailed,
     draftSentClearFailed => l10n.draftSentClearFailed,
     draftLocalRecordFailed => l10n.emailSubmissionLocalRecordFailed,

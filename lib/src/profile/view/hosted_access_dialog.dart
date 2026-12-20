@@ -16,6 +16,10 @@ Future<void> showHostedAccountAccessDialog(
   required String accountJid,
   String? title,
 }) {
+  final state = context.read<ProfileCubit>().state;
+  if (state.jid != accountJid || !state.externalSendingDenied) {
+    return Future<void>.value();
+  }
   final dialog = BlocProvider.value(
     value: context.read<ProfileCubit>(),
     child: _HostedAccessDialog(accountJid: accountJid, title: title),
@@ -29,33 +33,34 @@ class HostedAccountAccessButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<ProfileCubit, ProfileState>(
-      builder: (context, state) => AxiListButton(
-        leading: Icon(
-          LucideIcons.badgeCheck,
-          size: context.sizing.menuItemIconSize,
-        ),
-        trailing: Icon(
-          LucideIcons.chevronRight,
-          size: context.sizing.menuItemIconSize,
-        ),
-        child: OverflowBar(
-          alignment: MainAxisAlignment.spaceBetween,
-          spacing: context.spacing.m,
-          overflowSpacing: context.spacing.xs,
-          overflowAlignment: OverflowBarAlignment.start,
-          children: [
-            Text(context.l10n.settingsCurrentPlan),
-            if (state.usesHostedPolicy &&
-                state.sendingAccess.externalSendingAllowed != null)
+      builder: (context, state) {
+        if (!state.externalSendingDenied) return const SizedBox.shrink();
+        return AxiListButton(
+          leading: Icon(
+            LucideIcons.badgeCheck,
+            size: context.sizing.menuItemIconSize,
+          ),
+          trailing: Icon(
+            LucideIcons.chevronRight,
+            size: context.sizing.menuItemIconSize,
+          ),
+          child: OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            spacing: context.spacing.m,
+            overflowSpacing: context.spacing.xs,
+            overflowAlignment: OverflowBarAlignment.start,
+            children: [
+              Text(context.l10n.settingsSendingAccess),
               Text(
-                state.sendingAccess.statusLabel(context.l10n),
+                context.l10n.hostedAccessRestricted,
                 style: context.textTheme.supporting,
               ),
-          ],
-        ),
-        onPressed: () =>
-            showHostedAccountAccessDialog(context, accountJid: state.jid),
-      ),
+            ],
+          ),
+          onPressed: () =>
+              showHostedAccountAccessDialog(context, accountJid: state.jid),
+        );
+      },
     );
   }
 }
@@ -74,15 +79,44 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
   final _password = TextEditingController();
   final _xmppPassword = TextEditingController();
 
+  Future<HostedRefreshFailure?>? _refreshing;
+  bool _showPasswords = false;
+
   Future<void> _refresh() async {
-    final restriction = await context.read<ProfileCubit>().refreshHostedAccess(
+    final operation = context.read<ProfileCubit>().refreshHostedAccess(
       password: _password.text.isEmpty ? null : _password.text,
       xmppPassword: _xmppPassword.text.isEmpty ? null : _xmppPassword.text,
     );
-    if (!mounted || restriction == null) return;
-    context.showDisabledActionFeedback(
-      reason: restriction.resolve(context.l10n),
-    );
+    setState(() {
+      _refreshing = operation;
+    });
+    try {
+      final failure = await operation;
+      if (!mounted || !identical(_refreshing, operation)) return;
+      if (failure == null) {
+        _password.clear();
+        _xmppPassword.clear();
+        _showPasswords = false;
+        return;
+      }
+      if (failure == HostedRefreshFailure.credentialsRequired ||
+          failure == HostedRefreshFailure.authentication) {
+        _showPasswords = true;
+      }
+      if (failure == HostedRefreshFailure.rateLimited) {
+        context.showDisabledActionFeedback(
+          reason: failure.resolve(context.l10n),
+        );
+      } else {
+        ShadToaster.maybeOf(
+          context,
+        )?.show(FeedbackToast.error(message: failure.resolve(context.l10n)));
+      }
+    } finally {
+      if (mounted && identical(_refreshing, operation)) {
+        setState(() => _refreshing = null);
+      }
+    }
   }
 
   @override
@@ -96,84 +130,60 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final refreshing = context.select<ProfileCubit, bool>(
-      (profile) => profile.state.sendingAccess.refreshing,
-    );
-    return BlocConsumer<ProfileCubit, ProfileState>(
-      buildWhen: (previous, current) =>
-          previous.jid != current.jid || !current.sendingAccess.refreshing,
+    final actionWidth = _showPasswords
+        ? AxiButtonWidth.expand
+        : AxiButtonWidth.fit;
+    return BlocListener<ProfileCubit, ProfileState>(
       listenWhen: (previous, current) =>
           previous.jid != current.jid ||
-          (!current.sendingAccess.refreshing &&
-              (previous.sendingAccess.refreshing ||
-                  previous.sendingAccess.failure !=
-                      current.sendingAccess.failure)),
+          previous.externalSendingDenied != current.externalSendingDenied,
       listener: (context, state) {
-        if (state.jid != widget.accountJid) {
+        if (state.jid != widget.accountJid || !state.externalSendingDenied) {
           _password.clear();
           _xmppPassword.clear();
-          Navigator.of(context).pop();
-          return;
-        }
-        if (state.sendingAccess.failure case final failure?) {
-          ShadToaster.maybeOf(
-            context,
-          )?.show(FeedbackToast.error(message: failure.resolve(context.l10n)));
-        } else {
-          _password.clear();
-          _xmppPassword.clear();
+          if (ModalRoute.of(context)?.isCurrent == true) {
+            Navigator.of(context).pop();
+          }
         }
       },
-      builder: (context, state) {
-        final showPasswords =
-            state.sendingAccess.failure ==
-                HostedRefreshFailure.credentialsRequired ||
-            state.sendingAccess.failure == HostedRefreshFailure.authentication;
-        final actionWidth = showPasswords
-            ? AxiButtonWidth.expand
-            : AxiButtonWidth.fit;
-        return AxiDialog(
-          mobileActionDirection: state.usesHostedPolicy
-              ? VerticalDirection.down
-              : null,
-          title: Text(widget.title ?? context.l10n.settingsCurrentPlan),
-          actions: [
-            if (state.usesHostedPolicy)
-              AxiButton.primary(
-                widthBehavior: actionWidth,
-                loading: refreshing,
-                onPressed: refreshing ? null : _refresh,
-                child: Text(context.l10n.hostedAccessRefresh),
-              ),
-            AxiButton.secondary(
-              widthBehavior: actionWidth,
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(context.l10n.commonClose),
-            ),
-          ],
-          child: Column(
-            mainAxisSize: .min,
-            crossAxisAlignment: .stretch,
-            children: [
-              Text(state.sendingAccess.statusLabel(context.l10n)),
-              if (showPasswords) ...[
-                SizedBox(height: context.spacing.m),
-                PasswordInput(
-                  controller: _password,
-                  semanticsLabel: context.l10n.hostedAccessMailPassword,
-                  enabled: !refreshing,
-                ),
-                SizedBox(height: context.spacing.s),
-                PasswordInput(
-                  controller: _xmppPassword,
-                  semanticsLabel: context.l10n.hostedAccessXmppPassword,
-                  enabled: !refreshing,
-                ),
-              ],
-            ],
+      child: AxiDialog(
+        mobileActionDirection: VerticalDirection.down,
+        title: Text(widget.title ?? context.l10n.settingsSendingAccess),
+        actions: [
+          AxiButton.primary(
+            widthBehavior: actionWidth,
+            loading: _refreshing != null,
+            onPressed: _refreshing == null ? _refresh : null,
+            child: Text(context.l10n.hostedAccessRefresh),
           ),
-        );
-      },
+          AxiButton.secondary(
+            widthBehavior: actionWidth,
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(context.l10n.commonClose),
+          ),
+        ],
+        child: Column(
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
+          children: [
+            Text(context.l10n.hostedAccessRestricted),
+            if (_showPasswords) ...[
+              SizedBox(height: context.spacing.m),
+              PasswordInput(
+                controller: _password,
+                semanticsLabel: context.l10n.hostedAccessMailPassword,
+                enabled: _refreshing == null,
+              ),
+              SizedBox(height: context.spacing.s),
+              PasswordInput(
+                controller: _xmppPassword,
+                semanticsLabel: context.l10n.hostedAccessXmppPassword,
+                enabled: _refreshing == null,
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

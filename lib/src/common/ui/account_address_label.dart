@@ -306,8 +306,7 @@ class _ConversationAccountButtonState extends State<ConversationAccountButton>
                   selected: account.address == _selectedAccount,
                   trailing:
                       account.unavailableReason ==
-                          ConversationAccountUnavailableReason
-                              .subscriptionRequired
+                          ConversationAccountUnavailableReason.sendingDenied
                       ? Icon(
                           LucideIcons.lock,
                           color: context.colorScheme.mutedForeground,

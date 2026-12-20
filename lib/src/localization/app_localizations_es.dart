@@ -345,11 +345,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get conversationAccountSignInRequired => 'Vuelve a iniciar sesión';
 
   @override
-  String get conversationAccountAccessUnknown =>
-      'No se pudo confirmar el permiso para enviar correo';
-
-  @override
-  String get conversationAccountPlanRestricted =>
+  String get conversationAccountSendingDenied =>
       'El permiso de envío externo no está disponible';
 
   @override
@@ -374,20 +370,7 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get settingsCurrentPlan => 'Permiso de envío';
-
-  @override
-  String get settingsPlanFree => 'Free';
-
-  @override
-  String get settingsPlanPro => 'Pro';
-
-  @override
-  String get settingsPlanUnavailable => 'No disponible';
-
-  @override
-  String get settingsSubscriptionManagement =>
-      'Gestiona tu suscripción en axi.chat.';
+  String get settingsSendingAccess => 'Permiso de envío';
 
   @override
   String get chatSettingsChattingWith => 'Conversando con';
@@ -1559,9 +1542,6 @@ class AppLocalizationsEs extends AppLocalizations {
     });
     return '$_temp0';
   }
-
-  @override
-  String get settingsPlanNameUnavailable => 'Nombre del plan no disponible';
 
   @override
   String get draftEmptyTitle => 'Borrador vacío';
@@ -3371,16 +3351,8 @@ class AppLocalizationsEs extends AppLocalizations {
       'El envío desde este buzón no está disponible en este momento. Puedes usar tu cuenta principal en otro chat.';
 
   @override
-  String get chatExternalMailboxUpgrade => 'Mejorar el plan';
-
-  @override
   String chatExternalMailboxNotLinked(String mailbox) {
     return 'Solo mensajes enviados · Conecta $mailbox en este dispositivo para recibir correo entrante y acceder al historial.';
-  }
-
-  @override
-  String chatExternalMailboxReadOnly(String mailbox) {
-    return 'El correo recibido en $mailbox es de solo lectura con este plan.';
   }
 
   @override
@@ -10779,7 +10751,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get emailProviderFastmailHelp =>
-      'Crea una contraseña de aplicación con acceso al correo. El plan Basic no incluye acceso IMAP/SMTP.';
+      'Comprueba que tu cuenta admita IMAP/SMTP. Crea una contraseña de aplicación con acceso al correo.';
 
   @override
   String get emailProviderAppPasswordHelp =>
@@ -10791,11 +10763,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get emailProviderMailComHelp =>
-      'IMAP/SMTP requiere mail.com Premium y debe activarse en los ajustes del buzón. Usa una contraseña de aplicación si se requiere.';
+      'Activa IMAP/SMTP en los ajustes de tu buzón de mail.com. Usa una contraseña de aplicación si tu cuenta lo requiere.';
 
   @override
   String get emailProviderZohoHelp =>
-      'Este ajuste usa los servidores de Zoho para cuentas personales de EE. UU. Para organizaciones u otras regiones, usa la configuración manual con los servidores indicados en Zoho Mail. Activa IMAP y comprueba tu plan.';
+      'Este ajuste usa los servidores de Zoho para cuentas personales de EE. UU. Para organizaciones u otras regiones, usa la configuración manual con los servidores indicados en Zoho Mail. Activa IMAP en Zoho Mail.';
 
   @override
   String get emailProviderTelekomHelp =>
@@ -11021,12 +10993,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get attachmentCalendarHideSource => 'Ocultar código del calendario';
 
   @override
-  String get accountWebsitePlansAction => 'Ver planes';
-
-  @override
-  String get accountWebsiteBillingAction => 'Gestionar suscripción en la web';
-
-  @override
   String get settingsAllowOfflineAccess =>
       'Permitir el inicio de sesión sin conexión';
 
@@ -11113,22 +11079,8 @@ class AppLocalizationsEs extends AppLocalizations {
   String get spamSourceProvider => 'En la carpeta de spam de tu proveedor';
 
   @override
-  String get hostedAccessAllowed => 'Envío de correo externo habilitado';
-
-  @override
-  String get hostedAccessIncluded => 'El envío externo está incluido sin coste';
-
-  @override
   String get hostedAccessRestricted =>
       'El envío de correo externo no está disponible para esta cuenta';
-
-  @override
-  String get hostedAccessUnknown =>
-      'El permiso de envío aún no se ha confirmado';
-
-  @override
-  String get hostedAccessSelfHosted =>
-      'Todas las funciones del cliente habilitadas';
 
   @override
   String get hostedAccessRefresh => 'Actualizar permiso';
@@ -11143,7 +11095,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get hostedAccessInvalidResponse =>
-      'No se pudo comprobar el permiso de envío porque la respuesta de facturación no era válida. Intenta actualizarlo de nuevo.';
+      'La respuesta del servidor no es válida. Actualiza para volver a comprobar el permiso de envío.';
 
   @override
   String get hostedAccessBillingUnavailable =>
@@ -11158,10 +11110,6 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo comprobar el permiso de envío. Inténtalo de nuevo cuando haya conexión con Axichat.';
 
   @override
-  String get hostedAccessSyncPending =>
-      'El proveedor de facturación aún no ha terminado de actualizar esta cuenta. Volveremos a comprobarlo en breve.';
-
-  @override
   String get hostedAccessMailPassword => 'Contraseña del correo axi.im';
 
   @override
@@ -11174,10 +11122,6 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get chatReplyAllUnavailable =>
       'No se pudieron leer los destinatarios de la respuesta. Inténtalo de nuevo cuando esté disponible el correo original.';
-
-  @override
-  String get hostedAccountDeletionSubscriptionNotice =>
-      'Eliminar tu cuenta de Axichat no cancela una suscripción independiente de Stripe. Gestiona esa suscripción por separado en el sitio web. No es necesario que la facturación esté disponible para eliminar la cuenta.';
 
   @override
   String get unknownSendersViewAll => 'Ver todos';
@@ -11206,9 +11150,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get searchClear => 'Borrar búsqueda';
-
-  @override
-  String get checkSendingAccess => 'Comprobar envío de correo';
 
   @override
   String get manageSendingAccess => 'Envío de correo';

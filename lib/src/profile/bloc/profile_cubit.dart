@@ -34,33 +34,12 @@ extension HostedRefreshFailureText on HostedRefreshFailure {
   };
 }
 
-extension HostedAccountSnapshotText on HostedAccountSnapshot {
-  String statusLabel(AppLocalizations l10n) {
-    if (accountJid != null &&
-        !HostedAccountService.isHostedAccount(accountJid)) {
-      return l10n.hostedAccessSelfHosted;
-    }
-    return switch (externalSendingAllowed) {
-      true =>
-        entitlement?.isIncluded == true
-            ? l10n.hostedAccessIncluded
-            : l10n.hostedAccessAllowed,
-      false => l10n.hostedAccessRestricted,
-      null => l10n.hostedAccessUnknown,
-    };
-  }
-}
-
 extension ProfileAccountPolicy on ProfileState {
-  bool get usesHostedPolicy => HostedAccountService.isHostedAccount(jid);
-
-  HostedAccountSnapshot get sendingAccess {
-    final principal = HostedAccountService.normalizedAccountJid(jid);
-    if (principal != null && hostedAccount.accountJid == principal) {
-      return hostedAccount;
-    }
-    return HostedAccountSnapshot(accountJid: principal);
-  }
+  bool get externalSendingDenied =>
+      HostedAccountService.isHostedAccount(jid) &&
+      hostedAccount.accountJid ==
+          HostedAccountService.normalizedAccountJid(jid) &&
+      hostedAccount.externalSendingAllowed == false;
 }
 
 class ProfileCubit extends Cubit<ProfileState> {
@@ -171,18 +150,23 @@ class ProfileCubit extends Cubit<ProfileState> {
   }) async {
     final service = _hostedAccountService;
     if (service == null ||
+        !state.externalSendingDenied ||
         !_profileMatchesPrincipal ||
         service.snapshot.accountJid !=
             HostedAccountService.normalizedAccountJid(state.jid)) {
       return null;
     }
     if (service.refreshRateLimited) return HostedRefreshFailure.rateLimited;
+    final generation = _sessionGeneration;
     await service.refresh(
       accountJid: state.jid,
       password: password,
       xmppPassword: xmppPassword,
     );
-    return null;
+    if (generation != _sessionGeneration || !_profileMatchesPrincipal) {
+      return null;
+    }
+    return service.snapshot.failure;
   }
 
   Future<({int? count, Duration? retryAfter})>? _githubStarsRequest;

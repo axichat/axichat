@@ -882,7 +882,7 @@ class _ConversationAccountDialogOptionState
       ),
       null
           when account.unavailableReason ==
-              ConversationAccountUnavailableReason.subscriptionRequired =>
+              ConversationAccountUnavailableReason.sendingDenied =>
         Icon(
           LucideIcons.lock,
           size: context.sizing.popupMenuItemIconSize,

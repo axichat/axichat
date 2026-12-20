@@ -18,13 +18,12 @@ class EmailAccount {
 
 enum EmailSendingAvailability {
   available,
-  subscriptionRequired,
+  sendingDenied,
   authenticationRequired,
-  eligibilityUnknown,
   unavailable;
 
   bool get permitsConversationOpening => switch (this) {
-    available || subscriptionRequired || eligibilityUnknown => true,
+    available || sendingDenied => true,
     authenticationRequired || unavailable => false,
   };
 }

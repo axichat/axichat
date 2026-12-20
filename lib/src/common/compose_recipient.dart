@@ -19,8 +19,7 @@ enum ConversationAccountUnavailableReason {
   disabled,
   unavailable,
   authenticationRequired,
-  sendingAccessUnknown,
-  subscriptionRequired;
+  sendingDenied;
 
   String resolve(AppLocalizations l10n) => switch (this) {
     xmppOnly => l10n.conversationAccountXmppOnly,
@@ -29,8 +28,7 @@ enum ConversationAccountUnavailableReason {
     disabled => l10n.conversationAccountDisabled,
     unavailable => l10n.conversationAccountUnavailable,
     authenticationRequired => l10n.conversationAccountSignInRequired,
-    sendingAccessUnknown => l10n.conversationAccountAccessUnknown,
-    subscriptionRequired => l10n.conversationAccountPlanRestricted,
+    sendingDenied => l10n.conversationAccountSendingDenied,
   };
 }
 
@@ -50,18 +48,13 @@ final class ConversationAccountChoice {
     final needsEmail = requiredTransports.contains(MessageTransport.email);
     final needsXmpp = requiredTransports.contains(MessageTransport.xmpp);
     final emailReason = switch (email?.unavailableReason) {
-      ConversationAccountUnavailableReason.subscriptionRequired ||
-      ConversationAccountUnavailableReason.sendingAccessUnknown
-          when !forSending =>
+      ConversationAccountUnavailableReason.sendingDenied when !forSending =>
         null,
       final reason => reason,
     };
     final ConversationAccountUnavailableReason? reason;
     if (needsEmail &&
-        (emailReason ==
-                ConversationAccountUnavailableReason.subscriptionRequired ||
-            emailReason ==
-                ConversationAccountUnavailableReason.sendingAccessUnknown)) {
+        emailReason == ConversationAccountUnavailableReason.sendingDenied) {
       reason = emailReason;
     } else if (needsEmail && email == null) {
       reason = ConversationAccountUnavailableReason.xmppOnly;

@@ -201,7 +201,7 @@ extension ChatMessageKeyL10n on ChatMessageKey {
     ChatMessageKey.chatComposerEmailUnavailable =>
       l10n.chatComposerEmailUnavailable,
     ChatMessageKey.externalSendingUnavailable =>
-      l10n.conversationAccountPlanRestricted,
+      l10n.conversationAccountSendingDenied,
     ChatMessageKey.chatComposerFileUploadUnavailable =>
       l10n.chatComposerFileUploadUnavailable,
     ChatMessageKey.chatAttachmentTooLargeMessageDefault =>

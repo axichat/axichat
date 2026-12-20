@@ -339,11 +339,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get conversationAccountSignInRequired => 'Sign in again';
 
   @override
-  String get conversationAccountAccessUnknown =>
-      'Could not confirm email sending access';
-
-  @override
-  String get conversationAccountPlanRestricted =>
+  String get conversationAccountSendingDenied =>
       'External sending access is unavailable';
 
   @override
@@ -368,20 +364,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get settingsCurrentPlan => 'Sending access';
-
-  @override
-  String get settingsPlanFree => 'Free';
-
-  @override
-  String get settingsPlanPro => 'Pro';
-
-  @override
-  String get settingsPlanUnavailable => 'Unavailable';
-
-  @override
-  String get settingsSubscriptionManagement =>
-      'Manage your subscription at axi.chat.';
+  String get settingsSendingAccess => 'Sending access';
 
   @override
   String get chatSettingsChattingWith => 'Chatting with';
@@ -1531,9 +1514,6 @@ class AppLocalizationsEn extends AppLocalizations {
     });
     return '$_temp0';
   }
-
-  @override
-  String get settingsPlanNameUnavailable => 'Plan name unavailable';
 
   @override
   String get draftEmptyTitle => 'Empty draft';
@@ -3313,16 +3293,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Sending from this mailbox is currently unavailable. You can use your main account in a separate chat.';
 
   @override
-  String get chatExternalMailboxUpgrade => 'Upgrade';
-
-  @override
   String chatExternalMailboxNotLinked(String mailbox) {
     return 'Sent messages only · Connect $mailbox on this device for incoming mail and history.';
-  }
-
-  @override
-  String chatExternalMailboxReadOnly(String mailbox) {
-    return 'Mail received at $mailbox is read-only on this plan.';
   }
 
   @override
@@ -10595,7 +10567,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emailProviderFastmailHelp =>
-      'Create an app password with mail access. The Basic plan does not include IMAP/SMTP access.';
+      'Check that your account supports IMAP/SMTP. Create an app password with mail access.';
 
   @override
   String get emailProviderAppPasswordHelp =>
@@ -10607,11 +10579,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emailProviderMailComHelp =>
-      'IMAP/SMTP requires mail.com Premium and must be enabled in mailbox settings. Use an app password if your account requires one.';
+      'Enable IMAP/SMTP in your mail.com mailbox settings. Use an app password if your account requires one.';
 
   @override
   String get emailProviderZohoHelp =>
-      'This preset uses Zoho’s US personal-account servers. For organization accounts or another region, use manual settings with the server names shown in Zoho Mail. Enable IMAP and check your plan’s eligibility.';
+      'This preset uses Zoho’s US personal-account servers. For organization accounts or another region, use manual settings with the server names shown in Zoho Mail. Enable IMAP in Zoho Mail.';
 
   @override
   String get emailProviderTelekomHelp =>
@@ -10836,12 +10808,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attachmentCalendarHideSource => 'Hide calendar source';
 
   @override
-  String get accountWebsitePlansAction => 'View plans';
-
-  @override
-  String get accountWebsiteBillingAction => 'Manage subscription on website';
-
-  @override
   String get settingsAllowOfflineAccess => 'Allow offline login';
 
   @override
@@ -10925,21 +10891,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spamSourceProvider => 'In your provider’s Spam/Junk folder';
 
   @override
-  String get hostedAccessAllowed => 'External email sending enabled';
-
-  @override
-  String get hostedAccessIncluded =>
-      'External sending is included at no charge';
-
-  @override
   String get hostedAccessRestricted =>
       'External email sending unavailable on this account';
-
-  @override
-  String get hostedAccessUnknown => 'Sending access has not been confirmed';
-
-  @override
-  String get hostedAccessSelfHosted => 'All client features enabled';
 
   @override
   String get hostedAccessRefresh => 'Refresh access';
@@ -10954,7 +10907,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hostedAccessInvalidResponse =>
-      'Sending access could not be checked because the billing response was invalid. Try refreshing again.';
+      'The server returned an invalid response. Refresh to check sending access again.';
 
   @override
   String get hostedAccessBillingUnavailable =>
@@ -10969,10 +10922,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Sending access could not be checked. Try again when connected to Axichat.';
 
   @override
-  String get hostedAccessSyncPending =>
-      'The billing provider has not finished updating this account. We will check again shortly.';
-
-  @override
   String get hostedAccessMailPassword => 'axi.im mail password';
 
   @override
@@ -10985,10 +10934,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get chatReplyAllUnavailable =>
       'Reply recipients could not be read. Try again when the original email is available.';
-
-  @override
-  String get hostedAccountDeletionSubscriptionNotice =>
-      'Deleting your Axichat account does not cancel a separate Stripe subscription. Manage that subscription separately on the website. Account deletion does not require billing to be available.';
 
   @override
   String get unknownSendersViewAll => 'View all';
@@ -11017,9 +10962,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get searchClear => 'Clear search';
-
-  @override
-  String get checkSendingAccess => 'Check email sending';
 
   @override
   String get manageSendingAccess => 'Email sending';

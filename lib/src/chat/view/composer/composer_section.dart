@@ -1455,9 +1455,7 @@ class _LinkedEmailComposerBanner extends StatelessWidget {
             ),
             SizedBox(height: spacing.xxs),
             Text(switch (availability) {
-              EmailSendingAvailability.eligibilityUnknown =>
-                context.l10n.conversationAccountAccessUnknown,
-              EmailSendingAvailability.subscriptionRequired =>
+              EmailSendingAvailability.sendingDenied =>
                 context.l10n.chatExternalMailboxReadOnlyDescription,
               EmailSendingAvailability.authenticationRequired =>
                 account?.connectionMessage(context.l10n) ??
@@ -1472,18 +1470,10 @@ class _LinkedEmailComposerBanner extends StatelessWidget {
               spacing: spacing.s,
               runSpacing: spacing.s,
               children: [
-                if (availability ==
-                        EmailSendingAvailability.eligibilityUnknown ||
-                    availability ==
-                        EmailSendingAvailability.subscriptionRequired)
+                if (availability == EmailSendingAvailability.sendingDenied)
                   AxiButton.outline(
                     onPressed: onManageSendingAccess,
-                    child: Text(
-                      availability ==
-                              EmailSendingAvailability.eligibilityUnknown
-                          ? context.l10n.checkSendingAccess
-                          : context.l10n.manageSendingAccess,
-                    ),
+                    child: Text(context.l10n.manageSendingAccess),
                   )
                 else if (availability != EmailSendingAvailability.available)
                   AxiButton.outline(

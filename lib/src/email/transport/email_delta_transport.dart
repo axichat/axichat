@@ -301,7 +301,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
-    Future<HostedSendingGrant?> Function(int accountId)? authorizeSubmission,
+    Future<bool> Function(int accountId)? authorizeSubmission,
   });
   @override
   Future<EmailSubmissionResult> sendAttachment({
@@ -317,7 +317,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
-    Future<HostedSendingGrant?> Function(int accountId)? authorizeSubmission,
+    Future<bool> Function(int accountId)? authorizeSubmission,
   });
   Future<EmailSubmissionResult> sendCalendarAttachment({
     required int chatId,
@@ -334,7 +334,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
-    Future<HostedSendingGrant?> Function(int accountId)? authorizeSubmission,
+    Future<bool> Function(int accountId)? authorizeSubmission,
   });
   Future<bool> blockContact(String address, {int? accountId});
   Future<bool> unblockContact(String address, {int? accountId});
@@ -386,7 +386,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
   Future<bool> resendMessages(
     List<int> messageIds, {
     int? accountId,
-    Future<HostedSendingGrant?> Function(int accountId)? authorizeSubmission,
+    Future<bool> Function(int accountId)? authorizeSubmission,
   });
   Future<EmailSubmissionResult> sendTextWithQuote({
     required int chatId,
@@ -2434,7 +2434,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
-    Future<HostedSendingGrant?> Function(int accountId)? authorizeSubmission,
+    Future<bool> Function(int accountId)? authorizeSubmission,
   }) => _prepareSubmission(() async {
     _validateOutgoingSubject(subject);
     final session = await _ensureSession(accountId: accountId);
@@ -2487,7 +2487,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
-    Future<HostedSendingGrant?> Function(int accountId)? authorizeSubmission,
+    Future<bool> Function(int accountId)? authorizeSubmission,
   }) => _sendAttachment(
     chatId: chatId,
     attachment: attachment,
@@ -2520,7 +2520,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
-    Future<HostedSendingGrant?> Function(int accountId)? authorizeSubmission,
+    Future<bool> Function(int accountId)? authorizeSubmission,
   }) {
     if (!method.isMeetingSchedulingMethod) {
       throw ArgumentError.value(method, 'method', 'Unsupported iTIP method');
@@ -2559,7 +2559,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
-    Future<HostedSendingGrant?> Function(int accountId)? authorizeSubmission,
+    Future<bool> Function(int accountId)? authorizeSubmission,
     String? trustedMimeType,
   }) => _prepareSubmission(() async {
     _validateOutgoingSubject(subject);
@@ -2752,7 +2752,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
 
   Future<void> Function()? _beforeSubmission(
     _DeltaAccountSession session,
-    Future<HostedSendingGrant?> Function(int accountId)? authorize,
+    Future<bool> Function(int accountId)? authorize,
   ) {
     if (authorize == null) return null;
     final accountId = session.accountId;
@@ -2767,14 +2767,12 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         throw const EmailServiceExternalSendingUnavailableException();
       }
       final context = session.context;
-      final HostedSendingGrant? grant;
       final String? before;
       final String? address;
       final String? configured;
       try {
         before = await context.getConfig(_deltaConfigKeyAddress);
-        grant = await authorize(accountId);
-        if (grant == null || !current()) {
+        if (!await authorize(accountId) || !current()) {
           throw const EmailServiceExternalSendingUnavailableException();
         }
         address = await context.getConfig(_deltaConfigKeyAddress);
@@ -2788,8 +2786,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
           !sameEmailDeliveryAddress(before, address) ||
           (configured != null &&
               configured.isNotEmpty &&
-              !sameEmailDeliveryAddress(address, configured)) ||
-          !grant.allowsSubmissionAt(DateTime.timestamp())) {
+              !sameEmailDeliveryAddress(address, configured))) {
         throw const EmailServiceExternalSendingUnavailableException();
       }
     };
@@ -3392,7 +3389,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   Future<bool> resendMessages(
     List<int> messageIds, {
     int? accountId,
-    Future<HostedSendingGrant?> Function(int accountId)? authorizeSubmission,
+    Future<bool> Function(int accountId)? authorizeSubmission,
   }) async {
     if (messageIds.isEmpty) return true;
     await _ensureContextReady();

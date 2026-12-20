@@ -679,10 +679,8 @@ final class EmailSubmissionSession {
     required this.transport,
     String? senderAddress,
     int? senderAccountId,
-    HostedSendingGrant? grant,
   }) : _senderAddress = senderAddress,
-       _senderAccountId = senderAccountId,
-       _grant = grant;
+       _senderAccountId = senderAccountId;
 
   final String? principal;
   final int generation;
@@ -690,7 +688,6 @@ final class EmailSubmissionSession {
   final EmailDeltaRuntime transport;
   final String? _senderAddress;
   final int? _senderAccountId;
-  final HostedSendingGrant? _grant;
 }
 
 final class _EmailSubmissionRecord {
@@ -2512,7 +2509,7 @@ class EmailService {
       return EmailSendingAvailability.unavailable;
     }
     return hosted.externalSendingAllowedFor(principal) == false
-        ? EmailSendingAvailability.subscriptionRequired
+        ? EmailSendingAvailability.sendingDenied
         : EmailSendingAvailability.available;
   }
 
@@ -5448,9 +5445,7 @@ class EmailService {
     return List<String>.unmodifiable([
       for (final account in await emailConversationAccountChoices())
         if (switch (account.unavailableReason) {
-          null ||
-          ConversationAccountUnavailableReason.subscriptionRequired ||
-          ConversationAccountUnavailableReason.sendingAccessUnknown => true,
+          null || ConversationAccountUnavailableReason.sendingDenied => true,
           _ => false,
         })
           account.address,
@@ -5475,10 +5470,8 @@ class EmailService {
               ? ConversationAccountUnavailableReason.unavailable
               : switch (sendingAvailabilityForAddress(address)) {
                   EmailSendingAvailability.available => null,
-                  EmailSendingAvailability.eligibilityUnknown =>
-                    ConversationAccountUnavailableReason.sendingAccessUnknown,
-                  EmailSendingAvailability.subscriptionRequired =>
-                    ConversationAccountUnavailableReason.subscriptionRequired,
+                  EmailSendingAvailability.sendingDenied =>
+                    ConversationAccountUnavailableReason.sendingDenied,
                   EmailSendingAvailability.authenticationRequired =>
                     ConversationAccountUnavailableReason.authenticationRequired,
                   EmailSendingAvailability.unavailable =>
@@ -5727,13 +5720,14 @@ class EmailService {
       throw const EmailProvisioningAccountUnavailableException();
     }
     final principal = _requiredPrincipalAddress();
-    HostedSendingGrant? grant;
     if (session._senderAddress == null &&
         HostedAccountService.isHostedAccount(principal) &&
         !sameNormalizedAddressValue(principal, senderAddress)) {
-      grant = await _hostedAccountService?.externalSendingGrantFor(principal);
+      final allowed = await _hostedAccountService?.authorizeExternalSending(
+        principal,
+      );
       _requireCurrentSubmissionSession(session);
-      if (grant == null) {
+      if (allowed != true) {
         throw const EmailServiceExternalSendingUnavailableException();
       }
     }
@@ -5760,11 +5754,10 @@ class EmailService {
       transport: session.transport,
       senderAddress: binding.address,
       senderAccountId: binding.deltaAccountId,
-      grant: grant,
     );
   }
 
-  Future<HostedSendingGrant?> Function(int) _submissionAuthorizer({
+  Future<bool> Function(int) _submissionAuthorizer({
     required EmailSubmissionSession session,
     required String principalAddress,
     required String senderAddress,
@@ -5801,12 +5794,9 @@ class EmailService {
                 checkEntitlement: false,
               ) !=
               EmailSendingAvailability.available) {
-        return null;
+        return false;
       }
-      if (external && HostedAccountService.isHostedAccount(principalAddress)) {
-        return session._grant;
-      }
-      return const HostedSendingGrant.untilDenied();
+      return true;
     };
   }
 
@@ -5816,7 +5806,7 @@ class EmailService {
     required Chat chat,
     required int accountId,
     required Future<EmailSubmissionResult> Function(
-      Future<HostedSendingGrant?> Function(int)? authorizeSubmission,
+      Future<bool> Function(int)? authorizeSubmission,
     )
     send,
     String? quotingStanzaId,

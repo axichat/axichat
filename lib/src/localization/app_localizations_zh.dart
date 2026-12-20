@@ -296,10 +296,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get conversationAccountSignInRequired => '请重新登录';
 
   @override
-  String get conversationAccountAccessUnknown => '无法确认邮件发送权限';
-
-  @override
-  String get conversationAccountPlanRestricted => '外部发送权限不可用';
+  String get conversationAccountSendingDenied => '外部发送权限不可用';
 
   @override
   String get conversationAccountCurrent => '当前';
@@ -320,19 +317,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get settingsCurrentPlan => '发送权限';
-
-  @override
-  String get settingsPlanFree => 'Free';
-
-  @override
-  String get settingsPlanPro => 'Pro';
-
-  @override
-  String get settingsPlanUnavailable => '暂不可用';
-
-  @override
-  String get settingsSubscriptionManagement => '请前往 axi.chat 管理订阅。';
+  String get settingsSendingAccess => '发送权限';
 
   @override
   String get chatSettingsChattingWith => '聊天对象';
@@ -1427,9 +1412,6 @@ class AppLocalizationsZh extends AppLocalizations {
     });
     return '$_temp0';
   }
-
-  @override
-  String get settingsPlanNameUnavailable => '暂时无法获取套餐名称';
 
   @override
   String get draftEmptyTitle => '空草稿';
@@ -3115,16 +3097,8 @@ class AppLocalizationsZh extends AppLocalizations {
       '目前无法从此邮箱发送。您可以在另一个聊天中使用主账户。';
 
   @override
-  String get chatExternalMailboxUpgrade => '升级';
-
-  @override
   String chatExternalMailboxNotLinked(String mailbox) {
     return '仅限已发送的消息 · 在此设备上连接 $mailbox，即可接收邮件并查看历史记录。';
-  }
-
-  @override
-  String chatExternalMailboxReadOnly(String mailbox) {
-    return '当前方案下，在 $mailbox 收到的邮件为只读。';
   }
 
   @override
@@ -10016,8 +9990,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '请启用两步验证并使用应用专用密码。部分受管理账号和高级保护账号无法创建应用专用密码。';
 
   @override
-  String get emailProviderFastmailHelp =>
-      '请创建具有邮件访问权限的应用密码。Basic 套餐不支持 IMAP/SMTP。';
+  String get emailProviderFastmailHelp => '请确认账号支持 IMAP/SMTP，并创建具有邮件访问权限的应用密码。';
 
   @override
   String get emailProviderAppPasswordHelp =>
@@ -10029,11 +10002,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get emailProviderMailComHelp =>
-      'IMAP/SMTP 需要 mail.com Premium，并须在邮箱设置中启用。若账号要求，请使用应用密码。';
+      '请在 mail.com 邮箱设置中启用 IMAP/SMTP。若账号要求，请使用应用密码。';
 
   @override
   String get emailProviderZohoHelp =>
-      '此预设使用 Zoho 美国个人账户服务器。组织账户或其他地区请使用手动设置，填写 Zoho Mail 中显示的服务器名称。请启用 IMAP 并确认套餐支持。';
+      '此预设使用 Zoho 美国个人账户服务器。组织账户或其他地区请使用手动设置，填写 Zoho Mail 中显示的服务器名称。请在 Zoho Mail 中启用 IMAP。';
 
   @override
   String get emailProviderTelekomHelp => '请使用 Telekom 的独立邮件程序密码，而非网页登录密码。';
@@ -10235,12 +10208,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attachmentCalendarHideSource => '隐藏日历源文件';
 
   @override
-  String get accountWebsitePlansAction => '查看方案';
-
-  @override
-  String get accountWebsiteBillingAction => '在网站上管理订阅';
-
-  @override
   String get settingsAllowOfflineAccess => '允许离线登录';
 
   @override
@@ -10319,19 +10286,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get spamSourceProvider => '位于邮件服务商的垃圾邮件文件夹';
 
   @override
-  String get hostedAccessAllowed => '已启用外部邮箱发送';
-
-  @override
-  String get hostedAccessIncluded => '外部发送免费提供';
-
-  @override
   String get hostedAccessRestricted => '此账户无法使用外部邮箱发送';
-
-  @override
-  String get hostedAccessUnknown => '发送权限尚未确认';
-
-  @override
-  String get hostedAccessSelfHosted => '已启用所有客户端功能';
 
   @override
   String get hostedAccessRefresh => '刷新权限';
@@ -10344,7 +10299,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hostedAccessAuthenticationFailed => '账户密码未被接受。你的聊天会话仍保持登录。';
 
   @override
-  String get hostedAccessInvalidResponse => '账单响应无效，无法检查发送权限。请尝试再次刷新。';
+  String get hostedAccessInvalidResponse => '服务器响应无效。请刷新以重新检查发送权限。';
 
   @override
   String get hostedAccessBillingUnavailable => 'Axichat 服务器目前无法检查发送权限。';
@@ -10354,9 +10309,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hostedAccessTemporaryFailure => '无法检查发送权限。连接到 Axichat 后请重试。';
-
-  @override
-  String get hostedAccessSyncPending => '计费服务商尚未完成此账户的更新。我们将稍后重新检查。';
 
   @override
   String get hostedAccessMailPassword => 'axi.im 邮箱密码';
@@ -10369,10 +10321,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatReplyAllUnavailable => '无法读取回复收件人。请在原始邮件可用后重试。';
-
-  @override
-  String get hostedAccountDeletionSubscriptionNotice =>
-      '删除 Axichat 账户不会取消单独的 Stripe 订阅。请在网站上单独管理该订阅。即使计费服务不可用，也可以删除账户。';
 
   @override
   String get unknownSendersViewAll => '查看全部';
@@ -10398,9 +10346,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get searchClear => '清除搜索';
-
-  @override
-  String get checkSendingAccess => '检查邮件发送';
 
   @override
   String get manageSendingAccess => '邮件发送';
@@ -10881,10 +10826,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get conversationAccountSignInRequired => '請重新登入';
 
   @override
-  String get conversationAccountAccessUnknown => '無法確認郵件傳送權限';
-
-  @override
-  String get conversationAccountPlanRestricted => '外部傳送權限無法使用';
+  String get conversationAccountSendingDenied => '外部傳送權限無法使用';
 
   @override
   String get conversationAccountCurrent => '目前';
@@ -10905,19 +10847,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get settingsCurrentPlan => '傳送權限';
-
-  @override
-  String get settingsPlanFree => 'Free';
-
-  @override
-  String get settingsPlanPro => 'Pro';
-
-  @override
-  String get settingsPlanUnavailable => '暫不可用';
-
-  @override
-  String get settingsSubscriptionManagement => '請前往 axi.chat 管理訂閱。';
+  String get settingsSendingAccess => '傳送權限';
 
   @override
   String get chatSettingsChattingWith => '聊天對象';
@@ -12012,9 +11942,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
     });
     return '$_temp0';
   }
-
-  @override
-  String get settingsPlanNameUnavailable => '暫時無法取得計劃名稱';
 
   @override
   String get draftEmptyTitle => '空白草稿';
@@ -13701,16 +13628,8 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
       '目前無法從此郵箱傳送。您可以在另一個聊天中使用主要帳戶。';
 
   @override
-  String get chatExternalMailboxUpgrade => '升級';
-
-  @override
   String chatExternalMailboxNotLinked(String mailbox) {
     return '僅限已傳送的訊息 · 在此裝置上連接 $mailbox，即可接收郵件並查看歷史記錄。';
-  }
-
-  @override
-  String chatExternalMailboxReadOnly(String mailbox) {
-    return '目前方案下，在 $mailbox 收到的郵件為唯讀。';
   }
 
   @override
@@ -20603,8 +20522,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
       '請啟用兩步驗證並使用應用程式密碼。部分受管理帳戶及進階保護帳戶無法建立應用程式密碼。';
 
   @override
-  String get emailProviderFastmailHelp =>
-      '請建立可存取郵件的應用程式密碼。Basic 方案不支援 IMAP/SMTP。';
+  String get emailProviderFastmailHelp => '請確認帳戶支援 IMAP/SMTP，並建立可存取郵件的應用程式密碼。';
 
   @override
   String get emailProviderAppPasswordHelp =>
@@ -20616,11 +20534,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get emailProviderMailComHelp =>
-      'IMAP/SMTP 需要 mail.com Premium，並須在郵箱設定中啟用。如帳戶要求，請使用應用程式密碼。';
+      '請在 mail.com 郵箱設定中啟用 IMAP/SMTP。如帳戶要求，請使用應用程式密碼。';
 
   @override
   String get emailProviderZohoHelp =>
-      '此預設使用 Zoho 美國個人帳戶伺服器。組織帳戶或其他地區請使用手動設定，填寫 Zoho Mail 顯示的伺服器名稱。請啟用 IMAP 並確認方案支援。';
+      '此預設使用 Zoho 美國個人帳戶伺服器。組織帳戶或其他地區請使用手動設定，填寫 Zoho Mail 顯示的伺服器名稱。請在 Zoho Mail 中啟用 IMAP。';
 
   @override
   String get emailProviderTelekomHelp => '請使用 Telekom 的獨立電郵程式密碼，而非網頁登入密碼。';
@@ -20822,12 +20740,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get attachmentCalendarHideSource => '隱藏日曆原始檔';
 
   @override
-  String get accountWebsitePlansAction => '查看方案';
-
-  @override
-  String get accountWebsiteBillingAction => '在網站上管理訂閱';
-
-  @override
   String get settingsAllowOfflineAccess => '允許離線登入';
 
   @override
@@ -20906,19 +20818,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get spamSourceProvider => '位於郵件服務商的垃圾郵件資料夾';
 
   @override
-  String get hostedAccessAllowed => '已啟用外部郵箱傳送';
-
-  @override
-  String get hostedAccessIncluded => '外部傳送免費提供';
-
-  @override
   String get hostedAccessRestricted => '此帳戶無法使用外部郵箱傳送';
-
-  @override
-  String get hostedAccessUnknown => '傳送權限尚未確認';
-
-  @override
-  String get hostedAccessSelfHosted => '已啟用所有客戶端功能';
 
   @override
   String get hostedAccessRefresh => '重新整理權限';
@@ -20931,7 +20831,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get hostedAccessAuthenticationFailed => '帳戶密碼未被接受。你的聊天工作階段仍保持登入。';
 
   @override
-  String get hostedAccessInvalidResponse => '帳單回應無效，無法檢查傳送權限。請嘗試再次重新整理。';
+  String get hostedAccessInvalidResponse => '伺服器回應無效。請重新整理以再次檢查傳送權限。';
 
   @override
   String get hostedAccessBillingUnavailable => 'Axichat 伺服器目前無法檢查傳送權限。';
@@ -20941,9 +20841,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get hostedAccessTemporaryFailure => '無法檢查傳送權限。連線至 Axichat 後請重試。';
-
-  @override
-  String get hostedAccessSyncPending => '計費服務商尚未完成此帳戶的更新。我們將稍後重新檢查。';
 
   @override
   String get hostedAccessMailPassword => 'axi.im 郵箱密碼';
@@ -20956,10 +20853,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatReplyAllUnavailable => '無法讀取回覆收件者。請在原始郵件可用後重試。';
-
-  @override
-  String get hostedAccountDeletionSubscriptionNotice =>
-      '刪除 Axichat 帳戶不會取消獨立的 Stripe 訂閱。請在網站上另外管理該訂閱。即使計費服務無法使用，也可以刪除帳戶。';
 
   @override
   String get unknownSendersViewAll => '查看全部';
@@ -20985,9 +20878,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get searchClear => '清除搜尋';
-
-  @override
-  String get checkSendingAccess => '檢查郵件傳送';
 
   @override
   String get manageSendingAccess => '郵件傳送';
