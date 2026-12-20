@@ -200,14 +200,14 @@ class _ChatHistoryScope extends InheritedWidget {
     required this.onWriteRequested,
     required super.child,
     this.onTimelineMetricsChanged,
-    this.layoutKey,
+    this.layout,
     this.chatId,
   });
 
   final AxiCollectionFocusController controller;
   final Future<bool> Function(Object) revealItem;
   final VoidCallback? onTimelineMetricsChanged;
-  final GlobalKey? layoutKey;
+  final _TimelineLayout? layout;
   final ValueChanged<String> onEnterItem;
   final bool Function() isSeeking;
   final VoidCallback? onWriteRequested;
@@ -528,7 +528,7 @@ class _TimelineOverlayLayout extends MultiChildLayoutDelegate {
 
 class _TimelineList extends ListView {
   _TimelineList({
-    required this.layoutKey,
+    required this.layout,
     required this.items,
     required this.indices,
     required super.key,
@@ -543,13 +543,14 @@ class _TimelineList extends ListView {
     required super.itemBuilder,
   }) : super.builder();
 
-  final GlobalKey? layoutKey;
+  final _TimelineLayout layout;
   final List<ChatTimelineItem> items;
   final Map<String, int> indices;
 
   @override
   Widget buildChildLayout(BuildContext context) => _TimelineSliver(
-    key: layoutKey,
+    layout: layout,
+    history: reverse,
     delegate: childrenDelegate,
     indices: indices,
     items: items,
@@ -558,7 +559,8 @@ class _TimelineList extends ListView {
 
 class _TimelineSliver extends SliverList {
   const _TimelineSliver({
-    super.key,
+    required this.layout,
+    required this.history,
     required super.delegate,
     required this.indices,
     required this.items,
@@ -567,9 +569,14 @@ class _TimelineSliver extends SliverList {
   final List<ChatTimelineItem> items;
   final Map<String, int> indices;
 
+  final _TimelineLayout layout;
+  final bool history;
+
   @override
   _RenderTimeline createRenderObject(BuildContext context) => _RenderTimeline(
     childManager: context as SliverMultiBoxAdaptorElement,
+    timeline: layout,
+    history: history,
     indices: indices,
     items: items,
   );
@@ -581,8 +588,21 @@ class _TimelineSliver extends SliverList {
   }
 }
 
+class _TimelineLayout {
+  _RenderTimeline? current;
+  _TimelineDestination? savedHistory;
+}
+
 class _TimelineDestination {
-  _TimelineDestination(this.id, this.anchor, this.hold, this.alignTop);
+  _TimelineDestination(
+    this.id,
+    this.anchor,
+    this.hold,
+    this.alignTop, {
+    this.offsetInRow,
+  });
+
+  final double? offsetInRow;
 
   final String id;
   final RenderBox? Function()? anchor;
@@ -598,12 +618,16 @@ class _TimelineDestination {
 class _RenderTimeline extends RenderSliverList {
   _RenderTimeline({
     required super.childManager,
+    required this.timeline,
+    required this.history,
     required this.indices,
     required this.items,
   });
 
   List<ChatTimelineItem> items;
   Map<String, int> indices;
+  final _TimelineLayout timeline;
+  final bool history;
   _TimelineDestination? _destination;
 
   Future<bool> reveal(
@@ -627,7 +651,46 @@ class _RenderTimeline extends RenderSliverList {
   }
 
   @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    timeline.current = this;
+    if (history && timeline.savedHistory != null) {
+      _destination = timeline.savedHistory;
+      timeline.savedHistory = null;
+      markNeedsLayout();
+    }
+  }
+
+  _TimelineDestination? _bookmark() {
+    final target = _destination;
+    if (target != null && target.hold && target.result.isCompleted) {
+      return _TimelineDestination(
+        target.id,
+        target.anchor,
+        true,
+        target.alignTop,
+      );
+    }
+    if (_previousScroll == 0 && items.isNotEmpty) {
+      return _TimelineDestination(items.first.id, null, false, false);
+    }
+    if (_visible.isEmpty) return null;
+    final row = _visible.first;
+    return _TimelineDestination(
+      row.id,
+      null,
+      false,
+      false,
+      offsetInRow: _previousScroll - row.start,
+    );
+  }
+
+  @override
   void detach() {
+    if (timeline.current == this) {
+      if (history) timeline.savedHistory = _bookmark();
+      timeline.current = null;
+    }
     release();
     _visible.clear();
     super.detach();
@@ -664,7 +727,7 @@ class _RenderTimeline extends RenderSliverList {
 
   double _offset(RenderBox row, _TimelineDestination destination) {
     final start = childScrollOffset(row)!;
-    if (!destination.alignTop) return start;
+    if (!destination.alignTop) return start + (destination.offsetInRow ?? 0);
     final anchor = destination.anchor?.call();
     final inset = anchor != null && anchor.hasSize
         ? anchor.localToGlobal(Offset.zero, ancestor: row).dy
@@ -784,7 +847,7 @@ class _RenderTimeline extends RenderSliverList {
 
 class _ChatMessageListState extends State<_ChatMessageList>
     with SingleTickerProviderStateMixin, AxiPageFade {
-  final _localLayoutKey = GlobalKey();
+  final _localLayout = _TimelineLayout();
   bool _scrollToBottomVisible = false;
   bool _renderedMessagesNotificationScheduled = false;
   bool _renderedMessagesNotificationForced = false;
@@ -847,7 +910,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
     final messageListOptions = widget.messageListOptions;
     final scrollToBottomOptions = widget.scrollToBottomOptions;
     final history = _ChatHistoryScope.maybeOf(context);
-    final layoutKey = history?.layoutKey ?? _localLayoutKey;
+    final timeline = history?.layout ?? _localLayout;
     final jumpInset =
         context.spacing.xs +
         (widget.readOnly ? MediaQuery.paddingOf(context).bottom : 0);
@@ -868,8 +931,8 @@ class _ChatMessageListState extends State<_ChatMessageList>
                   tooltip: context.l10n.chatHistoryLatest,
                   onPressed: () {
                     widget.onUserScrollIntent();
-                    final layout = layoutKey.currentContext?.findRenderObject();
-                    if (items.isNotEmpty && layout is _RenderTimeline) {
+                    final layout = timeline.current;
+                    if (items.isNotEmpty && layout != null) {
                       unawaited(layout.reveal(items.first.id, alignTop: false));
                     }
                   },
@@ -906,7 +969,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
                           child: Listener(
                             onPointerSignal: _handlePointerSignal,
                             child: _TimelineList(
-                              layoutKey: layoutKey,
+                              layout: timeline,
                               items: items,
                               indices: itemIndexById,
                               key: widget.showSearchResults
@@ -1126,10 +1189,9 @@ class _ChatMessageListState extends State<_ChatMessageList>
     if (notification.depth != 0) return false;
     if (notification is ScrollStartNotification &&
         notification.dragDetails == null) {
-      final layout = _ChatHistoryScope.maybeOf(
-        context,
-      )?.layoutKey?.currentContext?.findRenderObject();
-      if (layout is _RenderTimeline) layout.release();
+      final timeline =
+          _ChatHistoryScope.maybeOf(context)?.layout ?? _localLayout;
+      timeline.current?.release();
     } else if (notification is ScrollStartNotification) {
       widget.onUserScrollIntent();
     } else if (notification is ScrollUpdateNotification &&

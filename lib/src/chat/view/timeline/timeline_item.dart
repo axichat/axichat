@@ -340,7 +340,6 @@ class _ChatTimelineItemView extends StatelessWidget {
     required this.bubbleTopAnchorRegistry,
     required this.selectionTapRegionGroup,
     required this.unreadDividerKey,
-    required this.messageKeys,
     required this.bubbleWidthByMessageId,
     required this.takeMessageArrival,
     required this.isPinnedMessage,
@@ -408,7 +407,6 @@ class _ChatTimelineItemView extends StatelessWidget {
   final _BubbleRegionRegistry bubbleTopAnchorRegistry;
   final Object selectionTapRegionGroup;
   final GlobalKey unreadDividerKey;
-  final Map<String, GlobalKey> messageKeys;
   final Map<String, double> bubbleWidthByMessageId;
   final bool Function(String messageId) takeMessageArrival;
   final bool Function(Message message) isPinnedMessage;
@@ -629,7 +627,6 @@ class _ChatTimelineItemView extends StatelessWidget {
         showEmailWebViewTip: _shouldShowEmailWebViewTip(
           timelineMessageItem: timelineMessageItem,
         ),
-        messageKeys: messageKeys,
         bubbleWidthByMessageId: bubbleWidthByMessageId,
         takeMessageArrival: takeMessageArrival,
         isPinnedMessage: isPinnedMessage,

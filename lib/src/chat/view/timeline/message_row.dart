@@ -98,7 +98,6 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
     required this.hasBubbleText,
     required this.hasEmailBody,
     required this.messageId,
-    required this.rowKey,
     required this.readOnly,
     required this.alignRight,
     required this.isSingleSelection,
@@ -127,7 +126,6 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
   final bool hasBubbleText;
   final bool hasEmailBody;
   final String messageId;
-  final Key? rowKey;
   final bool readOnly;
   final bool alignRight;
   final bool isSingleSelection;
@@ -262,10 +260,7 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
         child: selectionRegion,
       ),
     );
-    return KeyedSubtree(
-      key: rowKey,
-      child: Padding(padding: outerPadding, child: alignedMessage),
-    );
+    return Padding(padding: outerPadding, child: alignedMessage);
   }
 }
 
@@ -498,7 +493,7 @@ class _ChatTimelineMessageSelectionExtras extends StatelessWidget {
     return IgnorePointer(
       ignoring: !isSingleSelection,
       child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(begin: 0, end: isSingleSelection ? 1.0 : 0.0),
+        tween: Tween<double>(end: isSingleSelection ? 1.0 : 0.0),
         duration: context.reduceOrnamentalMotion
             ? Duration.zero
             : baseAnimationDuration,

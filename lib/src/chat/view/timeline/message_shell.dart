@@ -301,7 +301,6 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
     required this.bubbleRegionRegistry,
     required this.bubbleTopAnchorRegistry,
     required this.selectionTapRegionGroup,
-    required this.rowKey,
     required this.measuredBubbleWidth,
     required this.takeMessageArrival,
     required this.availableWidth,
@@ -337,7 +336,6 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
   final _BubbleRegionRegistry bubbleRegionRegistry;
   final _BubbleRegionRegistry bubbleTopAnchorRegistry;
   final Object selectionTapRegionGroup;
-  final Key? rowKey;
   final double? measuredBubbleWidth;
   final bool Function(String messageId) takeMessageArrival;
   final double availableWidth;
@@ -438,7 +436,6 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
       bubbleRegionRegistry: bubbleRegionRegistry,
       bubbleTopAnchorRegistry: bubbleTopAnchorRegistry,
       selectionTapRegionGroup: selectionTapRegionGroup,
-      rowKey: rowKey,
       takeMessageArrival: takeMessageArrival,
       onBubbleTap: onBubbleTap,
       onTapOutside: onTapOutside,
@@ -476,7 +473,6 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
     required this.bubbleRegionRegistry,
     required this.bubbleTopAnchorRegistry,
     required this.selectionTapRegionGroup,
-    required this.rowKey,
     required this.takeMessageArrival,
     required this.onBubbleTap,
     required this.onTapOutside,
@@ -526,7 +522,6 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
   final _BubbleRegionRegistry bubbleRegionRegistry;
   final _BubbleRegionRegistry bubbleTopAnchorRegistry;
   final Object selectionTapRegionGroup;
-  final Key? rowKey;
   final bool Function(String messageId) takeMessageArrival;
   final VoidCallback? onBubbleTap;
   final TapRegionCallback? onTapOutside;
@@ -573,7 +568,6 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
       hasEmailBody: messageModel.isEmailBacked,
       hasBubbleText: bubbleContentData.bubbleTextChildren.isNotEmpty,
       messageId: messageModel.stanzaID,
-      rowKey: rowKey,
       readOnly: readOnly,
       alignRight: alignRight,
       isSingleSelection: isSingleSelection,

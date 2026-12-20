@@ -1404,7 +1404,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                   onTimelineItemMounted: owner._handleTimelineItemMounted,
                   onTimelineItemUnmounted: owner._handleTimelineItemUnmounted,
                   onUserScrollIntent: owner._handleTimelineUserScrollIntent,
-                  messageKeys: owner._messageKeys,
                   bubbleWidthByMessageId: owner._bubbleWidthByMessageId,
                   takeMessageArrival: owner._pendingMessageArrivals.remove,
                   isPinnedMessage: isPinnedMessage,

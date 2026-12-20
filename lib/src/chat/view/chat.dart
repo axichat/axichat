@@ -1007,12 +1007,8 @@ class _ChatState extends State<_ChatSession> {
   final _historyFocusController = AxiCollectionFocusController();
   final _historySeeks = <Object>{};
   Object? _historyScrollTargetRequest;
-  final _timelineLayoutKey = GlobalKey();
-
-  _RenderTimeline? get _timelineLayout {
-    final render = _timelineLayoutKey.currentContext?.findRenderObject();
-    return render is _RenderTimeline && render.attached ? render : null;
-  }
+  final _timeline = _TimelineLayout();
+  _RenderTimeline? get _timelineLayout => _timeline.current;
 
   ({String chatId, String itemKey})? _replySource;
   ({Message message, String itemKey})? _editSource;
@@ -1071,7 +1067,6 @@ class _ChatState extends State<_ChatSession> {
   final _pendingReactionPreviewsByMessageId =
       <String, ({List<ReactionPreview> base, List<ReactionPreview> preview})>{};
   final _unreadDividerKey = GlobalKey();
-  final _messageKeys = <String, GlobalKey>{};
   final _mountedTimelineItemIds = <String>{};
   var _activeUnreadDividerScrollRequestId = 0;
   var _completedUnreadDividerScrollRequestId = 0;
@@ -2144,10 +2139,9 @@ class _ChatState extends State<_ChatSession> {
   }
 
   Rect? _messageListViewportRect() =>
-      _globalLayoutRect(_messageListKey.currentContext);
+      _globalLayoutRect(_messageListKey.currentContext?.findRenderObject());
 
-  Rect? _globalLayoutRect(BuildContext? context) {
-    final renderObject = context?.findRenderObject();
+  Rect? _globalLayoutRect(RenderObject? renderObject) {
     if (renderObject is! RenderBox ||
         !renderObject.attached ||
         !renderObject.hasSize) {
@@ -2435,9 +2429,7 @@ class _ChatState extends State<_ChatSession> {
       if (item is! ChatTimelineMessageItem) continue;
       hasMountedMessageItems = true;
       if (!item.isEmailMessage) continue;
-      final row = _globalLayoutRect(
-        _messageKeys[item.messageModel.stanzaID]?.currentContext,
-      );
+      final row = _globalLayoutRect(_timelineLayout?._row(index));
       if (row != null &&
           (row.overlaps(viewport) ||
               unreadDividerIndex != null && index < unreadDividerIndex) &&
@@ -7164,7 +7156,6 @@ class _ChatState extends State<_ChatSession> {
   void _syncSelectionCaches(
     ChatState state, {
     Iterable<Message> extraMessages = const [],
-    bool notify = true,
   }) {
     if (!mounted) return;
     final availableIds = <String>{
@@ -7172,31 +7163,10 @@ class _ChatState extends State<_ChatSession> {
       ...state.quotedMessagesById.keys,
       for (final message in extraMessages) message.stanzaID,
     };
-    final removedKeys = _messageKeys.keys
-        .where((id) => !availableIds.contains(id))
-        .toList(growable: false);
-    var didChange = false;
     if (_emailWebViewHeightByContentKey.isNotEmpty) {
       _pruneEmailWebViewHeights(availableIds);
     }
-    if (removedKeys.isNotEmpty) {
-      for (final id in removedKeys) {
-        _messageKeys.remove(id);
-        _bubbleWidthByMessageId.remove(id);
-      }
-      didChange = true;
-    }
-    for (final id in availableIds) {
-      if (!_messageKeys.containsKey(id)) {
-        _messageKeys[id] = GlobalKey();
-        didChange = true;
-      }
-    }
-    if (!didChange) return;
-    if (!notify) {
-      return;
-    }
-    setState(() {});
+    _bubbleWidthByMessageId.removeWhere((id, _) => !availableIds.contains(id));
   }
 
   void _ensureAvatarPathCaches({
@@ -8006,7 +7976,7 @@ class _ChatState extends State<_ChatSession> {
     );
     _scrollController = ScrollController()
       ..addListener(_scheduleReadThresholdSync);
-    _syncSelectionCaches(context.read<ChatBloc>().state, notify: false);
+    _syncSelectionCaches(context.read<ChatBloc>().state);
     _scheduleReadThresholdSync();
     _syncChatTimelineLoadingOverlayTimeout(initialState);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -8756,7 +8726,7 @@ class _ChatState extends State<_ChatSession> {
                     chatId: chatEntity.chatId,
                     controller: _historyFocusController,
                     revealItem: _revealHistoryItem,
-                    layoutKey: _timelineLayoutKey,
+                    layout: _timeline,
                     onTimelineMetricsChanged: _handleTimelineMetricsChanged,
                     onEnterItem: _enterHistoryItem,
                     isSeeking: () => _historySeeks.isNotEmpty,

@@ -220,7 +220,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.unreadDividerKey,
     required this.onTimelineItemMounted,
     required this.onTimelineItemUnmounted,
-    required this.messageKeys,
     required this.bubbleWidthByMessageId,
     required this.takeMessageArrival,
     required this.isPinnedMessage,
@@ -317,7 +316,6 @@ class _ChatMainConversationSection extends StatelessWidget {
   final GlobalKey unreadDividerKey;
   final ValueChanged<String> onTimelineItemMounted;
   final ValueChanged<String> onTimelineItemUnmounted;
-  final Map<String, GlobalKey> messageKeys;
   final Map<String, double> bubbleWidthByMessageId;
   final bool Function(String messageId) takeMessageArrival;
   final bool Function(Message message) isPinnedMessage;
@@ -558,7 +556,6 @@ class _ChatMainConversationSection extends StatelessWidget {
             onTimelineItemMounted: onTimelineItemMounted,
             onTimelineItemUnmounted: onTimelineItemUnmounted,
             onUserScrollIntent: onUserScrollIntent,
-            messageKeys: messageKeys,
             bubbleWidthByMessageId: bubbleWidthByMessageId,
             takeMessageArrival: takeMessageArrival,
             isPinnedMessage: isPinnedMessage,

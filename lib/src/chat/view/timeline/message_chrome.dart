@@ -381,7 +381,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
     required this.selectionTapRegionGroup,
     required this.showEmailWebViewTip,
     required this.emailWebViewTipOrder,
-    required this.messageKeys,
     required this.bubbleWidthByMessageId,
     required this.takeMessageArrival,
     required this.isPinnedMessage,
@@ -450,7 +449,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
   final Object selectionTapRegionGroup;
   final bool showEmailWebViewTip;
   final int emailWebViewTipOrder;
-  final Map<String, GlobalKey> messageKeys;
   final Map<String, double> bubbleWidthByMessageId;
   final bool Function(String messageId) takeMessageArrival;
   final bool Function(Message message) isPinnedMessage;
@@ -603,7 +601,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
     final isPinActionActive = isPinActionActiveMessage(messageModel);
     final canTogglePin = canTogglePinMessage(messageModel);
     final isImportant = isImportantMessage(messageModel);
-    final rowKey = messageKeys[messageModel.stanzaID];
     final measuredBubbleWidth = bubbleWidthByMessageId[messageModel.stanzaID];
     final (
       detailId: detailId,
@@ -716,7 +713,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
       selectionTapRegionGroup: selectionTapRegionGroup,
       showEmailWebViewTip: showEmailWebViewTip,
       emailWebViewTipOrder: emailWebViewTipOrder,
-      rowKey: rowKey,
       measuredBubbleWidth: measuredBubbleWidth,
       takeMessageArrival: takeMessageArrival,
       availableWidth: availableWidth,
@@ -802,7 +798,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
     required this.selectionTapRegionGroup,
     required this.showEmailWebViewTip,
     required this.emailWebViewTipOrder,
-    required this.rowKey,
     required this.measuredBubbleWidth,
     required this.takeMessageArrival,
     required this.availableWidth,
@@ -857,7 +852,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
   final Object selectionTapRegionGroup;
   final bool showEmailWebViewTip;
   final int emailWebViewTipOrder;
-  final Key? rowKey;
   final double? measuredBubbleWidth;
   final bool Function(String messageId) takeMessageArrival;
   final double availableWidth;
@@ -1056,7 +1050,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       bubbleRegionRegistry: bubbleRegionRegistry,
       bubbleTopAnchorRegistry: bubbleTopAnchorRegistry,
       selectionTapRegionGroup: selectionTapRegionGroup,
-      rowKey: rowKey,
       measuredBubbleWidth: measuredBubbleWidth,
       takeMessageArrival: takeMessageArrival,
       availableWidth: availableWidth,

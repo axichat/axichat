@@ -221,7 +221,6 @@ class _ChatMainTimelineList extends StatelessWidget {
     required this.onTimelineItemMounted,
     required this.onTimelineItemUnmounted,
     required this.onUserScrollIntent,
-    required this.messageKeys,
     required this.bubbleWidthByMessageId,
     required this.takeMessageArrival,
     required this.isPinnedMessage,
@@ -295,7 +294,6 @@ class _ChatMainTimelineList extends StatelessWidget {
   final ValueChanged<String> onTimelineItemMounted;
   final ValueChanged<String> onTimelineItemUnmounted;
   final VoidCallback onUserScrollIntent;
-  final Map<String, GlobalKey> messageKeys;
   final Map<String, double> bubbleWidthByMessageId;
   final bool Function(String messageId) takeMessageArrival;
   final bool Function(Message message) isPinnedMessage;
@@ -515,7 +513,6 @@ class _ChatMainTimelineList extends StatelessWidget {
                 bubbleTopAnchorRegistry: bubbleTopAnchorRegistry,
                 selectionTapRegionGroup: selectionTapRegionGroup,
                 unreadDividerKey: unreadDividerKey,
-                messageKeys: messageKeys,
                 bubbleWidthByMessageId: bubbleWidthByMessageId,
                 takeMessageArrival: takeMessageArrival,
                 isPinnedMessage: isPinnedMessage,
