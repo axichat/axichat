@@ -174,7 +174,7 @@ enum GlobalSettingId {
 
   bool get isDeviceOnly => deviceOnlySettings.contains(this);
 
-  static Set<String> get syncedJsonKeys => Set<String>.unmodifiable(
+  static final Set<String> syncedJsonKeys = Set<String>.unmodifiable(
     syncedSettings.map((settingId) => settingId.jsonKey).whereType<String>(),
   );
 

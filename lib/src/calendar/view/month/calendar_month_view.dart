@@ -657,6 +657,8 @@ class _CompactMonthGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final material = MaterialLocalizations.of(context);
     return SliverList.list(
       children: [
         _WeekdayHeaderRow(colors: context.colorScheme, showDividers: false),
@@ -676,8 +678,8 @@ class _CompactMonthGrid extends StatelessWidget {
                       widthBehavior: AxiButtonWidth.expand,
                       padding: .symmetric(vertical: context.spacing.xs),
                       selected: DateUtils.isSameDay(date, state.selectedDate),
-                      semanticLabel: context.l10n.calendarMonthDateSummary(
-                        MaterialLocalizations.of(context).formatFullDate(date),
+                      semanticLabel: l10n.calendarMonthDateSummary(
+                        material.formatFullDate(date),
                         eventsByDate[date]?.length ?? 0,
                         meetingsByDate[date]?.length ?? 0,
                       ),
@@ -876,23 +878,7 @@ class _WeekdayHeaderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final labels =
-        [
-              DateTime.monday,
-              DateTime.tuesday,
-              DateTime.wednesday,
-              DateTime.thursday,
-              DateTime.friday,
-              DateTime.saturday,
-              DateTime.sunday,
-            ]
-            .map((weekday) {
-              final localized = MaterialLocalizations.of(
-                context,
-              ).narrowWeekdays;
-              return localized[weekday % localized.length];
-            })
-            .toList(growable: false);
+    final weekdays = MaterialLocalizations.of(context).narrowWeekdays;
     final labelStyle = context.textTheme.sectionLabelM.copyWith(
       color: colors.mutedForeground,
     );
@@ -900,35 +886,40 @@ class _WeekdayHeaderRow extends StatelessWidget {
     return SizedBox(
       height: context.sizing.calendarWeekHeaderHeight,
       child: Row(
-        children: labels
-            .asMap()
-            .entries
-            .map((entry) {
-              final showRightBorder = entry.key != labels.length - 1;
-              return Expanded(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colors.card,
-                    border: showDividers
-                        ? Border(
-                            right: BorderSide(
-                              color: showRightBorder
-                                  ? divider
-                                  : Colors.transparent,
-                              width: context.borderSide.width,
-                            ),
-                            bottom: BorderSide(
-                              color: divider,
-                              width: context.borderSide.width,
-                            ),
-                          )
-                        : null,
-                  ),
-                  child: Center(child: Text(entry.value, style: labelStyle)),
+        children: [
+          for (
+            var weekday = DateTime.monday;
+            weekday <= DateTime.sunday;
+            weekday++
+          )
+            Expanded(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.card,
+                  border: showDividers
+                      ? Border(
+                          right: BorderSide(
+                            color: weekday != DateTime.sunday
+                                ? divider
+                                : Colors.transparent,
+                            width: context.borderSide.width,
+                          ),
+                          bottom: BorderSide(
+                            color: divider,
+                            width: context.borderSide.width,
+                          ),
+                        )
+                      : null,
                 ),
-              );
-            })
-            .toList(growable: false),
+                child: Center(
+                  child: Text(
+                    weekdays[weekday % weekdays.length],
+                    style: labelStyle,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -984,12 +975,8 @@ class _MonthWeekRow extends StatelessWidget {
                 inMonth: day.month == month,
                 isToday: _isSameDay(day, today),
                 isSelected: _isSameDay(day, selectedDate),
-                events:
-                    eventsByDate[DateTime(day.year, day.month, day.day)] ??
-                    const <DayEvent>[],
-                meetings:
-                    meetingsByDate[DateTime(day.year, day.month, day.day)] ??
-                    const <MeetingOccurrence>[],
+                events: eventsByDate[day] ?? const <DayEvent>[],
+                meetings: meetingsByDate[day] ?? const <MeetingOccurrence>[],
                 onSelected: onDateSelected,
                 onOpenDay: onOpenDay,
                 onEditEvent: onEditEvent,

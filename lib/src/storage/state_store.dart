@@ -2,7 +2,6 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
-import 'dart:collection';
 
 import 'package:axichat/src/storage/database.dart';
 import 'package:hive_ce/hive.dart';
@@ -22,13 +21,9 @@ abstract class KeyValueDatabase<K, V> implements Database {
 }
 
 class RegisteredStateKey {
-  RegisteredStateKey._(this.value) {
-    _registeredKeys.add(this);
-  }
+  RegisteredStateKey._(this.value);
 
   final String value;
-
-  static final _registeredKeys = <RegisteredStateKey>{};
 
   @override
   bool operator ==(Object other) =>
@@ -51,40 +46,10 @@ class XmppStateStore implements KeyValueDatabase<RegisteredStateKey, Object> {
 
   Box<dynamic> get _box => Hive.box<dynamic>(boxName);
 
-  static const int _keyCacheMaxSize = 2048;
-  static final LinkedHashMap<String, RegisteredStateKey> _keyCache =
-      LinkedHashMap<String, RegisteredStateKey>();
+  static final _registeredKeys = <String, RegisteredStateKey>{};
 
   static RegisteredStateKey registerKey(String key) {
-    final cached = _keyCache[key];
-    if (cached != null) {
-      _keyCache
-        ..remove(key)
-        ..[key] = cached;
-      return cached;
-    }
-
-    for (final existing in RegisteredStateKey._registeredKeys) {
-      if (existing.value != key) continue;
-      _keyCache[key] = existing;
-      return existing;
-    }
-
-    final created = RegisteredStateKey._(key);
-    _keyCache[key] = created;
-    if (_keyCache.length > _keyCacheMaxSize) {
-      _keyCache.remove(_keyCache.keys.first);
-    }
-
-    final uniqueByValue = <String, RegisteredStateKey>{};
-    for (final existing in RegisteredStateKey._registeredKeys.toList()) {
-      uniqueByValue.putIfAbsent(existing.value, () => existing);
-    }
-    RegisteredStateKey._registeredKeys
-      ..clear()
-      ..addAll(uniqueByValue.values);
-
-    return created;
+    return _registeredKeys.putIfAbsent(key, () => RegisteredStateKey._(key));
   }
 
   Stream<S>? watch<S>({required RegisteredStateKey key}) {
@@ -137,9 +102,7 @@ class XmppStateStore implements KeyValueDatabase<RegisteredStateKey, Object> {
   @override
   Future<bool> deleteAll() async {
     if (!initialized) return false;
-    await _box.deleteAll(
-      RegisteredStateKey._registeredKeys.map((k) => k.value),
-    );
+    await _box.deleteAll(_registeredKeys.keys);
     return true;
   }
 

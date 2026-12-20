@@ -175,13 +175,13 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
 
         return LayoutBuilder(
           builder: (context, constraints) {
-            final availableWidth = constraints.maxWidth.isFinite
-                ? constraints.maxWidth
-                : _fallbackWidth(columns.length, layoutTheme.timeColumnWidth);
             final timeColumnWidth = layoutTheme.timeColumnWidth;
             const minDayWidth = calendarCompactDayColumnWidth;
             final requiredWidth =
                 timeColumnWidth + (minDayWidth * columns.length);
+            final availableWidth = constraints.maxWidth.isFinite
+                ? constraints.maxWidth
+                : requiredWidth;
             final resolvedWidth = math.max(requiredWidth, availableWidth);
             final needsHorizontalScroll = resolvedWidth > availableWidth;
             final dayWidth = (resolvedWidth - timeColumnWidth) / columns.length;
@@ -795,11 +795,6 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
             _updateSegmentRange(segment, start: start, end: end),
       ),
     );
-  }
-
-  double _fallbackWidth(int columnCount, double timeColumnWidth) {
-    const minDayWidth = calendarCompactDayColumnWidth;
-    return timeColumnWidth + (minDayWidth * columnCount);
   }
 
   double _contentHeightForMetrics(
@@ -1698,12 +1693,21 @@ List<_FreeBusyTileGeometry> _segmentGeometry({
   required CalendarLayoutMetrics metrics,
 }) {
   final geometry = <_FreeBusyTileGeometry>[];
-  for (var i = 0; i < columns.length; i += 1) {
-    final dayStart = columns[i];
-    final dayEnd = dayStart.addCalendarDays(1);
-    if (!segment.end.isAfter(dayStart) || !segment.start.isBefore(dayEnd)) {
-      continue;
+  var first = 0;
+  var upper = columns.length;
+  while (first + 1 < upper) {
+    final middle = (first + upper) ~/ 2;
+    if (columns[middle].isAfter(segment.start)) {
+      upper = middle;
+    } else {
+      first = middle;
     }
+  }
+  for (var i = first; i < columns.length; i += 1) {
+    final dayStart = columns[i];
+    if (!segment.end.isAfter(dayStart)) break;
+    final dayEnd = dayStart.addCalendarDays(1);
+    if (!segment.start.isBefore(dayEnd)) continue;
     final clippedStart = _maxDateTime(segment.start, dayStart);
     final clippedEnd = _minDateTime(segment.end, dayEnd);
     final duration = clippedEnd.difference(clippedStart);

@@ -25,6 +25,8 @@ final class ServiceAdvisoryPresentation extends Equatable {
     'update_message': advisory.latestUpdate?.message,
   };
 
+  String get _fingerprint => jsonEncode(fingerprintData);
+
   @override
   List<Object?> get props => <Object?>[advisory, phase];
 }
@@ -61,15 +63,12 @@ final class ServiceAdvisoryState extends Equatable {
     return ServiceAdvisoryPresentation(advisory: advisory, phase: phase);
   }
 
-  String? get visibleFingerprint {
-    final visible = visibleAdvisory;
-    return visible == null ? null : jsonEncode(visible.fingerprintData);
-  }
+  String? get visibleFingerprint => visibleAdvisory?._fingerprint;
 
   ServiceAdvisoryPresentation? get presentedAdvisory {
     final visible = visibleAdvisory;
-    if (visible == null ||
-        jsonEncode(visible.fingerprintData) == dismissedFingerprint) {
+    if (dismissedFingerprint != null &&
+        visible?._fingerprint == dismissedFingerprint) {
       return null;
     }
     return visible;

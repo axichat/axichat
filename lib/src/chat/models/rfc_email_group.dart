@@ -510,20 +510,29 @@ extension EmailForwardContent on EmailMessageView {
     return _actionGroup(useStoredParts: false);
   }
 
-  List<String> _attachmentIds(Message part) => [
-    for (final entry in attachmentMessages.entries)
-      if (entry.value.stanzaID == part.stanzaID) entry.key,
-  ];
+  List<String> Function(Message) _attachmentLookup() {
+    Map<String, List<String>> indexAttachments() {
+      final ids = <String, List<String>>{};
+      for (final entry in attachmentMessages.entries) {
+        ids.putIfAbsent(entry.value.stanzaID, () => <String>[]).add(entry.key);
+      }
+      return ids;
+    }
+
+    late final ids = indexAttachments();
+    return (part) => ids[part.stanzaID] ?? const <String>[];
+  }
 
   RfcEmailGroup? _actionGroup({
     required bool useStoredParts,
     bool forwarding = false,
+    List<String> Function(Message)? attachmentsForMessage,
   }) => buildRfcEmailGroupsByMessageId(
     messages: parts,
     groupKeyForMessage: useStoredParts
         ? (part) => part.emailPartRoot
         : rfcEmailGroupKey,
-    attachmentsForMessage: _attachmentIds,
+    attachmentsForMessage: attachmentsForMessage ?? _attachmentLookup(),
     bodyTextForMessage: (part) => forwarding
         ? forwardedEmailBodyText(part, part.htmlBody)
         : rfcEmailBodyText(message: part, resolvedHtmlBody: part.htmlBody),
@@ -540,9 +549,11 @@ extension EmailForwardContent on EmailMessageView {
     if (!canForwardContent || parts.any((part) => part.retracted)) {
       throw const FormatException('Forwarded email content is unavailable.');
     }
+    final attachmentsForMessage = _attachmentLookup();
     final group = _actionGroup(
       useStoredParts: requireAllParts,
       forwarding: true,
+      attachmentsForMessage: attachmentsForMessage,
     );
     if (requireAllParts &&
         parts.length > 1 &&
@@ -558,7 +569,7 @@ extension EmailForwardContent on EmailMessageView {
     for (final part in group?.messages ?? [message]) {
       ids.addAll(
         loadAttachments == null
-            ? _attachmentIds(part)
+            ? attachmentsForMessage(part)
             : await loadAttachments(part),
       );
     }

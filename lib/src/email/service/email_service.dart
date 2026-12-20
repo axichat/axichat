@@ -330,7 +330,6 @@ final class _EmailContentBodyTask {
   final EmailContentJobKey key;
   Message message;
   final int generation;
-  bool started = false;
   bool loadingIndicatorVisible = false;
 }
 
@@ -345,7 +344,6 @@ final class _EmailContentHtmlDerivationTask {
   final int generation;
   final Map<EmailContentJobKey, Message> messagesByKey =
       <EmailContentJobKey, Message>{};
-  bool started = false;
 }
 
 final class _EmailContentRetryDeferral {
@@ -1555,14 +1553,13 @@ class EmailService {
   final Map<String, Map<EmailContentJobKey, Message>>
   _visibleEmailContentMessagesByChatJid =
       <String, Map<EmailContentJobKey, Message>>{};
-  final Queue<_EmailContentBodyTask> _emailContentBodyPendingTasks =
-      Queue<_EmailContentBodyTask>();
+  final _emailContentBodyPendingTasks =
+      DoubleLinkedQueue<_EmailContentBodyTask>();
   final Map<EmailContentJobKey, _EmailContentBodyTask>
   _emailContentBodyTasksByKey = <EmailContentJobKey, _EmailContentBodyTask>{};
   int _emailContentBodyActiveCount = 0;
-  final Queue<_EmailContentHtmlDerivationTask>
-  _emailContentHtmlDerivationPendingTasks =
-      Queue<_EmailContentHtmlDerivationTask>();
+  final _emailContentHtmlDerivationPendingTasks =
+      DoubleLinkedQueue<_EmailContentHtmlDerivationTask>();
   final Map<String, _EmailContentHtmlDerivationTask>
   _emailContentHtmlDerivationTasksByDigest =
       <String, _EmailContentHtmlDerivationTask>{};
@@ -15506,11 +15503,9 @@ class EmailService {
             _pendingEmailBodyDownloadConcurrentOps &&
         _emailContentBodyPendingTasks.isNotEmpty) {
       final task = _emailContentBodyPendingTasks.removeFirst();
-      if (task.generation != _contentPreparationGeneration ||
-          !identical(_emailContentBodyTasksByKey[task.key], task)) {
+      if (_emailContentBodyTaskCanceled(task)) {
         continue;
       }
-      task.started = true;
       _emailContentBodyActiveCount += 1;
       unawaited(_runEmailContentBodyTask(task));
     }
@@ -15522,14 +15517,9 @@ class EmailService {
             _emailHtmlDerivationConcurrentOps &&
         _emailContentHtmlDerivationPendingTasks.isNotEmpty) {
       final task = _emailContentHtmlDerivationPendingTasks.removeFirst();
-      if (task.generation != _contentPreparationGeneration ||
-          !identical(
-            _emailContentHtmlDerivationTasksByDigest[task.digest],
-            task,
-          )) {
+      if (_emailContentHtmlDerivationTaskCanceled(task)) {
         continue;
       }
-      task.started = true;
       _emailContentHtmlDerivationActiveCount += 1;
       unawaited(_runEmailContentHtmlDerivationTask(task));
     }
@@ -15644,7 +15634,7 @@ class EmailService {
         if (ownsBookkeeping) {
           _emailContentBodyTasksByKey.remove(task.key);
         }
-        if (task.started && _emailContentBodyActiveCount > 0) {
+        if (_emailContentBodyActiveCount > 0) {
           _emailContentBodyActiveCount -= 1;
         }
         if (ownsBookkeeping) {
@@ -15730,12 +15720,7 @@ class EmailService {
             deadline: deadline,
             isCanceled: () => _emailContentHtmlDerivationTaskCanceled(task),
           );
-          ownsBookkeeping =
-              task.generation == _contentPreparationGeneration &&
-              identical(
-                _emailContentHtmlDerivationTasksByDigest[task.digest],
-                task,
-              );
+          ownsBookkeeping = !_emailContentHtmlDerivationTaskCanceled(task);
         }
         if (ownsBookkeeping) {
           _emailContentHtmlDerivationTasksByDigest.remove(task.digest);
@@ -15749,7 +15734,7 @@ class EmailService {
             _completeEmailContentPreparationWaiters(entry.key, usable);
           }
         }
-        if (task.started && _emailContentHtmlDerivationActiveCount > 0) {
+        if (_emailContentHtmlDerivationActiveCount > 0) {
           _emailContentHtmlDerivationActiveCount -= 1;
         }
         _emitEmailContentPreparationSnapshot();
@@ -16101,35 +16086,19 @@ class EmailService {
     for (final messagesByKey in _visibleEmailContentMessagesByChatJid.values) {
       desiredKeys.addAll(messagesByKey.keys);
     }
-    for (final entry in _emailContentBodyTasksByKey.entries.toList(
-      growable: false,
-    )) {
-      final key = entry.key;
-      final task = entry.value;
-      if (desiredKeys.contains(key) ||
-          _emailContentPreparationWaiters.containsKey(key)) {
-        continue;
-      }
-      _emailContentBodyPendingTasks.remove(task);
-      _emailContentBodyTasksByKey.remove(key);
-    }
-    for (final task in _emailContentHtmlDerivationTasksByDigest.values.toList(
-      growable: false,
-    )) {
-      task.messagesByKey.removeWhere(
-        (key, _) =>
-            !desiredKeys.contains(key) &&
-            !_emailContentPreparationWaiters.containsKey(key),
-      );
-      if (task.messagesByKey.isEmpty &&
-          identical(
-            _emailContentHtmlDerivationTasksByDigest[task.digest],
-            task,
-          )) {
-        _emailContentHtmlDerivationPendingTasks.remove(task);
-        _emailContentHtmlDerivationTasksByDigest.remove(task.digest);
-      }
-    }
+    bool unwanted(EmailContentJobKey key) =>
+        !desiredKeys.contains(key) &&
+        !_emailContentPreparationWaiters.containsKey(key);
+
+    _emailContentBodyTasksByKey.removeWhere((key, _) => unwanted(key));
+    _emailContentBodyPendingTasks.removeWhere(_emailContentBodyTaskCanceled);
+    _emailContentHtmlDerivationTasksByDigest.removeWhere((_, task) {
+      task.messagesByKey.removeWhere((key, _) => unwanted(key));
+      return task.messagesByKey.isEmpty;
+    });
+    _emailContentHtmlDerivationPendingTasks.removeWhere(
+      _emailContentHtmlDerivationTaskCanceled,
+    );
     _drainEmailContentPreparationQueues();
   }
 

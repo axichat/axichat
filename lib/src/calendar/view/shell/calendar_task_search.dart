@@ -561,7 +561,11 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
     final now = zone.display(DateTime.now());
     final tasks = state.calendarWithReminderPreferences.tasks;
     final targetPath = widget.targetPath;
-    final query = _ParsedQuery.parse(queryText, targetPath: targetPath);
+    final matcher = _QueryMatcher(
+      query: _ParsedQuery.parse(queryText, targetPath: targetPath),
+      now: now,
+      criticalPaths: state.model.criticalPaths.values,
+    );
     final excludedBaseIds = {
       ...widget.excludedTaskIds,
       ...?targetPath?.taskIds,
@@ -577,12 +581,7 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
         continue;
       }
       final display = state.displayTask(task, zone: zone);
-      if (!_QueryMatcher.matches(
-        task: display,
-        now: now,
-        query: query,
-        criticalPaths: state.model.criticalPaths,
-      )) {
+      if (!matcher.matches(display)) {
         continue;
       }
       matches.add((task: task, display: display));
@@ -992,14 +991,18 @@ class _ParsedQuery {
 }
 
 class _QueryMatcher {
-  const _QueryMatcher._();
+  _QueryMatcher({
+    required this.query,
+    required this.now,
+    required this.criticalPaths,
+  });
 
-  static bool matches({
-    required CalendarTask task,
-    required _ParsedQuery query,
-    required DateTime now,
-    required Map<String, CalendarCriticalPath> criticalPaths,
-  }) {
+  final _ParsedQuery query;
+  final DateTime now;
+  final Iterable<CalendarCriticalPath> criticalPaths;
+  late final Map<String, List<String>> _pathNamesByTask = _indexPathNames();
+
+  bool matches(CalendarTask task) {
     if (!_textMatches(task.title, query.titleTerms)) {
       return false;
     }
@@ -1027,38 +1030,14 @@ class _QueryMatcher {
     if (!_recurrenceMatches(task, query.recurrenceFilter)) {
       return false;
     }
-    if (!_pathMatches(task, query.pathTerms, criticalPaths)) {
+    if (!_pathMatches(task)) {
       return false;
     }
     if (!_idMatches(task, query.idTerms)) {
       return false;
     }
 
-    final hasScopedTextTerms =
-        query.titleTerms.isNotEmpty ||
-        query.descriptionTerms.isNotEmpty ||
-        query.locationTerms.isNotEmpty ||
-        query.categoryTerms.isNotEmpty;
-    final Iterable<String?> defaultFields = <String?>[
-      task.title,
-      task.description,
-    ];
-    final Iterable<String?> extendedFields = <String?>[
-      ...defaultFields,
-      task.location,
-      task.deadline?.toIso8601String(),
-      task.scheduledTime?.toIso8601String(),
-      task.priority?.name,
-      _categoryHaystack(task),
-    ];
-
-    if (!_matchesAnyField(
-      fields: hasScopedTextTerms ? extendedFields : defaultFields,
-      terms: query.generalTerms,
-    )) {
-      return false;
-    }
-    return true;
+    return _generalTermsMatch(task);
   }
 
   static bool _textMatches(String? value, List<String> terms) {
@@ -1187,25 +1166,26 @@ class _QueryMatcher {
     }
   }
 
-  static bool _pathMatches(
-    CalendarTask task,
-    List<String> terms,
-    Map<String, CalendarCriticalPath> paths,
-  ) {
-    if (terms.isEmpty) {
+  Map<String, List<String>> _indexPathNames() {
+    final names = <String, List<String>>{};
+    for (final path in criticalPaths) {
+      final name = path.name.toLowerCase();
+      for (final id in path.taskIds.toSet()) {
+        (names[id] ??= <String>[]).add(name);
+      }
+    }
+    return names;
+  }
+
+  bool _pathMatches(CalendarTask task) {
+    if (query.pathTerms.isEmpty) {
       return true;
     }
-    final baseId = task.baseId;
-    final matchingPaths = paths.values.where(
-      (path) => path.taskIds.contains(baseId),
-    );
-    if (matchingPaths.isEmpty) {
+    final names = _pathNamesByTask[task.baseId];
+    if (names == null) {
       return false;
     }
-    final names = matchingPaths
-        .map((path) => path.name.toLowerCase())
-        .join(' ');
-    return terms.every((term) => names.contains(term));
+    return query.pathTerms.every(names.join(' ').contains);
   }
 
   static bool _idMatches(CalendarTask task, List<String> idTerms) {
@@ -1216,13 +1196,24 @@ class _QueryMatcher {
     return idTerms.every(haystack.contains);
   }
 
-  static bool _matchesAnyField({
-    required Iterable<String?> fields,
-    required List<String> terms,
-  }) {
-    if (terms.isEmpty) {
+  bool _generalTermsMatch(CalendarTask task) {
+    if (query.generalTerms.isEmpty) {
       return true;
     }
+    final fields = <String?>[
+      task.title,
+      task.description,
+      if (query.titleTerms.isNotEmpty ||
+          query.descriptionTerms.isNotEmpty ||
+          query.locationTerms.isNotEmpty ||
+          query.categoryTerms.isNotEmpty) ...[
+        task.location,
+        task.deadline?.toIso8601String(),
+        task.scheduledTime?.toIso8601String(),
+        task.priority?.name,
+        _categoryHaystack(task),
+      ],
+    ];
     final haystack = fields
         .whereType<String>()
         .where((value) => value.isNotEmpty)
@@ -1231,7 +1222,9 @@ class _QueryMatcher {
     if (haystack.isEmpty) {
       return false;
     }
-    return terms.every((term) => haystack.contains(term.toLowerCase()));
+    return query.generalTerms.every(
+      (term) => haystack.contains(term.toLowerCase()),
+    );
   }
 }
 

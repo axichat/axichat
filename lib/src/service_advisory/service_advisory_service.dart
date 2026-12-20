@@ -15,47 +15,6 @@ enum ServiceAdvisoryPhase { scheduled, active }
 
 enum ServiceAdvisorySeverity { warning, downtime }
 
-enum _ServiceAdvisoryStatus {
-  operational,
-  resolved,
-  degraded,
-  downtime,
-  maintenance;
-
-  static _ServiceAdvisoryStatus? fromFeed(Object? value) =>
-      switch (_nonEmptyString(value)?.toLowerCase()) {
-        'operational' => operational,
-        'resolved' || 'cancelled' || 'completed' => resolved,
-        'degraded' => degraded,
-        'downtime' => downtime,
-        'maintenance' => maintenance,
-        _ => null,
-      };
-
-  bool get isFinished => switch (this) {
-    operational || resolved => true,
-    degraded || downtime || maintenance => false,
-  };
-
-  bool isCurrentFor(ServiceAdvisoryKind kind) => switch ((kind, this)) {
-    (ServiceAdvisoryKind.incident, degraded || downtime) => true,
-    (ServiceAdvisoryKind.maintenance, maintenance) => true,
-    _ => false,
-  };
-
-  ServiceAdvisorySeverity? severityFor(ServiceAdvisoryKind kind) => switch ((
-    kind,
-    this,
-  )) {
-    (ServiceAdvisoryKind.incident, downtime) =>
-      ServiceAdvisorySeverity.downtime,
-    (ServiceAdvisoryKind.incident, degraded) => ServiceAdvisorySeverity.warning,
-    (ServiceAdvisoryKind.maintenance, maintenance) =>
-      ServiceAdvisorySeverity.warning,
-    _ => null,
-  };
-}
-
 final class ServiceAdvisoryUpdate extends Equatable {
   const ServiceAdvisoryUpdate({
     required this.id,
@@ -224,44 +183,31 @@ List<ServiceAdvisory>? parseServiceAdvisories(
     if (reportId == null) continue;
     final attributes = _stringMap(report['attributes']);
     if (attributes == null) continue;
-    final kind = switch (_nonEmptyString(attributes['report_type'])) {
-      'maintenance' => ServiceAdvisoryKind.maintenance,
-      _ => null,
-    };
-    if (kind == null) continue;
-    final reportStatus = _ServiceAdvisoryStatus.fromFeed(
+    if (_nonEmptyString(attributes['report_type']) != 'maintenance') continue;
+    final status = _nonEmptyString(
       attributes['aggregate_state'],
-    );
-    if (reportStatus?.isFinished ?? false) {
-      continue;
-    }
-    if (kind == ServiceAdvisoryKind.incident &&
-        (reportStatus == null || !reportStatus.isCurrentFor(kind))) {
+    )?.toLowerCase();
+    if (const {
+      'operational',
+      'resolved',
+      'cancelled',
+      'completed',
+    }.contains(status)) {
       continue;
     }
 
     final startsAt = _timestamp(attributes['starts_at']);
     final endsAt = _timestamp(attributes['ends_at']);
-    if (startsAt == null ||
-        (endsAt != null && !endsAt.isAfter(startsAt)) ||
-        (kind == ServiceAdvisoryKind.maintenance && endsAt == null)) {
+    if (startsAt == null || endsAt == null || !endsAt.isAfter(startsAt)) {
       continue;
     }
 
-    final targetResources = _affectedTargetResources(
+    if (!_affectsTargetResource(
       attributes['affected_resources'],
       targetResourceIds,
-    );
-    if (targetResources == null || targetResources.isEmpty) continue;
-    final targetStatuses = targetResources.values
-        .whereType<_ServiceAdvisoryStatus>()
-        .toList(growable: false);
-    final severity = kind == ServiceAdvisoryKind.maintenance
-        ? ServiceAdvisorySeverity.warning
-        : targetStatuses.isEmpty
-        ? reportStatus?.severityFor(kind)
-        : _severityForReport(kind, targetStatuses);
-    if (severity == null) continue;
+    )) {
+      continue;
+    }
 
     final reportRelationships = _stringMap(report['relationships']);
     final updateReferences = _relationshipReferences(
@@ -284,13 +230,7 @@ List<ServiceAdvisory>? parseServiceAdvisories(
       }
       if (affectedResources case final List<Object?> resources
           when resources.isNotEmpty) {
-        final updateTargetResources = _affectedTargetResources(
-          resources,
-          targetResourceIds,
-        );
-        if (updateTargetResources == null || updateTargetResources.isEmpty) {
-          continue;
-        }
+        if (!_affectsTargetResource(resources, targetResourceIds)) continue;
       }
       relevantUpdates.add(
         ServiceAdvisoryUpdate(
@@ -310,8 +250,8 @@ List<ServiceAdvisory>? parseServiceAdvisories(
     advisories.add(
       ServiceAdvisory(
         id: reportId,
-        kind: kind,
-        severity: severity,
+        kind: ServiceAdvisoryKind.maintenance,
+        severity: ServiceAdvisorySeverity.warning,
         startsAt: startsAt,
         endsAt: endsAt,
         title: _remoteText(attributes['title']),
@@ -326,35 +266,16 @@ List<ServiceAdvisory>? parseServiceAdvisories(
   return List<ServiceAdvisory>.unmodifiable(advisories);
 }
 
-Map<String, _ServiceAdvisoryStatus?>? _affectedTargetResources(
-  Object? value,
-  Set<String> targetResourceIds,
-) {
-  if (value is! List<Object?>) {
-    return null;
-  }
-  final resources = <String, _ServiceAdvisoryStatus?>{};
+bool _affectsTargetResource(Object? value, Set<String> targetResourceIds) {
+  if (value is! List<Object?>) return false;
+  var affected = false;
   for (final item in value) {
     final resource = _stringMap(item);
     final id = _identifier(resource?['status_page_resource_id']);
-    if (resource == null || id == null) return null;
-    if (!targetResourceIds.contains(id)) continue;
-    resources[id] = _ServiceAdvisoryStatus.fromFeed(resource['status']);
+    if (id == null) return false;
+    if (targetResourceIds.contains(id)) affected = true;
   }
-  return resources;
-}
-
-ServiceAdvisorySeverity? _severityForReport(
-  ServiceAdvisoryKind kind,
-  Iterable<_ServiceAdvisoryStatus> statuses,
-) {
-  ServiceAdvisorySeverity? severity;
-  for (final status in statuses) {
-    final candidate = status.severityFor(kind);
-    if (candidate == ServiceAdvisorySeverity.downtime) return candidate;
-    severity ??= candidate;
-  }
-  return severity;
+  return affected;
 }
 
 List<({String type, String id})> _relationshipReferences(Object? value) {
@@ -402,13 +323,15 @@ String? _remoteText(Object? value) {
   return sanitized.isEmpty ? null : sanitized;
 }
 
+final _timestampPattern = RegExp(
+  r'^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:(Z)|([+-])(\d{2}):(\d{2}))$',
+  caseSensitive: false,
+);
+
 DateTime? _timestamp(Object? value) {
   final text = _nonEmptyString(value);
   if (text == null) return null;
-  final match = RegExp(
-    r'^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:(Z)|([+-])(\d{2}):(\d{2}))$',
-    caseSensitive: false,
-  ).firstMatch(text);
+  final match = _timestampPattern.firstMatch(text);
   if (match == null) return null;
   final year = int.parse(match.group(1)!);
   final month = int.parse(match.group(2)!);

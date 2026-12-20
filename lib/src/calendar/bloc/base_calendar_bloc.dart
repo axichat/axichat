@@ -754,15 +754,16 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     }
     if (restored == null) return unavailable();
     final now = (clock ?? DateTime.now)();
+    final reminderModel = restored.calendarWithReminderPreferences;
     return restored.copyWith(
       displayTimeZone: zone,
-      dueReminders: _getDueReminders(
-        restored.calendarWithReminderPreferences,
-        now,
-      ),
+      dueReminders: _getDueReminders(reminderModel, now),
       nextTask: _getNextTask(restored.model, now),
-      acknowledgedCalendarAlertKeys: restored
-          .retainedCalendarAlertAcknowledgmentKeys(now),
+      acknowledgedCalendarAlertKeys: reminderModel
+          .retainedCalendarAlertAcknowledgmentKeys(
+            now,
+            restored.acknowledgedCalendarAlertKeys,
+          ),
     );
   }
 
@@ -3274,16 +3275,17 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   }
 
   CalendarState _stateWithDerived(CalendarState state) {
-    final dueReminders = _getDueReminders(
-      state.calendarWithReminderPreferences,
-      _now(),
-    );
+    final reminderModel = state.calendarWithReminderPreferences;
+    final dueReminders = _getDueReminders(reminderModel, _now());
     final nextTask = _getNextTask(state.model, _now());
     return state.copyWith(
       dueReminders: dueReminders,
       nextTask: nextTask,
-      acknowledgedCalendarAlertKeys: state
-          .retainedCalendarAlertAcknowledgmentKeys(_now()),
+      acknowledgedCalendarAlertKeys: reminderModel
+          .retainedCalendarAlertAcknowledgmentKeys(
+            _now(),
+            state.acknowledgedCalendarAlertKeys,
+          ),
       meetingOccurrences: _meetingOccurrencesForState(state),
     );
   }

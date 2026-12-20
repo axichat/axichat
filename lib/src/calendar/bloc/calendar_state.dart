@@ -365,17 +365,17 @@ extension CalendarStateExtensions on CalendarState {
     final tasks = taskIds.map(taskForId).whereType<CalendarTask>().toList();
     final first =
         tasks.firstOrNull?.effectiveReminders ?? ReminderPreferences.defaults();
-    final mixedAnchors = <ReminderAnchor>{
-      for (final anchor in ReminderAnchor.values)
-        if (tasks
-            .skip(1)
-            .any(
-              (task) =>
-                  task.effectiveReminders.alignedTo(anchor) !=
-                  first.alignedTo(anchor),
-            ))
-          anchor,
-    };
+    final mixedAnchors = <ReminderAnchor>{};
+    for (final anchor in ReminderAnchor.values) {
+      late final baseline = first.alignedTo(anchor);
+      if (tasks
+          .skip(1)
+          .any(
+            (task) => task.effectiveReminders.alignedTo(anchor) != baseline,
+          )) {
+        mixedAnchors.add(anchor);
+      }
+    }
     return (
       preferences: first,
       mixedAnchors: mixedAnchors,

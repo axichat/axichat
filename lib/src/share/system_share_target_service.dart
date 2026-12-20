@@ -64,7 +64,7 @@ class SystemShareTargetService {
   final Queue<_SystemShareTargetSyncRequest> _pendingRequests =
       Queue<_SystemShareTargetSyncRequest>();
   Future<void>? _syncOperation;
-  String? _lastPublishedFingerprint;
+  List<Map<String, Object?>>? _lastPublishedTargets;
 
   Future<int> getMaxShareTargetCount() async {
     if (!_isAndroid) {
@@ -153,9 +153,9 @@ class SystemShareTargetService {
           await _applyPublishRequest(request);
         case _ClearSystemShareTargets(:final result):
           if (await result) {
-            _lastPublishedFingerprint = _emptyTargetFingerprint;
+            _lastPublishedTargets = const [];
           } else {
-            _lastPublishedFingerprint = null;
+            _lastPublishedTargets = null;
             _dropRequestsUntilNextClear();
             if (_pendingRequests.isEmpty) {
               return;
@@ -174,7 +174,7 @@ class SystemShareTargetService {
 
   Future<void> _applyPublishRequest(_PublishSystemShareTargets request) async {
     if (!_isAndroid) {
-      _lastPublishedFingerprint = null;
+      _lastPublishedTargets = null;
       return;
     }
     final maxCount = await getMaxShareTargetCount();
@@ -189,13 +189,12 @@ class SystemShareTargetService {
       maxCount: maxCount,
     );
     if (targets.isEmpty) {
-      final fingerprint = _emptyTargetFingerprint;
-      if (!request.force && _lastPublishedFingerprint == fingerprint) {
+      if (!request.force && _lastPublishedTargets?.isEmpty == true) {
         return;
       }
-      _lastPublishedFingerprint = null;
+      _lastPublishedTargets = null;
       if (await _invokeClearShareTargets()) {
-        _lastPublishedFingerprint = fingerprint;
+        _lastPublishedTargets = const [];
       }
       return;
     }
@@ -208,14 +207,41 @@ class SystemShareTargetService {
       _carryForceToPendingPublish(request);
       return;
     }
-    final fingerprint = stableChannelFingerprint(channelTargets);
-    if (!request.force && _lastPublishedFingerprint == fingerprint) {
+    if (!request.force && _matchesPublishedTargets(channelTargets)) {
       return;
     }
-    _lastPublishedFingerprint = null;
+    final snapshot = [
+      for (final target in channelTargets)
+        <String, Object?>{
+          for (final MapEntry(:key, :value) in target.entries)
+            key: value is Uint8List ? Uint8List.fromList(value) : value,
+        },
+    ];
+    _lastPublishedTargets = null;
     if (await _invokeSetShareTargets(channelTargets)) {
-      _lastPublishedFingerprint = fingerprint;
+      _lastPublishedTargets = snapshot;
     }
+  }
+
+  bool _matchesPublishedTargets(List<Map<String, Object?>> targets) {
+    final published = _lastPublishedTargets;
+    if (published == null || published.length != targets.length) {
+      return false;
+    }
+    for (var i = 0; i < targets.length; i++) {
+      final previous = published[i];
+      for (final MapEntry(:key, :value) in targets[i].entries) {
+        final oldValue = previous[key];
+        if (value is Uint8List) {
+          if (oldValue is! Uint8List || !listEquals(value, oldValue)) {
+            return false;
+          }
+        } else if (value != oldValue) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 
   void _carryForceToPendingPublish(_PublishSystemShareTargets request) {
@@ -240,11 +266,10 @@ class SystemShareTargetService {
   }
 
   Future<bool> _submitClear({required bool force}) async {
-    if (!_isAndroid ||
-        (!force && _lastPublishedFingerprint == _emptyTargetFingerprint)) {
+    if (!_isAndroid || (!force && _lastPublishedTargets?.isEmpty == true)) {
       return true;
     }
-    _lastPublishedFingerprint = null;
+    _lastPublishedTargets = null;
     return _invokeClearShareTargets();
   }
 
@@ -350,12 +375,12 @@ class SystemShareTargetService {
     required List<Chat> chats,
     required bool smtpEnabled,
   }) {
-    final targetJid = conversationIdentifier?.trim();
-    if (targetJid == null || targetJid.isEmpty) {
+    final chatId = conversationIdentifier?.trim();
+    if (chatId == null || chatId.isEmpty) {
       return null;
     }
     for (final chat in chats) {
-      if (chat.chatId == targetJid &&
+      if (chat.chatId == chatId &&
           isEligibleChat(chat, smtpEnabled: smtpEnabled)) {
         return chat.chatId;
       }
@@ -394,7 +419,7 @@ class SystemShareTargetService {
 
   @visibleForTesting
   static String stableFingerprint(List<SystemShareTarget> targets) {
-    return jsonEncode(
+    return stableChannelFingerprint(
       targets.map((target) => target.toChannelValue()).toList(growable: false),
     );
   }
@@ -403,9 +428,6 @@ class SystemShareTargetService {
   static String stableChannelFingerprint(List<Map<String, Object?>> targets) {
     return jsonEncode(targets);
   }
-
-  static String get _emptyTargetFingerprint =>
-      stableFingerprint(const <SystemShareTarget>[]);
 
   static bool get _isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
