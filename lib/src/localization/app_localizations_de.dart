@@ -9060,7 +9060,11 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get calendarSyncedReminderNoticeMessage =>
-      'Benachrichtigungen erlauben, sonst funktionieren Erinnerungen nicht.';
+      'Erlaube Benachrichtigungen, um Erinnerungen zu erhalten.';
+
+  @override
+  String get calendarReminderAlarmPermissionMessage =>
+      'Erlaube „Wecker und Erinnerungen“, damit du auch bei geschlossener Axichat-App Erinnerungen erhältst.';
 
   @override
   String get calendarSyncedReminderEnableAction => 'Aktivieren';

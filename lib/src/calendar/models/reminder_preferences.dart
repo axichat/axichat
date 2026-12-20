@@ -18,11 +18,15 @@ part 'reminder_preferences.freezed.dart';
 part 'reminder_preferences.g.dart';
 
 enum ReminderAlertIssue {
-  permission,
+  notificationPermission,
+  exactAlarmPermission,
   capacity,
   appOnly,
   appOnlyCapacity,
-  unavailable,
+  unavailable;
+
+  bool get requiresPermission =>
+      this == notificationPermission || this == exactAlarmPermission;
 }
 
 enum ReminderAnchor {

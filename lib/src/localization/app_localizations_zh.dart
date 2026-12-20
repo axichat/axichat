@@ -8393,7 +8393,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarSyncedReminderNoticeTitle => '提醒通知已关闭';
 
   @override
-  String get calendarSyncedReminderNoticeMessage => '允许通知，否则提醒将无法工作。';
+  String get calendarSyncedReminderNoticeMessage => '请允许发送通知，以便接收提醒。';
+
+  @override
+  String get calendarReminderAlarmPermissionMessage =>
+      '请允许使用“闹钟和提醒”，以便在 Axichat 关闭时接收提醒。';
 
   @override
   String get calendarSyncedReminderEnableAction => '启用';
@@ -18977,7 +18981,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarSyncedReminderNoticeTitle => '提醒通知已關閉';
 
   @override
-  String get calendarSyncedReminderNoticeMessage => '允許通知，否則提醒將無法運作。';
+  String get calendarSyncedReminderNoticeMessage => '請允許傳送通知，以便接收提醒。';
+
+  @override
+  String get calendarReminderAlarmPermissionMessage =>
+      '請允許使用「鬧鐘和提醒」，以便在 Axichat 關閉時接收提醒。';
 
   @override
   String get calendarSyncedReminderEnableAction => '啟用';

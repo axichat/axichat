@@ -15198,8 +15198,14 @@ abstract class AppLocalizations {
   /// No description provided for @calendarSyncedReminderNoticeMessage.
   ///
   /// In en, this message translates to:
-  /// **'Allow notifications or reminders won\'t work.'**
+  /// **'Allow notifications to receive reminders.'**
   String get calendarSyncedReminderNoticeMessage;
+
+  /// No description provided for @calendarReminderAlarmPermissionMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow “Alarms & reminders” for alerts when Axichat is closed.'**
+  String get calendarReminderAlarmPermissionMessage;
 
   /// No description provided for @calendarSyncedReminderEnableAction.
   ///

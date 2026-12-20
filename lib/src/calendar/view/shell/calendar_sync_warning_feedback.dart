@@ -92,15 +92,17 @@ class _ReminderNoticeState<B extends BaseCalendarBloc>
         if (issue != null && !_dismissed)
           PersistentFeedback(
             feedback: FeedbackMessage(
-              tone: issue == ReminderAlertIssue.permission
+              tone: issue == ReminderAlertIssue.notificationPermission
                   ? FeedbackTone.error
                   : FeedbackTone.warning,
-              title: issue == ReminderAlertIssue.permission
+              title: issue == ReminderAlertIssue.notificationPermission
                   ? l10n.calendarSyncedReminderNoticeTitle
                   : l10n.calendarReminderLimitedTitle,
               message: switch (issue) {
-                ReminderAlertIssue.permission =>
+                ReminderAlertIssue.notificationPermission =>
                   l10n.calendarSyncedReminderNoticeMessage,
+                ReminderAlertIssue.exactAlarmPermission =>
+                  l10n.calendarReminderAlarmPermissionMessage,
                 ReminderAlertIssue.capacity =>
                   l10n.calendarReminderCapacityMessage,
                 ReminderAlertIssue.appOnly =>
@@ -112,7 +114,7 @@ class _ReminderNoticeState<B extends BaseCalendarBloc>
               },
             ),
             onDismiss: () => setState(() => _dismissed = true),
-            action: issue != ReminderAlertIssue.permission
+            action: !issue.requiresPermission
                 ? null
                 : BlocSelector<
                     NotificationRequestCubit,

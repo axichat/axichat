@@ -315,8 +315,11 @@ class CalendarReminderController {
         .take(available - desired.length)
         .toSet();
     if (!display || !exact) {
+      final issue = display
+          ? ReminderAlertIssue.exactAlarmPermission
+          : ReminderAlertIssue.notificationPermission;
       for (final schedule in schedules) {
-        issues[schedule.source] = ReminderAlertIssue.permission;
+        issues[schedule.source] = issue;
       }
     }
     if (schedules.isNotEmpty && !display) {

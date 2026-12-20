@@ -9041,7 +9041,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get calendarSyncedReminderNoticeMessage =>
-      'Permite las notificaciones o los recordatorios no funcionarán.';
+      'Permite las notificaciones para recibir recordatorios.';
+
+  @override
+  String get calendarReminderAlarmPermissionMessage =>
+      'Permite «Alarmas y recordatorios» para recibir avisos cuando Axichat esté cerrado.';
 
   @override
   String get calendarSyncedReminderEnableAction => 'Activar';
