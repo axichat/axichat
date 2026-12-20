@@ -1619,6 +1619,7 @@ LIMIT 1
       schema.pendingMessageRetractions,
       schema.emailRecipients,
       schema.recipientFolderRules,
+      schema.recipientFolderRuleAddresses,
       schema.messageDeletions,
       schema.meetings,
       schema.meetingParticipants,
