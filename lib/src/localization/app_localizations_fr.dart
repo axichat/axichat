@@ -11378,7 +11378,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get emailRecipientRuleConditions =>
-      'Saisissez au moins une condition. Si les deux sont renseignées, elles doivent être remplies.';
+      'Filtrer par expéditeur, destinataire ou les deux.';
 
   @override
   String get emailRecipientRuleRequired => 'Obligatoire';

@@ -4943,7 +4943,7 @@
   "emailSentAs": "Sent as",
   "emailRecipientRuleSubaddress": "Subaddress",
   "emailRecipientRuleNoMailbox": "Connect an email account to create a rule.",
-  "emailRecipientRuleConditions": "Enter at least one condition. Both must match when filled in.",
+  "emailRecipientRuleConditions": "Match the sender, the recipient, or both.",
   "emailRecipientRuleRequired": "Required",
   "emailRecipientRuleTag": "Tag",
   "emailRecipientRuleRecipientCondition": "Recipient condition",

@@ -320,36 +320,35 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
         ],
       ),
       children: [
-        Text(
-          l10n.commonLabeledValue(
-            l10n.emailRecipientMailbox,
-            l10n.emailRecipientRuleRequired,
-          ),
-          style: context.textTheme.small.strong,
-        ),
+        _RequiredRuleLabel(l10n.emailRecipientMailbox),
         if (state.mailboxes.isEmpty)
           Text(
             l10n.emailRecipientRuleNoMailbox,
             style: context.textTheme.muted,
           ),
         SizedBox(height: context.spacing.s),
-        AxiDropdown<String?>(
-          value: _account,
-          enabled: !busy && state.mailboxes.isNotEmpty,
-          semanticLabel: l10n.emailRecipientMailbox,
-          options: [
-            AxiDropdownOption(
-              value: null,
-              label: l10n.emailRecipientMailboxChoose,
-            ),
-            for (final mailbox in mailboxes)
+        ConstrainedBox(
+          constraints: BoxConstraints(minHeight: context.sizing.inputHeight),
+          child: AxiDropdown<String?>(
+            widthBehavior: AxiButtonWidth.expand,
+            buttonSize: AxiButtonSize.regular,
+            value: _account,
+            enabled: !busy && state.mailboxes.isNotEmpty,
+            semanticLabel: l10n.emailRecipientMailbox,
+            options: [
               AxiDropdownOption(
-                value: mailbox,
-                label: mailbox,
-                enabled: state.mailboxes.contains(mailbox),
+                value: null,
+                label: l10n.emailRecipientMailboxChoose,
               ),
-          ],
-          onChanged: (value) => setState(() => _account = value),
+              for (final mailbox in mailboxes)
+                AxiDropdownOption(
+                  value: mailbox,
+                  label: mailbox,
+                  enabled: state.mailboxes.contains(mailbox),
+                ),
+            ],
+            onChanged: (value) => setState(() => _account = value),
+          ),
         ),
         SizedBox(height: context.spacing.m),
         Text(
@@ -370,30 +369,35 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
           keyboardType: TextInputType.emailAddress,
           autocorrect: false,
           semanticsLabel: l10n.chatForwardedFromLabel,
-          placeholder: Text(l10n.chatMessageDetailsSenderLabel),
+          placeholder: Text(l10n.externalEmailAccountAddressLabel),
         ),
         if (fromInvalid) AxiErrorText(l10n.externalEmailAccountInvalidAddress),
         SizedBox(height: context.spacing.m),
         Text(
-          l10n.emailRecipientRuleRecipientCondition,
+          l10n.recipientsFallbackLabel,
           style: context.textTheme.small.strong,
         ),
         SizedBox(height: context.spacing.s),
-        AxiDropdown<_RuleRecipientCondition>(
-          value: _condition,
-          enabled: !busy,
-          semanticLabel: l10n.emailRecipientRuleRecipientCondition,
-          options: [
-            AxiDropdownOption(
-              value: _RuleRecipientCondition.address,
-              label: l10n.emailRecipientRuleAddress,
-            ),
-            AxiDropdownOption(
-              value: _RuleRecipientCondition.subaddress,
-              label: l10n.emailRecipientRuleSubaddress,
-            ),
-          ],
-          onChanged: (value) => setState(() => _condition = value),
+        ConstrainedBox(
+          constraints: BoxConstraints(minHeight: context.sizing.inputHeight),
+          child: AxiDropdown<_RuleRecipientCondition>(
+            widthBehavior: AxiButtonWidth.expand,
+            buttonSize: AxiButtonSize.regular,
+            value: _condition,
+            enabled: !busy,
+            semanticLabel: l10n.recipientsFallbackLabel,
+            options: [
+              AxiDropdownOption(
+                value: _RuleRecipientCondition.address,
+                label: l10n.emailRecipientRuleAddress,
+              ),
+              AxiDropdownOption(
+                value: _RuleRecipientCondition.subaddress,
+                label: l10n.emailRecipientRuleSubaddress,
+              ),
+            ],
+            onChanged: (value) => setState(() => _condition = value),
+          ),
         ),
         SizedBox(height: context.spacing.s),
         if (_condition == _RuleRecipientCondition.address)
@@ -405,7 +409,7 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
             keyboardType: TextInputType.emailAddress,
             autocorrect: false,
             semanticsLabel: l10n.emailRecipientRuleAddress,
-            placeholder: Text(l10n.emailRecipientExactAddress),
+            placeholder: Text(l10n.externalEmailAccountAddressLabel),
           )
         else ...[
           AxiInput(
@@ -421,46 +425,47 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
             Text(address, style: context.textTheme.supporting),
           Text(
             l10n.emailRecipientRuleSenderIdentity,
-            style: context.textTheme.muted,
+            style: context.textTheme.supporting,
           ),
         ],
         if (recipientInvalid)
           AxiErrorText(l10n.externalEmailAccountInvalidAddress),
         SizedBox(height: context.spacing.m),
-        Text(
-          l10n.commonLabeledValue(
-            l10n.folderPickerTitle,
-            l10n.emailRecipientRuleRequired,
+        AxiAdaptiveRow(
+          leading: _RequiredRuleLabel(l10n.folderPickerTitle),
+          trailing: AxiButton.ghost(
+            size: AxiButtonSize.sm,
+            minTapTargetHeight: context.sizing.iconButtonTapTarget,
+            disabledReason: offlineReason,
+            onPressed: busy || offlineReason != null
+                ? null
+                : () => unawaited(_createFolder()),
+            leading: const Icon(LucideIcons.folderPlus),
+            child: Text(l10n.folderCreateTitle),
           ),
-          style: context.textTheme.small.strong,
         ),
-        SizedBox(height: context.spacing.s),
-        AxiDropdown<String?>(
-          value: _collection,
-          enabled: !busy,
-          semanticLabel: l10n.folderPickerTitle,
-          options: [
-            AxiDropdownOption(
-              value: null,
-              label: l10n.emailRecipientFolderChoose,
-            ),
-            for (final id in collections)
+        ConstrainedBox(
+          constraints: BoxConstraints(minHeight: context.sizing.inputHeight),
+          child: AxiDropdown<String?>(
+            widthBehavior: AxiButtonWidth.expand,
+            buttonSize: AxiButtonSize.regular,
+            value: _collection,
+            enabled: !busy,
+            semanticLabel: l10n.folderPickerTitle,
+            options: [
               AxiDropdownOption(
-                value: id,
-                label: state.collectionTitle(id, l10n),
-                enabled: folders.any((folder) => folder.id == id),
+                value: null,
+                label: l10n.emailRecipientFolderChoose,
               ),
-          ],
-          onChanged: (value) => setState(() => _collection = value),
-        ),
-        SizedBox(height: context.spacing.s),
-        AxiButton.outline(
-          disabledReason: offlineReason,
-          onPressed: busy || offlineReason != null
-              ? null
-              : () => unawaited(_createFolder()),
-          leading: const Icon(LucideIcons.folderPlus),
-          child: Text(l10n.folderCreateTitle),
+              for (final id in collections)
+                AxiDropdownOption(
+                  value: id,
+                  label: state.collectionTitle(id, l10n),
+                  enabled: folders.any((folder) => folder.id == id),
+                ),
+            ],
+            onChanged: (value) => setState(() => _collection = value),
+          ),
         ),
         SizedBox(height: context.spacing.m),
         Row(
@@ -475,7 +480,7 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
           ],
         ),
         SizedBox(height: context.spacing.m),
-        Text(l10n.emailRecipientRuleScope, style: context.textTheme.muted),
+        Text(l10n.emailRecipientRuleScope, style: context.textTheme.supporting),
         if (state.ruleFailed) ...[
           SizedBox(height: context.spacing.s),
           Text(
@@ -488,4 +493,23 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
       ],
     );
   }
+}
+
+class _RequiredRuleLabel extends StatelessWidget {
+  const _RequiredRuleLabel(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: context.spacing.s,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      Text(label, style: context.textTheme.small.strong),
+      Text(
+        context.l10n.emailRecipientRuleRequired,
+        style: context.textTheme.supporting,
+      ),
+    ],
+  );
 }

@@ -19057,7 +19057,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailRecipientRuleConditions.
   ///
   /// In en, this message translates to:
-  /// **'Enter at least one condition. Both must match when filled in.'**
+  /// **'Match the sender, the recipient, or both.'**
   String get emailRecipientRuleConditions;
 
   /// No description provided for @emailRecipientRuleRequired.

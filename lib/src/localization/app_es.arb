@@ -4572,7 +4572,7 @@
   "emailSentAs": "Enviado como",
   "emailRecipientRuleSubaddress": "Subdirección",
   "emailRecipientRuleNoMailbox": "Conecta una cuenta de correo para crear una regla.",
-  "emailRecipientRuleConditions": "Introduce al menos una condición. Si completas ambas, deben cumplirse las dos.",
+  "emailRecipientRuleConditions": "Filtra por remitente, destinatario o ambos.",
   "emailRecipientRuleRequired": "Obligatorio",
   "emailRecipientRuleTag": "Etiqueta",
   "emailRecipientRuleRecipientCondition": "Condición de destinatario",

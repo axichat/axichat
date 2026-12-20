@@ -10513,7 +10513,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailRecipientRuleNoMailbox => '请连接邮件账号以创建规则。';
 
   @override
-  String get emailRecipientRuleConditions => '至少输入一个条件。填写两个条件时，必须同时满足。';
+  String get emailRecipientRuleConditions => '按发件人、收件人或两者同时匹配。';
 
   @override
   String get emailRecipientRuleRequired => '必填';
@@ -21040,7 +21040,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailRecipientRuleNoMailbox => '請連接電郵帳戶以建立規則。';
 
   @override
-  String get emailRecipientRuleConditions => '最少輸入一個條件。如填寫兩個條件，必須同時符合。';
+  String get emailRecipientRuleConditions => '按寄件人、收件人或兩者同時配對。';
 
   @override
   String get emailRecipientRuleRequired => '必填';

@@ -4572,7 +4572,7 @@
   "emailSentAs": "发件显示名称",
   "emailRecipientRuleSubaddress": "子地址",
   "emailRecipientRuleNoMailbox": "请连接邮件账号以创建规则。",
-  "emailRecipientRuleConditions": "至少输入一个条件。填写两个条件时，必须同时满足。",
+  "emailRecipientRuleConditions": "按发件人、收件人或两者同时匹配。",
   "emailRecipientRuleRequired": "必填",
   "emailRecipientRuleTag": "标签",
   "emailRecipientRuleRecipientCondition": "收件人条件",

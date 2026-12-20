@@ -11140,7 +11140,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emailRecipientRuleConditions =>
-      'Enter at least one condition. Both must match when filled in.';
+      'Match the sender, the recipient, or both.';
 
   @override
   String get emailRecipientRuleRequired => 'Required';

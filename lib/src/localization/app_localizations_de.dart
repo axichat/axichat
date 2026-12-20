@@ -11349,7 +11349,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get emailRecipientRuleConditions =>
-      'Gib mindestens eine Bedingung ein. Sind beide ausgefüllt, müssen beide zutreffen.';
+      'Nach Absender, Empfänger oder beidem filtern.';
 
   @override
   String get emailRecipientRuleRequired => 'Erforderlich';
