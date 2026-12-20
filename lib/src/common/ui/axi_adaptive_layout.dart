@@ -5,8 +5,12 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/axi_ios_edge_swipe_dismiss.dart';
+import 'package:axichat/src/common/ui/axi_motion.dart';
+import 'package:axichat/src/common/ui/axi_page_route.dart';
+import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
-import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';

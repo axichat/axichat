@@ -2,7 +2,10 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/axi_dialog.dart';
+import 'package:axichat/src/common/ui/axi_modal_scaffold.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button.dart';
+import 'package:axichat/src/common/ui/fade_scale_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 enum LinkAction { open, copy }

@@ -2102,8 +2102,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required String databasePrefix,
     required String databasePassphrase,
     required bool passwordPreHashed,
-    required bool reuseExistingSession,
-    required bool forceFreshAuthentication,
   }) async {
     try {
       return await _awaitOwnedAuthentication(attempt, () async {
@@ -2115,9 +2113,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           databasePrefix: databasePrefix,
           databasePassphrase: databasePassphrase,
           preHashed: passwordPreHashed,
-          reuseExistingSession:
-              !forceFreshAuthentication && reuseExistingSession,
-          forceFreshAuthentication: forceFreshAuthentication,
+          reuseExistingSession: false,
+          forceFreshAuthentication: true,
         );
       });
     } on TimeoutException catch (error) {
@@ -2542,7 +2539,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         clearCredentials || txn.clearCredentialsOnFailure;
     if (shouldClearCredentials || txn.smtpProvisioned) {
       await _cancelPendingEmailProvisioning(
-        null,
         txn.jid,
         clearCredentials: shouldClearCredentials,
       );
@@ -3342,9 +3338,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         }
       }
 
-      final reuseExistingSession =
-          _xmppService.databasesInitialized && _xmppService.myJid == accountJid;
-
       applyEmailSessionCredentials();
 
       if (xmppEnabled) {
@@ -3368,8 +3361,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
               databasePrefix: ensuredDatabasePrefix,
               databasePassphrase: ensuredDatabasePassphrase,
               passwordPreHashed: passwordPreHashed,
-              reuseExistingSession: reuseExistingSession,
-              forceFreshAuthentication: true,
             );
             passwordPreHashed = true;
           }
@@ -3379,7 +3370,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
             await _suppressStoredAutologin();
             if (smtpEnabled) {
               await _cancelPendingEmailProvisioning(
-                null,
                 accountJid,
                 clearCredentials: false,
               );
@@ -3794,13 +3784,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }
 
   Future<void> _cancelPendingEmailProvisioning(
-    Future<void>? provisioningFuture,
     String jid, {
     required bool clearCredentials,
   }) async {
-    if (provisioningFuture != null) {
-      _logCancelledEmailProvisioningFailure(provisioningFuture);
-    }
     final emailService = _emailService;
     if (emailService == null) {
       return;
@@ -3810,20 +3796,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     } on Exception catch (error, stackTrace) {
       _log.warning(
         'Failed to clean up email provisioning after aborted login',
-        error,
-        stackTrace,
-      );
-    }
-  }
-
-  Future<void> _logCancelledEmailProvisioningFailure(
-    Future<void> provisioningFuture,
-  ) async {
-    try {
-      await provisioningFuture;
-    } on Exception catch (error, stackTrace) {
-      _log.fine(
-        'Cancelled email provisioning after login failed',
         error,
         stackTrace,
       );
@@ -4076,7 +4048,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           _log.warning('Email provisioning failed silently: $error');
         }
         await _cancelPendingEmailProvisioning(
-          null,
           jid,
           clearCredentials: shouldWipeCredentials,
         );
@@ -4107,11 +4078,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         if (!mode.isBlocking || state is AuthenticationComplete) {
           _log.warning('Silent re-auth email provisioning deferred.');
         }
-        await _cancelPendingEmailProvisioning(
-          null,
-          jid,
-          clearCredentials: false,
-        );
+        await _cancelPendingEmailProvisioning(jid, clearCredentials: false);
         if (mode.isBlocking) {
           await _xmppService.disconnect();
         }

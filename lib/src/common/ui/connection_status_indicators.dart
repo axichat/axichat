@@ -4,8 +4,11 @@
 import 'dart:async';
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/axi_motion.dart';
+import 'package:axichat/src/common/ui/axi_tooltip.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
-import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/status_colors.dart';
+import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';

@@ -3,7 +3,8 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/axi_fab.dart';
+import 'package:axichat/src/common/ui/fade_scale_dialog.dart';
 
 class AxiDialogFab extends StatelessWidget {
   const AxiDialogFab({

@@ -30,6 +30,13 @@ class AvatarEditorScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final templates = buildDefaultAvatarTemplates();
+    final templatesByCategory =
+        <AvatarTemplateCategory, List<AvatarTemplate>>{};
+    for (final template in templates) {
+      (templatesByCategory[template.category] ??= <AvatarTemplate>[]).add(
+        template,
+      );
+    }
     return MultiBlocProvider(
       providers: [
         BlocProvider.value(value: locate<ProfileCubit>()),
@@ -41,15 +48,18 @@ class AvatarEditorScreen extends StatelessWidget {
           )..initialize(ShadTheme.of(context, listen: false).colorScheme),
         ),
       ],
-      child: _AvatarEditorBody(templates: templates, onBack: onBack),
+      child: _AvatarEditorBody(
+        templatesByCategory: templatesByCategory,
+        onBack: onBack,
+      ),
     );
   }
 }
 
 class _AvatarEditorBody extends StatefulWidget {
-  const _AvatarEditorBody({required this.templates, this.onBack});
+  const _AvatarEditorBody({required this.templatesByCategory, this.onBack});
 
-  final List<AvatarTemplate> templates;
+  final Map<AvatarTemplateCategory, List<AvatarTemplate>> templatesByCategory;
   final VoidCallback? onBack;
 
   @override
@@ -195,7 +205,8 @@ class _AvatarEditorBodyState extends State<_AvatarEditorBody> {
                                   children: [
                                     if (!split) editor,
                                     _DefaultsSection(
-                                      templates: widget.templates,
+                                      templatesByCategory:
+                                          widget.templatesByCategory,
                                       state: state,
                                     ),
                                   ],
@@ -650,9 +661,12 @@ class _BackgroundPickerState extends State<_BackgroundPicker> {
 }
 
 class _DefaultsSection extends StatelessWidget {
-  const _DefaultsSection({required this.templates, required this.state});
+  const _DefaultsSection({
+    required this.templatesByCategory,
+    required this.state,
+  });
 
-  final List<AvatarTemplate> templates;
+  final Map<AvatarTemplateCategory, List<AvatarTemplate>> templatesByCategory;
   final AvatarEditorState state;
 
   @override
@@ -672,10 +686,7 @@ class _DefaultsSection extends StatelessWidget {
           _CategoryCarouselCard(
             title: category.label(l10n),
             busy: state.isBusy,
-            templates: [
-              for (final template in templates)
-                if (template.category == category) template,
-            ],
+            templates: templatesByCategory[category] ?? const [],
             selectedId: state.draftAvatar?.template?.id,
             onSelect: (template) => context
                 .read<AvatarEditorCubit>()

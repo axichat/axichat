@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:collection';
 import 'dart:math';
 
 import 'package:axichat/src/avatar/avatar_templates.dart';
@@ -76,8 +77,8 @@ class AvatarCarouselEngine {
   final List<AvatarTemplate> _nonAbstractTemplates;
 
   final List<String> _recentTemplateKeys = <String>[];
-  final List<AvatarTemplate> _abstractBag = <AvatarTemplate>[];
-  final List<AvatarTemplate> _nonAbstractBag = <AvatarTemplate>[];
+  final _abstractBag = Queue<AvatarTemplate>();
+  final _nonAbstractBag = Queue<AvatarTemplate>();
   DateTime? _abstractOnlyUntil;
   _NonAbstractWarmupState _nonAbstractWarmupState =
       _NonAbstractWarmupState.pending;
@@ -214,32 +215,19 @@ class AvatarCarouselEngine {
 
   AvatarTemplate? _pickFromPool(
     List<AvatarTemplate> pool, {
-    required List<AvatarTemplate> bag,
+    required Queue<AvatarTemplate> bag,
   }) {
     if (pool.isEmpty) return null;
     if (bag.isEmpty) {
-      bag
-        ..clear()
-        ..addAll(pool)
-        ..shuffle(_random);
+      bag.addAll(List.of(pool)..shuffle(_random));
     }
-    AvatarTemplate? selection;
-    final recycled = <AvatarTemplate>[];
-    while (bag.isNotEmpty) {
-      final candidate = bag.removeAt(0);
+    for (var remaining = bag.length; remaining > 0; remaining--) {
+      final candidate = bag.removeFirst();
       final key = _pipeline.templateKey(candidate);
-      if (_recentTemplateKeys.contains(key)) {
-        recycled.add(candidate);
-        continue;
-      }
-      selection = candidate;
-      break;
+      if (!_recentTemplateKeys.contains(key)) return candidate;
+      bag.addLast(candidate);
     }
-    bag.addAll(recycled);
-    selection ??= bag.isNotEmpty
-        ? bag.removeAt(0)
-        : pool[_random.nextInt(pool.length)];
-    return selection;
+    return bag.removeFirst();
   }
 
   Future<EditableAvatar?> _buildAvatarForTemplate({

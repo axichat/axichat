@@ -468,33 +468,30 @@ class _OriginalEmailReaderBodyState extends State<_OriginalEmailReaderBody> {
 }
 
 class _EmailReaderActions extends StatelessWidget {
-  const _EmailReaderActions({required this.actions, required this.view});
+  const _EmailReaderActions({required this.actions});
 
   final List<AxiMenuAction> actions;
-  final EmailMessageView view;
 
   @override
-  Widget build(BuildContext context) => BlocBuilder<ChatsCubit, ChatsState>(
-    builder: (context, _) => Row(
-      crossAxisAlignment: .start,
-      children: [
-        Expanded(
-          child: Wrap(
-            spacing: context.spacing.s,
-            runSpacing: context.spacing.s,
-            children: [
-              for (final action in actions)
-                if (action.primary) _EmailReaderActionButton(action: action),
-            ],
-          ),
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: .start,
+    children: [
+      Expanded(
+        child: Wrap(
+          spacing: context.spacing.s,
+          runSpacing: context.spacing.s,
+          children: [
+            for (final action in actions)
+              if (action.primary) _EmailReaderActionButton(action: action),
+          ],
         ),
-        SizedBox(width: context.spacing.s),
-        AxiMore(
-          ghost: true,
-          actions: [...actions.where((action) => !action.primary)],
-        ),
-      ],
-    ),
+      ),
+      SizedBox(width: context.spacing.s),
+      AxiMore(
+        ghost: true,
+        actions: [...actions.where((action) => !action.primary)],
+      ),
+    ],
   );
 }
 
@@ -758,20 +755,18 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
   }
 
   @override
-  Widget build(BuildContext context) => MultiBlocListener(
-    listeners: [
-      BlocListener<EmailMessageReaderCubit, EmailMessageReaderState>(
-        listenWhen: (previous, current) =>
-            current.failure != null && previous.failure != current.failure,
-        listener: (context, state) {
-          if (state.failure case final failure?) {
-            ShadToaster.maybeOf(context)?.show(
-              FeedbackToast.error(message: failure.resolve(context.l10n)),
-            );
-          }
-        },
-      ),
-    ],
+  Widget build(
+    BuildContext context,
+  ) => BlocListener<EmailMessageReaderCubit, EmailMessageReaderState>(
+    listenWhen: (previous, current) =>
+        current.failure != null && previous.failure != current.failure,
+    listener: (context, state) {
+      if (state.failure case final failure?) {
+        ShadToaster.maybeOf(
+          context,
+        )?.show(FeedbackToast.error(message: failure.resolve(context.l10n)));
+      }
+    },
     child: BlocConsumer<EmailMessageReaderCubit, EmailMessageReaderState>(
       listenWhen: (previous, current) =>
           widget.original == null &&
@@ -881,7 +876,6 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                       ),
                     SizedBox(height: context.spacing.m),
                     _EmailReaderActions(
-                      view: view,
                       actions: messageActions(
                         context,
                         reader: true,

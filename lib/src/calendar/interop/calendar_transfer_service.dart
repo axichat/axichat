@@ -36,6 +36,13 @@ class CalendarImportResult {
     this.isFullModel = false,
   });
 
+  CalendarImportResult._fromModel(CalendarModel calendar)
+    : tasks = calendar.tasks.values.toList(),
+      dayEvents = calendar.dayEvents.values.toList(),
+      criticalPaths = calendar.criticalPaths.values.toList(),
+      model = calendar,
+      isFullModel = true;
+
   final List<CalendarTask> tasks;
 
   final List<DayEvent> dayEvents;
@@ -296,13 +303,7 @@ class CalendarTransferService {
         validateInput: true,
         preserveImportedDates: true,
       );
-      return CalendarImportResult(
-        tasks: model.tasks.values.toList(),
-        dayEvents: model.dayEvents.values.toList(),
-        criticalPaths: model.criticalPaths.values.toList(),
-        model: model,
-        isFullModel: true,
-      );
+      return CalendarImportResult._fromModel(model);
     }
 
     if (extension == '.json') {
@@ -364,36 +365,29 @@ class CalendarTransferService {
             }
           }
         }
-        final model = CalendarModel.fromJson(modelJson);
-        return CalendarImportResult(
-          tasks: model.tasks.values.toList(),
-          dayEvents: model.dayEvents.values.toList(),
-          criticalPaths: model.criticalPaths.values.toList(),
-          model: model,
-          isFullModel: true,
+        return CalendarImportResult._fromModel(
+          CalendarModel.fromJson(modelJson),
         );
       }
 
-      if (decoded['tasks'] is List) {
-        final tasks = decoded['tasks'] as List<dynamic>;
-        return CalendarImportResult(
-          tasks: tasks.whereType<Map<String, dynamic>>().map((value) {
-            _validateItemJson(value);
-            return CalendarTask.fromJson(value);
-          }).toList(),
-        );
+      if (decoded['tasks'] case final List<dynamic> tasks) {
+        return _decodeLegacyTasks(tasks);
       }
     }
 
-    if (decoded is List) {
-      return CalendarImportResult(
-        tasks: decoded.whereType<Map<String, dynamic>>().map((value) {
-          _validateItemJson(value);
-          return CalendarTask.fromJson(value);
-        }).toList(),
-      );
+    if (decoded is List<dynamic>) {
+      return _decodeLegacyTasks(decoded);
     }
 
     throw const FormatException('Invalid calendar JSON');
+  }
+
+  CalendarImportResult _decodeLegacyTasks(List<dynamic> tasks) {
+    return CalendarImportResult(
+      tasks: tasks.whereType<Map<String, dynamic>>().map((value) {
+        _validateItemJson(value);
+        return CalendarTask.fromJson(value);
+      }).toList(),
+    );
   }
 }

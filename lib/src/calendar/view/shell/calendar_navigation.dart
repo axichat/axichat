@@ -742,8 +742,6 @@ class _IconNavButton extends StatelessWidget {
       icon: icon,
       tooltip: tooltip,
       onPressed: onPressed,
-      highlighted: false,
-      enabled: onPressed != null,
     );
   }
 }
@@ -779,8 +777,6 @@ class _IconControlButton extends StatelessWidget {
       icon: icon,
       tooltip: unavailableReason ?? message,
       onPressed: onPressed,
-      highlighted: false,
-      enabled: onPressed != null,
       dense: compact,
       tapTargetSize: context.sizing.iconButtonTapTarget,
       onUnavailablePressed: unavailableReason == null
@@ -795,8 +791,6 @@ class _CompactNavButton extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onPressed,
-    required this.highlighted,
-    this.enabled = true,
     this.dense = false,
     this.tapTargetSize,
     this.onUnavailablePressed,
@@ -805,8 +799,6 @@ class _CompactNavButton extends StatelessWidget {
   final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
-  final bool highlighted;
-  final bool enabled;
   final bool dense;
   final double? tapTargetSize;
   final VoidCallback? onUnavailablePressed;
@@ -814,14 +806,6 @@ class _CompactNavButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final active = enabled && onPressed != null;
-    final foreground = active
-        ? highlighted
-              ? colors.primaryForeground
-              : colors.primary
-        : colors.mutedForeground;
-    final background = highlighted ? colors.primary : colors.card;
-    final border = highlighted ? colors.primary : colors.border;
     final buttonSize = context.sizing.iconButtonSize;
     final tapTarget = dense
         ? context.sizing.menuItemHeight
@@ -829,27 +813,13 @@ class _CompactNavButton extends StatelessWidget {
     final iconSize = dense
         ? context.sizing.menuItemIconSize
         : context.sizing.iconButtonIconSize;
-    if (!highlighted) {
-      return AxiIconButton.raw(
-        variant: AxiIconButtonVariant.toolbar(context),
-        iconData: icon,
-        onPressed: active ? onPressed : onUnavailablePressed,
-        semanticLabel: tooltip,
-        tooltip: tooltip,
-        color: active ? null : colors.mutedForeground,
-        iconSize: iconSize,
-        buttonSize: buttonSize,
-        tapTargetSize: tapTargetSize ?? tapTarget,
-      );
-    }
-    return AxiIconButton(
+    return AxiIconButton.raw(
+      variant: AxiIconButtonVariant.toolbar(context),
       iconData: icon,
-      onPressed: active ? onPressed : onUnavailablePressed,
+      onPressed: onPressed ?? onUnavailablePressed,
       semanticLabel: tooltip,
       tooltip: tooltip,
-      color: foreground,
-      backgroundColor: background,
-      borderColor: border,
+      color: onPressed == null ? colors.mutedForeground : null,
       iconSize: iconSize,
       buttonSize: buttonSize,
       tapTargetSize: tapTargetSize ?? tapTarget,

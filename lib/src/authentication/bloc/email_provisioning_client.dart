@@ -235,6 +235,17 @@ final class EmailProvisioningApiRejectedException
   final EmailProvisioningApiErrorCode code;
 }
 
+enum _V1Method { post, delete }
+
+final class _V1Response {
+  const _V1Response(this.statusCode, this.body, this.code, this.detail);
+
+  final int statusCode;
+  final String body;
+  final EmailProvisioningApiErrorCode code;
+  final String? detail;
+}
+
 class EmailProvisioningClient {
   static const String _defaultProvisioningBaseUrl = 'https://axi.im:8443';
   static const String _baseUrlDefineKey = 'EMAIL_PROVISIONING_BASE_URL';
@@ -498,7 +509,7 @@ class EmailProvisioningClient {
     required String idempotencyKey,
   }) async {
     _validateNewPassword(newPassword);
-    final response = await _postV1Json(
+    final response = await _requestV1Json(
       pathSegments: const ['password'],
       payload: {
         'email': email.trim(),
@@ -519,7 +530,8 @@ class EmailProvisioningClient {
     required String password,
     required String idempotencyKey,
   }) async {
-    final response = await _deleteV1Json(
+    final response = await _requestV1Json(
+      method: _V1Method.delete,
       pathSegments: const ['account'],
       payload: {'email': email.trim(), 'password': password},
       idempotencyKey: idempotencyKey,
@@ -535,7 +547,7 @@ class EmailProvisioningClient {
     required String email,
     required String password,
   }) async {
-    final response = await _postV1Json(
+    final response = await _requestV1Json(
       pathSegments: const ['recovery', 'status'],
       payload: {'email': email.trim(), 'password': password},
       logContext: 'recovery status',
@@ -551,7 +563,7 @@ class EmailProvisioningClient {
     required String password,
     required String recoveryEmail,
   }) async {
-    final response = await _postV1Json(
+    final response = await _requestV1Json(
       pathSegments: const ['recovery', 'email', 'start'],
       payload: {
         'username': _recoveryUsername(email),
@@ -581,7 +593,7 @@ class EmailProvisioningClient {
     required String code,
   }) async {
     _validateRecoveryCode(code);
-    final response = await _postV1Json(
+    final response = await _requestV1Json(
       pathSegments: const ['recovery', 'email', 'confirm'],
       payload: {
         'username': _recoveryUsername(email),
@@ -604,7 +616,7 @@ class EmailProvisioningClient {
     required String email,
     required String password,
   }) async {
-    final response = await _postV1Json(
+    final response = await _requestV1Json(
       pathSegments: const ['recovery', 'email', 'remove'],
       payload: {'username': _recoveryUsername(email), 'password': password},
       logContext: 'recovery email remove',
@@ -622,7 +634,7 @@ class EmailProvisioningClient {
     required String email,
     required String password,
   }) async {
-    final response = await _postV1Json(
+    final response = await _requestV1Json(
       pathSegments: const ['recovery', 'totp', 'start'],
       payload: {'username': _recoveryUsername(email), 'password': password},
       logContext: 'recovery authenticator setup start',
@@ -651,7 +663,7 @@ class EmailProvisioningClient {
     String? challenge,
   }) async {
     _validateRecoveryCode(code);
-    final response = await _postV1Json(
+    final response = await _requestV1Json(
       pathSegments: const ['recovery', 'totp', 'confirm'],
       payload: {
         'username': _recoveryUsername(email),
@@ -674,7 +686,7 @@ class EmailProvisioningClient {
     required String email,
     required String password,
   }) async {
-    final response = await _postV1Json(
+    final response = await _requestV1Json(
       pathSegments: const ['recovery', 'totp', 'remove'],
       payload: {'username': _recoveryUsername(email), 'password': password},
       logContext: 'recovery authenticator remove',
@@ -693,7 +705,7 @@ class EmailProvisioningClient {
     required String recoveryEmail,
   }) async {
     final username = _recoveryUsername(email);
-    final response = await _postV1Json(
+    final response = await _requestV1Json(
       pathSegments: const ['recovery', 'email', 'start-reset'],
       payload: {'username': username, 'recovery_email': recoveryEmail.trim()},
       logContext: 'recovery email reset start',
@@ -733,7 +745,7 @@ class EmailProvisioningClient {
       'challengeIdPrefix=${_debugTokenPrefix(challengeId)} '
       'codeLength=${recoveryCode.length}',
     );
-    final response = await _postV1Json(
+    final response = await _requestV1Json(
       pathSegments: const ['recovery', 'email', 'verify'],
       payload: {
         'username': username,
@@ -760,7 +772,7 @@ class EmailProvisioningClient {
     required String code,
   }) async {
     _validateRecoveryCode(code);
-    final response = await _postV1Json(
+    final response = await _requestV1Json(
       pathSegments: const ['recovery', 'totp', 'verify'],
       payload: {'username': _recoveryUsername(email), 'code': code.trim()},
       logContext: 'recovery authenticator reset verify',
@@ -784,7 +796,7 @@ class EmailProvisioningClient {
     required String newPassword,
   }) async {
     _validateNewPassword(newPassword);
-    final response = await _postV1Json(
+    final response = await _requestV1Json(
       pathSegments: const ['recovery', 'password', 'reset'],
       payload: {
         'username': _recoveryUsername(email),
@@ -832,71 +844,44 @@ class EmailProvisioningClient {
     return headers;
   }
 
-  Future<http.Response> _postV1Json({
+  Future<_V1Response> _requestV1Json({
+    _V1Method method = _V1Method.post,
     required Iterable<String> pathSegments,
     required Map<String, Object?> payload,
     required String logContext,
     String? idempotencyKey,
   }) async {
+    final verb = method.name.toUpperCase();
     final uri = _buildV1Endpoint(pathSegments);
     final headers = _headers(idempotencyKey: idempotencyKey);
     _log.info(
-      'Email provisioning POST $logContext: '
+      'Email provisioning $verb $logContext: '
       'url=$uri '
       'ownsClient=$_ownsClient '
       'clientToken=${headers.containsKey('X-Client-Token')}',
     );
     try {
-      final response = await _httpClient
-          .post(uri, headers: headers, body: jsonEncode(payload))
-          .timeout(_requestTimeout);
+      final send = switch (method) {
+        _V1Method.post => _httpClient.post,
+        _V1Method.delete => _httpClient.delete,
+      };
+      final response = await send(
+        uri,
+        headers: headers,
+        body: jsonEncode(payload),
+      ).timeout(_requestTimeout);
+      final body = response.body;
+      final data = _tryDecodeObject(body);
+      final code = _errorCodeFrom(data);
+      final detail = _errorDetail(data);
       _log.info(
-        'Email provisioning POST $logContext response: '
+        'Email provisioning $verb $logContext response: '
         'url=$uri '
         'status=${response.statusCode} '
-        'errorCode=${_errorCodeFrom(response.body).wireValue} '
-        'detail=${_errorMessageFrom(response.body) ?? ''}',
+        'errorCode=${code.wireValue} '
+        'detail=${detail ?? ''}',
       );
-      return response;
-    } on Exception catch (error, stackTrace) {
-      _log.warning(
-        'Failed to reach $logContext service at $uri '
-        '(ownsClient=$_ownsClient).',
-        error,
-        stackTrace,
-      );
-      throw EmailProvisioningApiNetworkException(
-        debugMessage: '$logContext request failed: network error.',
-      );
-    }
-  }
-
-  Future<http.Response> _deleteV1Json({
-    required Iterable<String> pathSegments,
-    required Map<String, Object?> payload,
-    required String logContext,
-    String? idempotencyKey,
-  }) async {
-    final uri = _buildV1Endpoint(pathSegments);
-    final headers = _headers(idempotencyKey: idempotencyKey);
-    _log.info(
-      'Email provisioning DELETE $logContext: '
-      'url=$uri '
-      'ownsClient=$_ownsClient '
-      'clientToken=${headers.containsKey('X-Client-Token')}',
-    );
-    try {
-      final response = await _httpClient
-          .delete(uri, headers: headers, body: jsonEncode(payload))
-          .timeout(_requestTimeout);
-      _log.info(
-        'Email provisioning DELETE $logContext response: '
-        'url=$uri '
-        'status=${response.statusCode} '
-        'errorCode=${_errorCodeFrom(response.body).wireValue} '
-        'detail=${_errorMessageFrom(response.body) ?? ''}',
-      );
-      return response;
+      return _V1Response(response.statusCode, body, code, detail);
     } on Exception catch (error, stackTrace) {
       _log.warning(
         'Failed to reach $logContext service at $uri '
@@ -911,11 +896,11 @@ class EmailProvisioningClient {
   }
 
   Never _throwV1Exception(
-    http.Response response, {
+    _V1Response response, {
     required String fallbackMessage,
   }) {
-    final detail = _errorMessageFrom(response.body);
-    final code = _errorCodeFrom(response.body);
+    final detail = response.detail;
+    final code = response.code;
     _log.warning(
       'Email provisioning v1 rejection: '
       'status=${response.statusCode} '
@@ -932,7 +917,7 @@ class EmailProvisioningClient {
         debugMessage: detail ?? fallbackMessage,
       );
     }
-    if (response.statusCode == 503 || response.statusCode >= 500) {
+    if (response.statusCode >= 500) {
       throw EmailProvisioningApiUnavailableException(
         statusCode: response.statusCode,
         debugMessage: fallbackMessage,
@@ -1001,45 +986,35 @@ class EmailProvisioningClient {
     }
   }
 
-  String? _errorMessageFrom(String body) {
+  Map<String, dynamic>? _tryDecodeObject(String body) {
     try {
       final decoded = jsonDecode(body);
-      if (decoded is Map<String, dynamic>) {
-        for (final key in const [
-          'detail',
-          'message',
-          'error_description',
-          'error',
-        ]) {
-          final value = decoded[key];
-          if (value is String && value.trim().isNotEmpty) {
-            return value.trim();
-          }
-        }
-      }
+      return decoded is Map<String, dynamic> ? decoded : null;
     } on FormatException {
       return null;
     }
-    return null;
   }
 
-  EmailProvisioningApiErrorCode _errorCodeFrom(String body) {
-    try {
-      final decoded = jsonDecode(body);
-      if (decoded is Map<String, dynamic>) {
-        final code =
-            decoded['code'] ??
-            decoded['error_code'] ??
-            decoded['error'] ??
-            decoded['detail'];
-        return code is String
-            ? EmailProvisioningApiErrorCode.fromWire(code)
-            : EmailProvisioningApiErrorCode.unknown;
-      }
-    } on FormatException {
-      return EmailProvisioningApiErrorCode.unknown;
-    }
-    return EmailProvisioningApiErrorCode.unknown;
+  String? _errorMessageFrom(String body) =>
+      _errorDetail(_tryDecodeObject(body));
+
+  String? _errorDetail(Map<String, dynamic>? data) {
+    if (data == null) return null;
+    return _optionalString(data, const [
+      'detail',
+      'message',
+      'error_description',
+      'error',
+    ]);
+  }
+
+  EmailProvisioningApiErrorCode _errorCodeFrom(Map<String, dynamic>? data) {
+    final code =
+        data?['code'] ??
+        data?['error_code'] ??
+        data?['error'] ??
+        data?['detail'];
+    return EmailProvisioningApiErrorCode.fromWire(code is String ? code : null);
   }
 
   Map<String, dynamic> _decodeObject(String body) {

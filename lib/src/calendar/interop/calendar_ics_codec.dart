@@ -513,7 +513,6 @@ class _CalendarModelParser {
         in todoGroups.entries) {
       final parsed = _parseTaskGroup(
         entry.value,
-        isEvent: false,
         isCalendarCancel: isCalendarCancel,
       );
       if (parsed == null) {
@@ -522,7 +521,7 @@ class _CalendarModelParser {
       }
       if (parsed.isCancelled && !preserveCancelled) {
         otherComponents.addAll(parsed.passthroughComponents);
-        deletedTaskIds[parsed.taskId] = parsed.cancelledAt;
+        deletedTaskIds[parsed.task.id] = parsed.cancelledAt;
         continue;
       }
       if (tasks.containsKey(parsed.task.id)) {
@@ -547,7 +546,7 @@ class _CalendarModelParser {
       }
       if (parsed.isCancelled && !preserveCancelled) {
         otherComponents.addAll(parsed.passthroughComponents);
-        if (parsed.isDayEvent) {
+        if (parsed.dayEvent != null) {
           deletedDayEventIds[parsed.itemId] = parsed.cancelledAt;
         } else {
           deletedTaskIds[parsed.itemId] = parsed.cancelledAt;
@@ -589,7 +588,7 @@ class _CalendarModelParser {
         continue;
       }
       if (parsed.isCancelled && !preserveCancelled) {
-        deletedJournalIds[parsed.journalId] = parsed.cancelledAt;
+        deletedJournalIds[parsed.journal.id] = parsed.cancelledAt;
         continue;
       }
       journals[parsed.journal.id] = parsed.journal;
@@ -631,7 +630,6 @@ class _CalendarModelParser {
 class _TaskGroupResult {
   const _TaskGroupResult({
     required this.task,
-    required this.taskId,
     required this.isCancelled,
     required this.cancelledAt,
     required this.pathLinks,
@@ -639,7 +637,6 @@ class _TaskGroupResult {
   });
 
   final CalendarTask task;
-  final String taskId;
   final bool isCancelled;
   final DateTime cancelledAt;
   final List<CalendarCriticalPathLink> pathLinks;
@@ -649,14 +646,12 @@ class _TaskGroupResult {
 class _JournalGroupResult {
   const _JournalGroupResult({
     required this.journal,
-    required this.journalId,
     required this.isCancelled,
     required this.cancelledAt,
     required this.passthroughComponents,
   });
 
   final CalendarJournal journal;
-  final String journalId;
   final bool isCancelled;
   final DateTime cancelledAt;
   final List<CalendarRawComponent> passthroughComponents;
@@ -669,7 +664,6 @@ class _EventGroupResult {
     required this.isCancelled,
     required this.cancelledAt,
     required this.itemId,
-    required this.isDayEvent,
     required this.pathLinks,
     required this.passthroughComponents,
   });
@@ -679,7 +673,6 @@ class _EventGroupResult {
   final bool isCancelled;
   final DateTime cancelledAt;
   final String itemId;
-  final bool isDayEvent;
   final List<CalendarCriticalPathLink> pathLinks;
   final List<CalendarRawComponent> passthroughComponents;
 }
@@ -1280,14 +1273,10 @@ CalendarIcsComponentType? _componentTypeFromName(String name) {
   }
 }
 
-String? _firstPropertyValue(List<CalendarRawProperty> properties, String name) {
-  for (final CalendarRawProperty property in properties) {
-    if (property.name == name) {
-      return property.value;
-    }
-  }
-  return null;
-}
+String? _firstPropertyValue(
+  List<CalendarRawProperty> properties,
+  String name,
+) => _firstProperty(properties, name)?.value;
 
 List<CalendarRawProperty> _propertiesByName(
   List<CalendarRawProperty> properties,
@@ -1300,16 +1289,10 @@ List<CalendarRawProperty> _propertiesByName(
 
 _TaskGroupResult? _parseTaskGroup(
   List<CalendarRawComponent> components, {
-  required bool isEvent,
   required bool isCalendarCancel,
 }) {
-  if (components.isEmpty) {
-    return null;
-  }
-  final base = _findBaseComponent(components);
-  final hasBase =
-      _firstPropertyValue(base.properties, _icsPropertyRecurrenceId) == null;
-  if (!hasBase) {
+  final base = _seriesBase(components);
+  if (base == null) {
     return null;
   }
   final hasOverrides = components.any(
@@ -1317,16 +1300,15 @@ _TaskGroupResult? _parseTaskGroup(
         _firstPropertyValue(component.properties, _icsPropertyRecurrenceId) !=
         null,
   );
-  final parsedBase = _parseTaskComponent(base, isEvent: isEvent);
+  final parsedBase = _parseTaskComponent(base, isEvent: false);
   final isCancelled =
-      (isCalendarCancel && hasBase && !hasOverrides) ||
+      (isCalendarCancel && !hasOverrides) ||
       parsedBase.meta.status?.isCancelled == true;
   final cancelledAt =
       parsedBase.meta.lastModified ?? parsedBase.meta.dtStamp ?? DateTime.now();
   if (isCancelled) {
     return _TaskGroupResult(
       task: parsedBase.task,
-      taskId: parsedBase.task.id,
       isCancelled: true,
       cancelledAt: cancelledAt,
       pathLinks: parsedBase.pathLinks,
@@ -1336,33 +1318,15 @@ _TaskGroupResult? _parseTaskGroup(
     );
   }
 
-  final overrides = <String, TaskOccurrenceOverride>{};
-  final passthroughComponents = <CalendarRawComponent>[];
-  for (final CalendarRawComponent component in components) {
-    if (identical(component, base)) {
-      continue;
-    }
-    final override = _parseTaskOverride(
-      component,
-      isEvent: isEvent,
-      isCalendarCancel: isCalendarCancel,
-    );
-    if (override == null || override.recurrenceId == null) {
-      passthroughComponents.add(component);
-      continue;
-    }
-    final key = override.recurrenceId!.value.microsecondsSinceEpoch.toString();
-    if (overrides.containsKey(key)) {
-      passthroughComponents.add(component);
-      continue;
-    }
-    overrides[key] = override;
-  }
-
+  final (:overrides, :passthroughComponents) = _parseTaskOverrides(
+    components,
+    base: base,
+    isEvent: false,
+    isCalendarCancel: isCalendarCancel,
+  );
   final mergedTask = parsedBase.task.copyWith(occurrenceOverrides: overrides);
   return _TaskGroupResult(
     task: mergedTask,
-    taskId: mergedTask.id,
     isCancelled: false,
     cancelledAt: cancelledAt,
     pathLinks: parsedBase.pathLinks,
@@ -1375,13 +1339,8 @@ _EventGroupResult? _parseEventGroup(
   required bool isCalendarCancel,
   required bool preserveCancelled,
 }) {
-  if (components.isEmpty) {
-    return null;
-  }
-  final base = _findBaseComponent(components);
-  final hasBase =
-      _firstPropertyValue(base.properties, _icsPropertyRecurrenceId) == null;
-  if (!hasBase) {
+  final base = _seriesBase(components);
+  if (base == null) {
     return null;
   }
   final hasOverrides = components.any(
@@ -1395,7 +1354,7 @@ _EventGroupResult? _parseEventGroup(
   if (useDayEvent) {
     final parsed = _parseDayEventComponent(base);
     final isCancelled =
-        (isCalendarCancel && hasBase && !hasOverrides) ||
+        (isCalendarCancel && !hasOverrides) ||
         parsed.meta.status?.isCancelled == true;
     final cancelledAt =
         parsed.meta.lastModified ?? parsed.meta.dtStamp ?? DateTime.now();
@@ -1405,7 +1364,6 @@ _EventGroupResult? _parseEventGroup(
       isCancelled: isCancelled,
       cancelledAt: cancelledAt,
       itemId: parsed.event.id,
-      isDayEvent: true,
       pathLinks: const <CalendarCriticalPathLink>[],
       passthroughComponents: components
           .where((component) => !identical(component, base))
@@ -1415,7 +1373,7 @@ _EventGroupResult? _parseEventGroup(
 
   final parsedTask = _parseTaskComponent(base, isEvent: true);
   final isCancelled =
-      (isCalendarCancel && hasBase && !hasOverrides) ||
+      (isCalendarCancel && !hasOverrides) ||
       parsedTask.meta.status?.isCancelled == true;
   final cancelledAt =
       parsedTask.meta.lastModified ?? parsedTask.meta.dtStamp ?? DateTime.now();
@@ -1426,36 +1384,18 @@ _EventGroupResult? _parseEventGroup(
       isCancelled: true,
       cancelledAt: cancelledAt,
       itemId: parsedTask.task.id,
-      isDayEvent: false,
       pathLinks: parsedTask.pathLinks,
       passthroughComponents: components
           .where((component) => !identical(component, base))
           .toList(growable: false),
     );
   }
-  final overrides = <String, TaskOccurrenceOverride>{};
-  final passthroughComponents = <CalendarRawComponent>[];
-  for (final CalendarRawComponent component in components) {
-    if (identical(component, base)) {
-      continue;
-    }
-    final override = _parseTaskOverride(
-      component,
-      isEvent: true,
-      isCalendarCancel: isCalendarCancel,
-    );
-    if (override == null || override.recurrenceId == null) {
-      passthroughComponents.add(component);
-      continue;
-    }
-    final key = override.recurrenceId!.value.microsecondsSinceEpoch.toString();
-    if (overrides.containsKey(key)) {
-      passthroughComponents.add(component);
-      continue;
-    }
-    overrides[key] = override;
-  }
-
+  final (:overrides, :passthroughComponents) = _parseTaskOverrides(
+    components,
+    base: base,
+    isEvent: true,
+    isCalendarCancel: isCalendarCancel,
+  );
   final mergedTask = parsedTask.task.copyWith(occurrenceOverrides: overrides);
   return _EventGroupResult(
     task: mergedTask,
@@ -1463,7 +1403,6 @@ _EventGroupResult? _parseEventGroup(
     isCancelled: isCancelled,
     cancelledAt: cancelledAt,
     itemId: mergedTask.id,
-    isDayEvent: false,
     pathLinks: parsedTask.pathLinks,
     passthroughComponents: passthroughComponents,
   );
@@ -1473,13 +1412,8 @@ _JournalGroupResult? _parseJournalGroup(
   List<CalendarRawComponent> components, {
   required bool isCalendarCancel,
 }) {
-  if (components.isEmpty) {
-    return null;
-  }
-  final base = _findBaseComponent(components);
-  final hasBase =
-      _firstPropertyValue(base.properties, _icsPropertyRecurrenceId) == null;
-  if (!hasBase) {
+  final base = _seriesBase(components);
+  if (base == null) {
     return null;
   }
   final parsedBase = _parseJournalComponent(base);
@@ -1496,21 +1430,24 @@ _JournalGroupResult? _parseJournalGroup(
   }
   return _JournalGroupResult(
     journal: parsedBase.journal,
-    journalId: parsedBase.journal.id,
     isCancelled: isCancelled,
     cancelledAt: cancelledAt,
     passthroughComponents: passthroughComponents,
   );
 }
 
-CalendarRawComponent _findBaseComponent(List<CalendarRawComponent> components) {
+CalendarRawComponent _findBaseComponent(
+  List<CalendarRawComponent> components,
+) => _seriesBase(components) ?? components.first;
+
+CalendarRawComponent? _seriesBase(List<CalendarRawComponent> components) {
   for (final CalendarRawComponent component in components) {
     if (_firstPropertyValue(component.properties, _icsPropertyRecurrenceId) ==
         null) {
       return component;
     }
   }
-  return components.first;
+  return null;
 }
 
 bool _isAllDayComponent(CalendarRawComponent component) {
@@ -1560,7 +1497,7 @@ _ParsedComponent _parseTaskComponent(
   );
 
   final pathLinks = _parseCriticalPathLinks(properties);
-  final checklistResult = _parseChecklist(properties, meta.axi);
+  final checklistResult = _parseChecklist(properties);
 
   final alarms = _parseAlarms(component.components);
   final reminders = ReminderPreferences.splitAlarms(
@@ -1715,6 +1652,41 @@ _ParsedDayEvent _parseDayEventComponent(CalendarRawComponent component) {
   return _ParsedDayEvent(event: event, meta: mergedMeta);
 }
 
+({
+  Map<String, TaskOccurrenceOverride> overrides,
+  List<CalendarRawComponent> passthroughComponents,
+})
+_parseTaskOverrides(
+  List<CalendarRawComponent> components, {
+  required CalendarRawComponent base,
+  required bool isEvent,
+  required bool isCalendarCancel,
+}) {
+  final overrides = <String, TaskOccurrenceOverride>{};
+  final passthroughComponents = <CalendarRawComponent>[];
+  for (final CalendarRawComponent component in components) {
+    if (identical(component, base)) {
+      continue;
+    }
+    final override = _parseTaskOverride(
+      component,
+      isEvent: isEvent,
+      isCalendarCancel: isCalendarCancel,
+    );
+    if (override == null || override.recurrenceId == null) {
+      passthroughComponents.add(component);
+      continue;
+    }
+    final key = override.recurrenceId!.value.microsecondsSinceEpoch.toString();
+    if (overrides.containsKey(key)) {
+      passthroughComponents.add(component);
+      continue;
+    }
+    overrides[key] = override;
+  }
+  return (overrides: overrides, passthroughComponents: passthroughComponents);
+}
+
 TaskOccurrenceOverride? _parseTaskOverride(
   CalendarRawComponent component, {
   required bool isEvent,
@@ -1746,7 +1718,7 @@ TaskOccurrenceOverride? _parseTaskOverride(
   final priority = _parsePriority(properties);
   final isCompleted = _isCompleted(properties, meta.status);
   final isCancelled = meta.status?.isCancelled == true || isCalendarCancel;
-  final checklistResult = _parseChecklist(properties, meta.axi);
+  final checklistResult = _parseChecklist(properties);
   final rangeValue = recurrenceProp.parameters.firstValue(_icsParamRange);
   final range = rangeValue == null
       ? null
@@ -2299,16 +2271,10 @@ CalendarAxiExtensions? _mergeAxi(
   );
 }
 
-TaskChecklistResult _parseChecklist(
-  List<CalendarRawProperty> properties,
-  CalendarAxiExtensions? existingAxi,
-) {
+TaskChecklistResult _parseChecklist(List<CalendarRawProperty> properties) {
   final raw = _firstPropertyValue(properties, _axiChecklistProperty);
   if (raw == null || raw.isEmpty) {
-    return TaskChecklistResult(
-      items: const <TaskChecklistItem>[],
-      axi: existingAxi,
-    );
+    return TaskChecklistResult(items: const <TaskChecklistItem>[], axi: null);
   }
   final items = <TaskChecklistItem>[];
   try {
@@ -2354,14 +2320,9 @@ TaskChecklistResult _parseChecklist(
       items.addAll(entries.map((entry) => entry.item));
     }
   } catch (_) {
-    return TaskChecklistResult(
-      items: const <TaskChecklistItem>[],
-      axi: existingAxi,
-    );
+    return TaskChecklistResult(items: const <TaskChecklistItem>[], axi: null);
   }
-  final axi = (existingAxi ?? const CalendarAxiExtensions()).copyWith(
-    checklist: items,
-  );
+  final axi = const CalendarAxiExtensions().copyWith(checklist: items);
   return TaskChecklistResult(items: items, axi: axi);
 }
 
@@ -4185,17 +4146,8 @@ void _writeRawComponents(
   }
 }
 
-CalendarRawProperty? _rawProperty(CalendarIcsMeta? meta, String name) {
-  if (meta == null) {
-    return null;
-  }
-  for (final CalendarRawProperty property in meta.rawProperties) {
-    if (property.name == name) {
-      return property;
-    }
-  }
-  return null;
-}
+CalendarRawProperty? _rawProperty(CalendarIcsMeta? meta, String name) =>
+    meta == null ? null : _firstProperty(meta.rawProperties, name);
 
 void _writeDateTimeProperty(
   _IcsWriter writer,

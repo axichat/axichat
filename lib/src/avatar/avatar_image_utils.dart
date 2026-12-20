@@ -81,53 +81,36 @@ ProcessedAvatar _processAvatar(
     }
   }
 
-  final resized = img.copyResize(
+  var candidate = img.copyResize(
     cropped,
     width: request.targetSize,
     height: request.targetSize,
     interpolation: img.Interpolation.cubic,
   );
 
-  ProcessedAvatar encode(img.Image candidate) {
-    final hasAlpha = candidate.numChannels == 4;
-    if (hasAlpha) {
-      final pngBytes = Uint8List.fromList(
-        img.encodePng(candidate, level: pngCompressionLevel),
-      );
-      return ProcessedAvatar(
-        bytes: pngBytes,
-        mimeType: 'image/png',
-        width: candidate.width,
-        height: candidate.height,
-      );
+  Uint8List encode(img.Image candidate) {
+    if (candidate.numChannels == 4) {
+      return img.encodePng(candidate, level: pngCompressionLevel);
     }
 
     var quality = jpegStartQuality;
-    var jpgBytes = Uint8List.fromList(
-      img.encodeJpg(candidate, quality: quality),
-    );
+    var jpgBytes = img.encodeJpg(candidate, quality: quality);
     while (jpgBytes.length > request.maxBytes &&
         quality > request.minJpegQuality) {
       quality = (quality - request.qualityStep).clamp(
         request.minJpegQuality,
         jpegStartQuality,
       );
-      jpgBytes = Uint8List.fromList(img.encodeJpg(candidate, quality: quality));
+      jpgBytes = img.encodeJpg(candidate, quality: quality);
     }
-    return ProcessedAvatar(
-      bytes: jpgBytes,
-      mimeType: 'image/jpeg',
-      width: candidate.width,
-      height: candidate.height,
-    );
+    return jpgBytes;
   }
 
-  var candidate = resized;
   var encoded = encode(candidate);
   var targetSize = request.targetSize;
   final minimumSize = min(minDownscale, targetSize);
 
-  while (encoded.bytes.length > request.maxBytes && targetSize > minimumSize) {
+  while (encoded.length > request.maxBytes && targetSize > minimumSize) {
     final nextSize = max(minimumSize, (targetSize * downscaleFactor).round());
     if (nextSize >= targetSize) break;
     targetSize = nextSize;
@@ -140,7 +123,12 @@ ProcessedAvatar _processAvatar(
     encoded = encode(candidate);
   }
 
-  return encoded;
+  return ProcessedAvatar(
+    bytes: Uint8List.fromList(encoded),
+    mimeType: candidate.numChannels == 4 ? 'image/png' : 'image/jpeg',
+    width: candidate.width,
+    height: candidate.height,
+  );
 }
 
 ({AvatarPreparedSource source, ProcessedAvatar avatar}) _prepareAvatarUpload(

@@ -3,7 +3,7 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/env.dart';
-import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/axi_spacing.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AxiMessageListItem extends StatelessWidget {

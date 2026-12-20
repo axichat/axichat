@@ -3,7 +3,9 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/env.dart';
-import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/axi_motion.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button.dart';
+import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 
 class AxiSwitch extends StatelessWidget {

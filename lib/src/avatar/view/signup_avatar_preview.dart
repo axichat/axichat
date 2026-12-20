@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:typed_data';
+import 'dart:ui' show PathMetric;
 
 import 'package:animations/animations.dart';
 import 'package:axichat/src/app.dart';
@@ -43,11 +44,6 @@ class _SignupAvatarPreviewState extends State<SignupAvatarPreview>
     duration: widget.rotationDuration,
   );
   bool _fallbackAvatarPrecached = false;
-
-  @override
-  void initState() {
-    super.initState();
-  }
 
   @override
   void didUpdateWidget(covariant SignupAvatarPreview oldWidget) {
@@ -199,11 +195,21 @@ class _AvatarCountdownBorderPainter extends CustomPainter {
   final double strokeWidth;
   final double cornerRadius;
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (strokeWidth <= 0) {
-      return;
-    }
+  late final Paint _trackPaint = _stroke(trackColor);
+  late final Paint _activePaint = _stroke(activeColor);
+
+  Paint _stroke(Color color) => Paint()
+    ..color = color
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = strokeWidth
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+
+  Size? _measuredSize;
+  late List<PathMetric> _metrics;
+  late double _totalLength;
+
+  void _measureBorder(Size size) {
     final inset = strokeWidth / 2;
     final rect = Rect.fromLTWH(
       inset,
@@ -214,43 +220,35 @@ class _AvatarCountdownBorderPainter extends CustomPainter {
     final borderPath = SquircleBorder(
       cornerRadius: cornerRadius,
     ).getOuterPath(rect);
-    final metrics = borderPath.computeMetrics().toList();
-    if (metrics.isEmpty) {
+    _metrics = borderPath.computeMetrics().toList(growable: false);
+    _totalLength = _metrics.fold(0.0, (sum, metric) => sum + metric.length);
+    _measuredSize = size;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (strokeWidth <= 0) {
       return;
     }
-    final trackPaint = Paint()
-      ..color = trackColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final activePaint = Paint()
-      ..color = activeColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    var totalLength = 0.0;
-    for (final metric in metrics) {
-      totalLength += metric.length;
-    }
+    if (size != _measuredSize) _measureBorder(size);
+    if (_metrics.isEmpty) return;
     final clampedRemaining = (1 - _progress.value).clamp(0.0, 1.0).toDouble();
-    final remainingLength = totalLength * clampedRemaining;
-    final startDistance = totalLength - remainingLength;
+    final remainingLength = _totalLength * clampedRemaining;
+    final startDistance = _totalLength - remainingLength;
     var accumulatedLength = 0.0;
-    for (final metric in metrics) {
+    for (final metric in _metrics) {
       final metricStart = accumulatedLength;
       final metricEnd = accumulatedLength + metric.length;
       final drawStart = startDistance > metricStart
           ? startDistance - metricStart
           : 0.0;
       if (drawStart > 0) {
-        canvas.drawPath(metric.extractPath(0, drawStart), trackPaint);
+        canvas.drawPath(metric.extractPath(0, drawStart), _trackPaint);
       }
       if (drawStart < metric.length && startDistance < metricEnd) {
         canvas.drawPath(
           metric.extractPath(drawStart, metric.length),
-          activePaint,
+          _activePaint,
         );
       }
       accumulatedLength = metricEnd;

@@ -3301,15 +3301,21 @@ class DeltaEventConsumer {
     final hasStoredContent = _hasStoredMessageContent(existing);
     final hasStoredAttachment =
         existing.fileMetadataID?.trim().isNotEmpty == true;
-    final contentMatches = _storedContentMatchesDeltaInlineProjection(
-      existing: existing,
-      inlineContent: inlineContent,
-    );
+    final hasInlineContent =
+        inlineContent.body != null ||
+        inlineContent.htmlBody != null ||
+        inlineContent.subject?.trim().isNotEmpty == true;
+    final contentMatches =
+        hasInlineContent &&
+        (existing.body?.trim() ?? '') == (inlineContent.body?.trim() ?? '') &&
+        _canonicalHtml(existing.htmlBody) ==
+            _canonicalHtml(inlineContent.htmlBody) &&
+        (existing.subject?.trim() ?? '') ==
+            (inlineContent.subject?.trim() ?? '');
     if (existing.rfc822BodyStatus.isPendingDownload) {
       return msg.downloadIncomplete &&
           (hasStoredContent || hasStoredAttachment) &&
-          (!_deltaInlineContentHasStoredFields(inlineContent) ||
-              contentMatches);
+          (!hasInlineContent || contentMatches);
     }
     if (existing.rfc822BodyContentUnavailable && msg.downloadIncomplete) {
       return false;
@@ -3321,9 +3327,7 @@ class DeltaEventConsumer {
         (hasStoredContent || msg.hasAttachmentMetadata)) {
       return true;
     }
-    return msg.isOutgoing &&
-        !_deltaInlineContentHasStoredFields(inlineContent) &&
-        hasStoredContent;
+    return msg.isOutgoing && !hasInlineContent && hasStoredContent;
   }
 
   bool _hasStoredMessageContent(Message message) {
@@ -3458,50 +3462,6 @@ class DeltaEventConsumer {
         ? existing.body
         : _deltaInlineContentProjection(msg).body;
     return firstMediaLinkInText(body)?.url;
-  }
-
-  bool _storedContentMatchesDeltaInlineProjection({
-    required Message existing,
-    required ({
-      String? body,
-      String? htmlBody,
-      String? normalizedHtml,
-      String? rawHtml,
-      String? rawText,
-      String? subject,
-    })
-    inlineContent,
-  }) {
-    if (!_deltaInlineContentHasStoredFields(inlineContent)) {
-      return false;
-    }
-    final existingBody = existing.body?.trim() ?? '';
-    final inlineBody = inlineContent.body?.trim() ?? '';
-    if (existingBody != inlineBody) {
-      return false;
-    }
-    if (_canonicalHtml(existing.htmlBody) !=
-        _canonicalHtml(inlineContent.htmlBody)) {
-      return false;
-    }
-    return (existing.subject?.trim() ?? '') ==
-        (inlineContent.subject?.trim() ?? '');
-  }
-
-  bool _deltaInlineContentHasStoredFields(
-    ({
-      String? body,
-      String? htmlBody,
-      String? normalizedHtml,
-      String? rawHtml,
-      String? rawText,
-      String? subject,
-    })
-    inlineContent,
-  ) {
-    return inlineContent.body?.trim().isNotEmpty == true ||
-        inlineContent.htmlBody != null ||
-        inlineContent.subject?.trim().isNotEmpty == true;
   }
 
   Message _preserveHtmlIfEquivalent({
@@ -3880,7 +3840,7 @@ class DeltaEventConsumer {
       subject: inlineContent.subject,
       pseudoMessageData:
           inlineContent.rawText?.trim().isNotEmpty != true &&
-              inlineContent.normalizedHtml != null
+              inlineContent.htmlBody != null
           ? {...?message.pseudoMessageData, ...EmailTextSource.html.data()}
           : message.pseudoMessageData,
     );
@@ -3907,7 +3867,7 @@ class DeltaEventConsumer {
         : inlineContent.rawHtml;
     final metadataNormalizedHtml = next.hasRfc822BodyContent
         ? HtmlContentCodec.normalizeHtml(next.htmlBody)
-        : inlineContent.normalizedHtml;
+        : inlineContent.htmlBody;
     next = _applyForwardedMetadata(
       message: next,
       rawBody: metadataRawBody,
@@ -4004,7 +3964,6 @@ class DeltaEventConsumer {
   ({
     String? body,
     String? htmlBody,
-    String? normalizedHtml,
     String? rawHtml,
     String? rawText,
     String? subject,
@@ -4024,7 +3983,6 @@ class DeltaEventConsumer {
     return (
       body: resolvedBody.trim().isEmpty ? null : resolvedBody,
       htmlBody: normalizedHtml,
-      normalizedHtml: normalizedHtml,
       rawHtml: rawHtml,
       rawText: rawText,
       subject: sanitizedSubject,
@@ -4086,8 +4044,7 @@ class DeltaEventConsumer {
     );
   }
 
-  String? _visibleEmailHtmlText(String? html) {
-    final normalizedHtml = HtmlContentCodec.normalizeHtml(html);
+  String? _visibleEmailHtmlText(String? normalizedHtml) {
     if (normalizedHtml == null) {
       return null;
     }
@@ -4342,12 +4299,10 @@ class DeltaEventConsumer {
       existing ?? previousMetadata?.copyWith(id: metadataId),
       resolvedMetadata,
     );
-    if (merged != null && (existing == null || merged != existing)) {
+    if (existing == null || merged != existing) {
       await db.saveFileMetadata(merged);
     }
-    final resolvedMetadataId =
-        merged?.id ?? existing?.id ?? resolvedMetadata.id;
-    final resolvedMetadataForMessage = merged ?? existing ?? resolvedMetadata;
+    final resolvedMetadataId = merged.id;
     final messageId = next.stanzaID.trim();
     if (resolvedPreviousMetadataId != null &&
         resolvedPreviousMetadataId.isNotEmpty &&
@@ -4355,7 +4310,7 @@ class DeltaEventConsumer {
         messageId.isNotEmpty) {
       await db.updateMessageAttachment(
         messageId: next.stanzaID,
-        metadata: resolvedMetadataForMessage,
+        metadata: merged,
         chatId: next.chatId,
       );
       await db.replaceMessageAttachments(
@@ -4396,12 +4351,12 @@ class DeltaEventConsumer {
     );
   }
 
-  FileMetadataData? _mergeMetadata(
+  FileMetadataData _mergeMetadata(
     FileMetadataData? existing,
     FileMetadataData next,
   ) {
     if (existing == null) return next;
-    final merged = existing.copyWith(
+    return existing.copyWith(
       filename: existing.filename.isNotEmpty
           ? existing.filename
           : next.filename,
@@ -4414,7 +4369,6 @@ class DeltaEventConsumer {
       width: next.width ?? existing.width,
       height: next.height ?? existing.height,
     );
-    return merged;
   }
 
   String _resolvedFilename({

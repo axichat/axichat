@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:axichat/src/app.dart';
-import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+
 export 'package:axichat/src/common/ui/focus_region.dart';
 export 'package:axichat/src/common/ui/axi_collection_focus.dart';
 export 'package:axichat/src/common/ui/axi_collection_list_view.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 export 'axi_action_icons.dart';
 export 'axi_adaptive_layout.dart';
@@ -128,62 +127,6 @@ export 'search_input_field.dart';
 export 'string_to_color.dart';
 export 'typing_text_input.dart';
 export 'transport_choice_dialog.dart';
-
-const appDisplayName = 'Axichat';
-const androidIconPath = '@mipmap/ic_launcher';
-
-const emojiFontFamily = 'NotoColorEmoji';
-const emojiFontFallback = <String>[emojiFontFamily];
-const dmSansFontFamily = 'DMSans';
-const dmSansFontFallback = <String>[emojiFontFamily];
-const dmSansOpticalSizeAxis = 'opsz';
-const dmSansDefaultOpticalSize = 16.0;
-const dmSansMinOpticalSize = 9.0;
-const dmSansMaxOpticalSize = 40.0;
-const dmSansWeightAxis = 'wght';
-const dmSansDefaultWeight = 600.0;
-const dmSansMinWeight = 400.0;
-const dmSansMaxWeight = 700.0;
-const interFontFamily = 'Inter';
-const interFontFallback = <String>[dmSansFontFamily, emojiFontFamily];
-
-extension ModalTypography on BuildContext {
-  TextStyle get modalHeaderTextStyle => textTheme.sectionTitle;
-
-  TextStyle get pageTitleTextStyle {
-    return textTheme.pageTitle;
-  }
-}
-
-extension AxiTextThemeTokens on ShadTextTheme {
-  TextStyle get labelSm => muted.copyWith(fontSize: 10, height: 1);
-
-  TextStyle get label => muted.copyWith(fontSize: 12, height: 1);
-
-  TextStyle get sectionLabelM => muted.copyWith(
-    fontSize: 12,
-    fontWeight: FontWeight.w500,
-    letterSpacing: 0.4,
-  );
-
-  TextStyle get sectionLabelLg => muted.copyWith(
-    fontSize: 14,
-    fontWeight: FontWeight.w500,
-    letterSpacing: 0.4,
-  );
-}
-
-extension AxiTextStyleStrength on TextStyle {
-  TextStyle get strong => copyWith(fontWeight: FontWeight.w600);
-
-  TextStyle strongIf(bool enabled) => enabled ? strong : this;
-}
-
-const smallScreen = 840.0;
-const mediumScreen = smallScreen;
-const largeScreen = 1200.0;
-const compactDeviceBreakpoint = 600.0;
-const appBarActionOverflowBreakpoint = compactDeviceBreakpoint;
 
 const calendarViewTransitionDuration = Duration(milliseconds: 400);
 const calendarViewMobileEnterOffset = Offset(0.0, 1 / 24);
@@ -558,21 +501,6 @@ const taskNormalColor = Color(0xFF0969DA);
 const taskHighPriorityColor = Color(0xffff3b30);
 const taskMediumPriorityColor = Color(0xffff9500);
 const taskLowPriorityColor = Color(0xff34c759);
-
-const mobileHoverStrategies = ShadHoverStrategies(
-  hover: {ShadHoverStrategy.onLongPressDown},
-  unhover: {
-    ShadHoverStrategy.onLongPressUp,
-    ShadHoverStrategy.onLongPressCancel,
-  },
-);
-
-const inputSubtextInsets = EdgeInsets.only(
-  left: 8.0,
-  top: 2.0,
-  right: 8.0,
-  bottom: 4.0,
-);
 
 const loginSubmitKey = Key('loginSubmit');
 const loginUsernameKey = Key('loginUsername');

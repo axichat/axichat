@@ -122,6 +122,8 @@ class CalendarTimeLabelLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hours = hoursOf(context);
+    final l10n = context.l10n;
+    final weekdayFormat = DateFormat('EEE', l10n.localeName);
     return _CalendarTimeLabelBuilder(
       hourLabels: hours,
       hourStyle: hourStyleOf(context),
@@ -133,13 +135,10 @@ class CalendarTimeLabelLayout extends StatelessWidget {
       dayLabels: [
         for (final weekday in [
           for (var index = 1; index <= DateTime.daysPerWeek; index++)
-            DateFormat(
-              'EEE',
-              context.l10n.localeName,
-            ).format(DateTime(2024, 1, index)).toUpperCase(),
+            weekdayFormat.format(DateTime(2024, 1, index)).toUpperCase(),
         ])
           for (var day = 1; day <= 31; day++)
-            context.l10n.commonWeekdayDayLabel(weekday, day),
+            l10n.commonWeekdayDayLabel(weekday, day),
       ],
       textScaler: MediaQuery.textScalerOf(context),
       horizontalPadding: context.spacing.xs * 2,

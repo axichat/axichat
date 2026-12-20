@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/common/ui/axi_borders.dart';
+import 'package:axichat/src/common/ui/axi_radii.dart';
+import 'package:axichat/src/common/ui/axi_spacing.dart';
 import 'package:axichat/src/common/ui/ui_design.dart';
-import 'package:axichat/src/common/ui/ui.dart'
-    show
-        axiBorderRadius,
-        axiBorders,
-        axiSpacing,
-        emojiFontFallback,
-        interFontFallback,
-        interFontFamily;
 import 'package:axichat/src/settings/bloc/settings_cubit.dart' show ShadColor;
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';

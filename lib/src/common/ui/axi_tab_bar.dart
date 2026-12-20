@@ -5,7 +5,9 @@ import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/env.dart';
-import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/axi_badge.dart';
+import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
+import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AxiTabBar extends StatelessWidget {

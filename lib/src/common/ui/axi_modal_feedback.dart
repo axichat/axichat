@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/axi_snack_bar.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AxiModalFeedback extends StatefulWidget {

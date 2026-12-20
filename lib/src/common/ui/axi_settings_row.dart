@@ -3,7 +3,11 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/env.dart';
-import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/axi_adaptive_row.dart';
+import 'package:axichat/src/common/ui/axi_progress_indicator.dart';
+import 'package:axichat/src/common/ui/axi_selection_area.dart';
+import 'package:axichat/src/common/ui/highlighted_substring_text.dart';
+import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:material_ui/material_ui.dart';
 

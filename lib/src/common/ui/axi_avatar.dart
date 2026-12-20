@@ -6,8 +6,13 @@ import 'dart:typed_data';
 
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/media_decode_safety.dart';
-import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/axi_progress_indicator.dart';
+import 'package:axichat/src/common/ui/axi_tooltip.dart';
+import 'package:axichat/src/common/ui/presence_indicator.dart';
+import 'package:axichat/src/common/ui/squircle_border.dart';
+import 'package:axichat/src/common/ui/string_to_color.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';

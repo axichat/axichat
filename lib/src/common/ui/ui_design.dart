@@ -40,3 +40,66 @@ extension AxiSemanticTextTheme on ShadTextTheme {
   TextStyle get error => custom['axi.error'] ?? small;
   TextStyle get destructiveAction => custom['axi.destructiveAction'] ?? small;
 }
+
+const appDisplayName = 'Axichat';
+const androidIconPath = '@mipmap/ic_launcher';
+
+const emojiFontFamily = 'NotoColorEmoji';
+const emojiFontFallback = <String>[emojiFontFamily];
+const dmSansFontFamily = 'DMSans';
+const dmSansFontFallback = <String>[emojiFontFamily];
+const dmSansOpticalSizeAxis = 'opsz';
+const dmSansDefaultOpticalSize = 16.0;
+const dmSansMinOpticalSize = 9.0;
+const dmSansMaxOpticalSize = 40.0;
+const dmSansWeightAxis = 'wght';
+const dmSansDefaultWeight = 600.0;
+const dmSansMinWeight = 400.0;
+const dmSansMaxWeight = 700.0;
+const interFontFamily = 'Inter';
+const interFontFallback = <String>[dmSansFontFamily, emojiFontFamily];
+
+extension AxiTextThemeTokens on ShadTextTheme {
+  TextStyle get labelSm => muted.copyWith(fontSize: 10, height: 1);
+
+  TextStyle get label => muted.copyWith(fontSize: 12, height: 1);
+
+  TextStyle get sectionLabelM => muted.copyWith(
+    fontSize: 12,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0.4,
+  );
+
+  TextStyle get sectionLabelLg => muted.copyWith(
+    fontSize: 14,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0.4,
+  );
+}
+
+extension AxiTextStyleStrength on TextStyle {
+  TextStyle get strong => copyWith(fontWeight: FontWeight.w600);
+
+  TextStyle strongIf(bool enabled) => enabled ? strong : this;
+}
+
+const smallScreen = 840.0;
+const mediumScreen = smallScreen;
+const largeScreen = 1200.0;
+const compactDeviceBreakpoint = 600.0;
+const appBarActionOverflowBreakpoint = compactDeviceBreakpoint;
+
+const mobileHoverStrategies = ShadHoverStrategies(
+  hover: {ShadHoverStrategy.onLongPressDown},
+  unhover: {
+    ShadHoverStrategy.onLongPressUp,
+    ShadHoverStrategy.onLongPressCancel,
+  },
+);
+
+const inputSubtextInsets = EdgeInsets.only(
+  left: 8.0,
+  top: 2.0,
+  right: 8.0,
+  bottom: 4.0,
+);

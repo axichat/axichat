@@ -3,8 +3,6 @@
 
 import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 import 'package:axichat/src/calendar/reminders/calendar_reminder_controller.dart';
-import 'package:axichat/src/calendar/models/calendar_task.dart';
-import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/storage/storage_builders.dart';
 import 'package:axichat/src/common/safe_logging.dart';
 
@@ -17,27 +15,6 @@ class GuestCalendarBloc extends BaseCalendarBloc {
          storagePrefix: guestStoragePrefix,
          reminderSourceKind: CalendarReminderSourceKind.guest,
        );
-
-  @override
-  Future<void> onTaskAdded(CalendarTask task) async {}
-
-  @override
-  Future<void> onTaskUpdated(CalendarTask task) async {}
-
-  @override
-  Future<void> onTaskDeleted(CalendarTask task) async {}
-
-  @override
-  Future<void> onTaskCompleted(CalendarTask task) async {}
-
-  @override
-  Future<void> onDayEventAdded(DayEvent event) async {}
-
-  @override
-  Future<void> onDayEventUpdated(DayEvent event) async {}
-
-  @override
-  Future<void> onDayEventDeleted(DayEvent event) async {}
 
   @override
   void logError(String message, Object error) {

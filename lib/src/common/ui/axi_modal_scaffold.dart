@@ -2,9 +2,22 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/axi_pinned_scroll_view.dart';
+import 'package:axichat/src/common/ui/axi_selection_area.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button.dart';
+import 'package:axichat/src/common/ui/keyboard_pop_scope.dart';
+import 'package:axichat/src/common/ui/modal_close_button.dart';
+import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
+
+extension ModalTypography on BuildContext {
+  TextStyle get modalHeaderTextStyle => textTheme.sectionTitle;
+
+  TextStyle get pageTitleTextStyle {
+    return textTheme.pageTitle;
+  }
+}
 
 extension AxiModalPlatform on BuildContext {
   bool get isMobilePlatform => !kIsWeb && materialTheme.platform.isMobile;

@@ -60,7 +60,9 @@ import 'package:flutter/src/widgets/view.dart';
 import 'package:flutter/src/widgets/widget_span.dart';
 
 import 'package:axichat/src/common/startup/android_messaging_runtime.dart';
-import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/axi_motion.dart';
+import 'package:axichat/src/common/ui/axi_spell_check.dart';
+import 'package:axichat/src/common/ui/typing_text_input.dart';
 
 export 'package:flutter/services.dart'
     show

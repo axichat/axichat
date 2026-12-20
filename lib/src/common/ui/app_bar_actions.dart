@@ -2,7 +2,11 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/axi_badge.dart';
+import 'package:axichat/src/common/ui/axi_menu.dart';
+import 'package:axichat/src/common/ui/axi_more.dart';
+import 'package:axichat/src/common/ui/buttons/axi_icon_button.dart';
+import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AppBarActionItem {

@@ -3,7 +3,11 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/address_autocomplete.dart';
-import 'package:axichat/src/common/ui/ui.dart' hide EditableText;
+import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/ui/address_autocomplete_field.dart';
+import 'package:axichat/src/common/ui/axi_input.dart';
+import 'package:axichat/src/common/ui/axi_text_input.dart';
+import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:material_ui/material_ui.dart';
 

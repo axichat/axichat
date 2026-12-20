@@ -17740,12 +17740,7 @@ class EmailService {
     final prepared = await _messageWithRfc822BodyContent(
       message: current,
       rfc822Body: resolvedRfc822Body,
-      deadline: deadline,
-      pendingHydrationGeneration: pendingHydrationGeneration,
     );
-    if (prepared.timedOut) {
-      return (html: null, settled: false, timedOut: true);
-    }
     if (!_pendingEmailBodyHydrationCanContinue(
       deadline: deadline,
       pendingHydrationGeneration: pendingHydrationGeneration,
@@ -17798,17 +17793,11 @@ class EmailService {
   }
 
   Future<
-    ({
-      Message message,
-      bool timedOut,
-      _EmailLinkMediaMetadataHydrationAction linkMediaAction,
-    })
+    ({Message message, _EmailLinkMediaMetadataHydrationAction linkMediaAction})
   >
   _messageWithRfc822BodyContent({
     required Message message,
     required DeltaMessageRfc822Body? rfc822Body,
-    DateTime? deadline,
-    int? pendingHydrationGeneration,
   }) async {
     if (rfc822Body == null || !rfc822Body.isAvailable) {
       return (
@@ -17819,7 +17808,6 @@ class EmailService {
           pseudoMessageData:
               message.pseudoMessageDataWithoutEmailBodyProjection,
         ),
-        timedOut: false,
         linkMediaAction:
             _EmailLinkMediaMetadataHydrationAction.preserveExisting,
       );
@@ -17830,7 +17818,6 @@ class EmailService {
           rfc822Body.plainText,
           rfc822Body.htmlBody,
         ),
-        timedOut: false,
         linkMediaAction:
             _EmailLinkMediaMetadataHydrationAction.preserveExisting,
       );
@@ -17839,7 +17826,6 @@ class EmailService {
     if (projected != null) {
       return (
         message: projected,
-        timedOut: false,
         linkMediaAction:
             _EmailLinkMediaMetadataHydrationAction.syncFromMessageBody,
       );
@@ -17866,39 +17852,11 @@ class EmailService {
           rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
           pseudoMessageData: projectionData,
         ),
-        timedOut: false,
         linkMediaAction:
             _EmailLinkMediaMetadataHydrationAction.syncFromMessageBody,
       );
     }
-    if (normalizedHtml == null &&
-        HtmlContentCodec.normalizeHtml(message.htmlBody) != null) {
-      return (
-        message: message.copyWith(
-          body: null,
-          htmlBody: null,
-          rfc822BodyStatus: EmailRfc822BodyStatus.unavailable,
-          pseudoMessageData: projectionData,
-        ),
-        timedOut: false,
-        linkMediaAction:
-            _EmailLinkMediaMetadataHydrationAction.syncFromMessageBody,
-      );
-    }
-    if (normalizedHtml == null) {
-      return (
-        message: message.copyWith(
-          body: null,
-          htmlBody: null,
-          rfc822BodyStatus: EmailRfc822BodyStatus.unavailable,
-          pseudoMessageData: projectionData,
-        ),
-        timedOut: false,
-        linkMediaAction:
-            _EmailLinkMediaMetadataHydrationAction.syncFromMessageBody,
-      );
-    }
-    if (cachedDerivation == null) {
+    if (normalizedHtml != null && cachedDerivation == null) {
       return (
         message: message.copyWith(
           body: null,
@@ -17906,37 +17864,23 @@ class EmailService {
           rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
           pseudoMessageData: projectionData,
         ),
-        timedOut: false,
         linkMediaAction:
             _EmailLinkMediaMetadataHydrationAction.deferUntilHtmlDerivation,
       );
     }
-    final visibleHtmlText = cachedDerivation.visibleBodyText.trim();
-    final resolvedBody = visibleHtmlText;
-    final hasRenderableHtml = _emailHtmlDerivationHasRenderableContent(
-      cachedDerivation,
-    );
-    if (resolvedBody.isEmpty && !hasRenderableHtml) {
-      return (
-        message: message.copyWith(
-          body: null,
-          htmlBody: null,
-          rfc822BodyStatus: EmailRfc822BodyStatus.unavailable,
-          pseudoMessageData: projectionData,
-        ),
-        timedOut: false,
-        linkMediaAction:
-            _EmailLinkMediaMetadataHydrationAction.syncFromMessageBody,
-      );
-    }
+    final visibleHtmlText = cachedDerivation?.visibleBodyText.trim();
+    final hasRenderableHtml =
+        visibleHtmlText?.isNotEmpty == true ||
+        cachedDerivation?.containsRemoteImages == true;
     return (
       message: message.copyWith(
-        body: resolvedBody.isEmpty ? null : resolvedBody,
+        body: visibleHtmlText?.isNotEmpty == true ? visibleHtmlText : null,
         htmlBody: hasRenderableHtml ? normalizedHtml : null,
-        rfc822BodyStatus: EmailRfc822BodyStatus.hydrated,
+        rfc822BodyStatus: hasRenderableHtml
+            ? EmailRfc822BodyStatus.hydrated
+            : EmailRfc822BodyStatus.unavailable,
         pseudoMessageData: projectionData,
       ),
-      timedOut: false,
       linkMediaAction:
           _EmailLinkMediaMetadataHydrationAction.syncFromMessageBody,
     );
