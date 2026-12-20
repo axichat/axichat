@@ -181,7 +181,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.currentUserId,
     required this.selfXmppJid,
     required this.myOccupantJid,
-    required this.selfNick,
     required this.resolvedDirectChatDisplayName,
     required this.availableWidth,
     required this.inboundMessageRowMaxWidth,
@@ -248,7 +247,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.onDetailsRequested,
     required this.onDeleteRequested,
     required this.deletionPending,
-    required this.onStartMultiSelectRequested,
     required this.onResendRequested,
     required this.onEditRequested,
     required this.onAddToFolderRequested,
@@ -282,7 +280,6 @@ class _ChatMainConversationSection extends StatelessWidget {
   final String? currentUserId;
   final String? selfXmppJid;
   final String? myOccupantJid;
-  final String? selfNick;
   final String? resolvedDirectChatDisplayName;
   final double availableWidth;
   final double inboundMessageRowMaxWidth;
@@ -455,7 +452,6 @@ class _ChatMainConversationSection extends StatelessWidget {
   final void Function(String detailId) onDetailsRequested;
   final Future<void> Function(Message message) onDeleteRequested;
   final bool deletionPending;
-  final void Function(Message message) onStartMultiSelectRequested;
   final void Function(Message message, {required chat_models.Chat? chat})
   onResendRequested;
   final Future<void> Function(Message message) onEditRequested;
@@ -537,7 +533,6 @@ class _ChatMainConversationSection extends StatelessWidget {
             state: state,
             chatEntity: chatEntity,
             currentUserId: currentUserId,
-            selfNick: selfNick,
             selfXmppJid: selfXmppJid,
             myOccupantJid: myOccupantJid,
             resolvedDirectChatDisplayName: resolvedDirectChatDisplayName,
@@ -591,7 +586,6 @@ class _ChatMainConversationSection extends StatelessWidget {
             onDetailsRequested: onDetailsRequested,
             onDeleteRequested: onDeleteRequested,
             deletionPending: deletionPending,
-            onStartMultiSelectRequested: onStartMultiSelectRequested,
             onResendRequested: onResendRequested,
             onEditRequested: onEditRequested,
             onAddToFolderRequested: onAddToFolderRequested,

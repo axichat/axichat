@@ -861,7 +861,7 @@ class NotificationService {
     try {
       if (Platform.isAndroid) {
         await Permission.ignoreBatteryOptimizations.request();
-        if (!await _permissionStatusSettled(
+        if (!await waitForPermissionCheck(
           () => Permission.ignoreBatteryOptimizations.isGranted,
         )) {
           await AppSettings.openAppSettings(
@@ -886,7 +886,9 @@ class NotificationService {
     }
   }
 
-  Future<bool> _permissionStatusSettled(Future<bool> Function() check) async {
+  static Future<bool> waitForPermissionCheck(
+    Future<bool> Function() check,
+  ) async {
     if (await check()) {
       return true;
     }

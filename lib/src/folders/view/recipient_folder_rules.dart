@@ -63,6 +63,8 @@ class _RecipientRulesList extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = context.watch<FoldersCubit>().state;
     final l10n = context.l10n;
+    late final titles = state.activeCollectionTitles(l10n);
+    late final mailboxes = state.mailboxes.toSet();
     return AxiSheetScaffold.scroll(
       header: AxiSheetHeader(
         title: Text(l10n.emailRecipientRules),
@@ -112,7 +114,8 @@ class _RecipientRulesList extends StatelessWidget {
                 Text(rule.accountJid, style: context.textTheme.muted),
                 Text(
                   l10n.emailRecipientRuleDestination(
-                    state.collectionTitle(rule.collectionId, l10n),
+                    titles[rule.collectionId] ??
+                        l10n.emailRecipientFolderUnavailable,
                   ),
                   style: context.textTheme.muted,
                 ),
@@ -121,7 +124,7 @@ class _RecipientRulesList extends StatelessWidget {
                     l10n.emailRecipientRuleDisabled,
                     style: context.textTheme.muted,
                   ),
-                if (!state.mailboxes.contains(rule.accountJid))
+                if (!mailboxes.contains(rule.accountJid))
                   Text(
                     l10n.emailRecipientMailboxUnavailable,
                     style: context.textTheme.muted,
@@ -252,12 +255,8 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
   Widget build(BuildContext context) {
     final state = context.watch<FoldersCubit>().state;
     final l10n = context.l10n;
-    final folders = state.activeCollections;
-    final collections = <String>{
-      for (final folder in folders) folder.id,
-      ?_collection,
-    };
-    final mailboxes = <String>{...state.mailboxes, ?_account};
+    final titles = state.activeCollectionTitles(l10n);
+    final mailboxes = state.mailboxes.toSet();
     final busy = state.ruleSaving || state.loadingActions.isNotEmpty;
     final offlineReason = context.settingOfflineReason;
     final from = RecipientRuleConditions.address(_from.text);
@@ -280,8 +279,8 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
       onPressed:
           busy ||
               offlineReason != null ||
-              !state.mailboxes.contains(_account) ||
-              !folders.any((folder) => folder.id == _collection) ||
+              !mailboxes.contains(_account) ||
+              !titles.containsKey(_collection) ||
               conditions == null
           ? null
           : () => unawaited(_save(conditions)),
@@ -346,10 +345,13 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
                 label: l10n.emailRecipientMailboxChoose,
               ),
               for (final mailbox in mailboxes)
+                AxiDropdownOption(value: mailbox, label: mailbox),
+              if (_account case final account?
+                  when !mailboxes.contains(account))
                 AxiDropdownOption(
-                  value: mailbox,
-                  label: mailbox,
-                  enabled: state.mailboxes.contains(mailbox),
+                  value: account,
+                  label: account,
+                  enabled: false,
                 ),
             ],
             onChanged: (value) => setState(() => _account = value),
@@ -423,11 +425,13 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
                 value: null,
                 label: l10n.emailRecipientFolderChoose,
               ),
-              for (final id in collections)
+              for (final entry in titles.entries)
+                AxiDropdownOption(value: entry.key, label: entry.value),
+              if (_collection case final id? when !titles.containsKey(id))
                 AxiDropdownOption(
                   value: id,
-                  label: state.collectionTitle(id, l10n),
-                  enabled: folders.any((folder) => folder.id == id),
+                  label: l10n.emailRecipientFolderUnavailable,
+                  enabled: false,
                 ),
             ],
             onChanged: (value) => setState(() => _collection = value),

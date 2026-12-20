@@ -18,6 +18,7 @@ import 'package:axichat/src/common/file_type_detector.dart';
 import 'package:axichat/src/common/media_decode_safety.dart';
 import 'package:axichat/src/common/unicode_safety.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:charset_converter/charset_converter.dart';
@@ -42,14 +43,7 @@ enum AttachmentPreviewKind {
     image || video || unsupported => false,
   };
 
-  bool get opensDialog => switch (this) {
-    AttachmentPreviewKind.image ||
-    AttachmentPreviewKind.video ||
-    AttachmentPreviewKind.pdf ||
-    AttachmentPreviewKind.calendar ||
-    AttachmentPreviewKind.text ||
-    AttachmentPreviewKind.unsupported => true,
-  };
+  bool get opensDialog => true;
 }
 
 const int _attachmentVideoPreviewMaxBytes = 64 * 1024 * 1024;
@@ -874,8 +868,8 @@ class AttachmentPreviewMetadataSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final ghostColors = AttachmentPreviewGhostColors.resolve(context);
     final spacing = context.spacing;
-    final sizeLabel = _formatAttachmentPreviewSize(
-      context,
+    final sizeLabel = formatAttachmentPreviewSize(
+      context.l10n,
       attachment.sizeBytes,
     );
     final mimeType = typeLabel ?? attachment.mimeType?.trim();
@@ -1910,9 +1904,8 @@ class AttachmentUnsupportedPreviewContent extends StatelessWidget {
   }
 }
 
-String _formatAttachmentPreviewSize(BuildContext context, int bytes) {
-  if (bytes <= 0) return context.l10n.chatAttachmentUnknownSize;
-  final l10n = context.l10n;
+String formatAttachmentPreviewSize(AppLocalizations l10n, int bytes) {
+  if (bytes <= 0) return l10n.chatAttachmentUnknownSize;
   final units = [
     l10n.commonFileSizeUnitBytes,
     l10n.commonFileSizeUnitKilobytes,

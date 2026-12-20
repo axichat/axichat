@@ -133,13 +133,7 @@ class EmailHtmlStructureExtension extends HtmlExtension {
           tag: context.elementName,
           scope: context.attributes['scope'],
           imageAlternative: null,
-          child:
-              const {
-                'tr',
-                'tbody',
-                'thead',
-                'tfoot',
-              }.contains(context.elementName)
+          child: context.elementName == 'tr'
               ? Column(
                   mainAxisSize: .min,
                   crossAxisAlignment: .stretch,

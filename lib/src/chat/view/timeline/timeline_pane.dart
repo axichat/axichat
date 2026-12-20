@@ -190,7 +190,6 @@ class _ChatMainTimelineList extends StatelessWidget {
     required this.state,
     required this.chatEntity,
     required this.currentUserId,
-    required this.selfNick,
     required this.selfXmppJid,
     required this.myOccupantJid,
     required this.resolvedDirectChatDisplayName,
@@ -242,7 +241,6 @@ class _ChatMainTimelineList extends StatelessWidget {
     required this.onDetailsRequested,
     required this.onDeleteRequested,
     required this.deletionPending,
-    required this.onStartMultiSelectRequested,
     required this.onResendRequested,
     required this.onEditRequested,
     required this.onAddToFolderRequested,
@@ -268,7 +266,6 @@ class _ChatMainTimelineList extends StatelessWidget {
   final ChatState state;
   final chat_models.Chat? chatEntity;
   final String? currentUserId;
-  final String? selfNick;
   final String? selfXmppJid;
   final String? myOccupantJid;
   final String? resolvedDirectChatDisplayName;
@@ -426,7 +423,6 @@ class _ChatMainTimelineList extends StatelessWidget {
   final void Function(String detailId) onDetailsRequested;
   final Future<void> Function(Message message) onDeleteRequested;
   final bool deletionPending;
-  final void Function(Message message) onStartMultiSelectRequested;
   final void Function(Message message, {required chat_models.Chat? chat})
   onResendRequested;
   final Future<void> Function(Message message) onEditRequested;
@@ -453,6 +449,9 @@ class _ChatMainTimelineList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    late final historyStatus = searchFiltering
+        ? context.watch<ChatSearchCubit>().state.status
+        : state.loadEarlierStatus;
     return MediaQuery.removePadding(
       context: context,
       removeLeft: true,
@@ -477,12 +476,8 @@ class _ChatMainTimelineList extends StatelessWidget {
           onTimelineItemMounted: onTimelineItemMounted,
           onTimelineItemUnmounted: onTimelineItemUnmounted,
           onUserScrollIntent: onUserScrollIntent,
-          isLoadingEarlier: searchFiltering
-              ? context.watch<ChatSearchCubit>().state.status.isLoading
-              : state.loadEarlierStatus.isLoading,
-          failed: searchFiltering
-              ? context.watch<ChatSearchCubit>().state.status.isFailure
-              : state.loadEarlierStatus.isFailure,
+          isLoadingEarlier: historyStatus.isLoading,
+          failed: historyStatus.isFailure,
           exhausted:
               !searchFiltering &&
               !state.hasMoreLocalMessages &&
@@ -497,7 +492,6 @@ class _ChatMainTimelineList extends StatelessWidget {
                 state: state,
                 chatEntity: chatEntity,
                 currentUserId: currentUserId,
-                selfNick: selfNick,
                 selfXmppJid: selfXmppJid,
                 myOccupantJid: myOccupantJid,
                 resolvedDirectChatDisplayName: resolvedDirectChatDisplayName,
@@ -549,7 +543,6 @@ class _ChatMainTimelineList extends StatelessWidget {
                 onDetailsRequested: onDetailsRequested,
                 onDeleteRequested: onDeleteRequested,
                 deletionPending: deletionPending,
-                onStartMultiSelectRequested: onStartMultiSelectRequested,
                 onResendRequested: onResendRequested,
                 onEditRequested: onEditRequested,
                 onAddToFolderRequested: onAddToFolderRequested,

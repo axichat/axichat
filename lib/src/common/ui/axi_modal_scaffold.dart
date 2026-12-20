@@ -112,11 +112,10 @@ class AxiModalHeader extends StatelessWidget {
           ],
           Expanded(child: titleBlock),
           if (actions.isNotEmpty) ...[
-            ..._withGaps(
-              gap: context.spacing.s,
-              children: actions,
-              buildGap: (gap) => SizedBox(width: gap),
-            ),
+            for (final (index, action) in actions.indexed) ...[
+              if (index > 0) SizedBox(width: context.spacing.s),
+              action,
+            ],
             if (showCloseButton) SizedBox(width: context.spacing.s),
           ],
           if (showCloseButton)
@@ -547,16 +546,10 @@ class AxiFormActions extends StatelessWidget {
       );
     }
     final usesFlex = actions.any(
-      (widget) => widget is Expanded || widget is Flexible || widget is Spacer,
+      (widget) => widget is Flexible || widget is Spacer,
     );
     if (usesFlex) {
-      return Row(
-        children: _withGaps(
-          gap: gap ?? context.spacing.s,
-          children: actions,
-          buildGap: (gap) => SizedBox(width: gap),
-        ),
-      );
+      return Row(spacing: gap ?? context.spacing.s, children: actions);
     }
     return Wrap(
       alignment: WrapAlignment.end,
@@ -608,22 +601,4 @@ class _AxiActionGroup extends StatelessWidget {
     runSpacing: context.spacing.s,
     children: children,
   );
-}
-
-List<Widget> _withGaps({
-  required List<Widget> children,
-  required double gap,
-  required Widget Function(double gap) buildGap,
-}) {
-  if (children.length <= 1) {
-    return children;
-  }
-  final spaced = <Widget>[];
-  for (final Widget child in children) {
-    if (spaced.isNotEmpty) {
-      spaced.add(buildGap(gap));
-    }
-    spaced.add(child);
-  }
-  return spaced;
 }

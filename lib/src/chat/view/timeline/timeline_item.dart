@@ -129,6 +129,11 @@ class _RelatedChatHistorySource extends StatelessWidget {
           unawaited(context.read<ChatsCubit>().openChat(jid: source.chatId)),
       child: Text(context.l10n.chatLinkedViewHistory),
     );
+    late final dateFormat = intl.DateFormat.yMMMd(context.l10n.localeName);
+    late final zone = context.displayTimeZone;
+    final dates = [
+      for (final message in source.messages) zone.display(message.timestamp),
+    ];
     return Column(
       crossAxisAlignment: .stretch,
       spacing: spacing.xs,
@@ -154,14 +159,7 @@ class _RelatedChatHistorySource extends StatelessWidget {
         ),
         for (var index = 0; index < source.messages.length; index++) ...[
           if (index == 0 ||
-              !DateUtils.isSameDay(
-                context.displayTimeZone.display(
-                  source.messages[index - 1].timestamp,
-                ),
-                context.displayTimeZone.display(
-                  source.messages[index].timestamp,
-                ),
-              ))
+              !DateUtils.isSameDay(dates[index - 1], dates[index]))
             Padding(
               padding: .only(
                 top: spacing.xs,
@@ -170,11 +168,7 @@ class _RelatedChatHistorySource extends StatelessWidget {
               ),
               child: AxiSelectionArea(
                 child: Text(
-                  intl.DateFormat.yMMMd(context.l10n.localeName).format(
-                    context.displayTimeZone.display(
-                      source.messages[index].timestamp,
-                    ),
-                  ),
+                  dateFormat.format(dates[index]),
                   style: context.textTheme.metadata,
                 ),
               ),
@@ -318,7 +312,6 @@ class _ChatTimelineItemView extends StatelessWidget {
     required this.state,
     required this.chatEntity,
     required this.currentUserId,
-    required this.selfNick,
     required this.selfXmppJid,
     required this.myOccupantJid,
     required this.resolvedDirectChatDisplayName,
@@ -367,7 +360,6 @@ class _ChatTimelineItemView extends StatelessWidget {
     required this.onDetailsRequested,
     required this.onDeleteRequested,
     required this.deletionPending,
-    required this.onStartMultiSelectRequested,
     required this.onResendRequested,
     required this.onEditRequested,
     required this.onAddToFolderRequested,
@@ -390,7 +382,6 @@ class _ChatTimelineItemView extends StatelessWidget {
   final ChatState state;
   final chat_models.Chat? chatEntity;
   final String? currentUserId;
-  final String? selfNick;
   final String? selfXmppJid;
   final String? myOccupantJid;
   final String? resolvedDirectChatDisplayName;
@@ -545,7 +536,6 @@ class _ChatTimelineItemView extends StatelessWidget {
   final void Function(String detailId) onDetailsRequested;
   final Future<void> Function(Message message) onDeleteRequested;
   final bool deletionPending;
-  final void Function(Message message) onStartMultiSelectRequested;
   final void Function(Message message, {required chat_models.Chat? chat})
   onResendRequested;
   final Future<void> Function(Message message) onEditRequested;
@@ -616,10 +606,8 @@ class _ChatTimelineItemView extends StatelessWidget {
         chatEntity: chatEntity,
         roomState: state.roomState,
         currentUserId: currentUserId,
-        selfNick: selfNick,
         selfXmppJid: selfXmppJid,
         myOccupantJid: myOccupantJid,
-        resolvedDirectChatDisplayName: resolvedDirectChatDisplayName,
         readOnly: readOnly,
         isGroupChat: isGroupChat,
         isEmailChat: isEmailChat,
@@ -670,7 +658,6 @@ class _ChatTimelineItemView extends StatelessWidget {
         onDetailsRequested: onDetailsRequested,
         onDeleteRequested: onDeleteRequested,
         deletionPending: deletionPending,
-        onStartMultiSelectRequested: onStartMultiSelectRequested,
         onResendRequested: onResendRequested,
         onEditRequested: onEditRequested,
         onAddToFolderRequested: onAddToFolderRequested,

@@ -133,22 +133,13 @@ String _timelineForwardedSenderLabel({
 
 String _timelineQuotedSenderLabel({
   required Message quotedMessage,
-  required bool isGroupChat,
   required RoomState? roomState,
-  required String? chatDisplayName,
   required AppLocalizations l10n,
 }) {
-  if (isGroupChat) {
-    final nick = roomState?.senderNick(quotedMessage.senderJid);
-    final normalizedNick = nick?.trim() ?? _emptyText;
-    if (normalizedNick.isNotEmpty) {
-      return normalizedNick;
-    }
-  } else {
-    final displayName = chatDisplayName?.trim() ?? _emptyText;
-    if (displayName.isNotEmpty) {
-      return displayName;
-    }
+  final nick = roomState?.senderNick(quotedMessage.senderJid);
+  final normalizedNick = nick?.trim() ?? _emptyText;
+  if (normalizedNick.isNotEmpty) {
+    return normalizedNick;
   }
   final senderFallback = quotedMessage.senderJid.trim();
   if (senderFallback.isNotEmpty) {
@@ -163,8 +154,6 @@ Widget? _timelineQuotedPreview({
   required ChatState state,
   required bool isGroupChat,
   required RoomState? roomState,
-  required String? currentUserId,
-  required String? chatDisplayName,
   required AppLocalizations l10n,
   required bool alignRight,
 }) {
@@ -192,9 +181,7 @@ Widget? _timelineQuotedPreview({
         ? l10n.chatSenderYou
         : _timelineQuotedSenderLabel(
             quotedMessage: quotedMessage,
-            isGroupChat: isGroupChat,
             roomState: roomState,
-            chatDisplayName: chatDisplayName,
             l10n: l10n,
           ),
     alignRight: alignRight,
@@ -366,10 +353,8 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
     required this.chatEntity,
     required this.roomState,
     required this.currentUserId,
-    required this.selfNick,
     required this.selfXmppJid,
     required this.myOccupantJid,
-    required this.resolvedDirectChatDisplayName,
     required this.readOnly,
     required this.isGroupChat,
     required this.isEmailChat,
@@ -416,7 +401,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
     required this.onDetailsRequested,
     required this.onDeleteRequested,
     required this.deletionPending,
-    required this.onStartMultiSelectRequested,
     required this.onResendRequested,
     required this.onEditRequested,
     required this.onAddToFolderRequested,
@@ -440,10 +424,8 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
   final chat_models.Chat? chatEntity;
   final RoomState? roomState;
   final String? currentUserId;
-  final String? selfNick;
   final String? selfXmppJid;
   final String? myOccupantJid;
-  final String? resolvedDirectChatDisplayName;
   final bool readOnly;
   final bool isGroupChat;
   final bool isEmailChat;
@@ -596,7 +578,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
   final void Function(String detailId) onDetailsRequested;
   final Future<void> Function(Message message) onDeleteRequested;
   final bool deletionPending;
-  final void Function(Message message) onStartMultiSelectRequested;
   final void Function(Message message, {required chat_models.Chat? chat})
   onResendRequested;
   final Future<void> Function(Message message) onEditRequested;
@@ -731,8 +712,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
       chatEntity: chatEntity,
       roomState: roomState,
       currentUserId: currentUserId,
-      selfNick: selfNick,
-      resolvedDirectChatDisplayName: resolvedDirectChatDisplayName,
       readOnly: readOnly,
       isGroupChat: isGroupChat,
       multiSelectActive: multiSelectActive,
@@ -796,7 +775,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
       onDetailsRequested: onDetailsRequested,
       onDeleteRequested: onDeleteRequested,
       deletionPending: deletionPending,
-      onStartMultiSelectRequested: onStartMultiSelectRequested,
       onResendRequested: onResendRequested,
       onEditRequested: onEditRequested,
       onAddToFolderRequested: onAddToFolderRequested,
@@ -824,8 +802,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
     required this.chatEntity,
     required this.roomState,
     required this.currentUserId,
-    required this.selfNick,
-    required this.resolvedDirectChatDisplayName,
     required this.readOnly,
     required this.isGroupChat,
     required this.multiSelectActive,
@@ -858,7 +834,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
     required this.onDetailsRequested,
     required this.onDeleteRequested,
     required this.deletionPending,
-    required this.onStartMultiSelectRequested,
     required this.onResendRequested,
     required this.onEditRequested,
     required this.onAddToFolderRequested,
@@ -884,8 +859,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
   final chat_models.Chat? chatEntity;
   final RoomState? roomState;
   final String? currentUserId;
-  final String? selfNick;
-  final String? resolvedDirectChatDisplayName;
   final bool readOnly;
   final bool isGroupChat;
   final bool multiSelectActive;
@@ -965,7 +938,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
   final void Function(String detailId) onDetailsRequested;
   final Future<void> Function(Message message) onDeleteRequested;
   final bool deletionPending;
-  final void Function(Message message) onStartMultiSelectRequested;
   final void Function(Message message, {required chat_models.Chat? chat})
   onResendRequested;
   final Future<void> Function(Message message) onEditRequested;
@@ -993,38 +965,11 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (
-      :detailId,
-      self: self,
-      :bubbleMaxWidth,
-      :bubbleColor,
-      :borderColor,
-      isEmailMessage: isEmailMessage,
-      isPinned: isPinned,
-      isPinActionActive: isPinActionActive,
-      canTogglePin: canTogglePin,
-      isImportant: isImportant,
-    ) = viewData;
-    final (
-      :reactions,
-      recipientCutoutParticipants: recipientCutoutParticipants,
-      canReact: canReact,
-      requiresMucReference: requiresMucReference,
-      loadingMucReference: loadingMucReference,
-      isSingleSelection: isSingleSelection,
-      isMultiSelection: isMultiSelection,
-      isSelected: isSelected,
-      showCompactReactions: showCompactReactions,
-      isInviteMessage: isInviteMessage,
-      isInviteRevocationMessage: isInviteRevocationMessage,
-      inviteRevoked: inviteRevoked,
-      showRecipientCutout: showRecipientCutout,
-    ) = interactionData;
     final alignRight = context
         .watch<SettingsCubit>()
         .state
         .messageAlignment
-        .alignsRight(isSelf: self);
+        .alignsRight(isSelf: viewData.self);
     final messageUser = ChatUser(
       id: timelineMessageItem.authorId,
       firstName: timelineMessageItem.authorDisplayName,
@@ -1038,11 +983,9 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       messageModel: messageModel,
       state: state,
       roomState: roomState,
-      selfNick: selfNick,
-      resolvedDirectChatDisplayName: resolvedDirectChatDisplayName,
       currentUserId: currentUserId,
       isGroupChat: isGroupChat,
-      self: self,
+      self: viewData.self,
       alignRight: alignRight,
       l10n: context.l10n,
     );
@@ -1070,7 +1013,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
           (chatId: messageModel.chatId, stanzaId: messageModel.stanzaID),
       sendingAvailable: state.canResendMessage(messageModel),
       readOnly: readOnly,
-      self: self,
+      self: viewData.self,
       alignRight: alignRight,
       multiSelectActive: multiSelectActive,
       canTogglePins: canTogglePins,
@@ -1080,19 +1023,15 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
             chatId: messageModel.chatId,
             reference: pinReference,
           )),
-      canReact: canReact,
-      requiresMucReference: requiresMucReference,
-      loadingMucReference: loadingMucReference,
-      isSingleSelection: isSingleSelection,
-      isInviteMessage: isInviteMessage,
-      isInviteRevocationMessage: isInviteRevocationMessage,
-      inviteRevoked: inviteRevoked,
-      isPinned: isPinned,
-      isPinActionActive: isPinActionActive,
-      canTogglePin: canTogglePin,
-      isImportant: isImportant,
-      detailId: detailId,
-      reactions: reactions,
+      canReact: interactionData.canReact,
+      requiresMucReference: interactionData.requiresMucReference,
+      loadingMucReference: interactionData.loadingMucReference,
+      isSingleSelection: interactionData.isSingleSelection,
+      inviteRevoked: interactionData.inviteRevoked,
+      isPinActionActive: viewData.isPinActionActive,
+      canTogglePin: viewData.canTogglePin,
+      detailId: viewData.detailId,
+      reactions: interactionData.reactions,
       replyResolving: replyResolving,
       replyEnabled: replyEnabled,
       onReplyRequested: onReplyRequested,
@@ -1103,7 +1042,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       onDetailsRequested: onDetailsRequested,
       onDeleteRequested: onDeleteRequested,
       deletionPending: deletionPending,
-      onStartMultiSelectRequested: onStartMultiSelectRequested,
       onResendRequested: onResendRequested,
       onEditRequested: onEditRequested,
       onAddToFolderRequested: onAddToFolderRequested,
@@ -1208,7 +1146,6 @@ class _EmailWebViewTipTarget extends StatelessWidget {
   double reactionCornerClearance,
   double recipientBubbleInset,
   double recipientCutoutDepth,
-  double recipientCutoutMinThickness,
   bool selectionOverlayVisible,
   double selectionOuterInset,
   double selectionBubbleVerticalInset,
@@ -1226,7 +1163,6 @@ _resolveTimelineMessageCutoutData({
   required ChatTimelineMessageItem timelineMessageItem,
   required Message messageModel,
   required bool self,
-  required bool isSelected,
   required bool isSingleSelection,
   required bool isEmailMessage,
   required bool isGroupChat,
@@ -1380,7 +1316,6 @@ _resolveTimelineMessageCutoutData({
     reactionCornerClearance: reactionCornerClearance,
     recipientBubbleInset: recipientBubbleInset,
     recipientCutoutDepth: recipientCutoutDepth,
-    recipientCutoutMinThickness: recipientCutoutMinThickness,
     selectionOverlayVisible: selectionOverlay != null,
     selectionOuterInset: selectionOuterInset,
     selectionBubbleVerticalInset: selectionBubbleVerticalInset,
@@ -1424,7 +1359,6 @@ _resolveTimelineMessageBubbleLayout({
   required double inboundClampedBubbleWidth,
   required double outboundClampedBubbleWidth,
   required double messageRowMaxWidth,
-  required List<Widget> bubbleTextChildren,
   required List<Widget> bubbleExtraChildren,
   required List<ReactionPreview> reactions,
   required bool selectionOverlayVisible,
@@ -1689,7 +1623,6 @@ _resolveTimelineMessageShellData({
     timelineMessageItem: timelineMessageItem,
     messageModel: messageModel,
     self: self,
-    isSelected: interactionData.isSelected,
     isSingleSelection: interactionData.isSingleSelection,
     isEmailMessage: viewData.isEmailMessage,
     isGroupChat: isGroupChat,
@@ -1731,7 +1664,6 @@ _resolveTimelineMessageShellData({
     inboundClampedBubbleWidth: inboundClampedBubbleWidth,
     outboundClampedBubbleWidth: outboundClampedBubbleWidth,
     messageRowMaxWidth: messageRowMaxWidth,
-    bubbleTextChildren: bubbleContentData.bubbleTextChildren,
     bubbleExtraChildren: bubbleContentData.bubbleExtraChildren,
     reactions: interactionData.reactions,
     selectionOverlayVisible: cutoutData.selectionOverlayVisible,
@@ -1805,8 +1737,6 @@ _resolveTimelineMessagePreviews({
   required Message messageModel,
   required ChatState state,
   required RoomState? roomState,
-  required String? selfNick,
-  required String? resolvedDirectChatDisplayName,
   required String? currentUserId,
   required bool isGroupChat,
   required bool self,
@@ -1819,8 +1749,6 @@ _resolveTimelineMessagePreviews({
     state: state,
     isGroupChat: isGroupChat,
     roomState: roomState,
-    currentUserId: currentUserId,
-    chatDisplayName: resolvedDirectChatDisplayName,
     l10n: l10n,
     alignRight: alignRight,
   );
@@ -1874,18 +1802,13 @@ _resolveTimelineMessageActionCallbacks({
   required bool readOnly,
   required bool resendLoading,
   required bool sendingAvailable,
-  required bool self,
-  required bool multiSelectActive,
   required bool canTogglePins,
   required bool pinPending,
   required bool canReact,
   required bool requiresMucReference,
   required bool loadingMucReference,
   required bool isSingleSelection,
-  required bool isInviteMessage,
-  required bool isInviteRevocationMessage,
   required bool inviteRevoked,
-  required bool isPinned,
   required bool isPinActionActive,
   required bool canTogglePin,
   required String detailId,

@@ -577,57 +577,53 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
             onPressed: () => _toggleListExpansion(!_expanded),
           )
         : null;
-    final chips = <(ComposerRecipient, Widget)>[
-      for (final recipient in _renderedRecipients)
-        (
-          recipient,
-          _AnimatedChipWrapper(
-            key: ValueKey('recipient-${recipient.key}'),
-            isEntering: _enteringChips.containsKey(recipient.key),
-            isRemoving: _removingChips.containsKey(recipient.key),
-            child: _RecipientChip(
-              recipient: recipient,
-              avatarPathsByJid: avatarPathsByJid,
-              selfIdentity: widget.selfIdentity,
-              showAddress: _revealedAddressKeys.contains(recipient.key),
-              status: _statusFor(recipient),
-              draggable: showGroups && !recipient.pinned && recipient.available,
-              pendingRemoval: _pendingRemovalKey == recipient.key,
-              onToggle:
-                  widget.readOnly ||
-                      !widget.editingEnabled ||
-                      !recipient.available
-                  ? null
-                  : recipient.needsTransportSelection && mode?.transport != null
-                  ? () => unawaited(_moveRecipient(recipient, mode!.transport!))
-                  : () => _toggleRecipientLabel(recipient.key),
-              onRemove:
-                  widget.readOnly || !widget.editingEnabled || recipient.pinned
-                  ? null
-                  : () => _removeRecipient(recipient.key),
-            ),
-          ),
+    late final activeRecipients = Set<ComposerRecipient>.identity()
+      ..addAll(recipients);
+    final chipsByTransport = <MessageTransport?, List<Widget>>{};
+    for (final recipient in _renderedRecipients) {
+      final movable = showGroups && !recipient.pinned && recipient.available;
+      final chip = _AnimatedChipWrapper(
+        key: ValueKey('recipient-${recipient.key}'),
+        isEntering: _enteringChips.containsKey(recipient.key),
+        isRemoving: _removingChips.containsKey(recipient.key),
+        child: _RecipientChip(
+          recipient: recipient,
+          avatarPathsByJid: avatarPathsByJid,
+          selfIdentity: widget.selfIdentity,
+          showAddress: _revealedAddressKeys.contains(recipient.key),
+          status: _statusFor(recipient),
+          draggable: movable,
+          pendingRemoval: _pendingRemovalKey == recipient.key,
+          onToggle:
+              widget.readOnly || !widget.editingEnabled || !recipient.available
+              ? null
+              : recipient.needsTransportSelection && mode?.transport != null
+              ? () => unawaited(_moveRecipient(recipient, mode!.transport!))
+              : () => _toggleRecipientLabel(recipient.key),
+          onRemove:
+              widget.readOnly || !widget.editingEnabled || recipient.pinned
+              ? null
+              : () => _removeRecipient(recipient.key),
         ),
-    ];
-
-    final deliveryChips = [
-      for (final (recipient, chip) in chips)
-        (
-          recipient,
-          showGroups && !recipient.pinned && recipient.available
-              ? _MovableRecipientChip(
-                  recipient: recipient,
-                  destinations: [
+      );
+      final group = showGroups ? recipient.target.configuredTransport : null;
+      (chipsByTransport[group] ??= []).add(
+        movable
+            ? _MovableRecipientChip(
+                recipient: recipient,
+                destinations: [
+                  if (activeRecipients.contains(recipient))
                     for (final transport in MessageTransport.values)
-                      if (_canMoveRecipient(recipient, transport)) transport,
-                  ],
-                  onMove: (transport) =>
-                      unawaited(_moveRecipient(recipient, transport)),
-                  child: chip,
-                )
-              : chip,
-        ),
-    ];
+                      if (_allowsRecipientMove(recipient, transport)) transport,
+                ],
+                onMove: (transport) =>
+                    unawaited(_moveRecipient(recipient, transport)),
+                child: chip,
+              )
+            : chip,
+      );
+    }
+    final ungroupedChips = chipsByTransport[null] ?? const <Widget>[];
     final barBackground = switch (widget.presentation) {
       RecipientChipsBarPresentation.inlineComposer => Colors.transparent,
       RecipientChipsBarPresentation.form => chipsBarBackground(context, colors),
@@ -674,26 +670,28 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       ])
         transport: _AnimatedChipWrapper(
           key: GlobalObjectKey(entry),
-          child: _RecipientAutocompleteField(
-            inputHint: widget.inputHint,
-            autofocus: widget.autofocus && identical(entry, _primaryEntry),
-            editingEnabled: widget.editingEnabled,
-            controller: entry.controller,
-            focusNode: entry.focusNode,
-            tapRegionGroup: _tapRegionGroup,
-            fieldOuterPadding: context.spacing.s,
-            fieldInnerPadding:
-                recipientHeaderTextInset(context) - context.spacing.s,
-            backgroundColor: barBackground,
-            avatarPathsByJid: _avatarPathsByJid,
-            selfIdentity: widget.selfIdentity,
-            showSuggestionsWhenEmpty: widget.showSuggestionsWhenEmpty,
-            primaryDomain: primaryDomain,
-            matchOptions: _optionsBuilders[transport]!,
-            highlightedIndexListenable: entry.highlightedIndex,
-            onOptionsChanged: entry.updateSuggestions,
-            onSubmitted: () => _handleAutocompleteSubmit(entry),
-            onRecipientAdded: (target) => _submitSuggestion(entry, target),
+          child: AutofillGroup(
+            child: _RecipientAutocompleteOverlay(
+              inputHint: widget.inputHint,
+              autofocus: widget.autofocus && identical(entry, _primaryEntry),
+              editingEnabled: widget.editingEnabled,
+              controller: entry.controller,
+              focusNode: entry.focusNode,
+              tapRegionGroup: _tapRegionGroup,
+              fieldOuterPadding: context.spacing.s,
+              fieldInnerPadding:
+                  recipientHeaderTextInset(context) - context.spacing.s,
+              backgroundColor: barBackground,
+              avatarPathsByJid: _avatarPathsByJid,
+              selfIdentity: widget.selfIdentity,
+              showSuggestionsWhenEmpty: widget.showSuggestionsWhenEmpty,
+              primaryDomain: primaryDomain,
+              matchOptions: _optionsBuilders[transport]!,
+              highlightedIndexListenable: entry.highlightedIndex,
+              onOptionsChanged: entry.updateSuggestions,
+              onSubmitted: () => _handleAutocompleteSubmit(entry),
+              onRecipientAdded: (target) => _submitSuggestion(entry, target),
+            ),
           ),
         ),
     };
@@ -920,41 +918,27 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                                     _moveRecipient(recipient, transport),
                                   ),
                                   children: [
-                                    for (final (recipient, chip)
-                                        in deliveryChips)
-                                      if (recipient
-                                              .target
-                                              .configuredTransport ==
-                                          transport)
-                                        chip,
+                                    ...?chipsByTransport[transport],
                                     if (!widget.readOnly &&
                                         _hasRecipientCapacity &&
                                         _allowsEntry(transport))
                                       fields[transport]!,
                                   ],
                                 ),
-                            if (!showGroups ||
-                                deliveryChips.any(
-                                  (chip) =>
-                                      chip.$1.target.configuredTransport ==
-                                      null,
-                                ))
+                            if (!showGroups || ungroupedChips.isNotEmpty)
                               Wrap(
                                 crossAxisAlignment: .center,
                                 spacing: spacing.s,
                                 runSpacing: spacing.s,
                                 children: [
-                                  for (final (index, (recipient, chip))
-                                      in deliveryChips.indexed) ...[
+                                  for (final (index, chip)
+                                      in ungroupedChips.indexed) ...[
                                     if (index == _collapsedVisibleCount &&
                                         disclosure != null)
                                       disclosure,
-                                    if (!showGroups ||
-                                        recipient.target.configuredTransport ==
-                                            null)
-                                      chip,
+                                    chip,
                                   ],
-                                  if (deliveryChips.length <=
+                                  if (ungroupedChips.length <=
                                           _collapsedVisibleCount &&
                                       disclosure != null)
                                     disclosure,
@@ -1024,13 +1008,19 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     ComposerRecipient recipient,
     MessageTransport transport,
   ) =>
+      _allowsRecipientMove(recipient, transport) &&
+      widget.recipients.any((current) => identical(current, recipient));
+
+  bool _allowsRecipientMove(
+    ComposerRecipient recipient,
+    MessageTransport transport,
+  ) =>
       widget.onRecipientMoved != null &&
       widget.editingEnabled &&
       !widget.readOnly &&
       _pendingRecipientSubmission == null &&
       !recipient.pinned &&
       recipient.available &&
-      widget.recipients.any((current) => identical(current, recipient)) &&
       recipient.target.configuredTransport != transport &&
       _allowsEntry(transport);
 
@@ -1796,10 +1786,15 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       return;
     }
     final current = List<ComposerRecipient>.from(_renderedRecipients);
+    final desiredKeys = <String>{};
 
     for (var i = 0; i < desired.length; i++) {
       final recipient = desired[i];
-      final index = current.indexWhere((item) => item.key == recipient.key);
+      desiredKeys.add(recipient.key);
+      final index = current.indexWhere(
+        (item) => item.key == recipient.key,
+        desiredKeys.length == i + 1 ? i : 0,
+      );
       _removingChips.remove(recipient.key)?.cancel();
       if (index == -1) {
         current.insert(i, recipient);
@@ -1813,7 +1808,6 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       }
     }
 
-    final desiredKeys = desired.map((recipient) => recipient.key).toSet();
     for (final recipient in current) {
       if (!desiredKeys.contains(recipient.key)) {
         _flagRemoving(recipient.key);
@@ -2785,75 +2779,6 @@ class _AnimatedChipWrapper extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-class _RecipientAutocompleteField extends StatelessWidget {
-  const _RecipientAutocompleteField({
-    required this.autofocus,
-    required this.editingEnabled,
-    required this.controller,
-    required this.focusNode,
-    required this.tapRegionGroup,
-    required this.fieldOuterPadding,
-    required this.fieldInnerPadding,
-    required this.backgroundColor,
-    required this.avatarPathsByJid,
-    required this.selfIdentity,
-    required this.showSuggestionsWhenEmpty,
-    required this.primaryDomain,
-    required this.matchOptions,
-    required this.highlightedIndexListenable,
-    required this.onOptionsChanged,
-    required this.onSubmitted,
-    required this.onRecipientAdded,
-    this.inputHint,
-  });
-
-  final String? inputHint;
-  final bool autofocus;
-  final bool editingEnabled;
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final Object tapRegionGroup;
-  final double fieldOuterPadding;
-  final double fieldInnerPadding;
-  final Color backgroundColor;
-  final Map<String, String> avatarPathsByJid;
-  final SelfAvatar selfIdentity;
-  final bool showSuggestionsWhenEmpty;
-  final String primaryDomain;
-  final Iterable<Contact> Function(String raw, String primaryDomain)
-  matchOptions;
-  final ValueListenable<int?> highlightedIndexListenable;
-  final ValueChanged<List<Contact>> onOptionsChanged;
-  final Future<bool> Function() onSubmitted;
-  final Future<bool> Function(Contact) onRecipientAdded;
-
-  @override
-  Widget build(BuildContext context) {
-    return AutofillGroup(
-      child: _RecipientAutocompleteOverlay(
-        inputHint: inputHint,
-        autofocus: autofocus,
-        editingEnabled: editingEnabled,
-        controller: controller,
-        focusNode: focusNode,
-        tapRegionGroup: tapRegionGroup,
-        fieldOuterPadding: fieldOuterPadding,
-        fieldInnerPadding: fieldInnerPadding,
-        backgroundColor: backgroundColor,
-        avatarPathsByJid: avatarPathsByJid,
-        selfIdentity: selfIdentity,
-        showSuggestionsWhenEmpty: showSuggestionsWhenEmpty,
-        primaryDomain: primaryDomain,
-        matchOptions: matchOptions,
-        highlightedIndexListenable: highlightedIndexListenable,
-        onOptionsChanged: onOptionsChanged,
-        onSubmitted: onSubmitted,
-        onRecipientAdded: onRecipientAdded,
-      ),
     );
   }
 }

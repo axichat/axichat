@@ -83,9 +83,7 @@ class CalendarBloc extends BaseCalendarBloc {
     }
     if (ownsCalendarStorage) _syncManager = syncManagerBuilder?.call(this);
     final syncManager = _syncManager;
-    if (syncManager != null) {
-      _attachCalendarSyncSubscriptions();
-    }
+    _ensureCalendarSyncSubscriptions();
     _configureHomeCoordinators();
     on<CalendarSyncRequested>(_onCalendarSyncRequested);
     on<CalendarSyncPushed>(_onCalendarSyncPushed);
@@ -304,10 +302,6 @@ class CalendarBloc extends BaseCalendarBloc {
     Emitter<CalendarState> emit,
   ) {
     emit(state.copyWith(snapshotPublishStatus: event.status));
-  }
-
-  void _attachCalendarSyncSubscriptions() {
-    _ensureCalendarSyncSubscriptions();
   }
 
   void _ensureCalendarSyncSubscriptions() {

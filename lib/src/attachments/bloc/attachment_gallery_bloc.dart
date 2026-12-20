@@ -374,7 +374,6 @@ class AttachmentGalleryBloc
                 chat: chat,
                 message: item.message,
                 metadata: item.metadata,
-                isSelf: isSelf,
               ),
         ),
       );
@@ -405,7 +404,6 @@ class AttachmentGalleryBloc
     required Chat? chat,
     required Message message,
     required FileMetadataData metadata,
-    required bool isSelf,
   }) {
     if (chat == null) return false;
     final downloadResolution = resolveAttachmentDownloadResolution(
@@ -416,8 +414,7 @@ class AttachmentGalleryBloc
     return switch (downloadResolution) {
       AttachmentDownloadResolution.emailAttachment => true,
       AttachmentDownloadResolution.emailLinkMedia =>
-        isSelf ||
-            chat.allowsEmailRemoteImages(globalEnabled: _autoLoadEmailImages),
+        chat.allowsEmailRemoteImages(globalEnabled: _autoLoadEmailImages),
       AttachmentDownloadResolution.attachment => _chatAllowsAutoDownload(
         chat,
         metadata: metadata,

@@ -23,19 +23,6 @@ class InBoundsFadeScale extends StatelessWidget {
   }
 }
 
-class InBoundsFadeScaleChild extends StatelessWidget {
-  const InBoundsFadeScaleChild({super.key, required this.child, this.duration});
-
-  final Widget? child;
-  final Duration? duration;
-
-  @override
-  Widget build(BuildContext context) {
-    final resolvedChild = child ?? const SizedBox.shrink();
-    return InBoundsFadeScale(duration: duration, child: resolvedChild);
-  }
-}
-
 class _FadeScaleTransitionPlayer extends StatefulWidget {
   const _FadeScaleTransitionPlayer({
     required this.duration,

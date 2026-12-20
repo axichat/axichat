@@ -94,7 +94,7 @@ class _OperationOverlayState extends State<_OperationOverlay>
   final Map<String, Timer> _statusRevealTimers = <String, Timer>{};
   Timer? _insertCooldownTimer;
   bool _isInsertAnimating = false;
-  final List<String> _pendingRemovals = <String>[];
+  final Set<String> _pendingRemovals = <String>{};
   Timer? _removalCooldownTimer;
   bool _isRemoving = false;
 
@@ -174,6 +174,9 @@ class _OperationOverlayState extends State<_OperationOverlay>
         .where(_shouldDisplayOperation)
         .toList(growable: false);
     final coalesced = _coalesceOperations(visibleOperations);
+    late final hasPubSubFetch = coalesced.any(
+      (operation) => operation.kind == XmppOperationKind.pubSubFetch,
+    );
     final incoming = <String, XmppOperation>{
       for (final operation in coalesced) operation.id: operation,
     };
@@ -192,9 +195,7 @@ class _OperationOverlayState extends State<_OperationOverlay>
             TickerMode.getValuesNotifier(context).value.enabled &&
             _shouldDisplayOperation(entry.operation) &&
             (entry.operation.kind != XmppOperationKind.pubSubFetch ||
-                !coalesced.any(
-                  (op) => op.kind == XmppOperationKind.pubSubFetch,
-                )) &&
+                !hasPubSubFetch) &&
             !rawOperationIds.contains(entry.operation.id)) {
           _updateExitTimer(entry);
           continue;
@@ -219,10 +220,11 @@ class _OperationOverlayState extends State<_OperationOverlay>
     if (listState == null || becameVisible) {
       for (final operation in incoming.values) {
         final index = _entries.length;
-        _entries.add(_ToastEntry(operation: operation, vsync: this));
+        final entry = _ToastEntry(operation: operation, vsync: this);
+        _entries.add(entry);
         listState?.insertItem(index, duration: Duration.zero);
         if (operation.status != XmppOperationStatus.inProgress) {
-          _ensureExitScheduled(operation);
+          _ensureExitScheduled(entry);
         }
       }
     } else if (isAxiVisible) {
@@ -243,10 +245,10 @@ class _OperationOverlayState extends State<_OperationOverlay>
     final changed = updated != entry.operation;
     entry.operation = updated;
     if (updated.status == XmppOperationStatus.inProgress) {
-      _cancelExitTimer(updated.id);
+      entry.clearExit();
       _cancelPendingRemoval(updated.id);
     } else {
-      _ensureExitScheduled(updated);
+      _ensureExitScheduled(entry);
     }
     return changed;
   }
@@ -273,12 +275,13 @@ class _OperationOverlayState extends State<_OperationOverlay>
     if (finalOperation != null) {
       _scheduleStatusReveal(entry, finalOperation);
     } else if (operation.status == XmppOperationStatus.failure) {
-      _ensureExitScheduled(operation);
+      _ensureExitScheduled(entry);
     }
     return true;
   }
 
   void _syncPendingInsertions(List<XmppOperation> operations) {
+    if (_pendingInsertions.isEmpty) return;
     final incoming = <String, XmppOperation>{
       for (final operation in operations) operation.id: operation,
     };
@@ -305,16 +308,10 @@ class _OperationOverlayState extends State<_OperationOverlay>
 
   void _queueInsertion(XmppOperation operation) {
     if (operation.status != XmppOperationStatus.inProgress &&
+        operation.status != XmppOperationStatus.failure &&
         operation.kind != XmppOperationKind.draftSave) {
-      if (operation.status == XmppOperationStatus.failure) {
-        _queuePendingInsertion(operation);
-      }
       return;
     }
-    _queuePendingInsertion(operation);
-  }
-
-  void _queuePendingInsertion(XmppOperation operation) {
     if (_entries.any((entry) => entry.operation.id == operation.id)) {
       return;
     }
@@ -371,18 +368,15 @@ class _OperationOverlayState extends State<_OperationOverlay>
     });
   }
 
-  void _ensureExitScheduled(XmppOperation operation) {
+  void _ensureExitScheduled(_ToastEntry entry) {
+    final operation = entry.operation;
     if ((operation.retainFailure || operation.retryable) &&
         operation.status == XmppOperationStatus.failure) {
-      _cancelExitTimer(operation.id);
+      entry.clearExit();
       _cancelPendingRemoval(operation.id);
       return;
     }
     if (!isAxiVisible) return;
-    final entry = _entries
-        .where((e) => e.operation.id == operation.id)
-        .firstOrNull;
-    if (entry == null) return;
     entry.exitRemaining ??= operation.kind == XmppOperationKind.draftSave
         ? XmppActivityCubit.saveConfirmationRetention
         : _completionExitDelay;
@@ -422,7 +416,7 @@ class _OperationOverlayState extends State<_OperationOverlay>
   }
 
   void _cancelPendingRemoval(String id) {
-    _pendingRemovals.removeWhere((pendingId) => pendingId == id);
+    _pendingRemovals.remove(id);
   }
 
   void _queueRemoval(String id) {
@@ -440,7 +434,8 @@ class _OperationOverlayState extends State<_OperationOverlay>
     if (!mounted || !isAxiVisible || _isRemoving || _pendingRemovals.isEmpty) {
       return;
     }
-    final id = _pendingRemovals.removeAt(0);
+    final id = _pendingRemovals.first;
+    _pendingRemovals.remove(id);
     if (_entries.indexWhere((entry) => entry.operation.id == id) == -1) {
       _processRemovalQueue();
       return;
@@ -538,7 +533,7 @@ class _OperationOverlayState extends State<_OperationOverlay>
     entry.pendingFinalOperation = null;
     _cancelStatusReveal(finalOperation.id);
     _cancelPendingRemoval(finalOperation.id);
-    _ensureExitScheduled(finalOperation);
+    _ensureExitScheduled(entry);
     setState(() {});
   }
 

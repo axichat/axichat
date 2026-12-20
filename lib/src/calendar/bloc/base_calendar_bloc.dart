@@ -1655,7 +1655,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
                 : _taskDuration(task));
         final ensuredDuration = preservedDuration.inMinutes > 0
             ? preservedDuration
-            : const Duration(hours: 1);
+            : calendarDefaultTaskDuration;
         final newEndDate = newStart.add(ensuredDuration);
 
         final now = _now();
@@ -1720,8 +1720,8 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       var newDuration = resizedEnd == null
           ? event.duration ?? _taskDuration(task)
           : resizedEnd.difference(newStart);
-      if (newDuration.inMinutes < 15) {
-        newDuration = const Duration(minutes: 15);
+      if (newDuration.inMinutes < calendarMinimumTaskDuration.inMinutes) {
+        newDuration = calendarMinimumTaskDuration;
       }
       final newEndDate = newStart.add(newDuration);
 
@@ -1941,7 +1941,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
           _taskDuration(source);
 
       if (appliedDuration.inMinutes <= 0) {
-        appliedDuration = const Duration(hours: 1);
+        appliedDuration = calendarDefaultTaskDuration;
       }
       final newEndDate = newStart.add(appliedDuration);
 
@@ -2245,7 +2245,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   ) {
     final updatedSelection = <String>{...state.selectedTaskIds};
     if (event.taskId != null) {
-      updatedSelection.addAll(_selectionGroupFor(event.taskId!));
+      updatedSelection.add(event.taskId!);
     }
     if (updatedSelection.isEmpty) {
       return;
@@ -2278,28 +2278,9 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   ) {
     final toggledId = event.taskId;
     final currentSelection = <String>{...state.selectedTaskIds};
-    final group = _selectionGroupFor(toggledId);
-    if (group.isEmpty) {
-      return;
-    }
-    final groupSelected =
-        group.isNotEmpty && group.every((id) => currentSelection.contains(id));
-    if (groupSelected) {
-      currentSelection.removeAll(group);
-    } else {
-      currentSelection.addAll(group);
-    }
-
-    if (!state.isSelectionMode && !groupSelected) {
-      currentSelection
-        ..clear()
-        ..addAll(group);
-      _emitSelectionState(
-        emit: emit,
-        isSelectionMode: true,
-        selectedTaskIds: currentSelection,
-      );
-      return;
+    if (!currentSelection.remove(toggledId)) {
+      if (!state.isSelectionMode) currentSelection.clear();
+      currentSelection.add(toggledId);
     }
 
     final nextMode = currentSelection.isNotEmpty;
@@ -2512,29 +2493,24 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   ) {
     var next = previous;
     if (edit.title case final title?) {
-      next = next.copyWith(
-        title: title.trim() == task.title ? null : title.trim(),
-      );
+      final trimmed = title.trim();
+      next = next.copyWith(title: trimmed == task.title ? null : trimmed);
     }
     if (edit.description case final description?) {
+      final trimmed = description.trim();
       next = next.copyWith(
-        description: description.trim() == (task.description ?? '')
-            ? null
-            : description.trim(),
+        description: trimmed == (task.description ?? '') ? null : trimmed,
       );
     }
     if (edit.location case final location?) {
+      final trimmed = location.trim();
       next = next.copyWith(
-        location: location.trim() == (task.location ?? '')
-            ? null
-            : location.trim(),
+        location: trimmed == (task.location ?? '') ? null : trimmed,
       );
     }
     if (edit.checklist case final checklist?) {
       next = next.copyWith(
-        checklist: _checklistsEqual(checklist, task.checklist)
-            ? null
-            : _normalizedChecklist(checklist),
+        checklist: _checklistOverride(checklist, task.checklist),
       );
     }
     if (edit.priority case final priority?) {
@@ -2602,8 +2578,6 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       ),
   ];
 
-  Set<String> _selectionGroupFor(String id) => <String>{id};
-
   List<TaskChecklistItem> _normalizedChecklist(List<TaskChecklistItem> source) {
     final normalized = <TaskChecklistItem>[];
     for (final TaskChecklistItem item in source) {
@@ -2631,29 +2605,28 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   ReminderPreferences _normalizeReminders(ReminderPreferences? value) =>
       value?.normalized() ?? ReminderPreferences.defaults();
 
-  bool _checklistsEqual(List<TaskChecklistItem> a, List<TaskChecklistItem> b) {
-    if (identical(a, b)) {
-      return true;
-    }
-    final normalizedA = _normalizedChecklist(a);
-    final normalizedB = _normalizedChecklist(b);
-    if (normalizedA.length != normalizedB.length) {
-      return false;
-    }
-    for (var i = 0; i < normalizedA.length; i++) {
-      final left = normalizedA[i];
-      final right = normalizedB[i];
+  List<TaskChecklistItem>? _checklistOverride(
+    List<TaskChecklistItem> edited,
+    List<TaskChecklistItem> original,
+  ) {
+    if (identical(edited, original)) return null;
+    final normalized = _normalizedChecklist(edited);
+    final baseline = _normalizedChecklist(original);
+    if (normalized.length != baseline.length) return normalized;
+    for (var i = 0; i < normalized.length; i++) {
+      final left = normalized[i];
+      final right = baseline[i];
       if (left.label != right.label || left.isCompleted != right.isCompleted) {
-        return false;
+        return normalized;
       }
     }
-    return true;
+    return null;
   }
 
   Duration _taskDuration(CalendarTask task) {
     final start = task.scheduledTime;
     if (start == null) {
-      return const Duration(hours: 1);
+      return calendarDefaultTaskDuration;
     }
     final explicit = task.duration;
     if (explicit != null && explicit.inMinutes > 0) {
@@ -2663,7 +2636,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     if (end != null && end.isAfter(start)) {
       return end.difference(start);
     }
-    return const Duration(hours: 1);
+    return calendarDefaultTaskDuration;
   }
 
   CalendarTask? _shiftTaskTiming(
@@ -2681,8 +2654,8 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
 
     final originalDuration = _taskDuration(task);
     var newDuration = originalDuration + endDelta;
-    if (newDuration.inMinutes < 15) {
-      newDuration = const Duration(minutes: 15);
+    if (newDuration.inMinutes < calendarMinimumTaskDuration.inMinutes) {
+      newDuration = calendarMinimumTaskDuration;
     }
 
     final newStart = start.add(startDelta);

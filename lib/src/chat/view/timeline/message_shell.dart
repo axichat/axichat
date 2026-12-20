@@ -31,13 +31,9 @@ _resolveTimelineMessageChromeActions({
   required bool requiresMucReference,
   required bool loadingMucReference,
   required bool isSingleSelection,
-  required bool isInviteMessage,
-  required bool isInviteRevocationMessage,
   required bool inviteRevoked,
-  required bool isPinned,
   required bool isPinActionActive,
   required bool canTogglePin,
-  required bool isImportant,
   required String detailId,
   required List<ReactionPreview> reactions,
   required void Function(Message message, {bool replyAll}) onReplyRequested,
@@ -61,7 +57,6 @@ _resolveTimelineMessageChromeActions({
   required void Function(String detailId) onDetailsRequested,
   required Future<void> Function(Message message) onDeleteRequested,
   required bool deletionPending,
-  required void Function(Message message) onStartMultiSelectRequested,
   required void Function(Message message, {required chat_models.Chat? chat})
   onResendRequested,
   required Future<void> Function(Message message) onEditRequested,
@@ -94,18 +89,13 @@ _resolveTimelineMessageChromeActions({
     readOnly: readOnly,
     resendLoading: resendLoading,
     sendingAvailable: sendingAvailable,
-    self: self,
-    multiSelectActive: multiSelectActive,
     canTogglePins: canTogglePins,
     pinPending: pinPending,
     canReact: canReact,
     requiresMucReference: requiresMucReference,
     loadingMucReference: loadingMucReference,
     isSingleSelection: isSingleSelection,
-    isInviteMessage: isInviteMessage,
-    isInviteRevocationMessage: isInviteRevocationMessage,
     inviteRevoked: inviteRevoked,
-    isPinned: isPinned,
     isPinActionActive: isPinActionActive,
     canTogglePin: canTogglePin,
     detailId: detailId,
@@ -438,7 +428,6 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
     return _ChatTimelineMessageDecorationsView(
       currentItem: currentItem,
       previous: previous,
-      timelineMessageItem: timelineMessageItem,
       messageModel: messageModel,
       messageUser: messageUser,
       readOnly: readOnly,
@@ -446,7 +435,6 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
       alignRight: alignRight,
       isSelected: interactionData.isSelected,
       isSingleSelection: interactionData.isSingleSelection,
-      isEmailMessage: viewData.isEmailMessage,
       canReact: interactionData.canReact,
       showRecipientCutout: interactionData.showRecipientCutout,
       messageRowMaxWidth: messageRowMaxWidth,
@@ -478,7 +466,6 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
   const _ChatTimelineMessageDecorationsView({
     required this.currentItem,
     required this.previous,
-    required this.timelineMessageItem,
     required this.messageModel,
     required this.messageUser,
     required this.readOnly,
@@ -486,7 +473,6 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
     required this.alignRight,
     required this.isSelected,
     required this.isSingleSelection,
-    required this.isEmailMessage,
     required this.canReact,
     required this.showRecipientCutout,
     required this.messageRowMaxWidth,
@@ -514,7 +500,6 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
 
   final ChatTimelineItem currentItem;
   final ChatTimelineItem? previous;
-  final ChatTimelineMessageItem timelineMessageItem;
   final Message messageModel;
   final ChatUser messageUser;
   final bool readOnly;
@@ -522,7 +507,6 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
   final bool alignRight;
   final bool isSelected;
   final bool isSingleSelection;
-  final bool isEmailMessage;
   final bool canReact;
   final bool showRecipientCutout;
   final double messageRowMaxWidth;

@@ -58,49 +58,6 @@ String? _resolveMetaText({
 String _galleryDisplayFilename(String filename) =>
     sanitizeUnicodeControls(filename).value;
 
-class AttachmentGalleryPanel extends StatelessWidget {
-  const AttachmentGalleryPanel({
-    super.key,
-    required this.title,
-    required this.onClose,
-    this.chat,
-  });
-
-  final String title;
-  final VoidCallback onClose;
-  final Chat? chat;
-
-  @override
-  Widget build(BuildContext context) {
-    if (chat == null) {
-      return const SizedBox.shrink();
-    }
-    return BlocProvider(
-      create: (context) {
-        final settings = context.read<SettingsCubit>().state;
-        final emailService = settings.endpointConfig.smtpEnabled
-            ? context.read<EmailService>()
-            : null;
-        return AttachmentGalleryBloc(
-          xmppService: context.read<XmppService>(),
-          emailService: emailService,
-          chatId: chat!.chatId,
-          showChatLabel: false,
-          autoLoadEmailImages: settings.autoLoadEmailImages,
-        );
-      },
-      child: AxiSheetScaffold(
-        header: AxiSheetHeader(
-          title: Text(title),
-          subtitle: Text(chat!.localizedDisplayName(context.l10n)),
-          onClose: onClose,
-        ),
-        body: AttachmentGalleryView(chatOverride: chat!, showChatLabel: false),
-      ),
-    );
-  }
-}
-
 class AttachmentGalleryView extends StatefulWidget {
   const AttachmentGalleryView({
     super.key,
@@ -184,7 +141,7 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
           final includesEmail =
               widget.chatOverride == null ||
               widget.chatOverride!.transport == MessageTransport.email;
-          final itemIndexes = <Key, int>{
+          late final itemIndexes = <Key, int>{
             for (var index = 0; index < itemKeys.length; index++)
               ValueKey(itemKeys[index]): index,
           };
@@ -836,7 +793,6 @@ class _AttachmentGalleryTileState extends State<AttachmentGalleryTile> {
         layout: layout,
         metadata: metadata,
         metadataPending: metadataPending,
-        allowed: widget.allowed,
         downloadDelegate: download,
         metadataReloadDelegate: reload,
         onAllowPressed: widget.onAllowPressed,
@@ -879,7 +835,6 @@ class AttachmentGalleryFileTile extends StatefulWidget {
     super.key,
     required this.metadata,
     required this.metadataPending,
-    required this.allowed,
     required this.downloadDelegate,
     required this.metadataReloadDelegate,
     required this.onAllowPressed,
@@ -891,7 +846,6 @@ class AttachmentGalleryFileTile extends StatefulWidget {
 
   final FileMetadataData metadata;
   final bool metadataPending;
-  final bool allowed;
   final AttachmentDownloadDelegate? downloadDelegate;
   final AttachmentMetadataReloadDelegate metadataReloadDelegate;
   final VoidCallback? onAllowPressed;
@@ -951,6 +905,21 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
     super.dispose();
   }
 
+  AttachmentPreviewKind? get _declaredPreviewKind {
+    final metadata = widget.metadata;
+    final report = buildDeclaredFileTypeReport(
+      declaredMimeType: metadata.mimeType,
+      fileName: metadata.filename,
+      path: metadata.path,
+    );
+    return resolveAttachmentPreviewKind(
+      report: report,
+      fileName: metadata.filename,
+      path: metadata.path,
+      declaredMimeType: metadata.mimeType,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -963,31 +932,20 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
     final canResolve = hasPath || widget.downloadDelegate != null;
     final layout = widget.layout;
     final galleryNeedsDownload = layout != null && !hasPath;
-    final showDownload = !hasPath && widget.allowed && canResolve;
+    final showDownload = !hasPath && widget.downloadDelegate != null;
     final saveLabel = hasPath
         ? l10n.chatAttachmentExportConfirm
         : l10n.chatAttachmentDownloadAndSave;
     final shareLabel = hasPath
         ? l10n.chatActionShare
         : l10n.chatAttachmentDownloadAndShare;
-    final declaredReport = buildDeclaredFileTypeReport(
-      declaredMimeType: metadata.mimeType,
-      fileName: metadata.filename,
-      path: metadata.path,
-    );
-    final previewKind = resolveAttachmentPreviewKind(
-      report: declaredReport,
-      fileName: metadata.filename,
-      path: metadata.path,
-      declaredMimeType: metadata.mimeType,
-    );
+    final previewKind = _declaredPreviewKind;
     final previewEnabled =
         !galleryNeedsDownload && canResolve && previewKind?.isDocument == true;
     final sendEnabled = metadata.id.trim().isNotEmpty;
     final menuActions = galleryNeedsDownload
         ? const <AxiMenuAction>[]
-        : widget.allowed || hasPath
-        ? <AxiMenuAction>[
+        : <AxiMenuAction>[
             if (previewEnabled)
               AxiMenuAction(
                 key: (metadata.id, 'preview'),
@@ -1031,17 +989,8 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
                 _sendAttachment();
               },
             ),
-          ]
-        : <AxiMenuAction>[
-            AxiMenuAction(
-              key: (metadata.id, 'load'),
-              icon: LucideIcons.download,
-              label: l10n.chatAttachmentLoad,
-              enabled: !_busy,
-              onPressed: widget.onAllowPressed,
-            ),
           ];
-    final actions = menuActions.isNotEmpty && (widget.allowed || hasPath)
+    final actions = menuActions.isNotEmpty
         ? AxiPopover(
             controller: _actionsController,
             scrollableMenu: true,
@@ -1079,19 +1028,6 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
     final error =
         _error ??
         (widget.previewFileMissing ? l10n.chatAttachmentUnavailable : null);
-    final loadButton = widget.onAllowPressed != null && !widget.allowed
-        ? AxiIconButton.secondary(
-            iconData: LucideIcons.download,
-            tooltip: l10n.chatAttachmentLoad,
-            semanticLabel: l10n.chatAttachmentLoad,
-            iconSize: layout == null ? null : sizing.inputSuffixIconSize,
-            buttonSize: layout == null ? null : sizing.compactControlSize,
-            tapTargetSize: layout == null
-                ? null
-                : sizing.compactControlTapTarget,
-            onPressed: widget.onAllowPressed,
-          )
-        : null;
     final tile = layout == null
         ? AxiModalSurface(
             padding: .all(context.spacing.s),
@@ -1115,7 +1051,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
                               color: colors.primary,
                             ),
                             const Spacer(),
-                            ?(actions ?? loadButton),
+                            ?actions,
                           ],
                         ),
                         filename,
@@ -1171,8 +1107,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
               ],
             ),
             actions:
-                widget.metadataPending ||
-                    (actions == null && !showDownload && loadButton == null)
+                widget.metadataPending || (actions == null && !showDownload)
                 ? null
                 : (
                     width: sizing.compactControlTapTarget,
@@ -1191,9 +1126,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
                             tapTargetSize: sizing.compactControlTapTarget,
                             loading: _activeAction == _FileTileAction.download,
                             onPressed: _busy ? null : _downloadAttachment,
-                          )
-                        else
-                          ?loadButton,
+                          ),
                       ],
                     ),
                   ),
@@ -1225,21 +1158,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
 
   void _handleTileTap() {
     if (_busy) return;
-    if (!widget.allowed && _effectiveLocalPath == null) {
-      widget.onAllowPressed?.call();
-      return;
-    }
-    final declaredReport = buildDeclaredFileTypeReport(
-      declaredMimeType: widget.metadata.mimeType,
-      fileName: widget.metadata.filename,
-      path: widget.metadata.path,
-    );
-    final previewKind = resolveAttachmentPreviewKind(
-      report: declaredReport,
-      fileName: widget.metadata.filename,
-      path: widget.metadata.path,
-      declaredMimeType: widget.metadata.mimeType,
-    );
+    final previewKind = _declaredPreviewKind;
     if ((_effectiveLocalPath != null || widget.downloadDelegate != null) &&
         previewKind?.isDocument == true) {
       _previewAttachment();
@@ -1331,7 +1250,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
         typeReport: report,
       );
       if (!mounted) return;
-      if (previewData == null || !previewData.kind.opensDialog) {
+      if (previewData == null) {
         _reportFailure(context.l10n.chatAttachmentUnavailable);
         return;
       }
@@ -1480,21 +1399,5 @@ String _galleryFileTileSizeLabel({
   if (bytes == null || bytes <= 0) {
     return hasPath ? '$status • ${l10n.chatAttachmentUnknownSize}' : status;
   }
-  final units = [
-    l10n.commonFileSizeUnitBytes,
-    l10n.commonFileSizeUnitKilobytes,
-    l10n.commonFileSizeUnitMegabytes,
-    l10n.commonFileSizeUnitGigabytes,
-    l10n.commonFileSizeUnitTerabytes,
-  ];
-  var size = bytes.toDouble();
-  var unit = 0;
-  while (size >= 1024 && unit < units.length - 1) {
-    size /= 1024;
-    unit += 1;
-  }
-  final formatted = unit == 0
-      ? size.toStringAsFixed(0)
-      : size.toStringAsFixed(size >= 10 ? 0 : 1);
-  return '$status • $formatted ${units[unit]}';
+  return '$status • ${formatAttachmentPreviewSize(l10n, bytes)}';
 }

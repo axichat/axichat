@@ -8,8 +8,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 const double chipsBarHeight = 36.0;
 const Duration chipsBarAnimationDuration = Duration(milliseconds: 360);
-const double chipsBarHeaderFontSize = 12.0;
-const double chipsBarHeaderLetterSpacing = 0.4;
 const double chipsBarHorizontalPadding = 16.0;
 const double chipsBarHeaderVerticalPadding = 4.0;
 const double chipsBarContentVerticalPadding = 6.0;

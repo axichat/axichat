@@ -24,9 +24,7 @@ Future<void> showHostedAccountAccessDialog(
 }
 
 class HostedAccountAccessButton extends StatelessWidget {
-  const HostedAccountAccessButton({super.key, this.label});
-
-  final String? label;
+  const HostedAccountAccessButton({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +44,7 @@ class HostedAccountAccessButton extends StatelessWidget {
           overflowSpacing: context.spacing.xs,
           overflowAlignment: OverflowBarAlignment.start,
           children: [
-            Text(label ?? context.l10n.settingsCurrentPlan),
+            Text(context.l10n.settingsCurrentPlan),
             if (state.usesHostedPolicy &&
                 state.sendingAccess.externalSendingAllowed != null)
               Text(
@@ -55,11 +53,8 @@ class HostedAccountAccessButton extends StatelessWidget {
               ),
           ],
         ),
-        onPressed: () => showHostedAccountAccessDialog(
-          context,
-          accountJid: state.jid,
-          title: label,
-        ),
+        onPressed: () =>
+            showHostedAccountAccessDialog(context, accountJid: state.jid),
       ),
     );
   }

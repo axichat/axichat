@@ -141,7 +141,6 @@ class _QuickAddModalState extends State<QuickAddModal> {
           formKey: _formKey,
           hasCalendarBloc: widget.hasCalendarBloc,
           contentBuilder: (_, state) => _QuickAddModalContent(
-            isSheet: widget.surface == QuickAddModalSurface.bottomSheet,
             formController: _formController,
             isSubmitting: _isBusy,
             taskNameController: _taskNameController,
@@ -529,7 +528,6 @@ class _QuickAddModalShell extends StatelessWidget {
 
 class _QuickAddModalContent extends StatelessWidget {
   const _QuickAddModalContent({
-    required this.isSheet,
     required this.formController,
     required this.isSubmitting,
     required this.taskNameController,
@@ -561,7 +559,6 @@ class _QuickAddModalContent extends StatelessWidget {
     required this.titleAutovalidateMode,
   });
 
-  final bool isSheet;
   final TaskDraftController formController;
   final bool isSubmitting;
   final TextEditingController taskNameController;

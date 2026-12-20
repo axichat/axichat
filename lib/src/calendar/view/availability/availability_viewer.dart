@@ -168,6 +168,15 @@ class _CalendarAvailabilityShareViewerScreenState
       sourceToggle: sourceToggle,
       showRequestHint: showRequestHint,
     );
+    final wideSummary = Row(
+      crossAxisAlignment: .start,
+      children: [
+        Expanded(child: header),
+        if (showControls)
+          const SizedBox(width: _availabilityViewerHeaderSpacing),
+        if (showControls) Flexible(child: controls),
+      ],
+    );
     final Widget summary = ResponsiveHelper.layoutBuilder(
       context,
       mobile: Column(
@@ -179,24 +188,8 @@ class _CalendarAvailabilityShareViewerScreenState
           if (showControls) controls,
         ],
       ),
-      tablet: Row(
-        crossAxisAlignment: .start,
-        children: [
-          Expanded(child: header),
-          if (showControls)
-            const SizedBox(width: _availabilityViewerHeaderSpacing),
-          if (showControls) Flexible(child: controls),
-        ],
-      ),
-      desktop: Row(
-        crossAxisAlignment: .start,
-        children: [
-          Expanded(child: header),
-          if (showControls)
-            const SizedBox(width: _availabilityViewerHeaderSpacing),
-          if (showControls) Flexible(child: controls),
-        ],
-      ),
+      tablet: wideSummary,
+      desktop: wideSummary,
     );
 
     return Scaffold(

@@ -23,32 +23,32 @@ class CalendarFragmentFormatter {
       task: (task) => task.toShareText(l10n),
       checklist: (_, checklist) => _formatChecklist(checklist),
       reminder: (_, reminders) => _formatReminders(reminders),
-      dayEvent: (event) => _formatDayEvent(event),
-      criticalPath: (path, tasks) => _formatCriticalPath(path, tasks),
-      freeBusy: (interval) => _formatFreeBusy(interval),
-      availability: (window) => _formatAvailability(window),
+      dayEvent: _formatDayEvent,
+      criticalPath: _formatCriticalPath,
+      freeBusy: _formatFreeBusy,
+      availability: _formatAvailability,
     );
   }
 
   String _formatChecklist(List<TaskChecklistItem> checklist) {
-    if (checklist.isEmpty) {
+    final visibleLabels = <String>[];
+    var remaining = 0;
+    for (final item in checklist) {
+      final label = item.label.trim();
+      if (label.isEmpty) continue;
+      if (visibleLabels.length < _fragmentChecklistPreviewLimit) {
+        visibleLabels.add(label);
+      } else {
+        remaining++;
+      }
+    }
+    if (visibleLabels.isEmpty) {
       return l10n.calendarFragmentChecklistLabel;
     }
-    final labels = checklist
-        .map((item) => item.label.trim())
-        .where((label) => label.isNotEmpty)
-        .toList(growable: false);
-    if (labels.isEmpty) {
-      return l10n.calendarFragmentChecklistLabel;
-    }
-    final visibleLabels = labels.length <= _fragmentChecklistPreviewLimit
-        ? labels
-        : labels.sublist(0, _fragmentChecklistPreviewLimit);
     final summary = visibleLabels.join(l10n.calendarFragmentChecklistSeparator);
-    if (labels.length <= _fragmentChecklistPreviewLimit) {
+    if (remaining == 0) {
       return l10n.calendarFragmentChecklistSummary(summary);
     }
-    final remaining = labels.length - _fragmentChecklistPreviewLimit;
     return l10n.calendarFragmentChecklistSummaryMore(summary, remaining);
   }
 
@@ -77,10 +77,9 @@ class CalendarFragmentFormatter {
     if (offsets.isEmpty) {
       return '';
     }
-    final labels = offsets
+    return offsets
         .map((offset) => TimeFormatter.formatDuration(l10n, offset))
-        .toList(growable: false);
-    return labels.join(l10n.calendarFragmentReminderSeparator);
+        .join(l10n.calendarFragmentReminderSeparator);
   }
 
   String _formatDayEvent(DayEvent event) {

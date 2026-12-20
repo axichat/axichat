@@ -27,18 +27,14 @@ String normalizeMessageLink(String value) {
       lower.startsWith('xmpp:')) {
     return trimmed;
   }
-  if (lower.startsWith('www.')) {
-    return 'https://$trimmed';
-  }
   return 'https://$trimmed';
 }
 
 ({String url, String filename, String? mimeType})? firstMediaLinkInText(
   String? text,
 ) {
-  for (final url in safeHttpsMessageLinksInText(text)) {
-    final uri = Uri.parse(url);
-    final media = _mediaLinkForUri(uri);
+  for (final (:url, :uri) in _safeAttachmentLinks(text, allowHttp: false)) {
+    final media = _mediaLinkForPath(uri.path) ?? _mediaLinkForUriQuery(uri);
     if (media == null) continue;
     return (url: url, filename: media.filename, mimeType: media.mimeType);
   }
@@ -51,6 +47,11 @@ Iterable<String> safeHttpsMessageLinksInText(String? text) =>
 Iterable<String> safeMessageAttachmentLinksInText(
   String? text, {
   bool allowHttp = false,
+}) => _safeAttachmentLinks(text, allowHttp: allowHttp).map((link) => link.url);
+
+Iterable<({String url, Uri uri})> _safeAttachmentLinks(
+  String? text, {
+  required bool allowHttp,
 }) sync* {
   if (text == null || text.isEmpty) return;
   final seen = <String>{};
@@ -65,7 +66,7 @@ Iterable<String> safeMessageAttachmentLinksInText(
     if (uri.scheme != 'https' && !(allowHttp && uri.scheme == 'http')) {
       continue;
     }
-    if (seen.add(normalized)) yield normalized;
+    if (seen.add(normalized)) yield (url: normalized, uri: uri);
   }
 }
 
@@ -74,20 +75,10 @@ String linkMediaFileMetadataId(String seed) => 'link-media-$seed';
 bool isLinkMediaFileMetadata(String? id) =>
     id?.trim().startsWith('link-media-') ?? false;
 
-String? _mediaMimeTypeForPath(String path) => lookupMimeType(path);
-
-({String filename, String? mimeType})? _mediaLinkForUri(Uri uri) {
-  return _mediaLinkForUriPath(uri) ?? _mediaLinkForUriQuery(uri);
-}
-
-({String filename, String? mimeType})? _mediaLinkForUriPath(Uri uri) {
-  return _mediaLinkForPath(uri.path);
-}
-
 ({String filename, String? mimeType})? _mediaLinkForPath(String path) {
   final filename = p.basename(path).trim();
   if (filename.isEmpty || filename == '/' || filename == '.') return null;
-  final mimeType = _mediaMimeTypeForPath(path);
+  final mimeType = lookupMimeType(path);
   if (_isMediaPreviewMimeType(mimeType)) {
     return (filename: filename, mimeType: mimeType);
   }
@@ -121,7 +112,7 @@ Iterable<String> _queryValuesInOrder(Uri uri) sync* {
   final uri = Uri.tryParse(trimmed);
   if (uri != null && uri.hasScheme) {
     if (uri.scheme != 'https' || !isSafeAttachmentUri(uri)) return null;
-    return _mediaLinkForUriPath(uri);
+    return _mediaLinkForPath(uri.path);
   }
   return uri == null ? _mediaLinkForPath(trimmed) : _mediaLinkForPath(uri.path);
 }

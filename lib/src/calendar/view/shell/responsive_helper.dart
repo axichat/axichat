@@ -12,21 +12,17 @@ enum CalendarSizeClass { compact, medium, expanded }
 class CalendarResponsiveSpec {
   const CalendarResponsiveSpec({
     required this.sizeClass,
-    required this.minWidth,
     required this.contentPadding,
     required this.modalMargin,
     required this.gridHorizontalPadding,
     required this.sidebarMinWidthFraction,
     required this.sidebarWidthFraction,
     required this.sidebarMaxWidthFraction,
-    this.maxWidth,
     this.quickAddMaxWidth,
     this.dayColumnWidth,
   });
 
   final CalendarSizeClass sizeClass;
-  final double minWidth;
-  final double? maxWidth;
   final EdgeInsets contentPadding;
   final EdgeInsets modalMargin;
   final double gridHorizontalPadding;
@@ -35,12 +31,6 @@ class CalendarResponsiveSpec {
   final double sidebarMaxWidthFraction;
   final double? quickAddMaxWidth;
   final double? dayColumnWidth;
-
-  bool containsWidth(double width) {
-    final withinMin = width >= minWidth;
-    final withinMax = maxWidth == null || width < maxWidth!;
-    return withinMin && withinMax;
-  }
 
   CalendarSidebarDimensions resolveSidebarDimensions(
     double screenWidth, {
@@ -78,24 +68,25 @@ class CalendarSidebarDimensions {
 }
 
 class ResponsiveHelper {
-  static List<CalendarResponsiveSpec> _specs(AxiSpacing spacing) => [
-    CalendarResponsiveSpec(
-      sizeClass: CalendarSizeClass.compact,
-      minWidth: calendarViewModeMinWidth - calendarViewModeMinWidth,
-      maxWidth: smallScreen,
-      contentPadding: .symmetric(horizontal: spacing.m, vertical: spacing.s),
-      modalMargin: EdgeInsets.all(spacing.m),
-      gridHorizontalPadding: spacing.s,
-      sidebarMinWidthFraction: 1.0,
-      sidebarWidthFraction: 1.0,
-      sidebarMaxWidthFraction: 1.0,
-      quickAddMaxWidth: calendarQuickAddModalCompactMaxWidth,
-      dayColumnWidth: calendarCompactDayColumnWidth,
-    ),
-    CalendarResponsiveSpec(
-      sizeClass: CalendarSizeClass.medium,
-      minWidth: smallScreen,
-      maxWidth: largeScreen,
+  static CalendarResponsiveSpec _specForClass(
+    CalendarSizeClass sizeClass,
+    AxiSpacing spacing,
+  ) {
+    if (sizeClass == CalendarSizeClass.compact) {
+      return CalendarResponsiveSpec(
+        sizeClass: sizeClass,
+        contentPadding: .symmetric(horizontal: spacing.m, vertical: spacing.s),
+        modalMargin: EdgeInsets.all(spacing.m),
+        gridHorizontalPadding: spacing.s,
+        sidebarMinWidthFraction: 1.0,
+        sidebarWidthFraction: 1.0,
+        sidebarMaxWidthFraction: 1.0,
+        quickAddMaxWidth: calendarQuickAddModalCompactMaxWidth,
+        dayColumnWidth: calendarCompactDayColumnWidth,
+      );
+    }
+    return CalendarResponsiveSpec(
+      sizeClass: sizeClass,
       contentPadding: .symmetric(horizontal: spacing.m, vertical: spacing.m),
       modalMargin: EdgeInsets.all(spacing.m),
       gridHorizontalPadding: 0,
@@ -103,43 +94,26 @@ class ResponsiveHelper {
       sidebarWidthFraction: calendarSidebarWidthDefaultFraction,
       sidebarMaxWidthFraction: calendarSidebarWidthMaxFraction,
       quickAddMaxWidth: calendarQuickAddModalMaxWidth,
-    ),
-    CalendarResponsiveSpec(
-      sizeClass: CalendarSizeClass.expanded,
-      minWidth: largeScreen,
-      contentPadding: .symmetric(horizontal: spacing.m, vertical: spacing.m),
-      modalMargin: EdgeInsets.all(spacing.m),
-      gridHorizontalPadding: 0,
-      sidebarMinWidthFraction: calendarSidebarWidthMinFraction,
-      sidebarWidthFraction: calendarSidebarWidthDefaultFraction,
-      sidebarMaxWidthFraction: calendarSidebarWidthMaxFraction,
-      quickAddMaxWidth: calendarQuickAddModalMaxWidth,
-    ),
-  ];
+    );
+  }
 
   static CalendarResponsiveSpec spec(BuildContext context) =>
       specForWidth(MediaQuery.of(context).size.width, context.spacing);
 
   static CalendarResponsiveSpec specForWidth(double width, AxiSpacing spacing) {
-    final specs = _specs(spacing);
-    for (final candidate in specs) {
-      if (candidate.containsWidth(width)) {
-        return candidate;
-      }
+    if (width >= 0 && width < smallScreen) {
+      return _specForClass(CalendarSizeClass.compact, spacing);
     }
-    return specs.last;
+    if (width >= smallScreen && width < largeScreen) {
+      return _specForClass(CalendarSizeClass.medium, spacing);
+    }
+    return _specForClass(CalendarSizeClass.expanded, spacing);
   }
 
   static CalendarResponsiveSpec specForSizeClass(
     BuildContext context,
     CalendarSizeClass sizeClass,
-  ) {
-    final specs = _specs(context.spacing);
-    return specs.firstWhere(
-      (spec) => spec.sizeClass == sizeClass,
-      orElse: () => specs.last,
-    );
-  }
+  ) => _specForClass(sizeClass, context.spacing);
 
   static bool isCompact(BuildContext context) =>
       spec(context).sizeClass == CalendarSizeClass.compact;

@@ -181,11 +181,6 @@ const int _icsMinuteEnd = 13;
 const int _icsSecondStart = 13;
 const int _icsSecondEnd = 15;
 
-const int _secondsPerMinute = 60;
-const int _minutesPerHour = 60;
-const int _hoursPerDay = 24;
-const int _daysPerWeek = 7;
-
 const String _icsDurationPrefix = 'P';
 const String _icsDurationTimePrefix = 'T';
 const String _icsDurationWeekSuffix = 'W';
@@ -2023,17 +2018,15 @@ String _formatDuration(Duration duration, {bool elapsed = false}) {
   if (duration.inSeconds == 0) return 'PT0S';
   final isNegative = duration.isNegative;
   var remainingSeconds = duration.inSeconds.abs();
-  const secondsPerHour = _minutesPerHour * _secondsPerMinute;
-  const secondsPerDay = _hoursPerDay * secondsPerHour;
-  const secondsPerWeek = _daysPerWeek * secondsPerDay;
+  const secondsPerWeek = DateTime.daysPerWeek * Duration.secondsPerDay;
   final weeks = elapsed ? 0 : remainingSeconds ~/ secondsPerWeek;
   remainingSeconds -= weeks * secondsPerWeek;
-  final days = elapsed ? 0 : remainingSeconds ~/ secondsPerDay;
-  remainingSeconds -= days * secondsPerDay;
-  final hours = remainingSeconds ~/ secondsPerHour;
-  remainingSeconds -= hours * secondsPerHour;
-  final minutes = remainingSeconds ~/ _secondsPerMinute;
-  remainingSeconds -= minutes * _secondsPerMinute;
+  final days = elapsed ? 0 : remainingSeconds ~/ Duration.secondsPerDay;
+  remainingSeconds -= days * Duration.secondsPerDay;
+  final hours = remainingSeconds ~/ Duration.secondsPerHour;
+  remainingSeconds -= hours * Duration.secondsPerHour;
+  final minutes = remainingSeconds ~/ Duration.secondsPerMinute;
+  remainingSeconds -= minutes * Duration.secondsPerMinute;
   final seconds = remainingSeconds;
 
   final buffer = StringBuffer();
@@ -2064,7 +2057,7 @@ String _formatDuration(Duration duration, {bool elapsed = false}) {
       ..write(minutes)
       ..write(_icsDurationMinuteSuffix);
   }
-  if (seconds > 0 || buffer.toString().endsWith(_icsDurationTimePrefix)) {
+  if (seconds > 0) {
     buffer
       ..write(seconds)
       ..write(_icsDurationSecondSuffix);

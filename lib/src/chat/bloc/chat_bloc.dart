@@ -7396,7 +7396,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           draft: preparedDraft,
           progress: sendProgress,
           pendingAttachments: attachments,
-          chat: chat,
           recipients: xmppRecipients,
           emit: emit,
           subject: subject,
@@ -9206,12 +9205,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       event.completer.complete(null);
       return;
     }
-    var pending = PendingAttachment(
+    final pending = PendingAttachment(
       id: pendingId,
       attachment: staged.attachment.copyWith(metadataId: pendingId),
       stagedAttachment: staged.staged,
     );
-    event.completer.complete(pending.copyWith(isPreparing: false));
+    event.completer.complete(pending);
   }
 
   Future<void> _onChatPendingAttachmentMetadataDiscarded(
@@ -9346,7 +9345,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         final result = await _sendXmppAttachments(
           attachments: [updated],
           pendingAttachments: pendingAttachments,
-          chat: chat,
           recipients: xmppRecipients,
           emit: emit,
           subject: event.subject,
@@ -10030,7 +10028,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   Future<_ChatXmppSendResult> _sendXmppAttachments({
     required Iterable<PendingAttachment> attachments,
     required List<PendingAttachment> pendingAttachments,
-    required Chat chat,
     required List<ComposerRecipient> recipients,
     required Emitter<ChatState> emit,
     required String? subject,
@@ -10075,7 +10072,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         return;
       }
       await _saveXmppDraft(
-        chat: chat,
         recipients: [for (final id in failedChatIds) targetsByChatId[id]!],
         body: attachment.attachment.caption ?? _emptySignatureValue,
         attachments: [attachment],
@@ -11384,7 +11380,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   Future<void> _saveXmppDraft({
-    required Chat chat,
     required List<ComposerRecipient> recipients,
     required String body,
     required Iterable<PendingAttachment> attachments,

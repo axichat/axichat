@@ -117,10 +117,6 @@ class NotificationRequestCubit extends Cubit<NotificationRequestState> {
     return _runBackgroundMessagingOperation(_disableBackgroundMessaging);
   }
 
-  Future<void> handleLifecycleResume() {
-    return _handleLifecycleResumeAfterActiveOperation();
-  }
-
   void clearBackgroundMessagingPreferencePersistence() {
     if (state.backgroundMessagingPhase !=
         NotificationBackgroundMessagingPhase.persistingPreference) {
@@ -134,7 +130,7 @@ class NotificationRequestCubit extends Cubit<NotificationRequestState> {
     );
   }
 
-  Future<void> _handleLifecycleResumeAfterActiveOperation() async {
+  Future<void> handleLifecycleResume() async {
     _markBackgroundMessagingResumeSignaled();
     if (_pendingBackgroundMessagingEnableCompleter != null) {
       await _completePendingBackgroundMessagingEnableFromResume();
@@ -521,24 +517,9 @@ class NotificationRequestCubit extends Cubit<NotificationRequestState> {
   Future<bool> hasPermissionResolvedFor(
     NotificationPermissionRequestResult result,
   ) async {
-    return _waitForPermissionCheck(
+    return NotificationService.waitForPermissionCheck(
       () => _notificationService.hasPermissionResolvedFor(result),
     );
-  }
-
-  Future<bool> _waitForPermissionCheck(Future<bool> Function() check) async {
-    if (await check()) {
-      return true;
-    }
-    const settleDelay = Duration(milliseconds: 250);
-    const settleAttempts = 16;
-    for (var attempt = 0; attempt < settleAttempts; attempt += 1) {
-      await Future<void>.delayed(settleDelay);
-      if (await check()) {
-        return true;
-      }
-    }
-    return false;
   }
 
   Future<ForegroundActivationResult> enableForegroundService({

@@ -326,29 +326,21 @@ class _AxiImageCropperState extends State<AxiImageCropper> {
 
     final maxSide = min(widget.imageWidth, widget.imageHeight);
     final minSide = min(widget.minCropSide, maxSide);
-    final fallback = AxiImageCropper.fallbackCropRect(
+    late final fallback = AxiImageCropper.fallbackCropRect(
       imageWidth: widget.imageWidth,
       imageHeight: widget.imageHeight,
       minCropSide: widget.minCropSide,
     );
     if (!_isValidRect(rect)) return fallback;
 
-    final targetWidth = rect.width.isFinite && rect.width > 0
-        ? rect.width
-        : fallback.width;
-    final targetHeight = rect.height.isFinite && rect.height > 0
-        ? rect.height
-        : fallback.height;
+    final targetWidth = rect.width.isFinite ? rect.width : fallback.width;
+    final targetHeight = rect.height.isFinite ? rect.height : fallback.height;
     final width = targetWidth.clamp(minSide, maxSide);
     final height = targetHeight.clamp(minSide, maxSide);
     final maxLeft = widget.imageWidth - width;
     final maxTop = widget.imageHeight - height;
-    final left = rect.left.isFinite
-        ? rect.left.clamp(0.0, maxLeft)
-        : (widget.imageWidth - width) / 2;
-    final top = rect.top.isFinite
-        ? rect.top.clamp(0.0, maxTop)
-        : (widget.imageHeight - height) / 2;
+    final left = rect.left.clamp(0.0, maxLeft);
+    final top = rect.top.clamp(0.0, maxTop);
     return Rect.fromLTWH(left, top, width, height);
   }
 

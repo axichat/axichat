@@ -1404,7 +1404,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                   currentUserId: currentUserId,
                   selfXmppJid: selfXmppJid,
                   myOccupantJid: myOccupantJid,
-                  selfNick: selfNick,
                   resolvedDirectChatDisplayName: resolvedDirectChatDisplayName,
                   availableWidth: availableWidth,
                   inboundMessageRowMaxWidth: inboundMessageRowMaxWidth,
@@ -1501,8 +1500,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                             message.requiresMailboxDeletion(state.chat!),
                       ),
                   deletionPending: owner._messageDeletionAction != null,
-                  onStartMultiSelectRequested: (message) =>
-                      unawaited(owner._startMultiSelect(message)),
                   onResendRequested: owner._handleMessageResendRequested,
                   onEditRequested: owner._handleEditMessage,
                   onAddToFolderRequested: owner._handleAddToFolderRequested,

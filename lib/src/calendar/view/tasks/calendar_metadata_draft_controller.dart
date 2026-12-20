@@ -2,7 +2,6 @@
 // Copyright (C) 2026-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 class CalendarMetadataDraftController extends ChangeNotifier {
@@ -32,12 +31,17 @@ class CalendarMetadataDraftController extends ChangeNotifier {
   TextEditingController get categoryEditor =>
       _editingCategory ?? pendingCategory;
 
-  bool get categoriesChanged =>
-      pendingCategory.text.trim().isNotEmpty ||
-      !listEquals(
-        _categoryEntries.map((entry) => entry.text).toList(),
-        _initialCategories,
-      );
+  bool get categoriesChanged {
+    if (pendingCategory.text.trim().isNotEmpty ||
+        _categoryEntries.length != _initialCategories.length) {
+      return true;
+    }
+    for (var i = 0; i < _categoryEntries.length; i++) {
+      if (_categoryEntries[i].text != _initialCategories[i]) return true;
+    }
+    return false;
+  }
+
   bool get urlChanged => urlInput.text != (_initialUrl ?? '');
   bool get geoChanged =>
       latitudeInput.text != _coordinateText(_initialGeo?.latitude) ||
@@ -53,14 +57,14 @@ class CalendarMetadataDraftController extends ChangeNotifier {
   List<String> get categories {
     if (!categoriesChanged) return List.unmodifiable(_initialCategories);
     final seen = <String>{};
-    return [
-      for (final value in [
-        ..._categoryEntries.map((entry) => entry.text),
-        pendingCategory.text,
-      ])
-        if (value.trim().isNotEmpty && seen.add(value.trim().toLowerCase()))
-          value.trim(),
-    ];
+    final result = <String>[];
+    for (final entry in _categoryEntries.followedBy([pendingCategory])) {
+      final text = entry.text.trim();
+      if (text.isNotEmpty && seen.add(text.toLowerCase())) {
+        result.add(text);
+      }
+    }
+    return result;
   }
 
   String? get url {
@@ -119,8 +123,11 @@ class CalendarMetadataDraftController extends ChangeNotifier {
     }
     if (!hasChanges) return base;
     if (base == null) {
-      if (categories.isEmpty && url == null && geo == null) return null;
-      return CalendarIcsMeta(categories: categories, url: url, geo: geo);
+      final values = categories;
+      final link = url;
+      final coordinates = geo;
+      if (values.isEmpty && link == null && coordinates == null) return null;
+      return CalendarIcsMeta(categories: values, url: link, geo: coordinates);
     }
     return base.copyWith(
       categories: categoriesChanged ? categories : base.categories,

@@ -24,6 +24,11 @@ enum ProfileExportKind {
   emailMessages,
   emailContacts;
 
+  MessageTransport get _transport => switch (this) {
+    xmppMessages || xmppContacts => MessageTransport.xmpp,
+    emailMessages || emailContacts => MessageTransport.email,
+  };
+
   String get fileLabel => switch (this) {
     xmppMessages => 'xmpp-messages',
     xmppContacts => 'xmpp-contacts',
@@ -138,18 +143,22 @@ class ProfileExportCubit extends Cubit<ProfileExportState> {
     ContactExportFormat format,
     ContactExportLabels labels, {
     void Function(ExportStage, int?, int?)? onProgress,
-  }) => _runExport(
+  }) => _exportContacts(
     kind: ProfileExportKind.xmppContacts,
-    operation: () => _exportXmppContacts(format, labels, onProgress),
+    format: format,
+    labels: labels,
+    onProgress: onProgress,
   );
 
   Future<ProfileExportResult> exportEmailContacts(
     ContactExportFormat format,
     ContactExportLabels labels, {
     void Function(ExportStage, int?, int?)? onProgress,
-  }) => _runExport(
+  }) => _exportContacts(
     kind: ProfileExportKind.emailContacts,
-    operation: () => _exportEmailContacts(format, labels, onProgress),
+    format: format,
+    labels: labels,
+    onProgress: onProgress,
   );
 
   Future<ProfileExportResult> _runExport({
@@ -269,76 +278,52 @@ class ProfileExportCubit extends Cubit<ProfileExportState> {
     );
   }
 
-  Future<ProfileExportResult> _exportXmppContacts(
-    ContactExportFormat format,
-    ContactExportLabels labels,
-    void Function(ExportStage, int?, int?)? onProgress,
-  ) => _exportContacts(
-    kind: ProfileExportKind.xmppContacts,
-    transport: MessageTransport.xmpp,
-    format: format,
-    labels: labels,
-    fileLabel: 'xmpp-contacts',
-    onProgress: onProgress,
-  );
-
-  Future<ProfileExportResult> _exportEmailContacts(
-    ContactExportFormat format,
-    ContactExportLabels labels,
-    void Function(ExportStage, int?, int?)? onProgress,
-  ) => _exportContacts(
-    kind: ProfileExportKind.emailContacts,
-    transport: MessageTransport.email,
-    format: format,
-    labels: labels,
-    fileLabel: 'email-contacts',
-    onProgress: onProgress,
-  );
-
   Future<ProfileExportResult> _exportContacts({
     required ProfileExportKind kind,
-    required MessageTransport transport,
     required ContactExportFormat format,
     required ContactExportLabels labels,
-    required String fileLabel,
-    void Function(ExportStage, int?, int?)? onProgress,
-  }) async {
-    onProgress?.call(ExportStage.reading, null, null);
-    final directory = await _xmppService.loadContactDirectorySnapshot();
-    final contacts = _sortedContacts(
-      directory
-          .where(
-            (entry) => transport.isXmpp
-                ? entry.hasXmppRoster && entry.linkedAccountJid == null
-                : entry.hasEmailContact,
-          )
-          .map(
-            (entry) => ContactExportEntry(
-              address: entry.address.trim(),
-              displayName: entry.preferredDisplayName(transport),
-              transport: transport,
-            ),
-          )
-          .where((entry) => entry.address.isNotEmpty),
-    );
-    if (contacts.isEmpty) {
-      return ProfileExportResult.empty(kind: kind);
-    }
-    onProgress?.call(ExportStage.encoding, null, null);
-    final file = await ContactExporter.exportContacts(
-      contacts: contacts,
-      format: format,
-      fileLabel: fileLabel,
-      labels: labels,
-      onProgress: (completed, total) =>
-          onProgress?.call(ExportStage.encoding, completed, total),
-    );
-    return ProfileExportResult.success(
-      kind: kind,
-      file: file,
-      itemCount: contacts.length,
-    );
-  }
+    required void Function(ExportStage, int?, int?)? onProgress,
+  }) => _runExport(
+    kind: kind,
+    operation: () async {
+      final transport = kind._transport;
+      onProgress?.call(ExportStage.reading, null, null);
+      final directory = await _xmppService.loadContactDirectorySnapshot();
+      final contacts = _sortedContacts(
+        directory
+            .where(
+              (entry) => transport.isXmpp
+                  ? entry.hasXmppRoster && entry.linkedAccountJid == null
+                  : entry.hasEmailContact,
+            )
+            .map(
+              (entry) => ContactExportEntry(
+                address: entry.address.trim(),
+                displayName: entry.preferredDisplayName(transport),
+                transport: transport,
+              ),
+            )
+            .where((entry) => entry.address.isNotEmpty),
+      );
+      if (contacts.isEmpty) {
+        return ProfileExportResult.empty(kind: kind);
+      }
+      onProgress?.call(ExportStage.encoding, null, null);
+      final file = await ContactExporter.exportContacts(
+        contacts: contacts,
+        format: format,
+        fileLabel: kind.fileLabel,
+        labels: labels,
+        onProgress: (completed, total) =>
+            onProgress?.call(ExportStage.encoding, completed, total),
+      );
+      return ProfileExportResult.success(
+        kind: kind,
+        file: file,
+        itemCount: contacts.length,
+      );
+    },
+  );
 
   List<ContactExportEntry> _sortedContacts(
     Iterable<ContactExportEntry> contacts,

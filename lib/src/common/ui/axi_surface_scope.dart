@@ -7,12 +7,11 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 final class AxiSurfaceController extends ChangeNotifier {
-  final List<Object> _surfaceOrder = <Object>[];
   final Map<Object, VoidCallback> _dismissCallbacks = <Object, VoidCallback>{};
   final ValueNotifier<bool> _canPopNotifier = ValueNotifier<bool>(true);
   FocusScopeNode? _focusScopeNode;
 
-  bool get hasOpenSurface => _surfaceOrder.isNotEmpty;
+  bool get hasOpenSurface => _dismissCallbacks.isNotEmpty;
   ValueListenable<bool> get canPopNotifier => _canPopNotifier;
 
   void attachFocusScope(FocusScopeNode focusScopeNode) {
@@ -39,7 +38,6 @@ final class AxiSurfaceController extends ChangeNotifier {
     if (alreadyRegistered) {
       return;
     }
-    _surfaceOrder.add(owner);
     _canPopNotifier.value = false;
     if (notify) {
       notifyListeners();
@@ -47,12 +45,9 @@ final class AxiSurfaceController extends ChangeNotifier {
   }
 
   void unregisterSurface(Object owner, {bool notify = true}) {
-    final removedCallback = _dismissCallbacks.remove(owner) != null;
-    final removedOrder = _surfaceOrder.remove(owner);
-    if (removedCallback || removedOrder) {
-      _canPopNotifier.value = !hasOpenSurface;
-      if (notify) notifyListeners();
-    }
+    if (_dismissCallbacks.remove(owner) == null) return;
+    _canPopNotifier.value = !hasOpenSurface;
+    if (notify) notifyListeners();
   }
 
   bool hasFocusedTextInput() {
@@ -100,18 +95,8 @@ final class AxiSurfaceController extends ChangeNotifier {
   }
 
   bool dismissTopSurface() {
-    if (_surfaceOrder.isEmpty) {
-      return false;
-    }
-    final owner = _surfaceOrder.last;
-    final VoidCallback? dismiss = _dismissCallbacks[owner];
-    if (dismiss == null) {
-      _surfaceOrder.removeLast();
-      _canPopNotifier.value = !hasOpenSurface;
-      notifyListeners();
-      return _surfaceOrder.isNotEmpty;
-    }
-    dismiss();
+    if (!hasOpenSurface) return false;
+    _dismissCallbacks.values.last();
     return true;
   }
 

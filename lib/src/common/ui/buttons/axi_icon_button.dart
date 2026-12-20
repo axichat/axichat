@@ -57,10 +57,6 @@ class AxiIconButton extends StatefulWidget {
     this.focusNode,
     this.selected,
   }) : variant = AxiIconButtonVariant.primary,
-       resolvedIconSize = iconSize,
-       resolvedButtonSize = buttonSize,
-       resolvedTapTargetSize = tapTargetSize,
-       resolvedCornerRadius = cornerRadius,
        resolvedBorderWidth = borderWidth;
 
   const AxiIconButton.raw({
@@ -91,11 +87,7 @@ class AxiIconButton extends StatefulWidget {
     this.skipTraversal = false,
     this.focusNode,
     this.selected,
-  }) : resolvedIconSize = iconSize,
-       resolvedButtonSize = buttonSize,
-       resolvedTapTargetSize = tapTargetSize,
-       resolvedCornerRadius = cornerRadius,
-       resolvedBorderWidth = borderWidth;
+  }) : resolvedBorderWidth = borderWidth;
 
   const AxiIconButton.ghost({
     super.key,
@@ -125,10 +117,6 @@ class AxiIconButton extends StatefulWidget {
     this.selected,
   }) : variant = AxiIconButtonVariant.ghost,
        borderWidth = null,
-       resolvedIconSize = iconSize,
-       resolvedButtonSize = buttonSize,
-       resolvedTapTargetSize = tapTargetSize,
-       resolvedCornerRadius = cornerRadius,
        resolvedBorderWidth = 0;
 
   const AxiIconButton.outline({
@@ -159,10 +147,6 @@ class AxiIconButton extends StatefulWidget {
        backgroundColor = null,
        borderColor = null,
        borderWidth = null,
-       resolvedIconSize = iconSize,
-       resolvedButtonSize = buttonSize,
-       resolvedTapTargetSize = tapTargetSize,
-       resolvedCornerRadius = cornerRadius,
        resolvedBorderWidth = null;
 
   const AxiIconButton.secondary({
@@ -193,10 +177,6 @@ class AxiIconButton extends StatefulWidget {
     this.focusNode,
     this.selected,
   }) : variant = AxiIconButtonVariant.secondary,
-       resolvedIconSize = iconSize,
-       resolvedButtonSize = buttonSize,
-       resolvedTapTargetSize = tapTargetSize,
-       resolvedCornerRadius = cornerRadius,
        resolvedBorderWidth = borderWidth;
 
   const AxiIconButton.destructive({
@@ -227,10 +207,6 @@ class AxiIconButton extends StatefulWidget {
     this.focusNode,
     this.selected,
   }) : variant = AxiIconButtonVariant.destructive,
-       resolvedIconSize = iconSize,
-       resolvedButtonSize = buttonSize,
-       resolvedTapTargetSize = tapTargetSize,
-       resolvedCornerRadius = cornerRadius,
        resolvedBorderWidth = borderWidth;
 
   final AxiIconButtonVariant variant;
@@ -260,10 +236,6 @@ class AxiIconButton extends StatefulWidget {
   final bool skipTraversal;
   final FocusNode? focusNode;
   final bool? selected;
-  final double? resolvedIconSize;
-  final double? resolvedButtonSize;
-  final double? resolvedTapTargetSize;
-  final double? resolvedCornerRadius;
   final double? resolvedBorderWidth;
 
   @override
@@ -360,13 +332,12 @@ class _AxiIconButtonState extends State<AxiIconButton> {
                 FocusHighlightMode.traditional;
         final pressed = enabled && states.contains(WidgetState.pressed);
         final emphasized = hovered || focused;
-        final resolvedIconSize =
-            widget.resolvedIconSize ?? context.sizing.iconButtonIconSize;
+        final iconSize = widget.iconSize ?? context.sizing.iconButtonIconSize;
         final resolvedButtonSize =
-            widget.resolvedButtonSize ?? context.sizing.iconButtonSize;
-        final resolvedTapTargetSize = math.max(
+            widget.buttonSize ?? context.sizing.iconButtonSize;
+        final tapTargetSize = math.max(
           resolvedButtonSize,
-          widget.resolvedTapTargetSize ?? context.sizing.iconButtonTapTarget,
+          widget.tapTargetSize ?? context.sizing.iconButtonTapTarget,
         );
         final BorderSide restingBorder;
         if (widget.variant == AxiIconButtonVariant.outline) {
@@ -382,11 +353,9 @@ class _AxiIconButtonState extends State<AxiIconButton> {
         } else {
           restingBorder = BorderSide.none;
         }
-        final iconSize = resolvedIconSize;
         final buttonSize = desktop
             ? math.min(resolvedButtonSize, context.sizing.compactControlSize)
             : resolvedButtonSize;
-        final tapTargetSize = resolvedTapTargetSize;
         final Color resolvedForeground;
         if (pressed) {
           resolvedForeground =
@@ -439,7 +408,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
 
         final paintShape = SquircleBorder(
           borderRadius: BorderRadius.circular(
-            widget.resolvedCornerRadius ??
+            widget.cornerRadius ??
                 (desktop && buttonSize <= context.sizing.buttonHeightSm
                     ? context.radii.buttonSm
                     : context.radii.button),

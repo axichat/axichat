@@ -4412,7 +4412,7 @@ class _ChatState extends State<_ChatSession> {
         chatId,
       );
       if (!mounted || locate<ChatBloc>().state.chat?.chatId != chatId) return;
-      final recipients = _recipients.includedRecipients.toList(growable: false);
+      final recipients = _recipients.includedRecipients;
       if (_pendingAttachments.isNotEmpty ||
           (recipients.isNotEmpty &&
               (recipients.length != 1 ||
@@ -5148,26 +5148,6 @@ class _ChatState extends State<_ChatSession> {
     return !state.fileMetadataById.containsKey(metadataId);
   }
 
-  bool _hasEmailRecipient(List<ComposerRecipient> recipients) =>
-      recipients.hasEmailComposeHint;
-
-  bool _isEmailComposerActive({
-    required ChatState chatState,
-    required Message? quotedMessage,
-    List<ComposerRecipient>? recipients,
-  }) {
-    return _hasEmailRecipient(recipients ?? _recipients);
-  }
-
-  int _emailRecipientCountForSend({
-    required ChatState chatState,
-    required chat_models.Chat chat,
-    required List<ComposerRecipient> recipients,
-    required Message? quotedMessage,
-  }) {
-    return recipients.includedRecipients.emailRecipients.length;
-  }
-
   String _emailComposerWatermarkLabel() {
     return context.l10n.chatComposerEmailWatermark;
   }
@@ -5284,13 +5264,10 @@ class _ChatState extends State<_ChatSession> {
   }
 
   bool _resolveComposerSendOnEnter({
-    required ChatState chatState,
-    required Message? quotedMessage,
-    required List<ComposerRecipient> recipients,
+    required bool hasEmail,
+    required bool hasXmpp,
     required SettingsState settings,
   }) {
-    final hasEmail = recipients.includedRecipients.hasEmailRecipients;
-    final hasXmpp = recipients.includedRecipients.hasXmppRecipients;
     if (hasEmail && hasXmpp) {
       return settings.chatSendOnEnter && settings.emailSendOnEnter;
     }
@@ -5515,14 +5492,13 @@ class _ChatState extends State<_ChatSession> {
         : null;
     final submittedSignature = _currentInlineDraftSignature(chatState);
     final rawComposerText = _inlineComposerController.text;
-    final rawText =
+    final resolvedText =
         _isEmailComposerWatermarkOnly(
           text: rawComposerText,
           chatState: chatState,
         )
         ? _emptyText
         : rawComposerText.trim();
-    final resolvedText = rawText;
     final pendingAttachments = List<PendingAttachment>.from(
       _pendingAttachments,
     );
@@ -5535,20 +5511,12 @@ class _ChatState extends State<_ChatSession> {
     final hasPreparingAttachments = pendingAttachments.any(
       (attachment) => attachment.isPreparing,
     );
-    final queuedAttachments = pendingAttachments
-        .where(
-          (attachment) =>
-              attachment.status == PendingAttachmentStatus.queued &&
-              !attachment.isPreparing,
-        )
-        .toList();
-    final hasQueuedAttachments = queuedAttachments.isNotEmpty;
     final hasSubject = _inlineComposerController.subject.trim().isNotEmpty;
     final hasQuotedDraft = _quotedDraft != null;
     final canSend =
         !hasPreparingAttachments &&
         (resolvedText.isNotEmpty ||
-            hasQueuedAttachments ||
+            pendingAttachments.isNotEmpty ||
             hasSubject ||
             hasQuotedDraft);
     if (!canSend) return;
@@ -5561,13 +5529,7 @@ class _ChatState extends State<_ChatSession> {
     }
     final submittedQuote = _quotedDraft;
     final sendRecipients = _recipients.includedRecipients;
-    if (_emailRecipientCountForSend(
-          chatState: chatState,
-          chat: chat,
-          recipients: sendRecipients,
-          quotedMessage: submittedQuote,
-        ) >
-        composeRecipientLimit) {
+    if (sendRecipients.emailRecipients.length > composeRecipientLimit) {
       _showInlineComposerError(
         context.l10n.fanOutErrorTooManyRecipients(composeRecipientLimit),
       );
@@ -5577,7 +5539,7 @@ class _ChatState extends State<_ChatSession> {
     final shouldSend = await _confirmEmailSendIfNeeded(
       recipients: sendRecipients,
       body: resolvedText,
-      attachmentNames: queuedAttachments
+      attachmentNames: pendingAttachments
           .map((pending) => pending.attachment.fileName)
           .toList(growable: false),
     );
@@ -5685,38 +5647,36 @@ class _ChatState extends State<_ChatSession> {
       );
       return;
     }
-    if (!outcome.completed) {
-      final remainingDraft = outcome.remainingDraft;
-      if (remainingDraft != null) {
-        _inlineComposerDraftId = remainingDraft.id;
-        _inlineComposerDraftCausalToken = remainingDraft.causalToken!;
-      }
-      if (outcome.draftCheckpoint case final checkpoint?) {
-        _lastSavedInlineDraftSignature = checkpoint.recipientsSaved
-            ? submittedSignature
-            : null;
-      }
-      if (remainingDraft != null) {
-        final draftId = remainingDraft.id;
-        final draftSyncId = remainingDraft.draftSyncId;
-        reportSendFailure?.call(
-          draftId,
-          draftSyncId,
-          failureFeedback,
-          revealEditor: () {
-            if (!mounted ||
-                !_inlineComposerController.hasEditableField ||
-                context.read<ChatBloc>().chatId != chatId ||
-                _inlineComposerDraftId != draftId ||
-                _inlineComposerDraftCausalToken?.draftId != draftSyncId) {
-              return false;
-            }
-            _expandEmailComposer();
-            _inlineComposerController.requestTextFocus();
-            return true;
-          },
-        );
-      }
+    final remainingDraft = outcome.remainingDraft;
+    if (remainingDraft != null) {
+      _inlineComposerDraftId = remainingDraft.id;
+      _inlineComposerDraftCausalToken = remainingDraft.causalToken!;
+    }
+    if (outcome.draftCheckpoint case final checkpoint?) {
+      _lastSavedInlineDraftSignature = checkpoint.recipientsSaved
+          ? submittedSignature
+          : null;
+    }
+    if (remainingDraft != null) {
+      final draftId = remainingDraft.id;
+      final draftSyncId = remainingDraft.draftSyncId;
+      reportSendFailure?.call(
+        draftId,
+        draftSyncId,
+        failureFeedback,
+        revealEditor: () {
+          if (!mounted ||
+              !_inlineComposerController.hasEditableField ||
+              context.read<ChatBloc>().chatId != chatId ||
+              _inlineComposerDraftId != draftId ||
+              _inlineComposerDraftCausalToken?.draftId != draftSyncId) {
+            return false;
+          }
+          _expandEmailComposer();
+          _inlineComposerController.requestTextFocus();
+          return true;
+        },
+      );
     }
   }
 
@@ -5725,12 +5685,11 @@ class _ChatState extends State<_ChatSession> {
     required String body,
     required List<String> attachmentNames,
   }) async {
-    if (!_hasEmailRecipient(recipients) ||
+    if (!recipients.hasEmailComposeHint ||
         !context.read<SettingsCubit>().state.emailSendConfirmationEnabled) {
       return true;
     }
-    final draftRecipients =
-        recipients.includedRecipients.visibleRecipientAddresses;
+    final draftRecipients = recipients.visibleRecipientAddresses;
     final decision = await confirmEmailSend(
       context,
       requestFocus:
@@ -6075,14 +6034,15 @@ class _ChatState extends State<_ChatSession> {
 
   List<Object?> _currentInlineDraftSignature(ChatState chatState) {
     final chat = chatState.chat;
+    final includedRecipients = _recipients.includedRecipients;
     final resolvedRecipients = chat == null
         ? const <String>[]
-        : _recipients.includedRecipients.recipientKeys;
-    final visibleRecipients = _recipients.includedRecipients
+        : includedRecipients.recipientKeys;
+    final visibleRecipients = includedRecipients
         .map((recipient) => recipient.target.key)
         .toList(growable: false);
     final recipientTransportSignatures =
-        _recipients.includedRecipients.recipientTransportSignatures;
+        includedRecipients.recipientTransportSignatures;
     String? quotedDraftIdentity;
     if (chat?.type == ChatType.groupChat) {
       quotedDraftIdentity = _quotedDraft?.trimmedMucStanzaId;
@@ -6152,28 +6112,15 @@ class _ChatState extends State<_ChatSession> {
     required SettingsState settings,
   }) {
     final activeRecipients = _recipients.includedRecipients;
-    final emailRecipientsUnavailable =
-        !settings.endpointConfig.smtpEnabled &&
-        _isEmailComposerActive(
-          chatState: chatState,
-          quotedMessage: _quotedDraft,
-          recipients: activeRecipients,
-        );
-    if (emailRecipientsUnavailable) {
+    if (!settings.endpointConfig.smtpEnabled &&
+        activeRecipients.hasEmailComposeHint) {
       return context.l10n.chatComposerEmailRecipientUnavailable;
     }
     if (activeRecipients.isEmpty) {
       return context.l10n.draftNoRecipients;
     }
-    final chat = chatState.chat;
-    if (chat != null &&
-        _emailRecipientCountForSend(
-              chatState: chatState,
-              chat: chat,
-              recipients: activeRecipients,
-              quotedMessage: _quotedDraft,
-            ) >
-            composeRecipientLimit) {
+    if (chatState.chat != null &&
+        activeRecipients.emailRecipients.length > composeRecipientLimit) {
       return context.l10n.fanOutErrorTooManyRecipients(composeRecipientLimit);
     }
     final body = _normalizedInlineDraftBody(
@@ -7284,11 +7231,6 @@ class _ChatState extends State<_ChatSession> {
         webViewAutoScrollRequestId,
       );
     }
-  }
-
-  Future<void> _startMultiSelect(Message message) {
-    _clearMultiSelection();
-    return Future<void>.value();
   }
 
   void _toggleMultiSelectMessage(Message message) {
@@ -9162,26 +9104,22 @@ class _ChatState extends State<_ChatSession> {
                 final roomJoinFailed = roomJoinFailureState != null;
                 final shareContexts = state.shareContexts;
                 final recipients = _recipients;
-                final isEmailComposer = _isEmailComposerActive(
-                  chatState: state,
-                  quotedMessage: _quotedDraft,
-                  recipients: recipients,
-                );
+                final isEmailComposer = recipients.hasEmailComposeHint;
                 final pendingAttachments = _pendingAttachments;
                 final settingsState = context.watch<SettingsCubit>().state;
+                final includedRecipients = recipients.includedRecipients;
+                final hasEmail = includedRecipients.hasEmailRecipients;
+                final hasXmpp = includedRecipients.hasXmppRecipients;
                 final composerSendOnEnter = _resolveComposerSendOnEnter(
-                  chatState: state,
-                  quotedMessage: _quotedDraft,
-                  recipients: recipients,
+                  hasEmail: hasEmail,
+                  hasXmpp: hasXmpp,
                   settings: settingsState,
                 );
-                final attachmentRecipients = recipients.includedRecipients;
                 final attachmentsEnabled =
                     !_inlineComposerEditingLocked &&
                     (isWelcomeChat ||
-                        attachmentRecipients.hasXmppRecipients ||
-                        (state.emailServiceAvailable &&
-                            attachmentRecipients.hasEmailRecipients));
+                        hasXmpp ||
+                        (state.emailServiceAvailable && hasEmail));
                 final latestStatuses = _latestRecipientStatuses(state);
                 final fanOutReports = state.fanOutReports;
                 final warningEntry = fanOutReports.entries.isEmpty

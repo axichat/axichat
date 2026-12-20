@@ -81,7 +81,8 @@ class _EmailLinkParagraph extends StatefulWidget {
 }
 
 class _EmailLinkParagraphState extends State<_EmailLinkParagraph> {
-  final List<_EmailLinkEntry> _links = [];
+  List<_EmailLinkEntry> _links = const [];
+  late Listenable _scrollPositions;
   late InlineSpan _text;
   Key? _focusedAnchor;
 
@@ -92,9 +93,20 @@ class _EmailLinkParagraphState extends State<_EmailLinkParagraph> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scrollPositions = Listenable.merge([
+      Scrollable.maybeOf(context, axis: .horizontal)?.position,
+      Scrollable.maybeOf(context, axis: .vertical)?.position,
+    ]);
+  }
+
+  @override
   void didUpdateWidget(_EmailLinkParagraph oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _prepareText();
+    if (!identical(widget.text.textSpan, oldWidget.text.textSpan)) {
+      _prepareText();
+    }
   }
 
   void _prepareText() {
@@ -102,7 +114,7 @@ class _EmailLinkParagraphState extends State<_EmailLinkParagraph> {
       for (final link in _links)
         (link.anchor.key, link.anchor.uri): link.recognizer,
     };
-    _links.clear();
+    final links = <_EmailLinkEntry>[];
     var offset = 0;
     InlineSpan visit(InlineSpan span, [_EmailLinkEntry? link]) {
       if (span is! TextSpan) {
@@ -114,13 +126,13 @@ class _EmailLinkParagraphState extends State<_EmailLinkParagraph> {
         link = _EmailLinkEntry(
           anchor: span.anchor,
           range: TextRange(start: offset, end: offset + label.length),
-          identifier: 'email-link-${_links.length}',
+          identifier: 'email-link-${links.length}',
           recognizer:
               (previousRecognizers.remove((span.anchor.key, span.anchor.uri)) ??
                     TapGestureRecognizer())
                 ..onTap = span.anchor.onTap,
         );
-        _links.add(link);
+        links.add(link);
       }
       offset += span.text?.length ?? 0;
       return TextSpan(
@@ -141,6 +153,7 @@ class _EmailLinkParagraphState extends State<_EmailLinkParagraph> {
     }
 
     _text = visit(widget.text.textSpan!);
+    _links = links;
     for (final recognizer in previousRecognizers.values) {
       recognizer.dispose();
     }
@@ -213,10 +226,7 @@ class _EmailLinkParagraphState extends State<_EmailLinkParagraph> {
 
     return _EmailLinkLayout(
       links: _links,
-      scrollPositions: Listenable.merge([
-        Scrollable.maybeOf(context, axis: .horizontal)?.position,
-        Scrollable.maybeOf(context, axis: .vertical)?.position,
-      ]),
+      scrollPositions: _scrollPositions,
       children: [
         _EmailLinkRichText(
           text: TextSpan(style: style, children: [decorate(_text, style)]),
@@ -427,10 +437,12 @@ class _EmailLinkLayout extends MultiChildRenderObjectWidget {
     BuildContext context,
     _EmailLinkRenderLayout renderObject,
   ) {
-    renderObject
-      ..links = links
-      ..scrollPositions = scrollPositions
-      ..markNeedsLayout();
+    renderObject.scrollPositions = scrollPositions;
+    if (!identical(renderObject.links, links)) {
+      renderObject
+        ..links = links
+        ..markNeedsLayout();
+    }
   }
 }
 

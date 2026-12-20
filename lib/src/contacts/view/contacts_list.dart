@@ -750,6 +750,18 @@ class _ContactListTileState extends State<_ContactListTile> {
       entries: blocklistItems,
       principalJid: context.watch<BlocklistCubit>().principalJid,
     ).isNotEmpty;
+    final hasValidAddress = normalizedAddressValue(address) != null;
+    final systemCollection = contact.folderCollectionId == null
+        ? null
+        : SystemMessageCollection.fromId(contact.folderCollectionId!);
+    final indicators = <Widget>[
+      if (contactBlocked) const _ContactBlockedIndicator(),
+      if (contact.favorited &&
+          systemCollection != SystemMessageCollection.important)
+        const _ContactFavoriteIndicator(),
+      if (systemCollection != null)
+        _ContactFolderRuleIndicator(collection: systemCollection),
+    ];
     final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     return ListItemPadding(
       padding: .symmetric(
@@ -772,7 +784,7 @@ class _ContactListTileState extends State<_ContactListTile> {
                     showContactDetailsSheet(context: context, contact: contact),
               ),
         menuItems: [
-          if (normalizedAddressValue(contact.address) != null)
+          if (hasValidAddress)
             AxiMenuItem(
               action: AxiMenuAction(
                 key: (address, 'open-chat'),
@@ -786,8 +798,7 @@ class _ContactListTileState extends State<_ContactListTile> {
                       ),
               ),
             ),
-          if (contact.linkedAccountJid == null &&
-              normalizedAddressValue(contact.address) != null)
+          if (contact.linkedAccountJid == null && hasValidAddress)
             AxiMenuItem(
               action: AxiMenuAction(
                 key: (address, 'compose'),
@@ -846,7 +857,7 @@ class _ContactListTileState extends State<_ContactListTile> {
           status: null,
         ),
         titleWidget: _ContactListTileContent(contact: contact),
-        actions: _contactTileIndicators(contact, blocked: contactBlocked),
+        actions: indicators.isEmpty ? null : indicators,
       ),
     );
   }
@@ -1729,16 +1740,7 @@ class _ContactDetailsInfoCard extends StatelessWidget {
 
   final ContactDirectoryEntry contact;
   final bool disabled;
-  final List<
-    ({
-      IconData icon,
-      String label,
-      String value,
-      ContactDetailFieldKind? kind,
-      ContactDetailFieldEntry? field,
-    })
-  >
-  rows;
+  final List<_ContactDetail> rows;
 
   @override
   Widget build(BuildContext context) {
@@ -1752,11 +1754,7 @@ class _ContactDetailsInfoCard extends StatelessWidget {
             if (index > 0) SizedBox(height: context.spacing.m),
             _ContactDetailRow(
               contact: contact,
-              icon: rows[index].icon,
-              label: rows[index].label,
-              value: rows[index].value,
-              kind: rows[index].kind,
-              field: rows[index].field,
+              detail: rows[index],
               disabled: disabled,
             ),
           ],
@@ -1989,27 +1987,36 @@ class _ContactEmailEncryptionKeyDetails extends StatelessWidget {
   }
 }
 
-class _ContactDetailRow extends StatelessWidget {
-  const _ContactDetailRow({
-    required this.contact,
+final class _ContactDetail {
+  const _ContactDetail({
     required this.icon,
     required this.label,
     required this.value,
-    required this.disabled,
     this.kind,
     this.field,
   });
 
-  final ContactDirectoryEntry contact;
   final IconData icon;
   final String label;
   final String value;
-  final bool disabled;
   final ContactDetailFieldKind? kind;
   final ContactDetailFieldEntry? field;
+}
+
+class _ContactDetailRow extends StatelessWidget {
+  const _ContactDetailRow({
+    required this.contact,
+    required this.detail,
+    required this.disabled,
+  });
+
+  final ContactDirectoryEntry contact;
+  final _ContactDetail detail;
+  final bool disabled;
 
   Future<void> _editField(BuildContext context) async {
-    final currentKind = field?.kind ?? kind;
+    final field = detail.field;
+    final currentKind = field?.kind ?? detail.kind;
     if (currentKind == null) {
       return;
     }
@@ -2030,7 +2037,7 @@ class _ContactDetailRow extends StatelessWidget {
   }
 
   Future<void> _removeField(BuildContext context) async {
-    final currentField = field;
+    final currentField = detail.field;
     if (currentField == null) {
       return;
     }
@@ -2042,15 +2049,16 @@ class _ContactDetailRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final currentField = field;
-    final editable = currentField != null || kind != null;
+    final currentField = detail.field;
+    final label = detail.label;
+    final editable = currentField != null || detail.kind != null;
     return Row(
       crossAxisAlignment: .start,
       children: [
         Padding(
           padding: .only(top: context.spacing.xxs),
           child: Icon(
-            icon,
+            detail.icon,
             size: context.sizing.menuItemIconSize,
             color: context.colorScheme.mutedForeground,
           ),
@@ -2068,7 +2076,7 @@ class _ContactDetailRow extends StatelessWidget {
               ),
               SizedBox(height: context.spacing.xxs),
               Text(
-                value,
+                detail.value,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: context.textTheme.small,
@@ -2748,24 +2756,6 @@ List<String> _contactSecondaryValues(
   ];
 }
 
-List<Widget>? _contactTileIndicators(
-  ContactDirectoryEntry contact, {
-  required bool blocked,
-}) {
-  final systemCollection = contact.folderCollectionId == null
-      ? null
-      : SystemMessageCollection.fromId(contact.folderCollectionId!);
-  final indicators = <Widget>[
-    if (blocked) const _ContactBlockedIndicator(),
-    if (contact.favorited &&
-        systemCollection != SystemMessageCollection.important)
-      const _ContactFavoriteIndicator(),
-    if (systemCollection != null)
-      _ContactFolderRuleIndicator(collection: systemCollection),
-  ];
-  return indicators.isEmpty ? null : indicators;
-}
-
 List<BlocklistEntry> _contactBlockEntries({
   required ContactDirectoryEntry contact,
   required Iterable<BlocklistEntry> entries,
@@ -2814,16 +2804,7 @@ List<({IconData icon, String label})> _contactSourceItems(
   ];
 }
 
-List<
-  ({
-    IconData icon,
-    String label,
-    String value,
-    ContactDetailFieldKind? kind,
-    ContactDetailFieldEntry? field,
-  })
->
-_contactDetailRows(
+List<_ContactDetail> _contactDetailRows(
   AppLocalizations l10n,
   ContactDirectoryEntry contact, {
   required bool emailEnabled,
@@ -2833,73 +2814,51 @@ _contactDetailRows(
       ? null
       : SystemMessageCollection.fromId(folderCollectionId)?.label(l10n) ??
             folderCollectionId;
-  return <
-    ({
-      IconData icon,
-      String label,
-      String value,
-      ContactDetailFieldKind? kind,
-      ContactDetailFieldEntry? field,
-    })
-  >[
+  final rows = <_ContactDetail>[
     if (folderCollectionLabel != null)
-      (
+      _ContactDetail(
         icon: LucideIcons.folder,
         label: l10n.contactsFolderRoutingDetailLabel,
         value: folderCollectionLabel,
-        kind: null,
-        field: null,
       ),
     if (contact.hasEmailContact && !emailEnabled)
-      (
+      _ContactDetail(
         icon: LucideIcons.mailWarning,
         label: l10n.contactsEmailLabel,
         value: l10n.contactsEmailUnavailableLabel,
-        kind: null,
-        field: null,
-      ),
-    for (final field in contact.detailFields)
-      if (_contactDetailFieldSupported(field.kind))
-        (
-          icon: _contactDetailFieldIcon(field.kind),
-          label: field.label?.trim().isNotEmpty == true
-              ? field.label!
-              : _contactDetailFieldLabel(l10n, field.kind),
-          value: field.value,
-          kind: field.kind,
-          field: field,
-        ),
-    if (!_hasContactDetailField(contact, ContactDetailFieldKind.phone))
-      (
-        icon: _contactDetailFieldIcon(ContactDetailFieldKind.phone),
-        label: _contactDetailFieldLabel(l10n, ContactDetailFieldKind.phone),
-        value: l10n.commonAdd,
-        kind: ContactDetailFieldKind.phone,
-        field: null,
-      ),
-    if (!_hasContactDetailField(contact, ContactDetailFieldKind.address))
-      (
-        icon: _contactDetailFieldIcon(ContactDetailFieldKind.address),
-        label: _contactDetailFieldLabel(l10n, ContactDetailFieldKind.address),
-        value: l10n.commonAdd,
-        kind: ContactDetailFieldKind.address,
-        field: null,
       ),
   ];
-}
-
-bool _hasContactDetailField(
-  ContactDirectoryEntry contact,
-  ContactDetailFieldKind kind,
-) {
-  return contact.detailFields.any(
-    (field) => field.kind == kind && field.value.trim().isNotEmpty,
-  );
-}
-
-bool _contactDetailFieldSupported(ContactDetailFieldKind kind) {
-  return kind == ContactDetailFieldKind.phone ||
-      kind == ContactDetailFieldKind.address;
+  const supportedKinds = [
+    ContactDetailFieldKind.phone,
+    ContactDetailFieldKind.address,
+  ];
+  final missingKinds = {...supportedKinds};
+  for (final field in contact.detailFields) {
+    if (!supportedKinds.contains(field.kind)) continue;
+    if (field.value.trim().isNotEmpty) missingKinds.remove(field.kind);
+    rows.add(
+      _ContactDetail(
+        icon: _contactDetailFieldIcon(field.kind),
+        label: field.label?.trim().isNotEmpty == true
+            ? field.label!
+            : _contactDetailFieldLabel(l10n, field.kind),
+        value: field.value,
+        kind: field.kind,
+        field: field,
+      ),
+    );
+  }
+  for (final kind in missingKinds) {
+    rows.add(
+      _ContactDetail(
+        icon: _contactDetailFieldIcon(kind),
+        label: _contactDetailFieldLabel(l10n, kind),
+        value: l10n.commonAdd,
+        kind: kind,
+      ),
+    );
+  }
+  return rows;
 }
 
 IconData _contactDetailFieldIcon(ContactDetailFieldKind kind) {

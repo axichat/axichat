@@ -697,8 +697,6 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                         galleryTapMode: widget.galleryTapMode,
                         metadata: galleryFileExists == null ? null : metadata,
                         details: widget.messageDetails,
-                        detailOpticalOffsetFactors:
-                            widget.detailOpticalOffsetFactors,
                       );
                     }
                     if (!widget.galleryPreviewMissing &&
@@ -1176,8 +1174,6 @@ class _ImageAttachmentState extends State<_ImageAttachment>
             metadata: metadata,
             typeReport: widget.typeReport,
             messageDetails: widget.messageDetails,
-            detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
-            wrapDetails: widget.galleryTapMode,
           );
         }
 
@@ -1280,13 +1276,9 @@ class _ImageAttachmentState extends State<_ImageAttachment>
               metadata: metadata,
               hasLocalFile: hasLocalFile,
               details: widget.messageDetails,
-              detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
               media: image,
               galleryActions: galleryActions,
               galleryError: _galleryActionError,
-              stackFit: widget.galleryTapMode
-                  ? StackFit.expand
-                  : StackFit.loose,
               trailing: widget.galleryTapMode
                   ? null
                   : AxiIconButton.ghost(
@@ -1530,14 +1522,12 @@ class _AttachmentPendingPreviewFrame extends StatelessWidget {
     this.galleryTapMode = false,
     this.metadata,
     this.details = const [],
-    this.detailOpticalOffsetFactors = const {},
   });
 
   final Color color;
   final bool galleryTapMode;
   final FileMetadataData? metadata;
   final List<InlineSpan> details;
-  final Map<int, double> detailOpticalOffsetFactors;
 
   @override
   Widget build(BuildContext context) {
@@ -1549,7 +1539,6 @@ class _AttachmentPendingPreviewFrame extends StatelessWidget {
           metadata: metadata,
           hasLocalFile: null,
           details: details,
-          detailOpticalOffsetFactors: detailOpticalOffsetFactors,
           media: Center(
             child: Semantics(
               label: context.l10n.chatAttachmentLoading,
@@ -2207,8 +2196,6 @@ class _VideoAttachmentState extends State<_VideoAttachment>
                       galleryActions: galleryActions,
                       galleryError: _galleryActionError,
                       details: widget.messageDetails,
-                      detailOpticalOffsetFactors:
-                          widget.detailOpticalOffsetFactors,
                       media: AspectRatio(
                         aspectRatio: aspectRatio,
                         child: Stack(
@@ -2614,10 +2601,8 @@ Future<void> _openImagePreview(
   BuildContext context, {
   required File file,
   required FileMetadataData metadata,
-  required bool wrapDetails,
   FileTypeReport? typeReport,
   List<InlineSpan> messageDetails = const <InlineSpan>[],
-  Map<int, double> detailOpticalOffsetFactors = const <int, double>{},
 }) async {
   await showFadeScaleDialog<void>(
     context: context,
@@ -2631,8 +2616,6 @@ Future<void> _openImagePreview(
         metadata: metadata,
         typeReport: typeReport,
         messageDetails: messageDetails,
-        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-        wrapDetails: wrapDetails,
       );
     },
   );
@@ -2677,8 +2660,6 @@ class _ImageAttachmentPreviewDialog extends StatelessWidget {
     required this.file,
     required this.metadata,
     required this.messageDetails,
-    required this.detailOpticalOffsetFactors,
-    required this.wrapDetails,
     this.typeReport,
   });
 
@@ -2687,8 +2668,6 @@ class _ImageAttachmentPreviewDialog extends StatelessWidget {
   final FileMetadataData metadata;
   final FileTypeReport? typeReport;
   final List<InlineSpan> messageDetails;
-  final Map<int, double> detailOpticalOffsetFactors;
-  final bool wrapDetails;
 
   @override
   Widget build(BuildContext context) {
@@ -2780,8 +2759,6 @@ class _ImageAttachmentPreviewDialog extends StatelessWidget {
                   messageDetails,
                   ghostColors.foreground,
                 ),
-                detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-                wrapDetails: wrapDetails,
                 foregroundColor: ghostColors.foreground,
                 supportingColor: ghostColors.foreground,
               ),
@@ -3267,8 +3244,6 @@ class _FileAttachmentState extends State<_FileAttachment>
                   metadata: metadata,
                   hasLocalFile: hasLocalFile,
                   details: widget.messageDetails,
-                  detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
-                  wrapDetails: true,
                 ),
                 if (_error case final error?)
                   Semantics(liveRegion: true, child: AxiErrorText(error)),
@@ -3724,8 +3699,6 @@ class _GalleryDownloadCard extends StatelessWidget {
               metadata: metadata,
               hasLocalFile: false,
               details: details,
-              detailOpticalOffsetFactors: const {},
-              wrapDetails: true,
             ),
             if (galleryError case final message?)
               Semantics(liveRegion: true, child: AxiErrorText(message)),
@@ -4267,9 +4240,7 @@ class _CaptionedAttachmentMedia extends StatelessWidget {
     required this.metadata,
     required this.hasLocalFile,
     required this.details,
-    required this.detailOpticalOffsetFactors,
     required this.media,
-    this.stackFit = StackFit.loose,
     this.trailing,
     this.galleryActions,
     this.galleryError,
@@ -4278,9 +4249,7 @@ class _CaptionedAttachmentMedia extends StatelessWidget {
   final FileMetadataData metadata;
   final bool? hasLocalFile;
   final List<InlineSpan> details;
-  final Map<int, double> detailOpticalOffsetFactors;
   final Widget media;
-  final StackFit stackFit;
   final Widget? trailing;
   final Widget? galleryActions;
   final String? galleryError;
@@ -4306,8 +4275,6 @@ class _CaptionedAttachmentMedia extends StatelessWidget {
               metadata: metadata,
               hasLocalFile: hasLocalFile,
               details: details,
-              detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-              wrapDetails: true,
             ),
             if (galleryError case final error?)
               Semantics(liveRegion: true, child: AxiErrorText(error)),
@@ -4330,7 +4297,6 @@ class _CaptionedAttachmentMedia extends StatelessWidget {
         sourceColor: colors.foreground,
         fallbackStyle: context.textTheme.attachmentMetadata,
       ),
-      detailOpticalOffsetFactors: detailOpticalOffsetFactors,
       foregroundColor: context.chatTheme.mediaForeground,
       supportingColor: context.chatTheme.mediaForeground,
       titleStyle: context.textTheme.attachmentTitle,
@@ -4462,23 +4428,19 @@ class _AttachmentMetadataSummary extends StatelessWidget {
     required this.metadata,
     required this.hasLocalFile,
     required this.details,
-    required this.detailOpticalOffsetFactors,
     this.foregroundColor,
     this.supportingColor,
     this.titleStyle,
     this.metadataStyle,
-    this.wrapDetails = false,
   });
 
   final FileMetadataData metadata;
   final bool? hasLocalFile;
   final List<InlineSpan> details;
-  final Map<int, double> detailOpticalOffsetFactors;
   final Color? foregroundColor;
   final Color? supportingColor;
   final TextStyle? titleStyle;
   final TextStyle? metadataStyle;
-  final bool wrapDetails;
 
   @override
   Widget build(BuildContext context) {

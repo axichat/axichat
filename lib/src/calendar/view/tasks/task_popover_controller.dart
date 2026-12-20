@@ -37,14 +37,7 @@ TaskPopoverLayout calculateTaskPopoverLayout({
   final leftSpace = bounds.left - usableLeft;
   final rightSpace = usableRight - bounds.right;
 
-  final bool placeOnRight;
-  if (rightSpace >= dropdownWidth && leftSpace < dropdownWidth) {
-    placeOnRight = true;
-  } else if (leftSpace >= dropdownWidth && rightSpace < dropdownWidth) {
-    placeOnRight = false;
-  } else {
-    placeOnRight = rightSpace >= leftSpace;
-  }
+  final placeOnRight = rightSpace >= leftSpace;
 
   final height = math.min(dropdownMaxHeight, usableHeight);
   final top = clampDouble(

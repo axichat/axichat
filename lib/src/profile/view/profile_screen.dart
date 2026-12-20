@@ -332,7 +332,6 @@ class _ProfileBodyState extends State<_ProfileBody>
                   connectivityState: connectivityState,
                   demoOffline: demoOffline,
                   isWideLayout: sidebarWidth != null,
-                  locate: widget.locate,
                   onNavigate: _setRoute,
                 );
 
@@ -786,14 +785,12 @@ class _ProfileCardSection extends StatelessWidget {
     required this.connectivityState,
     required this.demoOffline,
     required this.isWideLayout,
-    required this.locate,
     required this.onNavigate,
   });
 
   final ConnectivityState connectivityState;
   final bool demoOffline;
   final bool isWideLayout;
-  final T Function<T>() locate;
   final ValueChanged<ProfilePage> onNavigate;
 
   @override

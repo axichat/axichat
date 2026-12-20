@@ -133,14 +133,18 @@ class FoldersState extends Equatable {
   final bool ruleSaving;
   final bool ruleFailed;
 
-  String collectionTitle(String id, AppLocalizations l10n) {
-    for (final collection in activeCollections) {
-      if (collection.id == id) {
+  Map<String, String> activeCollectionTitles(AppLocalizations l10n) {
+    final titles = <String, String>{};
+    final entries = collections;
+    if (entries == null) return titles;
+    for (final collection in entries) {
+      if (!collection.active) continue;
+      titles.putIfAbsent(collection.id, () {
         final system = collection.systemCollection;
         return system == null ? collection.displayTitle : system.label(l10n);
-      }
+      });
     }
-    return l10n.emailRecipientFolderUnavailable;
+    return titles;
   }
 
   List<MessageCollectionEntry> get customCollections {

@@ -37,7 +37,7 @@ bool hasInvitationStatusData({
   if (effectiveMethod != null || sequence != null) {
     return true;
   }
-  return _parseRequestStatus(rawProperties).isNotEmpty;
+  return rawProperties.any(_isRequestStatus);
 }
 
 class CalendarInvitationStatusField extends StatelessWidget {
@@ -193,13 +193,15 @@ class CalendarRequestStatusEntry {
   final String? extra;
 }
 
+bool _isRequestStatus(CalendarRawProperty property) =>
+    property.name.trim().toUpperCase() == _invitationRequestStatusProperty;
+
 List<CalendarRequestStatusEntry> _parseRequestStatus(
   List<CalendarRawProperty> rawProperties,
 ) {
   final entries = <CalendarRequestStatusEntry>[];
   for (final CalendarRawProperty property in rawProperties) {
-    final name = property.name.trim().toUpperCase();
-    if (name != _invitationRequestStatusProperty) {
+    if (!_isRequestStatus(property)) {
       continue;
     }
     final parts = property.value
@@ -211,7 +213,7 @@ List<CalendarRequestStatusEntry> _parseRequestStatus(
         ? parts[1]
         : null;
     final extra = parts.length > 2
-        ? parts.sublist(2).join(_invitationRequestStatusSeparator).trim()
+        ? parts.skip(2).join(_invitationRequestStatusSeparator).trim()
         : null;
     entries.add(
       CalendarRequestStatusEntry(

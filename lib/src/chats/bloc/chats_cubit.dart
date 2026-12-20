@@ -69,9 +69,6 @@ ChatRouteIndex resolveStoredChatRoute({
   if (route.isDetails && !hasFocusedMessage) {
     return ChatRouteIndex.main;
   }
-  if (route.isCalendar && !hasChat) {
-    return ChatRouteIndex.calendar;
-  }
   if ((route.isImportant || route.isGallery) && !hasChat) {
     return ChatRouteIndex.main;
   }
@@ -98,20 +95,6 @@ class _ChatSearch {
         (message != null &&
             (_matches[message] ??= message.contains(query, strings)));
   }
-}
-
-class _ChatViewResults {
-  const _ChatViewResults({
-    required this.visibleItems,
-    required this.pendingSearchPreviews,
-    required this.archivedItems,
-    required this.selectedChats,
-  });
-
-  final List<Chat> visibleItems;
-  final bool pendingSearchPreviews;
-  final List<Chat> archivedItems;
-  final List<Chat> selectedChats;
 }
 
 enum ChatsCreateRoomFailure {
@@ -179,7 +162,7 @@ class ChatsCubit extends Cubit<ChatsState> {
        _chatsService = xmppService,
        _xmppService = xmppService,
        _emailService = emailService,
-       super(_seedInitialState(xmppService, xmppService.cachedChatList)) {
+       super(_seedInitialState(xmppService.cachedChatList)) {
     _providerSpamMoveSubscription = emailService?.providerSpamMoveStream.listen(
       (update) => emit(state.copyWith(providerSpamMoveUpdate: update)),
     );
@@ -208,33 +191,15 @@ class ChatsCubit extends Cubit<ChatsState> {
         .listen(_updateContactFolderRules);
   }
 
-  static ChatsState _seedInitialState(
-    XmppService xmppService,
-    List<Chat>? cached,
-  ) {
-    final items = cached ?? const <Chat>[];
-    final derived = _deriveChatViews(
-      items: items,
-      contactFolderRules: const <String, String>{},
-      search: null,
-      unreadOnly: false,
-      searchFilter: SearchFilterId.all,
-      searchSortOrder: .newestFirst,
-      selectedJids: const <String>{},
-    );
-    return ChatsState(
-      navigation: const ChatNavigationSession(),
+  static ChatsState _seedInitialState(List<Chat>? cached) => _deriveChatViews(
+    ChatsState(
       openCalendar: false,
-      items: items,
+      items: cached ?? const <Chat>[],
       creationStatus: RequestStatus.none,
       searchFilter: SearchFilterId.all,
-      contactFolderRules: const <String, String>{},
-      visibleItems: derived.visibleItems,
-      pendingSearchPreviews: derived.pendingSearchPreviews,
-      archivedItems: derived.archivedItems,
-      selectedChats: derived.selectedChats,
-    );
-  }
+    ),
+    search: null,
+  );
 
   final ChatsService _chatsService;
   final XmppService _xmppService;
@@ -580,24 +545,13 @@ class ChatsCubit extends Cubit<ChatsState> {
     if (accountJid != null && !state.accountJids.contains(accountJid)) {
       throw ArgumentError.value(accountJid, 'accountJid');
     }
-    final derived = _deriveChatViews(
-      items: state.items ?? const <Chat>[],
-      contactFolderRules: state.contactFolderRules,
-      search: _search,
-      searchFilter: state.searchFilter,
-      searchSortOrder: state.searchSortOrder,
-      selectedJids: const <String>{},
-      unreadOnly: state.unreadOnly,
-      accountFilterJid: accountJid,
-    );
     emit(
-      state.copyWith(
-        accountFilterJid: accountJid,
-        selectedJids: const <String>{},
-        selectedChats: derived.selectedChats,
-        visibleItems: derived.visibleItems,
-        pendingSearchPreviews: derived.pendingSearchPreviews,
-        archivedItems: derived.archivedItems,
+      _deriveChatViews(
+        state.copyWith(
+          accountFilterJid: accountJid,
+          selectedJids: const <String>{},
+        ),
+        search: _search,
       ),
     );
     updateRequestSearchSnapshot(
@@ -634,26 +588,15 @@ class ChatsCubit extends Cubit<ChatsState> {
         state.searchQuery != normalizedQuery) {
       _search = _ChatSearch(nextStrings, normalizedQuery.toLowerCase());
     }
-    final derived = _deriveChatViews(
-      accountFilterJid: state.accountFilterJid,
-      items: state.items ?? const <Chat>[],
-      contactFolderRules: state.contactFolderRules,
-      search: _search,
-      unreadOnly: state.unreadOnly,
-      searchFilter: filterId,
-      searchSortOrder: sortOrder,
-      selectedJids: state.selectedJids,
-    );
     emit(
-      state.copyWith(
-        searchActive: active,
-        searchQuery: normalizedQuery,
-        searchFilter: filterId,
-        searchSortOrder: sortOrder,
-        visibleItems: derived.visibleItems,
-        pendingSearchPreviews: derived.pendingSearchPreviews,
-        archivedItems: derived.archivedItems,
-        selectedChats: derived.selectedChats,
+      _deriveChatViews(
+        state.copyWith(
+          searchActive: active,
+          searchQuery: normalizedQuery,
+          searchFilter: filterId,
+          searchSortOrder: sortOrder,
+        ),
+        search: _search,
       ),
     );
     unawaited(
@@ -665,24 +608,8 @@ class ChatsCubit extends Cubit<ChatsState> {
 
   void setUnreadOnly(bool unreadOnly) {
     if (state.unreadOnly == unreadOnly) return;
-    final derived = _deriveChatViews(
-      accountFilterJid: state.accountFilterJid,
-      items: state.items ?? const <Chat>[],
-      contactFolderRules: state.contactFolderRules,
-      search: _search,
-      unreadOnly: unreadOnly,
-      searchFilter: state.searchFilter,
-      searchSortOrder: state.searchSortOrder,
-      selectedJids: state.selectedJids,
-    );
     emit(
-      state.copyWith(
-        unreadOnly: unreadOnly,
-        visibleItems: derived.visibleItems,
-        pendingSearchPreviews: derived.pendingSearchPreviews,
-        archivedItems: derived.archivedItems,
-        selectedChats: derived.selectedChats,
-      ),
+      _deriveChatViews(state.copyWith(unreadOnly: unreadOnly), search: _search),
     );
   }
 
@@ -943,37 +870,22 @@ class ChatsCubit extends Cubit<ChatsState> {
     if (mapEquals(state.contactFolderRules, rules)) {
       return;
     }
-    final derived = _deriveChatViews(
-      accountFilterJid: state.accountFilterJid,
-      items: state.items ?? const <Chat>[],
-      contactFolderRules: rules,
-      search: _search,
-      unreadOnly: state.unreadOnly,
-      searchFilter: state.searchFilter,
-      searchSortOrder: state.searchSortOrder,
-      selectedJids: state.selectedJids,
-    );
     emit(
-      state.copyWith(
-        contactFolderRules: rules,
-        visibleItems: derived.visibleItems,
-        pendingSearchPreviews: derived.pendingSearchPreviews,
-        archivedItems: derived.archivedItems,
-        selectedChats: derived.selectedChats,
+      _deriveChatViews(
+        state.copyWith(contactFolderRules: rules),
+        search: _search,
       ),
     );
   }
 
-  static _ChatViewResults _deriveChatViews({
-    required List<Chat> items,
-    required Map<String, String> contactFolderRules,
+  static ChatsState _deriveChatViews(
+    ChatsState next, {
     required _ChatSearch? search,
-    required bool unreadOnly,
-    required SearchFilterId? searchFilter,
-    required SearchSortOrder searchSortOrder,
-    required Set<String> selectedJids,
-    String? accountFilterJid,
   }) {
+    final items = next.items ?? const <Chat>[];
+    final contactFolderRules = next.contactFolderRules;
+    final accountFilterJid = next.accountFilterJid;
+    final searchFilter = next.searchFilter;
     bool matchesFilter(Chat chat) {
       if (accountFilterJid != null && chat.accountJid != accountFilterJid) {
         return false;
@@ -1043,14 +955,14 @@ class ChatsCubit extends Cubit<ChatsState> {
                       chat.hasNonSpamMessages),
             )
             .where(matchesFilter)
-            .where((chat) => !unreadOnly || chat.unreadCount > 0)
+            .where((chat) => !next.unreadOnly || chat.unreadCount > 0)
             .where(matchesQuery)
             .toList(growable: false)
           ..sort(
             (a, b) => compareChatsByMessageActivity(
               a,
               b,
-              newestFirst: searchSortOrder.isNewestFirst,
+              newestFirst: next.searchSortOrder.isNewestFirst,
             ),
           );
 
@@ -1061,11 +973,11 @@ class ChatsCubit extends Cubit<ChatsState> {
               accountFilterJid == null || chat.accountJid == accountFilterJid,
         )
         .toList(growable: false);
-    return _ChatViewResults(
+    return next.copyWith(
       visibleItems: visibleItems,
       pendingSearchPreviews: pendingSearchPreviews,
       archivedItems: archivedItems,
-      selectedChats: _selectedChats(items, selectedJids),
+      selectedChats: _selectedChats(items, next.selectedJids),
     );
   }
 
@@ -1079,11 +991,13 @@ class ChatsCubit extends Cubit<ChatsState> {
             .toList(growable: false);
 
   void _updateChats(List<Chat> items) {
-    final retainedSelection = state.selectedJids.isEmpty
+    final selectedJids = state.selectedJids;
+    final retainedSelection = selectedJids.isEmpty
         ? const <String>{}
-        : state.selectedJids.intersection(
-            items.map((chat) => chat.chatId).toSet(),
-          );
+        : selectedJids.intersection({
+            for (final chat in items)
+              if (selectedJids.contains(chat.chatId)) chat.chatId,
+          });
     final navigation = state.navigation;
     final nextChatRoute = navigation.openJid == null
         ? ChatRouteIndex.main
@@ -1092,32 +1006,21 @@ class ChatsCubit extends Cubit<ChatsState> {
         : navigation.route.isCalendar
         ? ChatRouteIndex.main
         : navigation.route;
-    final derived = _deriveChatViews(
-      accountFilterJid: state.accountFilterJid,
-      items: items,
-      contactFolderRules: state.contactFolderRules,
-      search: _search,
-      unreadOnly: state.unreadOnly,
-      searchFilter: state.searchFilter,
-      searchSortOrder: state.searchSortOrder,
-      selectedJids: retainedSelection,
-    );
     emit(
-      state.copyWith(
-        navigation: navigation.setRoute(nextChatRoute),
-        items: items,
-        hasChatDirectory: _searchingAllChats,
-        selectedJids: retainedSelection,
-        visibleItems: derived.visibleItems,
-        pendingSearchPreviews: derived.pendingSearchPreviews,
-        archivedItems: derived.archivedItems,
-        selectedChats: derived.selectedChats,
+      _deriveChatViews(
+        state.copyWith(
+          navigation: navigation.setRoute(nextChatRoute),
+          items: items,
+          hasChatDirectory: _searchingAllChats,
+          selectedJids: retainedSelection,
+        ),
+        search: _search,
       ),
     );
   }
 
-  Chat? _chatFor(String jid, {List<Chat>? items}) {
-    for (final chat in items ?? state.items ?? const <Chat>[]) {
+  Chat? _chatFor(String jid) {
+    for (final chat in state.items ?? const <Chat>[]) {
       if (chat.chatId == jid) return chat;
     }
     return null;

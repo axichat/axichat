@@ -235,10 +235,10 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
             ),
           ),
           SizedBox(height: spacing.s),
-          _ToggleTile(
+          AxiCheckboxFormField(
             enabled: !_working,
-            label: context.l10n.authCustomServerSmtpLabel,
-            value: config.smtpEnabled,
+            inputLabel: Text(context.l10n.authCustomServerSmtpLabel),
+            initialValue: config.smtpEnabled,
             onChanged: (value) => setState(
               () => _draftConfig = config.copyWith(smtpEnabled: value),
             ),
@@ -297,10 +297,9 @@ class _AxiImParagraph extends StatelessWidget {
 }
 
 class SignupRegisterLink extends StatelessWidget {
-  const SignupRegisterLink({super.key, required this.suffix, this.style});
+  const SignupRegisterLink({super.key, required this.suffix});
 
   final String suffix;
-  final TextStyle? style;
 
   @override
   Widget build(BuildContext context) {
@@ -457,6 +456,11 @@ class _EndpointSuffixShineState extends State<_EndpointSuffixShine>
       0.0,
       1.0,
     );
+    final brightness = context.brightness;
+    late final fullColors = _endpointRainbowColors(
+      brightness: brightness,
+      alpha: alpha,
+    );
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, child) {
@@ -471,10 +475,14 @@ class _EndpointSuffixShineState extends State<_EndpointSuffixShine>
             ? null
             : Curves.easeInOutCubic.transform(phase);
         final opacity = phase == null ? 0.0 : _endpointShineOpacity(phase);
-        final colors = _endpointRainbowColors(
-          brightness: context.brightness,
-          alpha: alpha * opacity,
-        );
+        final colors = phase == null
+            ? const <Color>[]
+            : opacity == 1
+            ? fullColors
+            : _endpointRainbowColors(
+                brightness: brightness,
+                alpha: alpha * opacity,
+              );
         return Stack(
           fit: StackFit.passthrough,
           children: [
@@ -579,29 +587,5 @@ class _EndpointSuffixShinePainter extends CustomPainter {
         borderRadius != oldDelegate.borderRadius ||
         borderSide != oldDelegate.borderSide ||
         colors != oldDelegate.colors;
-  }
-}
-
-class _ToggleTile extends StatelessWidget {
-  const _ToggleTile({
-    required this.label,
-    required this.value,
-    required this.onChanged,
-    required this.enabled,
-  });
-
-  final String label;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    return AxiCheckboxFormField(
-      enabled: enabled,
-      initialValue: value,
-      inputLabel: Text(label),
-      onChanged: onChanged,
-    );
   }
 }

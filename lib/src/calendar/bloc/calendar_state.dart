@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'package:axichat/src/demo/demo_mode.dart';
+import 'package:axichat/src/calendar/constants.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
@@ -775,7 +776,7 @@ extension CalendarStateExtensions on CalendarState {
       final start = task.scheduledTime;
       if (start == null) continue;
       final fallbackDuration =
-          task.effectiveDuration ?? const Duration(hours: 1);
+          task.effectiveDuration ?? calendarDefaultTaskDuration;
       final end = task.effectiveEndDate ?? start.add(fallbackDuration);
       final startsBeforeOrNow = !start.isAfter(moment);
       final endsAfterNow = end.isAfter(moment);
@@ -803,7 +804,7 @@ extension CalendarStateExtensions on CalendarState {
       if (start == null) continue;
       final end =
           task.effectiveEndDate ??
-          start.add(task.effectiveDuration ?? const Duration(hours: 1));
+          start.add(task.effectiveDuration ?? calendarDefaultTaskDuration);
       for (final boundary in <DateTime>[start, end]) {
         if (!boundary.isAfter(moment) ||
             (nextBoundary != null && !boundary.isBefore(nextBoundary))) {

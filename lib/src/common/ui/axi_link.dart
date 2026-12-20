@@ -118,15 +118,3 @@ Future<void> _openLink(BuildContext context, LinkSafetyReport report) async {
     );
   }
 }
-
-class AxiLinkDetector extends StatelessWidget {
-  const AxiLinkDetector({super.key, required this.onTap, required this.child});
-
-  final void Function()? onTap;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return AxiButton.link(onPressed: onTap, child: child);
-  }
-}

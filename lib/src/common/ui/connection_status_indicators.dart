@@ -107,70 +107,66 @@ class ConnectionStatusIndicators extends StatelessWidget {
   }
 
   _CapabilityStatusData _chatStatusData(AppLocalizations l10n) {
-    final level = networkUnavailable
-        ? _CapabilityLevel.offline
-        : switch (xmppState) {
-            ConnectionState.connected => _CapabilityLevel.ready,
-            ConnectionState.connecting => _CapabilityLevel.syncing,
-            ConnectionState.error => _CapabilityLevel.error,
-            _ => _CapabilityLevel.offline,
-          };
+    final (level, status) = switch (xmppState) {
+      _ when networkUnavailable => (
+        _CapabilityLevel.offline,
+        l10n.sessionCapabilityStatusOffline,
+      ),
+      ConnectionState.connected => (
+        _CapabilityLevel.ready,
+        l10n.sessionCapabilityStatusConnected,
+      ),
+      ConnectionState.connecting => (
+        _CapabilityLevel.syncing,
+        l10n.sessionCapabilityStatusConnecting,
+      ),
+      ConnectionState.error => (
+        _CapabilityLevel.error,
+        l10n.sessionCapabilityStatusError,
+      ),
+      _ => (_CapabilityLevel.offline, l10n.sessionCapabilityStatusOffline),
+    };
     return _CapabilityStatusData(
       icon: LucideIcons600.messageCircle,
       label: l10n.sessionCapabilityChat,
-      status: _chatStatusLabel(l10n),
+      status: status,
       level: level,
     );
   }
 
   _CapabilityStatusData _emailStatusData(AppLocalizations l10n) {
-    final level = _emailLevel();
+    final (level, status) = switch (emailState.status) {
+      _ when !emailEnabled => (
+        _CapabilityLevel.disabled,
+        l10n.sessionCapabilityStatusOff,
+      ),
+      _ when networkUnavailable => (
+        _CapabilityLevel.offline,
+        l10n.sessionCapabilityStatusOffline,
+      ),
+      EmailSyncStatus.ready => (
+        _CapabilityLevel.ready,
+        l10n.sessionCapabilityStatusConnected,
+      ),
+      EmailSyncStatus.recovering => (
+        _CapabilityLevel.syncing,
+        l10n.sessionCapabilityStatusSyncing,
+      ),
+      EmailSyncStatus.offline => (
+        _CapabilityLevel.offline,
+        l10n.sessionCapabilityStatusOffline,
+      ),
+      EmailSyncStatus.error => (
+        _CapabilityLevel.error,
+        l10n.sessionCapabilityStatusError,
+      ),
+    };
     return _CapabilityStatusData(
       icon: LucideIcons600.mail,
       label: l10n.sessionCapabilityEmail,
-      status: _emailStatusLabel(l10n),
+      status: status,
       level: level,
     );
-  }
-
-  _CapabilityLevel _emailLevel() {
-    if (!emailEnabled) return _CapabilityLevel.disabled;
-    if (networkUnavailable) return _CapabilityLevel.offline;
-    return switch (emailState.status) {
-      EmailSyncStatus.ready => _CapabilityLevel.ready,
-      EmailSyncStatus.recovering => _CapabilityLevel.syncing,
-      EmailSyncStatus.offline => _CapabilityLevel.offline,
-      EmailSyncStatus.error => _CapabilityLevel.error,
-    };
-  }
-
-  String _chatStatusLabel(AppLocalizations l10n) {
-    if (networkUnavailable) return l10n.sessionCapabilityStatusOffline;
-    switch (xmppState) {
-      case ConnectionState.connected:
-        return l10n.sessionCapabilityStatusConnected;
-      case ConnectionState.connecting:
-        return l10n.sessionCapabilityStatusConnecting;
-      case ConnectionState.error:
-        return l10n.sessionCapabilityStatusError;
-      default:
-        return l10n.sessionCapabilityStatusOffline;
-    }
-  }
-
-  String _emailStatusLabel(AppLocalizations l10n) {
-    if (!emailEnabled) return l10n.sessionCapabilityStatusOff;
-    if (networkUnavailable) return l10n.sessionCapabilityStatusOffline;
-    switch (emailState.status) {
-      case EmailSyncStatus.ready:
-        return l10n.sessionCapabilityStatusConnected;
-      case EmailSyncStatus.recovering:
-        return l10n.sessionCapabilityStatusSyncing;
-      case EmailSyncStatus.offline:
-        return l10n.sessionCapabilityStatusOffline;
-      case EmailSyncStatus.error:
-        return l10n.sessionCapabilityStatusError;
-    }
   }
 }
 

@@ -641,19 +641,7 @@ class FoldersCubit extends Cubit<FoldersState> {
         item,
       );
       if (!removed) {
-        emit(
-          state
-              .clearFolderActionLoading(loading)
-              .copyWith(
-                actionState: FoldersActionFailure(
-                  action: FoldersActionType.removeMembership,
-                  reason: FoldersFailureReason.removeFailed,
-                  collectionId: collectionId,
-                  chatId: chatId,
-                  messageReferenceId: messageReferenceId,
-                ),
-              ),
-        );
+        _emitRemovalFailure(loading);
         return false;
       }
       emit(
@@ -670,21 +658,25 @@ class FoldersCubit extends Cubit<FoldersState> {
       );
       return true;
     } on XmppMessageException {
-      emit(
-        state
-            .clearFolderActionLoading(loading)
-            .copyWith(
-              actionState: FoldersActionFailure(
-                action: FoldersActionType.removeMembership,
-                reason: FoldersFailureReason.removeFailed,
-                collectionId: collectionId,
-                chatId: chatId,
-                messageReferenceId: messageReferenceId,
-              ),
-            ),
-      );
+      _emitRemovalFailure(loading);
       return false;
     }
+  }
+
+  void _emitRemovalFailure(FoldersActionLoading loading) {
+    emit(
+      state
+          .clearFolderActionLoading(loading)
+          .copyWith(
+            actionState: FoldersActionFailure(
+              action: FoldersActionType.removeMembership,
+              reason: FoldersFailureReason.removeFailed,
+              collectionId: loading.collectionId,
+              chatId: loading.chatId,
+              messageReferenceId: loading.messageReferenceId,
+            ),
+          ),
+    );
   }
 
   @override

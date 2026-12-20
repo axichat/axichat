@@ -45,13 +45,13 @@ Future<void> showPendingAttachmentPreview({
     typeReport: report,
   );
   if (!context.mounted) return;
-  final dialogData = previewData?.kind.opensDialog == true
-      ? previewData!
-      : AttachmentPreviewData.unsupported(
-          file: file,
-          attachment: pending.attachment,
-          report: report,
-        );
+  final dialogData =
+      previewData ??
+      AttachmentPreviewData.unsupported(
+        file: file,
+        attachment: pending.attachment,
+        report: report,
+      );
 
   await showAttachmentPreviewDialog(
     context: context,

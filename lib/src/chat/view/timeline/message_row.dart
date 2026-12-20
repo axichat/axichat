@@ -22,28 +22,20 @@ class _MessageSenderLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final trimmedSelfLabel = selfLabel.trim();
-    final displayName = sanitizeUnicodeControls(user.getFullName().trim());
-    final address = sanitizeUnicodeControls(user.id.trim());
-    final safeDisplayName = displayName.value.trim();
-    final safeAddress = address.value.trim();
+    final String primaryLabel;
     if (isSelf) {
-      if (trimmedSelfLabel.isEmpty) {
-        return const SizedBox.shrink();
-      }
-      return _SenderLabelBlock(
-        primaryLabel: trimmedSelfLabel,
-        secondaryLabel: secondaryLabel,
-        alignRight: alignRight,
-        leftInset: leftInset,
-      );
+      primaryLabel = selfLabel.trim();
+    } else {
+      final displayName = sanitizeUnicodeControls(
+        user.getFullName().trim(),
+      ).value.trim();
+      primaryLabel = displayName.isNotEmpty
+          ? displayName
+          : sanitizeUnicodeControls(user.id.trim()).value.trim();
     }
-    if (safeDisplayName.isEmpty && safeAddress.isEmpty) {
+    if (primaryLabel.isEmpty) {
       return const SizedBox.shrink();
     }
-    final primaryLabel = safeDisplayName.isNotEmpty
-        ? safeDisplayName
-        : safeAddress;
     return _SenderLabelBlock(
       primaryLabel: primaryLabel,
       secondaryLabel: secondaryLabel,
@@ -75,18 +67,12 @@ class _SenderLabelBlock extends StatelessWidget {
         ? CrossAxisAlignment.end
         : CrossAxisAlignment.start;
     final secondaryLabel = this.secondaryLabel?.trim();
-    final trimmedPrimaryLabel = primaryLabel.trim();
-    if (trimmedPrimaryLabel.isEmpty &&
-        (secondaryLabel == null || secondaryLabel.isEmpty)) {
-      return const SizedBox.shrink();
-    }
     final primaryStyle = context.textTheme.fieldLabel;
     final secondaryStyle = context.textTheme.muted.copyWith(
       color: colors.mutedForeground,
     );
     final labelChildren = <Widget>[
-      if (trimmedPrimaryLabel.isNotEmpty)
-        Text(trimmedPrimaryLabel, style: primaryStyle, textAlign: textAlign),
+      Text(primaryLabel, style: primaryStyle, textAlign: textAlign),
       if (secondaryLabel != null && secondaryLabel.isNotEmpty)
         Text(secondaryLabel, style: secondaryStyle, textAlign: textAlign),
     ];

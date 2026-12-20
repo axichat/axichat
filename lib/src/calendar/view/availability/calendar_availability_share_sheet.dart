@@ -185,7 +185,7 @@ class _CalendarAvailabilityShareScreenState
     _xmppRecipientInput.addListener(_recipientInputChanged);
     _localModel = widget.model;
     _presetStore = CalendarAvailabilityPresetStore();
-    _presets = _loadPresets();
+    _presets = _recentNamedPresets(_presetStore.readAll().values);
     _lockedChat = widget.lockToChat ? widget.initialChat : null;
   }
 
@@ -360,21 +360,12 @@ class _CalendarAvailabilityShareScreenState
     );
   }
 
-  int _stepIndex(_AvailabilityShareStep step) {
-    return switch (step) {
-      _AvailabilityShareStep.editor => 0,
-      _AvailabilityShareStep.recipients => 1,
-    };
-  }
-
   void _updateStep(_AvailabilityShareStep next) {
     if (_step == next) {
       return;
     }
-    final currentIndex = _stepIndex(_step);
-    final nextIndex = _stepIndex(next);
     setState(() {
-      _stepReversing = nextIndex < currentIndex;
+      _stepReversing = next.index < _step.index;
       _step = next;
     });
   }
@@ -529,7 +520,7 @@ class _CalendarAvailabilityShareScreenState
       } else {
         _recipients = <ComposerRecipient>[
           ..._recipients,
-          ComposerRecipient(target: target, pinned: _lockedChat != null),
+          ComposerRecipient(target: target),
         ];
       }
     });
@@ -840,14 +831,15 @@ class _CalendarAvailabilityShareScreenState
         .toList(growable: false);
   }
 
-  List<CalendarAvailabilityPreset> _loadPresets() {
-    final records = _presetStore.readAll();
-    final presets = records.values
+  List<CalendarAvailabilityPreset> _recentNamedPresets(
+    Iterable<CalendarAvailabilityPreset> records,
+  ) {
+    final presets = records
         .where((preset) => preset.name?.trim().isNotEmpty == true)
         .toList(growable: false);
+    late final epoch = DateTime.fromMillisecondsSinceEpoch(0);
     presets.sort(
-      (a, b) => (b.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0))
-          .compareTo(a.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0)),
+      (a, b) => (b.updatedAt ?? epoch).compareTo(a.updatedAt ?? epoch),
     );
     return presets.take(_availabilityPresetMaxCount).toList(growable: false);
   }
@@ -867,26 +859,12 @@ class _CalendarAvailabilityShareScreenState
       updatedAt: DateTime.now(),
     );
     final records = _presetStore.readAll()..[preset.id] = preset;
-    final sorted =
-        records.values
-            .where((preset) => preset.name?.trim().isNotEmpty == true)
-            .toList(growable: false)
-          ..sort(
-            (a, b) => (b.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0))
-                .compareTo(
-                  a.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0),
-                ),
-          );
-    final trimmed = {
-      for (final preset in sorted.take(_availabilityPresetMaxCount))
-        preset.id: preset,
-    };
+    final recent = _recentNamedPresets(records.values);
+    final trimmed = {for (final preset in recent) preset.id: preset};
     await _presetStore.writeAll(trimmed);
     if (!mounted) return;
     setState(() {
-      _presets = sorted
-          .take(_availabilityPresetMaxCount)
-          .toList(growable: false);
+      _presets = recent;
     });
   }
 
@@ -1402,20 +1380,17 @@ class _AvailabilityPresetSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<Widget> chips = presets
-        .map(
-          (preset) => _AvailabilityPresetChip(
-            preset: preset,
-            onPressed: () => onPresetSelected(preset),
-          ),
-        )
-        .toList(growable: false);
-    final chipRow = <Widget>[];
-    for (final chip in chips) {
-      if (chipRow.isNotEmpty) {
-        chipRow.add(const SizedBox(width: _availabilityPresetChipSpacing));
+    final chips = <Widget>[];
+    for (final preset in presets) {
+      if (chips.isNotEmpty) {
+        chips.add(const SizedBox(width: _availabilityPresetChipSpacing));
       }
-      chipRow.add(chip);
+      chips.add(
+        _AvailabilityPresetChip(
+          preset: preset,
+          onPressed: () => onPresetSelected(preset),
+        ),
+      );
     }
     return Column(
       crossAxisAlignment: .start,
@@ -1430,7 +1405,7 @@ class _AvailabilityPresetSection extends StatelessWidget {
         else
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            child: Row(children: chipRow),
+            child: Row(children: chips),
           ),
       ],
     );

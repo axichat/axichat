@@ -454,30 +454,6 @@ extension CalendarTaskInstanceX on CalendarTask {
     return overrides;
   }
 
-  CalendarTask createOccurrenceInstance({
-    required DateTime originalStart,
-    required String occurrenceKey,
-    TaskOccurrenceOverride? override,
-    List<CalendarRawProperty>? spanProperties,
-    CalendarRawProperty? startProperty,
-    CalendarCollection? collection,
-  }) {
-    return _copyForOccurrence(
-      originalStart: originalStart,
-      occurrenceKey: occurrenceKey,
-      override: override,
-      spanProperties: spanProperties,
-      startProperty: startProperty,
-      priorityOverride: override?.priority,
-      completedOverride: override?.isCompleted,
-      titleOverride: override?.title,
-      descriptionOverride: override?.description,
-      locationOverride: override?.location,
-      checklistOverride: override?.checklist,
-      collection: collection,
-    );
-  }
-
   DateTime _recurrenceGenerationLowerBound(
     DateTime requestedStart, {
     required bool includeOngoing,
@@ -1268,26 +1244,20 @@ extension CalendarTaskInstanceX on CalendarTask {
     return null;
   }
 
-  CalendarTask _copyForOccurrence({
+  CalendarTask createOccurrenceInstance({
     required DateTime originalStart,
     required String occurrenceKey,
     TaskOccurrenceOverride? override,
     List<CalendarRawProperty>? spanProperties,
     CalendarRawProperty? startProperty,
-    TaskPriority? priorityOverride,
-    bool? completedOverride,
-    String? titleOverride,
-    String? descriptionOverride,
-    String? locationOverride,
-    List<TaskChecklistItem>? checklistOverride,
     CalendarCollection? collection,
   }) {
     final actualStart = override?.scheduledTime ?? originalStart;
     final durationOverride = override?.duration;
     final endDateOverride = override?.endDate;
     final adjustedDuration = durationOverride ?? duration;
-    final resolvedPriority = priorityOverride ?? priority;
-    final resolvedCompletion = completedOverride ?? isCompleted;
+    final resolvedPriority = override?.priority ?? priority;
+    final resolvedCompletion = override?.isCompleted ?? isCompleted;
     const codec = CalendarIcsCodec();
     final base = codec.resolveRetainedTaskDates(this, collection);
     final source = _importedRuleStart(collection);
@@ -1389,10 +1359,10 @@ extension CalendarTaskInstanceX on CalendarTask {
       priority: resolvedPriority,
       isCompleted: resolvedCompletion,
       endDate: shiftedEndDate,
-      title: titleOverride ?? title,
-      description: descriptionOverride ?? description,
-      location: locationOverride ?? location,
-      checklist: checklistOverride ?? checklist,
+      title: override?.title ?? title,
+      description: override?.description ?? description,
+      location: override?.location ?? location,
+      checklist: override?.checklist ?? checklist,
     );
   }
 }
@@ -1888,8 +1858,7 @@ DateTime? calculateRecurrenceEndDate({
     return null;
   }
 
-  final normalizedStart = start;
-  final limit = _inclusiveLimitForUnit(normalizedStart, unit, amount);
+  final limit = _inclusiveLimitForUnit(start, unit, amount);
   if (limit == null) {
     return null;
   }
@@ -1899,9 +1868,9 @@ DateTime? calculateRecurrenceEndDate({
     byWeekdays: byWeekdays,
   );
 
-  var last = normalizedStart;
+  var last = start;
   for (final DateTime next in _recurrenceCandidates(
-    baseStart: normalizedStart,
+    baseStart: start,
     rule: rule,
     rangeEnd: limit,
     preserveCivilDate: false,
@@ -1962,7 +1931,7 @@ DateTime? _inclusiveLimitForUnit(
   }
 }
 
-DateTime? _tryAddDays(DateTime start, int days, {DateTime? upperBound}) {
+DateTime? _tryAddDays(DateTime start, int days) {
   if (days < 0) {
     return null;
   }
@@ -1974,21 +1943,13 @@ DateTime? _tryAddDays(DateTime start, int days, {DateTime? upperBound}) {
     if (result.year > 9999) {
       return null;
     }
-    if (upperBound != null && result.isAfter(upperBound)) {
-      return null;
-    }
     return result;
   } on ArgumentError {
     return null;
   }
 }
 
-DateTime? _tryAddWeeks(
-  DateTime start,
-  int weeks, {
-  int trailingDays = 0,
-  DateTime? upperBound,
-}) {
+DateTime? _tryAddWeeks(DateTime start, int weeks, {int trailingDays = 0}) {
   if (weeks < 0) {
     return null;
   }
@@ -1999,30 +1960,18 @@ DateTime? _tryAddWeeks(
   if (days < 0) {
     return null;
   }
-  return _tryAddDays(start, days, upperBound: upperBound);
+  return _tryAddDays(start, days);
 }
 
-DateTime? _tryAddMonths(
-  DateTime start,
-  int months,
-  int desiredDay, {
-  DateTime? upperBound,
-}) {
+DateTime? _tryAddMonths(DateTime start, int months, int desiredDay) {
   if (months < 0) {
     return null;
   }
   if (months > (9999 - start.year + 1) * _monthsPerYear) {
     return null;
   }
-  final normalizedUpperBound = upperBound == null
-      ? null
-      : _inTimeBasisOf(upperBound, start);
   try {
-    final result = _addMonths(start, months, desiredDay);
-    if (normalizedUpperBound != null && result.isAfter(normalizedUpperBound)) {
-      return null;
-    }
-    return result;
+    return _addMonths(start, months, desiredDay);
   } on ArgumentError {
     return null;
   }
@@ -2033,7 +1982,6 @@ DateTime? _tryAddYears(
   int years,
   int desiredDay, {
   int trailingMonths = 0,
-  DateTime? upperBound,
 }) {
   if (years < 0) {
     return null;
@@ -2045,7 +1993,6 @@ DateTime? _tryAddYears(
     start,
     years * _monthsPerYear + trailingMonths,
     desiredDay,
-    upperBound: upperBound,
   );
 }
 
