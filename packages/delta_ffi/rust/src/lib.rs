@@ -1,5 +1,7 @@
 pub use deltachat::*;
 
+mod self_key;
+
 #[no_mangle]
 pub unsafe extern "C" fn axichat_dc_accounts_finalize(token: *mut std::ffi::c_void) {
     let accounts = token.cast::<dc_accounts_t>();
@@ -162,6 +164,7 @@ impl _NativeOperationCancellation {
 }
 
 enum _NativeOperationResource {
+    SelfKey(Context, self_key::Request),
     Context(Context),
     Accounts(Arc<RwLock<Accounts>>),
 }
@@ -219,7 +222,7 @@ fn _prepare_native_operation(
         owner,
         kind,
         context_identity: match &resource {
-            _NativeOperationResource::Context(context) => Some(_context_identity(context)),
+            _NativeOperationResource::Context(context) | _NativeOperationResource::SelfKey(context, _) => Some(_context_identity(context)),
             _NativeOperationResource::Accounts(_) => None,
         },
         stopped: AtomicBool::new(false),
@@ -418,6 +421,9 @@ pub extern "C" fn axichat_dc_run_operation(id: u64) -> *mut c_char {
             return "Canceled".to_string();
         }
         match (&operation.resource, operation.kind) {
+            (_NativeOperationResource::SelfKey(context, request), 10) => {
+                request.run(context, cancellation).await.unwrap_or_else(_json_error)
+            }
             (_NativeOperationResource::Context(context), 9) => {
                 let Some(passphrase) = operation.request.take() else {
                     return "Missing database passphrase".to_string();
@@ -1426,6 +1432,7 @@ fn _public_key_metadata_json(
     public_key: SignedPublicKey,
     expected_addr: &str,
     kind: &str,
+    protected: bool,
 ) -> String {
     let user_ids = _key_user_ids(&public_key);
     let has_expected_address = user_ids
@@ -1435,6 +1442,7 @@ fn _public_key_metadata_json(
     json!({
         "ok": true,
         "kind": kind,
+        "protected": protected,
         "fingerprint": public_key.dc_fingerprint().hex(),
         "userIds": user_ids,
         "hasExpectedAddress": has_expected_address,
@@ -1459,7 +1467,9 @@ fn _inspect_openpgp_key_json(armored: &str, expected_addr: &str, expected_kind: 
                 };
             }
             match SignedPublicKey::from_asc(armored) {
-                Ok(public_key) => _public_key_metadata_json(public_key, expected_addr, "public"),
+                Ok(public_key) => {
+                    _public_key_metadata_json(public_key, expected_addr, "public", false)
+                }
                 Err(_) => _json_error("invalid_key"),
             }
         }
@@ -1474,8 +1484,13 @@ fn _inspect_openpgp_key_json(armored: &str, expected_addr: &str, expected_kind: 
                     _json_error("ambiguous_key")
                 };
             }
-            match SignedSecretKey::from_asc(armored).map(|key| key.to_public_key()) {
-                Ok(public_key) => _public_key_metadata_json(public_key, expected_addr, "private"),
+            match SignedSecretKey::from_asc(armored) {
+                Ok(key) => _public_key_metadata_json(
+                    key.to_public_key(),
+                    expected_addr,
+                    "private",
+                    self_key::is_protected(&key),
+                ),
                 Err(_) => _json_error("invalid_key"),
             }
         }
@@ -2520,6 +2535,122 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).expect("create test database directory");
         dir.join("db.sqlite")
+    }
+
+    #[test]
+    fn self_key_protected_round_trip() {
+        use deltachat_core::config::Config;
+        const ADDRESS: &str = "fixture@example.org";
+        const PASSWORD: &str = "  pássphrase for the test 🔏  ";
+        let run = |ctx: &Context,
+                   owner: &str,
+                   password: &str,
+                   import: Option<(&str, &str)>,
+                   create: bool| {
+            let owner = CString::new(owner).unwrap();
+            let password = CString::new(password).unwrap();
+            let data = import.map(|(a, f)| (CString::new(a).unwrap(), CString::new(f).unwrap()));
+            let id = unsafe {
+                self_key::axichat_dc_prepare_self_key(
+                    ctx as *const Context as *mut Context,
+                    owner.as_ptr(),
+                    password.as_ptr(),
+                    data.as_ref().map_or(ptr::null(), |d| d.0.as_ptr()),
+                    data.as_ref().map_or(ptr::null(), |d| d.1.as_ptr()),
+                    i32::from(create),
+                )
+            };
+            if id == 0 {
+                return Value::Null;
+            }
+            unsafe {
+                let out = axichat_dc_run_operation(id);
+                let value: Value = serde_json::from_slice(CStr::from_ptr(out).to_bytes()).unwrap();
+                dc_str_unref(out);
+                value
+            }
+        };
+        let path = unique_db_path("self-key");
+        let open = |name: &str| {
+            _block_on(async {
+                let ctx = ContextBuilder::new(path.with_file_name(name))
+                    .open()
+                    .await
+                    .unwrap();
+                ctx.set_config(Config::ConfiguredAddr, Some(ADDRESS))
+                    .await
+                    .unwrap();
+                ctx
+            })
+        };
+        let source = open("source");
+        let target = open("target");
+        assert!(run(&source, ADDRESS, "", None, true).is_null());
+        assert_eq!(
+            run(&source, "other@example.org", PASSWORD, None, true)["reason"],
+            "account_unavailable"
+        );
+        assert_eq!(
+            run(&source, ADDRESS, PASSWORD, None, false)["reason"],
+            "missing_key"
+        );
+        let result = run(&source, ADDRESS, PASSWORD, None, true);
+        let armored = result["armored"].as_str().expect("protected key");
+        let metadata: Value = serde_json::from_str(&_inspect_openpgp_key_json(
+            armored,
+            ADDRESS,
+            AXICHAT_OPENPGP_KEY_KIND_PRIVATE,
+        ))
+        .unwrap();
+        assert_eq!(metadata["protected"], true);
+        let locked = SignedSecretKey::from_asc(armored).unwrap();
+        assert!(locked.primary_key.secret_params().is_encrypted());
+        assert!(!locked.secret_subkeys.is_empty());
+        assert!(locked
+            .secret_subkeys
+            .iter()
+            .all(|s| s.key.secret_params().is_encrypted()));
+        let fp = locked.dc_fingerprint().hex();
+        let import = Some((armored, fp.as_str()));
+        assert_eq!(
+            run(&target, ADDRESS, PASSWORD, Some((armored, "bad")), false)["reason"],
+            "invalid_key"
+        );
+        assert_eq!(
+            run(&target, ADDRESS, "wrong", import, false)["reason"],
+            "unlock_failed"
+        );
+        assert_eq!(
+            run(&target, ADDRESS, PASSWORD, None, false)["reason"],
+            "missing_key"
+        );
+        assert_eq!(run(&target, ADDRESS, PASSWORD, import, false)["ok"], true);
+        assert_eq!(
+            run(&target, ADDRESS, PASSWORD, import, false)["reason"],
+            "import_failed"
+        );
+        let backup = run(&target, ADDRESS, "another password", None, false);
+        let copy = SignedSecretKey::from_asc(backup["armored"].as_str().unwrap()).unwrap();
+        assert_eq!(copy.dc_fingerprint().hex(), fp);
+        let legacy = open("legacy");
+        let mut plain = locked;
+        let password = pgp::types::Password::from(PASSWORD);
+        plain.primary_key.remove_password(&password).unwrap();
+        for subkey in &mut plain.secret_subkeys {
+            subkey.key.remove_password(&password).unwrap();
+        }
+        assert_eq!(
+            run(
+                &legacy,
+                ADDRESS,
+                "",
+                Some((&plain.to_asc(None), &fp)),
+                false
+            )["ok"],
+            true
+        );
+        drop((source, target, legacy));
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
     fn decode_rfc822_body_json(raw: String) -> Value {

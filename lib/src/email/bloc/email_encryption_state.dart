@@ -38,20 +38,6 @@ final class EmailEncryptionImportRunning extends EmailEncryptionState {
   bool get isBusy => true;
 }
 
-final class EmailEncryptionSelfKeyConfirmationRequired
-    extends EmailEncryptionState {
-  const EmailEncryptionSelfKeyConfirmationRequired({
-    required this.path,
-    required this.metadata,
-  });
-
-  final String path;
-  final EmailOpenPgpKeyMetadata metadata;
-
-  @override
-  List<Object?> get props => [path, metadata];
-}
-
 final class EmailEncryptionExportRunning extends EmailEncryptionState {
   const EmailEncryptionExportRunning();
 
@@ -59,25 +45,42 @@ final class EmailEncryptionExportRunning extends EmailEncryptionState {
   bool get isBusy => true;
 }
 
-final class EmailEncryptionExportReady extends EmailEncryptionState {
-  const EmailEncryptionExportReady({required this.normalizedAddress});
+sealed class EmailEncryptionPendingImport extends EmailEncryptionState {
+  const EmailEncryptionPendingImport({
+    required this.path,
+    required this.metadata,
+    required this.account,
+  });
 
-  final String normalizedAddress;
+  final String path;
+  final EmailOpenPgpKeyMetadata metadata;
+  final EmailEncryptionAccountInfo account;
 
   @override
-  List<Object?> get props => [normalizedAddress];
+  List<Object?> get props => [path, metadata, account];
 }
 
-final class EmailEncryptionSaveRunning extends EmailEncryptionState {
-  const EmailEncryptionSaveRunning(this.normalizedAddress);
+final class EmailEncryptionSelfKeyConfirmationRequired
+    extends EmailEncryptionPendingImport {
+  const EmailEncryptionSelfKeyConfirmationRequired({
+    required super.path,
+    required super.metadata,
+    required super.account,
+  });
+}
 
-  final String normalizedAddress;
+final class EmailEncryptionPassphraseRequired
+    extends EmailEncryptionPendingImport {
+  const EmailEncryptionPassphraseRequired({
+    required super.path,
+    required super.metadata,
+    required super.account,
+    this.retry = false,
+  });
+  final bool retry;
 
   @override
-  bool get isBusy => true;
-
-  @override
-  List<Object?> get props => [normalizedAddress];
+  List<Object?> get props => [...super.props, retry];
 }
 
 final class EmailEncryptionActivationReady extends EmailEncryptionState {

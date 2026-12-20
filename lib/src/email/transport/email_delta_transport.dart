@@ -268,6 +268,21 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     required String value,
     int? accountId,
   });
+  Future<String> exportPrivateKey({
+    required String address,
+    required String passphrase,
+    required bool create,
+    required int accountId,
+  });
+
+  Future<bool> importPrivateKey({
+    required String address,
+    required String passphrase,
+    required String armored,
+    required String fingerprint,
+    required int accountId,
+  });
+
   Future<DeltaOpenPgpKeyMetadata> inspectOpenPgpKey({
     required String armored,
     required String expectedAddress,
@@ -1547,6 +1562,46 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   }
 
   @override
+  Future<String> exportPrivateKey({
+    required String address,
+    required String passphrase,
+    required bool create,
+    required int accountId,
+  }) async {
+    await _ensureContextReady();
+    final session = await _ensureSession(accountId: accountId);
+    if (session == null || session.accountId != accountId) {
+      throw const DeltaOperationException('Key account unavailable');
+    }
+    return session.context.exportPrivateKey(
+      address: address,
+      passphrase: passphrase,
+      create: create,
+    );
+  }
+
+  @override
+  Future<bool> importPrivateKey({
+    required String address,
+    required String passphrase,
+    required String armored,
+    required String fingerprint,
+    required int accountId,
+  }) async {
+    await _ensureContextReady();
+    final session = await _ensureSession(accountId: accountId);
+    if (session == null || session.accountId != accountId) {
+      throw const DeltaOperationException('Key account unavailable');
+    }
+    return session.context.importPrivateKey(
+      address: address,
+      passphrase: passphrase,
+      armored: armored,
+      fingerprint: fingerprint,
+    );
+  }
+
+  @override
   Future<DeltaOpenPgpKeyMetadata> inspectOpenPgpKey({
     required String armored,
     required String expectedAddress,
@@ -1599,6 +1654,11 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     int? accountId,
     Duration timeout = const Duration(minutes: 2),
   }) async {
+    if (mode != DeltaImexMode.importSelfKeys) {
+      throw const EmailDeltaImexException(
+        'Only private key import is supported by this operation.',
+      );
+    }
     if (_databasePrefix == null || _databasePassphrase == null) {
       throw StateError('Transport not initialized');
     }

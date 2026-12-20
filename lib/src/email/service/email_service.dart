@@ -444,16 +444,6 @@ final class EmailEncryptionAccountInfo {
   final bool hasSelfKey;
 }
 
-final class EmailEncryptionKeyExport {
-  const EmailEncryptionKeyExport({
-    required this.normalizedAddress,
-    required this.archiveBytes,
-  });
-
-  final String normalizedAddress;
-  final Uint8List archiveBytes;
-}
-
 enum EmailOpenPgpKeyKind { public, private }
 
 enum EmailOpenPgpIdentityBinding { addressMatch, userConfirmed }
@@ -465,6 +455,7 @@ final class EmailOpenPgpKeyMetadata {
     required this.userIds,
     required this.hasExpectedAddress,
     required this.hasEncryptionCapability,
+    this.isProtected = false,
   });
 
   final EmailOpenPgpKeyKind kind;
@@ -472,6 +463,7 @@ final class EmailOpenPgpKeyMetadata {
   final List<String> userIds;
   final bool hasExpectedAddress;
   final bool hasEncryptionCapability;
+  final bool isProtected;
 
   bool get requiresIdentityConfirmation => !hasExpectedAddress;
 
@@ -574,19 +566,19 @@ final class EmailEncryptionAmbiguousKeyArchiveException
   const EmailEncryptionAmbiguousKeyArchiveException();
 }
 
-final class EmailEncryptionImportFailedException
-    extends EmailEncryptionKeyException {
-  const EmailEncryptionImportFailedException();
-}
-
 final class EmailEncryptionExportFailedException
     extends EmailEncryptionKeyException {
   const EmailEncryptionExportFailedException();
 }
 
-final class EmailEncryptionSaveFailedException
+final class EmailEncryptionUnlockFailedException
     extends EmailEncryptionKeyException {
-  const EmailEncryptionSaveFailedException();
+  const EmailEncryptionUnlockFailedException();
+}
+
+final class EmailEncryptionImportFailedException
+    extends EmailEncryptionKeyException {
+  const EmailEncryptionImportFailedException();
 }
 
 sealed class EmailContactKeyException implements Exception {
@@ -1142,9 +1134,7 @@ class EmailService {
       '-----BEGIN PGP PRIVATE KEY BLOCK-----';
   static const String _publicKeyArmorBegin =
       '-----BEGIN PGP PUBLIC KEY BLOCK-----';
-  static const String _emailEncryptionImportFileName = 'private-key.asc';
-  static const String _emailEncryptionExportArchiveName =
-      'axichat-email-openpgp-key.zip';
+  static const int _privateKeySizeLimit = 4 * 1024 * 1024;
   static const Set<String> _emailEncryptionDirectImportExtensions = {
     '.asc',
     '.pgp',
@@ -1797,104 +1787,169 @@ class EmailService {
   }
 
   Future<EmailEncryptionAccountInfo?> activeEncryptionAccountInfo() async {
-    final scope = _activeCredentialScope;
-    if (_activeAccount == null || scope == null) {
-      return null;
+    try {
+      final scope = _activeCredentialScope;
+      if (_activeAccount == null || scope == null) {
+        return null;
+      }
+      final binding = await _accountBindingForScope(scope: scope);
+      final keyId = await _transport.getCoreConfig(
+        _openPgpKeyIdConfigKey,
+        accountId: binding.deltaAccountId,
+      );
+      return EmailEncryptionAccountInfo(
+        normalizedAddress: binding.address,
+        deltaAccountId: binding.deltaAccountId,
+        hasSelfKey: keyId != null && keyId.trim().isNotEmpty,
+      );
+    } on DeltaSafeException {
+      throw const EmailEncryptionNoActiveAccountException();
+    } on EmailDeltaWorkerRuntimeException {
+      throw const EmailEncryptionNoActiveAccountException();
+    } on EmailProvisioningException {
+      throw const EmailEncryptionNoActiveAccountException();
+    } on EmailServiceException {
+      throw const EmailEncryptionNoActiveAccountException();
     }
-    final binding = await _accountBindingForScope(scope: scope);
-    final keyId = await _transport.getCoreConfig(
-      _openPgpKeyIdConfigKey,
-      accountId: binding.deltaAccountId,
-    );
-    return EmailEncryptionAccountInfo(
-      normalizedAddress: binding.address,
-      deltaAccountId: binding.deltaAccountId,
-      hasSelfKey: keyId != null && keyId.trim().isNotEmpty,
-    );
+  }
+
+  Future<_EmailAccountBinding> _keyAccount(
+    EmailEncryptionAccountInfo expected,
+  ) async {
+    final account = await _requireActiveEncryptionAccount();
+    if (account.deltaAccountId != expected.deltaAccountId ||
+        account.address != expected.normalizedAddress) {
+      throw const EmailEncryptionNoActiveAccountException();
+    }
+    return account;
+  }
+
+  static const minimumKeyPassphraseLength = 12;
+
+  Future<Uint8List> exportEmailEncryptionPrivateKey({
+    required EmailEncryptionAccountInfo expectedAccount,
+    required String passphrase,
+  }) async {
+    try {
+      await _ensureReady();
+      final account = await _keyAccount(expectedAccount);
+      if (passphrase.trim().runes.length < minimumKeyPassphraseLength) {
+        throw const EmailEncryptionExportFailedException();
+      }
+      final armored = await _transport.exportPrivateKey(
+        accountId: account.deltaAccountId,
+        address: account.address,
+        passphrase: passphrase,
+        create: !expectedAccount.hasSelfKey,
+      );
+      final metadata = await _inspectOpenPgpArmoredKey(
+        armored: armored,
+        expectedAddress: account.address,
+        expectedKind: DeltaOpenPgpKeyKind.private,
+        accountId: account.deltaAccountId,
+      );
+      if (!metadata.isProtected ||
+          !metadata.hasEncryptionCapability ||
+          metadata.kind != EmailOpenPgpKeyKind.private ||
+          metadata.fingerprint.isEmpty) {
+        throw const EmailEncryptionExportFailedException();
+      }
+      await _keyAccount(expectedAccount);
+      return utf8.encode(armored);
+    } on DeltaSafeException {
+      throw const EmailEncryptionExportFailedException();
+    } on EmailDeltaWorkerRuntimeException {
+      throw const EmailEncryptionExportFailedException();
+    } on EmailProvisioningException {
+      throw const EmailEncryptionNoActiveAccountException();
+    } on EmailServiceException {
+      throw const EmailEncryptionNoActiveAccountException();
+    }
   }
 
   Future<EmailOpenPgpKeyMetadata> inspectEmailEncryptionPrivateKey(
-    File source,
-  ) async {
-    await _ensureReady();
-    final account = await _requireActiveEncryptionAccount();
-    final operationDirectory = await _createEmailEncryptionOperationDirectory();
+    File source, {
+    required EmailEncryptionAccountInfo expectedAccount,
+  }) async {
     try {
-      final importFile = await _prepareEmailEncryptionImportFile(
-        source: source,
-        operationDirectory: operationDirectory,
-      );
-      final metadata = await _inspectOpenPgpKeyFile(
-        file: importFile,
+      await _ensureReady();
+      final account = await _keyAccount(expectedAccount);
+      final metadata = await _inspectOpenPgpArmoredKey(
+        armored: await _readPrivateKey(source),
         expectedAddress: account.address,
         expectedKind: DeltaOpenPgpKeyKind.private,
+        accountId: account.deltaAccountId,
       );
-      if (!metadata.hasEncryptionCapability) {
+      if (metadata.kind != EmailOpenPgpKeyKind.private ||
+          !metadata.hasEncryptionCapability ||
+          metadata.fingerprint.isEmpty) {
         throw const EmailEncryptionUnsupportedKeyFormatException();
       }
       return metadata;
-    } on EmailEncryptionKeyException {
-      rethrow;
     } on DeltaSafeException {
       throw const EmailEncryptionUnsupportedKeyFormatException();
-    } on FileSystemException {
-      throw const EmailEncryptionUnsupportedKeyFormatException();
-    } on FormatException {
-      throw const EmailEncryptionUnsupportedKeyFormatException();
-    } finally {
-      await _cleanupEmailEncryptionOperationDirectory(operationDirectory);
+    } on EmailDeltaWorkerRuntimeException {
+      throw const EmailEncryptionImportFailedException();
+    } on EmailProvisioningException {
+      throw const EmailEncryptionNoActiveAccountException();
+    } on EmailServiceException {
+      throw const EmailEncryptionNoActiveAccountException();
     }
   }
 
   Future<EmailEncryptionAccountInfo> importEmailEncryptionPrivateKey(
     File source, {
+    required EmailEncryptionAccountInfo expectedAccount,
     required String expectedFingerprint,
     required bool allowIdentityMismatch,
+    String passphrase = '',
   }) async {
-    await _ensureReady();
-    final account = await _requireActiveEncryptionAccount();
-    final operationDirectory = await _createEmailEncryptionOperationDirectory();
     try {
-      final importFile = await _prepareEmailEncryptionImportFile(
-        source: source,
-        operationDirectory: operationDirectory,
-      );
-      final metadata = await _inspectOpenPgpKeyFile(
-        file: importFile,
+      await _ensureReady();
+      final account = await _keyAccount(expectedAccount);
+      final armored = await _readPrivateKey(source);
+      final metadata = await _inspectOpenPgpArmoredKey(
+        armored: armored,
         expectedAddress: account.address,
         expectedKind: DeltaOpenPgpKeyKind.private,
+        accountId: account.deltaAccountId,
       );
-      if (!metadata.hasEncryptionCapability ||
+      if (expectedAccount.hasSelfKey ||
+          !metadata.hasEncryptionCapability ||
+          metadata.kind != EmailOpenPgpKeyKind.private ||
+          expectedFingerprint.isEmpty ||
           metadata.fingerprint != expectedFingerprint ||
+          metadata.isProtected != passphrase.isNotEmpty ||
           (!metadata.hasExpectedAddress && !allowIdentityMismatch)) {
         throw const EmailEncryptionImportFailedException();
       }
-      await _transport.runImex(
-        mode: DeltaImexMode.importSelfKeys,
-        path: importFile.path,
+      await _keyAccount(expectedAccount);
+      final imported = await _transport.importPrivateKey(
         accountId: account.deltaAccountId,
+        address: account.address,
+        armored: armored,
+        fingerprint: expectedFingerprint,
+        passphrase: passphrase,
       );
+      if (!imported) throw const EmailEncryptionUnlockFailedException();
       await _verifyEmailEncryptionKey(
         account,
         failure: const EmailEncryptionImportFailedException(),
       );
+      await _keyAccount(expectedAccount);
       return EmailEncryptionAccountInfo(
         normalizedAddress: account.address,
         deltaAccountId: account.deltaAccountId,
         hasSelfKey: true,
       );
-    } on EmailEncryptionKeyException {
-      rethrow;
     } on DeltaSafeException {
       throw const EmailEncryptionImportFailedException();
-    } on EmailDeltaImexException {
+    } on EmailDeltaWorkerRuntimeException {
       throw const EmailEncryptionImportFailedException();
-    } on FileSystemException {
-      throw const EmailEncryptionImportFailedException();
-    } on FormatException {
-      throw const EmailEncryptionImportFailedException();
-    } finally {
-      await _cleanupEmailEncryptionOperationDirectory(operationDirectory);
+    } on EmailProvisioningException {
+      throw const EmailEncryptionNoActiveAccountException();
+    } on EmailServiceException {
+      throw const EmailEncryptionNoActiveAccountException();
     }
   }
 
@@ -2084,146 +2139,6 @@ class EmailService {
       deltaAccountId: deltaAccountId,
       deltaChatId: deltaChatId,
     );
-  }
-
-  Future<EmailEncryptionKeyExport> createEmailEncryptionKeyExport() async {
-    await _ensureReady();
-    final account = await _requireActiveEncryptionAccount();
-    final operationDirectory = await _createEmailEncryptionOperationDirectory();
-    try {
-      await _transport.runImex(
-        mode: DeltaImexMode.exportSelfKeys,
-        path: operationDirectory.path,
-        accountId: account.deltaAccountId,
-      );
-      await _verifyEmailEncryptionKey(
-        account,
-        failure: const EmailEncryptionExportFailedException(),
-      );
-      final archive = await _zipEmailEncryptionExport(
-        operationDirectory: operationDirectory,
-        account: account,
-      );
-      final archiveBytes = await archive.readAsBytes();
-      _validateEmailEncryptionExportArchiveBytes(
-        archiveBytes,
-        normalizedAddress: account.address,
-        failure: const EmailEncryptionExportFailedException(),
-      );
-      return EmailEncryptionKeyExport(
-        normalizedAddress: account.address,
-        archiveBytes: archiveBytes,
-      );
-    } on EmailEncryptionKeyException {
-      rethrow;
-    } on EmailDeltaImexException {
-      throw const EmailEncryptionExportFailedException();
-    } on DeltaSafeException {
-      throw const EmailEncryptionExportFailedException();
-    } on FileSystemException {
-      throw const EmailEncryptionExportFailedException();
-    } on FormatException {
-      throw const EmailEncryptionExportFailedException();
-    } finally {
-      await _cleanupEmailEncryptionOperationDirectory(operationDirectory);
-    }
-  }
-
-  Future<void> saveEmailEncryptionKeyExport({
-    required Uint8List archiveBytes,
-    required String destinationPath,
-    required String normalizedAddress,
-  }) async {
-    try {
-      final normalized = normalizedAddressValue(normalizedAddress);
-      if (normalized == null || normalized.isEmpty) {
-        throw const EmailEncryptionSaveFailedException();
-      }
-      _validateEmailEncryptionExportArchiveBytes(
-        archiveBytes,
-        normalizedAddress: normalized,
-        failure: const EmailEncryptionSaveFailedException(),
-      );
-      final destination = File(destinationPath);
-      await destination.writeAsBytes(archiveBytes, flush: true);
-      if (!await destination.exists()) {
-        throw const EmailEncryptionSaveFailedException();
-      }
-      _validateEmailEncryptionExportArchiveBytes(
-        await destination.readAsBytes(),
-        normalizedAddress: normalized,
-        failure: const EmailEncryptionSaveFailedException(),
-      );
-    } on EmailEncryptionKeyException {
-      rethrow;
-    } on FileSystemException {
-      throw const EmailEncryptionSaveFailedException();
-    }
-  }
-
-  Future<void> completeEmailEncryptionKeyExportAfterPlatformSave({
-    required Uint8List archiveBytes,
-    required String platformResultPath,
-    required String normalizedAddress,
-  }) async {
-    try {
-      if (platformResultPath.trim().isEmpty) {
-        throw const EmailEncryptionSaveFailedException();
-      }
-      final normalized = normalizedAddressValue(normalizedAddress);
-      if (normalized == null || normalized.isEmpty) {
-        throw const EmailEncryptionSaveFailedException();
-      }
-      _validateEmailEncryptionExportArchiveBytes(
-        archiveBytes,
-        normalizedAddress: normalized,
-        failure: const EmailEncryptionSaveFailedException(),
-      );
-    } on EmailEncryptionKeyException {
-      rethrow;
-    } on FormatException {
-      throw const EmailEncryptionSaveFailedException();
-    }
-  }
-
-  Future<void> cancelEmailEncryptionKeyExport() async {
-    final account = await _requireActiveEncryptionAccount();
-    await _transport.cancelImex(accountId: account.deltaAccountId);
-  }
-
-  Future<void> cleanupEmailEncryptionTempPath(String path) async {
-    final normalizedPath = p.normalize(path.trim());
-    if (normalizedPath.isEmpty || !p.isAbsolute(normalizedPath)) {
-      return;
-    }
-    if (!await appOwnedTemporaryPathIsChildOf(
-      directoryName: emailEncryptionKeyTempDirectoryName,
-      candidatePath: normalizedPath,
-    )) {
-      return;
-    }
-    final entityType = await FileSystemEntity.type(
-      normalizedPath,
-      followLinks: false,
-    );
-    switch (entityType) {
-      case FileSystemEntityType.notFound:
-        return;
-      case FileSystemEntityType.directory:
-        await deleteAppOwnedDirectoryTree(
-          directory: Directory(normalizedPath),
-          expectedPath: normalizedPath,
-        );
-      case FileSystemEntityType.file:
-      case FileSystemEntityType.link:
-        await deleteAppOwnedFile(
-          file: File(normalizedPath),
-          expectedPath: normalizedPath,
-        );
-      case FileSystemEntityType.pipe:
-      case FileSystemEntityType.unixDomainSock:
-        return;
-    }
   }
 
   EmailOutgoingEncryptionMode outgoingEncryptionModeForAddress(String address) {
@@ -12713,37 +12628,14 @@ class EmailService {
     }
   }
 
-  Future<Directory> _createEmailEncryptionOperationDirectory() async {
-    final root = await appOwnedTemporaryDirectory(
-      emailEncryptionKeyTempDirectoryName,
-    );
-    await root.create(recursive: true);
-    final operationName = normalizeAppOwnedPathSegment(
-      'op-${DateTime.timestamp().microsecondsSinceEpoch}-${const Uuid().v4()}',
-    );
-    final directory = Directory(p.join(root.path, operationName));
-    await directory.create();
-    return directory;
-  }
-
-  Future<EmailOpenPgpKeyMetadata> _inspectOpenPgpKeyFile({
-    required File file,
-    required String expectedAddress,
-    required DeltaOpenPgpKeyKind expectedKind,
-  }) async {
-    return _inspectOpenPgpArmoredKey(
-      armored: await file.readAsString(),
-      expectedAddress: expectedAddress,
-      expectedKind: expectedKind,
-    );
-  }
-
   Future<EmailOpenPgpKeyMetadata> _inspectOpenPgpArmoredKey({
     required String armored,
     required String expectedAddress,
     required DeltaOpenPgpKeyKind expectedKind,
+    int? accountId,
   }) async {
     final metadata = await _transport.inspectOpenPgpKey(
+      accountId: accountId,
       armored: armored,
       expectedAddress: expectedAddress,
       expectedKind: expectedKind,
@@ -12757,6 +12649,7 @@ class EmailService {
       userIds: metadata.userIds,
       hasExpectedAddress: metadata.hasExpectedAddress,
       hasEncryptionCapability: metadata.hasEncryptionCapability,
+      isProtected: metadata.isProtected,
     );
   }
 
@@ -12786,47 +12679,41 @@ class EmailService {
   int _armorMarkerCount(String value, String marker) =>
       marker.isEmpty ? 0 : marker.allMatches(value).length;
 
-  Future<File> _prepareEmailEncryptionImportFile({
-    required File source,
-    required Directory operationDirectory,
-  }) async {
-    final sourceType = await FileSystemEntity.type(
-      source.path,
-      followLinks: false,
-    );
-    if (sourceType != FileSystemEntityType.file) {
+  Future<String> _readPrivateKey(File source) async {
+    try {
+      final extension = p.extension(source.path).toLowerCase();
+      if ((!_emailEncryptionDirectImportExtensions.contains(extension) &&
+              extension != '.zip') ||
+          await FileSystemEntity.type(source.path, followLinks: false) !=
+              FileSystemEntityType.file ||
+          await source.length() > _privateKeySizeLimit) {
+        throw const EmailEncryptionUnsupportedKeyFormatException();
+      }
+      final bytes = await source.readAsBytes();
+      if (extension == '.zip') {
+        return _privateKeyFromZip(bytes);
+      }
+      if (!_containsAsciiArmoredPrivateKey(bytes)) {
+        throw const EmailEncryptionUnsupportedKeyFormatException();
+      }
+      return utf8.decode(bytes);
+    } on FileSystemException {
+      throw const EmailEncryptionUnsupportedKeyFormatException();
+    } on FormatException {
       throw const EmailEncryptionUnsupportedKeyFormatException();
     }
-    final extension = p.extension(source.path).toLowerCase();
-    if (extension == '.zip') {
-      return _prepareEmailEncryptionImportFileFromZip(
-        source: source,
-        operationDirectory: operationDirectory,
-      );
-    }
-    if (!_emailEncryptionDirectImportExtensions.contains(extension)) {
-      throw const EmailEncryptionUnsupportedKeyFormatException();
-    }
-    final bytes = await source.readAsBytes();
-    if (!_containsAsciiArmoredPrivateKey(bytes)) {
-      throw const EmailEncryptionUnsupportedKeyFormatException();
-    }
-    final importFile = File(
-      p.join(operationDirectory.path, _emailEncryptionImportFileName),
-    );
-    await importFile.writeAsBytes(bytes, flush: true);
-    return importFile;
   }
 
-  Future<File> _prepareEmailEncryptionImportFileFromZip({
-    required File source,
-    required Directory operationDirectory,
-  }) async {
-    final archive = ZipDecoder().decodeBytes(await source.readAsBytes());
+  String _privateKeyFromZip(Uint8List zip) {
+    final archive = ZipDecoder().decodeBytes(zip);
+    var remaining = _privateKeySizeLimit;
     final candidates = <({ArchiveFile entry, Uint8List bytes})>[];
     for (final entry in archive.files) {
       final name = entry.name.trim();
-      if (name.isEmpty ||
+      remaining -= entry.size;
+      if (remaining < 0 ||
+          entry.size < 0 ||
+          name.isEmpty ||
           p.isAbsolute(name) ||
           p.basename(name) != name ||
           p.normalize(name) != name ||
@@ -12844,11 +12731,7 @@ class EmailService {
       throw const EmailEncryptionNoPrivateKeyFoundException();
     }
     final selected = _selectEmailEncryptionImportCandidate(candidates);
-    final importFile = File(
-      p.join(operationDirectory.path, _emailEncryptionImportFileName),
-    );
-    await importFile.writeAsBytes(selected.bytes, flush: true);
-    return importFile;
+    return utf8.decode(selected.bytes);
   }
 
   ({ArchiveFile entry, Uint8List bytes}) _selectEmailEncryptionImportCandidate(
@@ -12874,9 +12757,6 @@ class EmailService {
 
   bool _containsAsciiArmoredPrivateKey(List<int> bytes) =>
       _containsAsciiArmor(bytes, _privateKeyArmorBegin);
-
-  bool _containsAsciiArmoredPublicKey(List<int> bytes) =>
-      _containsAsciiArmor(bytes, _publicKeyArmorBegin);
 
   bool _containsAsciiArmor(List<int> bytes, String marker) {
     final lastStart = bytes.length - marker.length;
@@ -12917,228 +12797,6 @@ class EmailService {
     );
     if (keyId == null || keyId.trim().isEmpty) {
       throw failure;
-    }
-  }
-
-  Future<File> _zipEmailEncryptionExport({
-    required Directory operationDirectory,
-    required _EmailAccountBinding account,
-  }) async {
-    final ascFiles = <({String name, File file, Uint8List bytes})>[];
-    await for (final entity in operationDirectory.list(followLinks: false)) {
-      final entityPath = entity.path;
-      final entityType = await FileSystemEntity.type(
-        entityPath,
-        followLinks: false,
-      );
-      if (entityType != FileSystemEntityType.file ||
-          p.extension(entityPath).toLowerCase() != '.asc') {
-        continue;
-      }
-      final file = File(entityPath);
-      ascFiles.add((
-        name: p.basename(file.path),
-        file: file,
-        bytes: await file.readAsBytes(),
-      ));
-    }
-    ({String fingerprint, String name, Uint8List bytes})? privateKey;
-    for (final candidate in ascFiles) {
-      final privateFingerprint = _defaultEmailEncryptionExportKeyFingerprint(
-        candidate.name,
-        normalizedAddress: account.address,
-        kind: EmailOpenPgpKeyKind.private,
-      );
-      if (privateFingerprint == null) {
-        continue;
-      }
-      if (privateKey != null) {
-        throw const EmailEncryptionExportFailedException();
-      }
-      if (!_containsAsciiArmoredPrivateKey(candidate.bytes)) {
-        throw const EmailEncryptionExportFailedException();
-      }
-      final metadata = await _inspectOpenPgpKeyFile(
-        file: candidate.file,
-        expectedAddress: account.address,
-        expectedKind: DeltaOpenPgpKeyKind.private,
-      );
-      if (!metadata.hasEncryptionCapability ||
-          metadata.fingerprint.toLowerCase() !=
-              privateFingerprint.toLowerCase()) {
-        throw const EmailEncryptionExportFailedException();
-      }
-      privateKey = (
-        fingerprint: privateFingerprint,
-        name: candidate.name,
-        bytes: candidate.bytes,
-      );
-    }
-    final privateKeyValue = privateKey;
-    if (privateKeyValue == null) {
-      throw const EmailEncryptionExportFailedException();
-    }
-    ({String name, Uint8List bytes})? publicKey;
-    for (final candidate in ascFiles) {
-      final publicFingerprint = _defaultEmailEncryptionExportKeyFingerprint(
-        candidate.name,
-        normalizedAddress: account.address,
-        kind: EmailOpenPgpKeyKind.public,
-      );
-      if (publicFingerprint == null ||
-          publicFingerprint.toLowerCase() !=
-              privateKeyValue.fingerprint.toLowerCase()) {
-        continue;
-      }
-      if (publicKey != null) {
-        throw const EmailEncryptionExportFailedException();
-      }
-      if (!_containsAsciiArmoredPublicKey(candidate.bytes)) {
-        throw const EmailEncryptionExportFailedException();
-      }
-      final metadata = await _inspectOpenPgpKeyFile(
-        file: candidate.file,
-        expectedAddress: account.address,
-        expectedKind: DeltaOpenPgpKeyKind.public,
-      );
-      if (!metadata.hasEncryptionCapability ||
-          metadata.fingerprint.toLowerCase() !=
-              privateKeyValue.fingerprint.toLowerCase()) {
-        throw const EmailEncryptionExportFailedException();
-      }
-      publicKey = (name: candidate.name, bytes: candidate.bytes);
-    }
-    final archive = Archive()
-      ..addFile(ArchiveFile.bytes(privateKeyValue.name, privateKeyValue.bytes));
-    final publicKeyValue = publicKey;
-    if (publicKeyValue != null) {
-      archive.addFile(
-        ArchiveFile.bytes(publicKeyValue.name, publicKeyValue.bytes),
-      );
-    }
-    final archiveBytes = ZipEncoder().encode(archive);
-    _validateEmailEncryptionExportArchiveBytes(
-      archiveBytes,
-      normalizedAddress: account.address,
-      failure: const EmailEncryptionExportFailedException(),
-    );
-    final archivePath = p.join(
-      operationDirectory.path,
-      _emailEncryptionExportArchiveName,
-    );
-    final archiveFile = File(archivePath);
-    await archiveFile.writeAsBytes(archiveBytes, flush: true);
-    if (!await archiveFile.exists()) {
-      throw const EmailEncryptionExportFailedException();
-    }
-    _validateEmailEncryptionExportArchiveBytes(
-      await archiveFile.readAsBytes(),
-      normalizedAddress: account.address,
-      failure: const EmailEncryptionExportFailedException(),
-    );
-    return archiveFile;
-  }
-
-  String? _defaultEmailEncryptionExportKeyFingerprint(
-    String basename, {
-    required String normalizedAddress,
-    required EmailOpenPgpKeyKind kind,
-  }) {
-    final prefix = switch (kind) {
-      EmailOpenPgpKeyKind.public => 'public',
-      EmailOpenPgpKeyKind.private => 'private',
-    };
-    final match = RegExp(
-      '^$prefix-key-${RegExp.escape(normalizedAddress)}-default-'
-      r'([0-9A-Fa-f]+)\.asc$',
-    ).firstMatch(basename);
-    return match?.group(1);
-  }
-
-  void _validateEmailEncryptionExportArchiveBytes(
-    List<int> bytes, {
-    required String normalizedAddress,
-    required EmailEncryptionKeyException failure,
-  }) {
-    if (bytes.isEmpty) {
-      throw failure;
-    }
-    try {
-      final archive = ZipDecoder().decodeBytes(bytes);
-      String? privateFingerprint;
-      final publicFingerprints = <String>[];
-      for (final entry in archive.files) {
-        final name = entry.name.trim();
-        if (name.isEmpty ||
-            p.isAbsolute(name) ||
-            p.basename(name) != name ||
-            p.normalize(name) != name ||
-            entry.isSymbolicLink ||
-            !entry.isFile) {
-          throw failure;
-        }
-        final privateEntryFingerprint =
-            _defaultEmailEncryptionExportKeyFingerprint(
-              name,
-              normalizedAddress: normalizedAddress,
-              kind: EmailOpenPgpKeyKind.private,
-            );
-        if (privateEntryFingerprint != null) {
-          final entryBytes = entry.readBytes();
-          if (entryBytes == null ||
-              !_containsAsciiArmoredPrivateKey(entryBytes)) {
-            throw failure;
-          }
-          if (privateFingerprint != null) {
-            throw failure;
-          }
-          privateFingerprint = privateEntryFingerprint;
-          continue;
-        }
-        final publicEntryFingerprint =
-            _defaultEmailEncryptionExportKeyFingerprint(
-              name,
-              normalizedAddress: normalizedAddress,
-              kind: EmailOpenPgpKeyKind.public,
-            );
-        if (publicEntryFingerprint == null) {
-          throw failure;
-        }
-        final entryBytes = entry.readBytes();
-        if (entryBytes == null || !_containsAsciiArmoredPublicKey(entryBytes)) {
-          throw failure;
-        }
-        publicFingerprints.add(publicEntryFingerprint);
-      }
-      final privateFingerprintValue = privateFingerprint;
-      if (privateFingerprintValue == null) {
-        throw failure;
-      }
-      for (final fingerprint in publicFingerprints) {
-        if (fingerprint.toLowerCase() !=
-            privateFingerprintValue.toLowerCase()) {
-          throw failure;
-        }
-      }
-      if (publicFingerprints.length > 1) {
-        throw failure;
-      }
-    } on FormatException {
-      throw failure;
-    }
-  }
-
-  Future<void> _cleanupEmailEncryptionOperationDirectory(
-    Directory directory,
-  ) async {
-    try {
-      await cleanupEmailEncryptionTempPath(directory.path);
-    } on FileSystemException catch (error, stackTrace) {
-      _log.warning(
-        'Failed to clean email encryption key temp directory.',
-        error,
-        stackTrace,
-      );
     }
   }
 

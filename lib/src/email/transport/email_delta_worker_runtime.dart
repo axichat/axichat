@@ -309,6 +309,7 @@ Object? _encodeEmailDeltaRpcValue(Object? value) {
       'userIds': _encodeEmailDeltaRpcValue(value.userIds),
       'hasExpectedAddress': value.hasExpectedAddress,
       'hasEncryptionCapability': value.hasEncryptionCapability,
+      'isProtected': value.isProtected,
     };
   }
   if (value is DeltaContactPublicKeyImport) {
@@ -530,6 +531,7 @@ Object? _decodeEmailDeltaRpcValue(Object? value) {
       userIds: _stringListValue(map['userIds']),
       hasExpectedAddress: map['hasExpectedAddress'] == true,
       hasEncryptionCapability: map['hasEncryptionCapability'] == true,
+      isProtected: map['isProtected'] == true,
     ),
     'DeltaContactPublicKeyImport' => DeltaContactPublicKeyImport(
       metadata: map['metadata'] as DeltaOpenPgpKeyMetadata,
@@ -1955,6 +1957,34 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   });
 
   @override
+  Future<String> exportPrivateKey({
+    required String address,
+    required String passphrase,
+    required bool create,
+    required int accountId,
+  }) => _invoke<String>('exportPrivateKey', {
+    'address': address,
+    'passphrase': passphrase,
+    'create': create,
+    'accountId': accountId,
+  });
+
+  @override
+  Future<bool> importPrivateKey({
+    required String address,
+    required String passphrase,
+    required String armored,
+    required String fingerprint,
+    required int accountId,
+  }) => _invoke<bool>('importPrivateKey', {
+    'address': address,
+    'passphrase': passphrase,
+    'armored': armored,
+    'fingerprint': fingerprint,
+    'accountId': accountId,
+  });
+
+  @override
   Future<DeltaOpenPgpKeyMetadata> inspectOpenPgpKey({
     required String armored,
     required String expectedAddress,
@@ -3032,6 +3062,21 @@ final class _EmailDeltaWorkerServer {
           key: payload['key'] as String,
           value: payload['value'] as String,
           accountId: payload['accountId'] as int?,
+        );
+      case 'exportPrivateKey':
+        return _transport.exportPrivateKey(
+          address: payload['address'] as String,
+          passphrase: payload['passphrase'] as String,
+          create: payload['create'] as bool,
+          accountId: payload['accountId'] as int,
+        );
+      case 'importPrivateKey':
+        return _transport.importPrivateKey(
+          address: payload['address'] as String,
+          passphrase: payload['passphrase'] as String,
+          armored: payload['armored'] as String,
+          fingerprint: payload['fingerprint'] as String,
+          accountId: payload['accountId'] as int,
         );
       case 'inspectOpenPgpKey':
         return _transport.inspectOpenPgpKey(

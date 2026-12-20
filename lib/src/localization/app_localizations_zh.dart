@@ -2073,9 +2073,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailEncryptionEnableAction => '启用加密';
 
   @override
-  String get emailEncryptionChooseKeyAction => '选择密钥设置';
-
-  @override
   String get composeTitle => '撰写';
 
   @override
@@ -5667,32 +5664,51 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get emailEncryptionBetaWarningBody =>
-      '只有在你了解 OpenPGP 密钥时才开启此功能。这是一次性的密钥设置：如果此设备还没有电子邮件加密密钥，接下来导入或创建的密钥会成为此电子邮件账户的本地自用密钥。请把这视为你为此账户导入自己私钥的唯一机会；一旦自用密钥存在，Axichat 就会使用该密钥，并且不会在这里提供替换。此测试版可能会降低电子邮件使用便利性：加密是机会式的，并非每封外发电子邮件都会加密，而且加密邮件更难在多台设备上使用。每台设备都必须手动导入同一个私钥，否则可能无法读取加密消息。此设置只影响电子邮件发送。常规聊天/XMPP 发送不会使用此 OpenPGP 电子邮件加密，除非你从发送按钮的长按菜单中选择以电子邮件发送，或在该聊天的设置中开启电子邮件发送。如果你想要普通电子邮件体验，请保持关闭。';
+      '此设置仅适用于发送邮件。部分邮件仍可能以明文发送。如需在其他设备上阅读加密邮件，请在该设备上导入同一私钥。为此账号选定密钥后，无法在此处更换。';
 
   @override
   String get emailEncryptionBetaExistingKeyWarningBody =>
       '此设备已为此账户拥有 OpenPGP 电子邮件密钥。开启后将使用这个现有密钥；Axichat 不会在这里提供导入或替换。你稍后可以为未来发送关闭测试版，但这不会删除或更改密钥。此设置只影响电子邮件发送。常规聊天/XMPP 发送不会使用此 OpenPGP 电子邮件加密，除非你从发送按钮的长按菜单中选择以电子邮件发送，或在该聊天的设置中开启电子邮件发送。';
 
   @override
-  String get emailEncryptionBetaChooseActionTitle => '选择密钥设置';
-
-  @override
   String get emailEncryptionBetaChooseActionBody =>
-      '这是你为此账户导入自己私钥的唯一机会。请立即导入未加密的 ASCII-armored OpenPGP 私钥，或创建新密钥并保存导出的压缩包。';
+      '导入已有的 OpenPGP 私钥，或创建新密钥并保存受密码保护的备份。创建后，即使取消保存，也无法再在此处导入其他密钥。';
 
   @override
-  String get emailEncryptionBetaImportAction => '导入密钥';
+  String get emailEncryptionBetaExportAction => '导出私钥';
+
+  @override
+  String get emailEncryptionBetaProtectHelp =>
+      '请设置一个至少包含 12 个字符且未在其他地方使用的密码。请将密码与备份分开保管。Axichat 无法找回密码。';
+
+  @override
+  String get emailEncryptionBetaUnlockTitle => '解锁私钥';
+
+  @override
+  String get emailEncryptionBetaUnlockFailed => '无法解锁私钥。请检查密码后重试。';
+
+  @override
+  String get emailEncryptionBetaSaveFailed => '无法保存备份。你可以重新导出密钥。';
+
+  @override
+  String get emailEncryptionBetaChooseActionTitle => '选择密钥设置';
 
   @override
   String get emailEncryptionBetaCreateAction => '创建密钥';
 
   @override
+  String get emailEncryptionBetaExportFailed => '密钥导出失败。';
+
+  @override
   String get emailEncryptionBetaExportFilename =>
-      'axichat-email-openpgp-key.zip';
+      'axichat-email-openpgp-key.asc';
+
+  @override
+  String get emailEncryptionBetaImportAction => '导入密钥';
 
   @override
   String get emailEncryptionBetaUnsupportedFormat =>
-      '请使用未加密的 ASCII-armored OpenPGP 私钥。此测试版不支持受密码短语保护的密钥和二进制 .gpg 密钥。';
+      '请使用 ASCII 装甲格式的 OpenPGP 私钥 (.asc) 或旧版 Axichat ZIP 备份。';
 
   @override
   String get emailEncryptionBetaAmbiguousArchive =>
@@ -5703,13 +5719,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '未找到 ASCII-armored OpenPGP 私钥。';
 
   @override
-  String get emailEncryptionBetaImportFailed => '密钥导入失败。此测试版不支持受密码短语保护的密钥。';
-
-  @override
-  String get emailEncryptionBetaExportFailed => '密钥导出失败。';
-
-  @override
-  String get emailEncryptionBetaSaveFailed => '密钥压缩包未保存。';
+  String get emailEncryptionBetaImportFailed => '无法导入私钥。';
 
   @override
   String get emailEncryptionBetaNoActiveAccount => '请先设置电子邮件，再开启电子邮件加密测试版。';
@@ -12604,9 +12614,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailEncryptionEnableAction => '啟用加密';
 
   @override
-  String get emailEncryptionChooseKeyAction => '選擇金鑰設定';
-
-  @override
   String get composeTitle => '撰寫';
 
   @override
@@ -16199,32 +16206,51 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get emailEncryptionBetaWarningBody =>
-      '只有在你了解 OpenPGP 金鑰時才開啟此功能。這是一次性的金鑰設定：如果此裝置尚未有電郵加密金鑰，接下來匯入或建立的金鑰會成為此電郵帳戶的本機自用金鑰。請把這視為你為此帳戶匯入自己私密金鑰的唯一機會；一旦自用金鑰存在，Axichat 就會使用該金鑰，並且不會在這裡提供替換。此測試版可能會令電郵使用較不方便：加密是機會式的，並非每封外寄電郵都會加密，而且加密電郵較難在多部裝置上使用。每部裝置都必須手動匯入同一個私密金鑰，否則可能無法讀取加密訊息。此設定只影響電郵傳送。一般聊天/XMPP 傳送不會使用此 OpenPGP 電郵加密，除非你從傳送按鈕的長按選單中選擇以電郵傳送，或在該聊天的設定中開啟電郵傳送。如果你想要一般電郵體驗，請保持關閉。';
+      '此設定只適用於傳送電郵。部分電郵仍可能以明文傳送。如要在其他裝置上閱讀加密電郵，請在該裝置上匯入同一條私密金鑰。為此帳戶選定金鑰後，無法在此處更換。';
 
   @override
   String get emailEncryptionBetaExistingKeyWarningBody =>
       '此裝置已為此帳戶擁有 OpenPGP 電郵金鑰。開啟後將使用這個現有金鑰；Axichat 不會在這裡提供匯入或替換。你稍後可以為未來傳送關閉測試版，但這不會刪除或更改金鑰。此設定只影響電郵傳送。一般聊天/XMPP 傳送不會使用此 OpenPGP 電郵加密，除非你從傳送按鈕的長按選單中選擇以電郵傳送，或在該聊天的設定中開啟電郵傳送。';
 
   @override
-  String get emailEncryptionBetaChooseActionTitle => '選擇金鑰設定';
-
-  @override
   String get emailEncryptionBetaChooseActionBody =>
-      '這是你為此帳戶匯入自己私密金鑰的唯一機會。請立即匯入未加密的 ASCII-armored OpenPGP 私密金鑰，或建立新金鑰並儲存匯出的壓縮檔。';
+      '匯入現有的 OpenPGP 私密金鑰，或建立新金鑰並儲存受密碼保護的備份。建立後，即使取消儲存，亦無法再在此處匯入其他金鑰。';
 
   @override
-  String get emailEncryptionBetaImportAction => '匯入金鑰';
+  String get emailEncryptionBetaExportAction => '匯出私密金鑰';
+
+  @override
+  String get emailEncryptionBetaProtectHelp =>
+      '請設定一個最少有 12 個字元且未在其他地方使用的密碼。請將密碼與備份分開保管。Axichat 無法協助找回密碼。';
+
+  @override
+  String get emailEncryptionBetaUnlockTitle => '解鎖私密金鑰';
+
+  @override
+  String get emailEncryptionBetaUnlockFailed => '無法解鎖私密金鑰。請檢查密碼後再試。';
+
+  @override
+  String get emailEncryptionBetaSaveFailed => '無法儲存備份。你可以重新匯出金鑰。';
+
+  @override
+  String get emailEncryptionBetaChooseActionTitle => '選擇金鑰設定';
 
   @override
   String get emailEncryptionBetaCreateAction => '建立金鑰';
 
   @override
+  String get emailEncryptionBetaExportFailed => '金鑰匯出失敗。';
+
+  @override
   String get emailEncryptionBetaExportFilename =>
-      'axichat-email-openpgp-key.zip';
+      'axichat-email-openpgp-key.asc';
+
+  @override
+  String get emailEncryptionBetaImportAction => '匯入金鑰';
 
   @override
   String get emailEncryptionBetaUnsupportedFormat =>
-      '請使用未加密的 ASCII-armored OpenPGP 私密金鑰。此測試版不支援受密碼短語保護的金鑰和二進制 .gpg 金鑰。';
+      '請使用 ASCII 裝甲格式的 OpenPGP 私密金鑰 (.asc) 或舊版 Axichat ZIP 備份。';
 
   @override
   String get emailEncryptionBetaAmbiguousArchive =>
@@ -16235,13 +16261,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
       '找不到 ASCII-armored OpenPGP 私密金鑰。';
 
   @override
-  String get emailEncryptionBetaImportFailed => '金鑰匯入失敗。此測試版不支援受密碼短語保護的金鑰。';
-
-  @override
-  String get emailEncryptionBetaExportFailed => '金鑰匯出失敗。';
-
-  @override
-  String get emailEncryptionBetaSaveFailed => '金鑰壓縮檔未儲存。';
+  String get emailEncryptionBetaImportFailed => '無法匯入私密金鑰。';
 
   @override
   String get emailEncryptionBetaNoActiveAccount => '請先設定電郵，再開啟電郵加密測試版。';

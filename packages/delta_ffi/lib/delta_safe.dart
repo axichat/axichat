@@ -869,6 +869,7 @@ final class DeltaOpenPgpKeyMetadata {
     required this.userIds,
     required this.hasExpectedAddress,
     required this.hasEncryptionCapability,
+    this.isProtected = false,
   });
 
   factory DeltaOpenPgpKeyMetadata.fromJson(Map<String, Object?> json) {
@@ -878,18 +879,20 @@ final class DeltaOpenPgpKeyMetadata {
         'public' => DeltaOpenPgpKeyKind.public,
         'private' => DeltaOpenPgpKeyKind.private,
         _ => throw DeltaOperationException(
-            'Invalid OpenPGP key metadata kind: $kindValue',
-          ),
+          'Invalid OpenPGP key metadata kind: $kindValue',
+        ),
       },
       fingerprint: json['fingerprint']?.toString() ?? '',
       userIds: switch (json['userIds']) {
-        final List<Object?> values => values
-            .map((value) => value?.toString() ?? '')
-            .where((value) => value.trim().isNotEmpty)
-            .toList(growable: false),
+        final List<Object?> values =>
+          values
+              .map((value) => value?.toString() ?? '')
+              .where((value) => value.trim().isNotEmpty)
+              .toList(growable: false),
         _ => const <String>[],
       },
       hasExpectedAddress: json['hasExpectedAddress'] == true,
+      isProtected: json['protected'] == true,
       hasEncryptionCapability: json['hasEncryptionCapability'] == true,
     );
   }
@@ -899,6 +902,7 @@ final class DeltaOpenPgpKeyMetadata {
   final List<String> userIds;
   final bool hasExpectedAddress;
   final bool hasEncryptionCapability;
+  final bool isProtected;
 }
 
 final class DeltaContactPublicKeyImport {
@@ -1464,13 +1468,91 @@ class DeltaContextHandle implements ffi.Finalizable {
     return chatId;
   }
 
+  Future<String> exportPrivateKey({
+    required String address,
+    required String passphrase,
+    required bool create,
+  }) async {
+    final result = await _selfKey(address, passphrase, create: create);
+    if (result['armored'] case final String armored) return armored;
+    throw const DeltaOperationException('Missing protected key');
+  }
+
+  Future<bool> importPrivateKey({
+    required String address,
+    required String passphrase,
+    required String armored,
+    required String fingerprint,
+  }) async {
+    final result = await _selfKey(
+      address,
+      passphrase,
+      armored: armored,
+      fingerprint: fingerprint,
+    );
+    return result['ok'] == true;
+  }
+
+  Future<Map<String, Object?>> _selfKey(
+    String address,
+    String passphrase, {
+    String? armored,
+    String? fingerprint,
+    bool create = false,
+  }) async {
+    _ensureState(_opened && !_closed, 'access private key');
+    final prepare = loadDeltaLibrary()
+        .lookupFunction<
+          ffi.Uint64 Function(
+            ffi.Pointer<dc_context_t>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Int32,
+          ),
+          int Function(
+            ffi.Pointer<dc_context_t>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            int,
+          )
+        >('axichat_dc_prepare_self_key');
+    final id = _withSecret(
+      address,
+      (owner) => _withSecret(
+        passphrase,
+        (password) => _withSecret(
+          armored,
+          (key) => _withSecret(
+            fingerprint,
+            (fp) => prepare(_context, owner, password, key, fp, create ? 1 : 0),
+          ),
+        ),
+      ),
+    );
+    final result = await _finishNativeOperation(id);
+    if (_closed || _accountsOwner?._disposed == true) {
+      throw const DeltaOperationException(
+        'Account closed during key operation',
+      );
+    }
+    return _parseAxichatJsonResult(
+      result,
+      operation: 'process private key',
+      allowUnlockFailure: armored != null,
+    );
+  }
+
   Future<DeltaOpenPgpKeyMetadata> inspectOpenPgpKey({
     required String armored,
     required String expectedAddress,
     required DeltaOpenPgpKeyKind expectedKind,
   }) async {
     _ensureState(_opened, 'inspect OpenPGP key');
-    final json = _withCString(armored, (keyPtr) {
+    final json = _withSecret(armored, (keyPtr) {
       return _withCString(expectedAddress, (addrPtr) {
         return _takeString(
           _bindings.axichat_dc_inspect_openpgp_key(
@@ -3145,6 +3227,9 @@ class DeltaContextHandle implements ffi.Finalizable {
     required String path,
     String? passphrase,
   }) async {
+    if (mode == DeltaImexMode.exportSelfKeys) {
+      throw const DeltaOperationException('Unprotected private key export is disabled.');
+    }
     _ensureState(_opened, 'start import/export');
     final trimmedPath = path.trim();
     if (trimmedPath.isEmpty) {
@@ -4150,6 +4235,21 @@ void _eventLoop(_EventLoopConfig config) {
 ffi.Pointer<ffi.Char> _toCString(String value) =>
     value.toNativeUtf8().cast<ffi.Char>();
 
+T _withSecret<T>(String? value, T Function(ffi.Pointer<ffi.Char>) fn) {
+  if (value == null) return fn(ffi.nullptr);
+  if (value.contains('\u0000')) {
+    throw const DeltaOperationException('Invalid key input');
+  }
+  final pointer = value.toNativeUtf8();
+  final length = pointer.length;
+  try {
+    return fn(pointer.cast<ffi.Char>());
+  } finally {
+    pointer.cast<ffi.Uint8>().asTypedList(length).fillRange(0, length, 0);
+    malloc.free(pointer);
+  }
+}
+
 T _withCString<T>(String value, T Function(ffi.Pointer<ffi.Char>) fn) {
   final pointer = value.toNativeUtf8().cast<ffi.Char>();
   try {
@@ -4174,6 +4274,7 @@ String? _cleanString(String? value) =>
 Map<String, Object?> _parseAxichatJsonResult(
   String? jsonValue, {
   required String operation,
+  bool allowUnlockFailure = false,
 }) {
   if (jsonValue == null || jsonValue.trim().isEmpty) {
     throw DeltaOperationException('Failed to $operation');
@@ -4189,7 +4290,8 @@ Map<String, Object?> _parseAxichatJsonResult(
   if (decoded is! Map<String, Object?>) {
     throw DeltaOperationException('Failed to $operation: invalid native shape');
   }
-  if (decoded['ok'] == true) {
+  if (decoded['ok'] == true ||
+      (allowUnlockFailure && decoded['reason'] == 'unlock_failed')) {
     return decoded;
   }
   final reason = decoded['reason']?.toString();

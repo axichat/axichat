@@ -1166,8 +1166,6 @@ class _SettingsControlsState extends State<SettingsControls> {
   }
 }
 
-enum _EmailEncryptionActivationAction { importKey, createKey }
-
 class _EmailSenderDisplayNameRow extends StatelessWidget {
   const _EmailSenderDisplayNameRow({
     required this.settingsState,
@@ -1421,6 +1419,125 @@ class _EmailSenderDisplayNameDialogState
   }
 }
 
+enum _EmailEncryptionActivationAction { importKey, createKey }
+
+class _KeyPassphraseDialog extends StatefulWidget {
+  const _KeyPassphraseDialog({required this.exporting, this.retry = false});
+
+  final bool exporting;
+  final bool retry;
+
+  @override
+  State<_KeyPassphraseDialog> createState() => _KeyPassphraseDialogState();
+}
+
+class _KeyPassphraseDialogState extends State<_KeyPassphraseDialog> {
+  final _secret = TextEditingController();
+  final _confirmation = TextEditingController();
+
+  @override
+  void dispose() {
+    _secret.dispose();
+    _confirmation.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return ListenableBuilder(
+      listenable: Listenable.merge([_secret, _confirmation]),
+      builder: (context, _) {
+        final mismatch =
+            widget.exporting &&
+            _confirmation.text.isNotEmpty &&
+            _secret.text != _confirmation.text;
+        final valid = widget.exporting
+            ? _secret.text.trim().runes.length >=
+                      EmailService.minimumKeyPassphraseLength &&
+                  _secret.text == _confirmation.text
+            : _secret.text.isNotEmpty;
+        void submit() {
+          if (valid) Navigator.of(context).pop(_secret.text);
+        }
+
+        return AxiDialog(
+          constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
+          title: Text(
+            widget.exporting
+                ? l10n.emailEncryptionBetaExportAction
+                : l10n.emailEncryptionBetaUnlockTitle,
+            style: context.modalHeaderTextStyle,
+          ),
+          actions: [
+            AxiButton.secondary(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(l10n.commonCancel),
+            ),
+            AxiButton.primary(
+              onPressed: valid ? submit : null,
+              child: Text(
+                widget.exporting
+                    ? l10n.commonExport
+                    : l10n.emailEncryptionBetaImportAction,
+              ),
+            ),
+          ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.exporting) ...[
+                Text(
+                  l10n.emailEncryptionBetaProtectHelp,
+                  style: context.textTheme.small,
+                ),
+                SizedBox(height: context.spacing.m),
+              ],
+              if (widget.retry) ...[
+                Text(
+                  l10n.emailEncryptionBetaUnlockFailed,
+                  style: context.textTheme.small.copyWith(
+                    color: context.colorScheme.destructive,
+                  ),
+                ),
+                SizedBox(height: context.spacing.m),
+              ],
+              PasswordInput(
+                controller: _secret,
+                autofocus: true,
+                maxLength: null,
+                confirmValidator: (_) => null,
+                textInputAction: widget.exporting
+                    ? TextInputAction.next
+                    : TextInputAction.done,
+                onSubmitted: widget.exporting ? null : (_) => submit(),
+              ),
+              if (widget.exporting) ...[
+                SizedBox(height: context.spacing.m),
+                PasswordInput(
+                  controller: _confirmation,
+                  maxLength: null,
+                  semanticsLabel: l10n.authPasswordConfirm,
+                  confirmValidator: (_) => null,
+                  onSubmitted: (_) => submit(),
+                ),
+                if (mismatch)
+                  Text(
+                    l10n.authPasswordsMismatch,
+                    style: context.textTheme.small.copyWith(
+                      color: context.colorScheme.destructive,
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _EmailEncryptionBetaRow extends StatefulWidget {
   const _EmailEncryptionBetaRow({
     required this.settingsState,
@@ -1478,7 +1595,7 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
       listener: _handleState,
       builder: (context, encryptionState) {
         final account = switch (encryptionState) {
-          EmailEncryptionIdle(account: final activeAccount?) => activeAccount,
+          EmailEncryptionIdle(account: final activeAccount) => activeAccount,
           _ => _account,
         };
         if (account == null) {
@@ -1510,19 +1627,34 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
           state: widget.settingsState,
           settingId: GlobalSettingId.emailEncryptionBeta,
           chats: widget.chats,
-          trailing: Semantics(
-            enabled: !busy,
-            value: busy ? context.l10n.accessibilityLoadingLabel : null,
-            child: ExcludeFocusTraversal(
-              excluding: busy,
-              child: AxiSwitch(
-                value: enabled,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (account.hasSelfKey)
+                AxiIconButton.ghost(
+                  semanticLabel: context.l10n.emailEncryptionBetaExportAction,
+                  tooltip: context.l10n.emailEncryptionBetaExportAction,
+                  iconData: LucideIcons.download,
+                  onPressed: busy
+                      ? null
+                      : () =>
+                            _changeEncryption(true, account, backupOnly: true),
+                ),
+              Semantics(
                 enabled: !busy,
-                onChanged: busy
-                    ? null
-                    : (value) => _changeEncryption(value, account),
+                value: busy ? context.l10n.accessibilityLoadingLabel : null,
+                child: ExcludeFocusTraversal(
+                  excluding: busy,
+                  child: AxiSwitch(
+                    value: enabled,
+                    enabled: !busy,
+                    onChanged: busy
+                        ? null
+                        : (value) => _changeEncryption(value, account),
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
         );
       },
@@ -1531,8 +1663,9 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
 
   Future<void> _changeEncryption(
     bool enabled,
-    EmailEncryptionAccountInfo account,
-  ) {
+    EmailEncryptionAccountInfo account, {
+    bool backupOnly = false,
+  }) {
     if (_preparation case final pending?) return pending;
     setState(() {
       _account = account;
@@ -1541,16 +1674,23 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
       context.read<EmailEncryptionCubit>().disable(account.normalizedAddress);
       return Future<void>.value();
     }
-    final operation = _prepareEncryption(account);
+    final operation = _prepareEncryption(account, backupOnly: backupOnly);
     setState(() {
       _preparation = operation;
     });
     return operation;
   }
 
-  Future<void> _prepareEncryption(EmailEncryptionAccountInfo account) async {
+  Future<void> _prepareEncryption(
+    EmailEncryptionAccountInfo account, {
+    required bool backupOnly,
+  }) async {
     try {
-      await _startActivation(context, account);
+      if (backupOnly) {
+        await _exportKey(account);
+      } else {
+        await _startActivation(context, account);
+      }
     } finally {
       if (mounted) setState(() => _preparation = null);
     }
@@ -1600,8 +1740,20 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
       await context.read<EmailEncryptionCubit>().refreshActiveAccount();
       return;
     }
-    if (state is EmailEncryptionExportReady) {
-      await _saveExport(context, state);
+    if (state is EmailEncryptionPassphraseRequired) {
+      final password = await showFadeScaleDialog<String>(
+        context: context,
+        builder: (_) =>
+            _KeyPassphraseDialog(exporting: false, retry: state.retry),
+      );
+      if (!context.mounted) return;
+      if (password == null) {
+        await context.read<EmailEncryptionCubit>().cancelPrivateKeyImport();
+      } else {
+        await context.read<EmailEncryptionCubit>().confirmPrivateKeyImport(
+          passphrase: password,
+        );
+      }
       return;
     }
     if (state is EmailEncryptionSelfKeyConfirmationRequired) {
@@ -1610,7 +1762,10 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
     }
     if (state is EmailEncryptionFailure) {
       _showFailure(context, state.reason);
-      await context.read<EmailEncryptionCubit>().refreshActiveAccount();
+      if (state.reason == EmailEncryptionFailureReason.saveFailed ||
+          state.reason == EmailEncryptionFailureReason.exportFailed) {
+        await context.read<EmailEncryptionCubit>().refreshActiveAccount();
+      }
     }
   }
 
@@ -1628,7 +1783,7 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
           : context.l10n.emailEncryptionBetaWarningBody,
       confirmLabel: account.hasSelfKey
           ? context.l10n.emailEncryptionEnableAction
-          : context.l10n.emailEncryptionChooseKeyAction,
+          : context.l10n.emailEncryptionBetaChooseActionTitle,
       cancelLabel: context.l10n.commonGoBack,
       destructiveConfirm: false,
     );
@@ -1636,7 +1791,7 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
       return;
     }
     if (account.hasSelfKey) {
-      await context.read<EmailEncryptionCubit>().activateExistingKey();
+      await context.read<EmailEncryptionCubit>().activateExistingKey(account);
       return;
     }
     final action = await _chooseActivationAction(context);
@@ -1645,9 +1800,9 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
     }
     switch (action) {
       case _EmailEncryptionActivationAction.importKey:
-        await _pickAndImportKey(context);
+        await _pickAndImportKey(context, account);
       case _EmailEncryptionActivationAction.createKey:
-        await context.read<EmailEncryptionCubit>().createExport();
+        await _exportKey(account);
     }
   }
 
@@ -1691,7 +1846,10 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
     );
   }
 
-  Future<void> _pickAndImportKey(BuildContext context) async {
+  Future<void> _pickAndImportKey(
+    BuildContext context,
+    EmailEncryptionAccountInfo account,
+  ) async {
     final PlatformFile? result;
     try {
       result = await FilePicker.pickFile(
@@ -1713,80 +1871,54 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
       _showFailure(context, EmailEncryptionFailureReason.importFailed);
       return;
     }
-    await context.read<EmailEncryptionCubit>().importPrivateKey(File(path));
+    await context.read<EmailEncryptionCubit>().importPrivateKey(
+      File(path),
+      account,
+    );
   }
 
-  Future<void> _saveExport(
-    BuildContext context,
-    EmailEncryptionExportReady state,
-  ) async {
-    if (!context.mounted) {
-      return;
-    }
-    final locate = context.read;
-    final exportFilename = context.l10n.emailEncryptionBetaExportFilename;
-    try {
-      final exportBytes = await locate<EmailEncryptionCubit>()
-          .exportBytesForSave(state);
-      if (exportBytes == null) {
-        return;
-      }
-      if (!mounted) {
-        return;
-      }
-      final String? savePath;
-      if (Platform.isAndroid || Platform.isIOS) {
-        final uri = await FilePicker.saveFile(
-          fileName: exportFilename,
-          bytes: exportBytes,
-          mimeType: 'application/zip',
-        );
-        savePath = switch (uri) {
-          null => null,
-          Uri(scheme: 'file') => uri.toFilePath(),
-          _ => uri.toString(),
-        };
-      } else {
-        savePath = (await getSaveLocation(
-          suggestedName: exportFilename,
-          acceptedTypeGroups: const [
-            XTypeGroup(
-              label: 'ZIP',
-              extensions: ['zip'],
-              uniformTypeIdentifiers: ['public.zip-archive'],
-            ),
-          ],
-        ))?.path;
-      }
-      if (!mounted) {
-        return;
-      }
-      if (savePath == null || savePath.trim().isEmpty) {
-        await locate<EmailEncryptionCubit>().cancelExport();
-        return;
-      }
-      if (Platform.isAndroid || Platform.isIOS) {
-        await locate<EmailEncryptionCubit>().completePlatformSavedExport(
-          savePath,
-        );
-        return;
-      }
-      if (!context.mounted) return;
-      await locate<EmailEncryptionCubit>().saveExport(
-        savePath,
-        confirmOverwrite: (path) => confirmExportOverwrite(context, path),
+  Future<void> _exportKey(EmailEncryptionAccountInfo account) async {
+    final password = await showFadeScaleDialog<String>(
+      context: context,
+      builder: (_) => const _KeyPassphraseDialog(exporting: true),
+    );
+    if (!mounted || password == null) return;
+    await context.read<EmailEncryptionCubit>().exportPrivateKey(
+      account: account,
+      passphrase: password,
+      save: _saveKey,
+    );
+  }
+
+  Future<bool> _saveKey(Uint8List bytes) async {
+    if (!mounted) return false;
+    final filename = context.l10n.emailEncryptionBetaExportFilename;
+    if (Platform.isAndroid || Platform.isIOS) {
+      final uri = await FilePicker.saveFile(
+        fileName: filename,
+        bytes: bytes,
+        mimeType: 'application/pgp-keys',
       );
-    } on FileSystemException {
-      if (!mounted) {
-        return;
-      }
-      await locate<EmailEncryptionCubit>().failExportSave();
-    } on PlatformException {
-      if (!mounted) {
-        return;
-      }
-      await locate<EmailEncryptionCubit>().failExportSave();
+      return uri != null && uri.toString().isNotEmpty;
     }
+    final location = await getSaveLocation(
+      suggestedName: filename,
+      acceptedTypeGroups: const [
+        XTypeGroup(
+          label: 'OpenPGP',
+          extensions: ['asc'],
+          uniformTypeIdentifiers: ['public.data'],
+        ),
+      ],
+    );
+    if (!mounted || location == null || location.path.isEmpty) return false;
+    await context.read<EmailEncryptionCubit>().saveProtectedKey(
+      location.path,
+      bytes,
+      confirmOverwrite: (path) async =>
+          mounted && await confirmExportOverwrite(context, path),
+    );
+    return true;
   }
 
   Future<void> _confirmSelfKeyIdentity(
@@ -1835,12 +1967,12 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
       context.l10n.emailEncryptionBetaNoPrivateKeyFound,
     EmailEncryptionFailureReason.ambiguousKeyArchive =>
       context.l10n.emailEncryptionBetaAmbiguousArchive,
-    EmailEncryptionFailureReason.importFailed =>
-      context.l10n.emailEncryptionBetaImportFailed,
     EmailEncryptionFailureReason.exportFailed =>
       context.l10n.emailEncryptionBetaExportFailed,
     EmailEncryptionFailureReason.saveFailed =>
       context.l10n.emailEncryptionBetaSaveFailed,
+    EmailEncryptionFailureReason.importFailed =>
+      context.l10n.emailEncryptionBetaImportFailed,
   };
 }
 

@@ -1225,8 +1225,10 @@ dependencies = [
  "libc",
  "mailparse",
  "pgp",
+ "rand 0.8.5",
  "serde_json",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]

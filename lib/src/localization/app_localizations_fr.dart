@@ -2273,10 +2273,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get emailEncryptionEnableAction => 'Activer le chiffrement';
 
   @override
-  String get emailEncryptionChooseKeyAction =>
-      'Choisir la configuration de clé';
-
-  @override
   String get composeTitle => 'Composer';
 
   @override
@@ -6086,33 +6082,55 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get emailEncryptionBetaWarningBody =>
-      'Activez ceci uniquement si vous comprenez les clés OpenPGP. Cette configuration de clé est à sens unique : si cet appareil n’a pas encore de clé de chiffrement e-mail, la clé que vous importez ou créez ensuite devient la clé personnelle locale pour ce compte e-mail. Considérez cela comme votre seule chance d’importer votre propre clé privée pour ce compte ; lorsqu’une clé personnelle existe déjà, Axichat utilisera cette clé et ne proposera pas de remplacement ici. Cette bêta peut rendre les e-mails moins pratiques : le chiffrement est opportuniste, tous les e-mails sortants ne seront pas chiffrés, et les e-mails chiffrés sont plus difficiles à utiliser sur plusieurs appareils. Chaque appareil doit importer manuellement la même clé privée, sinon il peut ne pas pouvoir lire les messages chiffrés. Ce réglage ne concerne que les envois d’e-mails. Les envois normaux chat/XMPP n’utilisent pas ce chiffrement OpenPGP des e-mails, sauf si vous envoyez comme e-mail depuis le menu d’appui long du bouton d’envoi ou si vous activez l’envoi par e-mail dans les paramètres de ce chat. Si vous voulez l’expérience e-mail normale, laissez ceci désactivé.';
+      'Le chiffrement s’applique uniquement aux e-mails. Certains messages peuvent encore être envoyés en clair. Pour lire les e-mails chiffrés sur un autre appareil, importez-y la même clé privée. Vous ne pourrez pas remplacer ici la clé choisie pour ce compte.';
 
   @override
   String get emailEncryptionBetaExistingKeyWarningBody =>
       'Cet appareil possède déjà une clé e-mail OpenPGP pour ce compte. L’activation utilisera cette clé existante ; Axichat ne proposera pas d’importation ni de remplacement ici. Vous pouvez désactiver la bêta plus tard pour les futurs envois, mais cela ne supprimera ni ne modifiera la clé. Ce réglage ne concerne que les envois d’e-mails. Les envois normaux chat/XMPP n’utilisent pas ce chiffrement OpenPGP des e-mails, sauf si vous envoyez comme e-mail depuis le menu d’appui long du bouton d’envoi ou si vous activez l’envoi par e-mail dans les paramètres de ce chat.';
 
   @override
+  String get emailEncryptionBetaChooseActionBody =>
+      'Importez votre clé privée OpenPGP ou créez-en une et enregistrez une sauvegarde protégée. Après la création, vous ne pourrez plus importer de clé ici, même si vous annulez l’enregistrement.';
+
+  @override
+  String get emailEncryptionBetaExportAction => 'Exporter la clé privée';
+
+  @override
+  String get emailEncryptionBetaProtectHelp =>
+      'Choisissez un mot de passe unique d’au moins 12 caractères. Conservez-le séparément de la sauvegarde. Axichat ne peut pas le récupérer.';
+
+  @override
+  String get emailEncryptionBetaUnlockTitle => 'Déverrouiller la clé privée';
+
+  @override
+  String get emailEncryptionBetaUnlockFailed =>
+      'Impossible de déverrouiller la clé. Vérifiez le mot de passe et réessayez.';
+
+  @override
+  String get emailEncryptionBetaSaveFailed =>
+      'Impossible d’enregistrer la sauvegarde. Vous pouvez exporter à nouveau la clé.';
+
+  @override
   String get emailEncryptionBetaChooseActionTitle =>
       'Choisir la configuration de clé';
-
-  @override
-  String get emailEncryptionBetaChooseActionBody =>
-      'C’est votre seule chance d’importer votre propre clé privée pour ce compte. Importez maintenant une clé privée OpenPGP ASCII-armored non chiffrée, ou créez une nouvelle clé et enregistrez l’archive exportée.';
-
-  @override
-  String get emailEncryptionBetaImportAction => 'Importer une clé';
 
   @override
   String get emailEncryptionBetaCreateAction => 'Créer une clé';
 
   @override
+  String get emailEncryptionBetaExportFailed =>
+      'Échec de l’exportation de la clé.';
+
+  @override
   String get emailEncryptionBetaExportFilename =>
-      'axichat-email-openpgp-key.zip';
+      'axichat-email-openpgp-key.asc';
+
+  @override
+  String get emailEncryptionBetaImportAction => 'Importer une clé';
 
   @override
   String get emailEncryptionBetaUnsupportedFormat =>
-      'Utilisez une clé privée OpenPGP ASCII-armored non chiffrée. Les clés protégées par phrase secrète et les clés .gpg binaires ne sont pas prises en charge dans cette bêta.';
+      'Utilisez une clé privée OpenPGP au format ASCII Armor (.asc) ou une ancienne sauvegarde ZIP d’Axichat.';
 
   @override
   String get emailEncryptionBetaAmbiguousArchive =>
@@ -6124,15 +6142,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get emailEncryptionBetaImportFailed =>
-      'Échec de l’importation de la clé. Les clés protégées par phrase secrète ne sont pas prises en charge dans cette bêta.';
-
-  @override
-  String get emailEncryptionBetaExportFailed =>
-      'Échec de l’exportation de la clé.';
-
-  @override
-  String get emailEncryptionBetaSaveFailed =>
-      'L’archive de clé n’a pas été enregistrée.';
+      'Impossible d’importer la clé privée.';
 
   @override
   String get emailEncryptionBetaNoActiveAccount =>
