@@ -45,7 +45,6 @@ export 'package:axichat/src/common/ui/axi_selection_area.dart';
 export 'axi_fab.dart';
 export 'modal_close_button.dart';
 export 'axi_fade_indexed_stack.dart';
-export 'axi_fade_page_route.dart';
 export 'axi_page_route.dart';
 export 'axi_image_cropper.dart';
 export 'axi_input.dart';

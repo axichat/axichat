@@ -1424,7 +1424,7 @@ class RenderCalendarSurface extends RenderBox
 
     final dayCount = columns.length;
     final availableWidth = size.width - _timeColumnWidth;
-    final double columnWidth = dayCount == 0 ? 0 : availableWidth / dayCount;
+    final columnWidth = availableWidth / dayCount;
     final resolved = <_DayColumnGeometry>[];
 
     for (var i = 0; i < columns.length; i++) {
@@ -1604,6 +1604,19 @@ class RenderCalendarSurface extends RenderBox
     }
   }
 
+  DateTime? _availabilityClock(CalendarDateTime date) {
+    if (date.isFloating || date.isAllDay) {
+      return date.value.copyWith(isUtc: true);
+    }
+    final instant = const CalendarIcsCodec().resolveSchedulingDateTime(
+      date,
+      _collection,
+    );
+    return instant == null
+        ? null
+        : _displayTimeZone.display(instant).copyWith(isUtc: true);
+  }
+
   void _paintAvailabilityWindows(
     Canvas canvas,
     Offset offset,
@@ -1616,6 +1629,14 @@ class RenderCalendarSurface extends RenderBox
       ..color = calendarPrimaryColor.withValues(
         alpha: _availabilityWindowAlpha,
       );
+    final clocks = _dayGeometries.length > 1
+        ? Map<CalendarDateTime, DateTime?>.identity()
+        : null;
+    DateTime? clock(CalendarDateTime date) {
+      if (clocks == null) return _availabilityClock(date);
+      return clocks.putIfAbsent(date, () => _availabilityClock(date));
+    }
+
     for (final _DayColumnGeometry column in _dayGeometries) {
       for (final CalendarAvailabilityWindow window in _availabilityWindows) {
         _paintAvailabilityInterval(
@@ -1623,8 +1644,8 @@ class RenderCalendarSurface extends RenderBox
           offset,
           metrics,
           column,
-          window.start,
-          window.end,
+          clock(window.start),
+          clock(window.end),
           paint,
         );
       }
@@ -1645,14 +1666,16 @@ class RenderCalendarSurface extends RenderBox
           ..color = interval.type.baseColor.withValues(
             alpha: _availabilityOverlayAlpha,
           );
+        final startClock = _availabilityClock(interval.start);
+        final endClock = _availabilityClock(interval.end);
         for (final _DayColumnGeometry column in _dayGeometries) {
           _paintAvailabilityInterval(
             canvas,
             offset,
             metrics,
             column,
-            interval.start,
-            interval.end,
+            startClock,
+            endClock,
             paint,
           );
         }
@@ -1665,25 +1688,10 @@ class RenderCalendarSurface extends RenderBox
     Offset offset,
     CalendarLayoutMetrics metrics,
     _DayColumnGeometry column,
-    CalendarDateTime start,
-    CalendarDateTime end,
+    DateTime? startClock,
+    DateTime? endClock,
     Paint paint,
   ) {
-    DateTime? clock(CalendarDateTime date) {
-      if (date.isFloating || date.isAllDay) {
-        return date.value.copyWith(isUtc: true);
-      }
-      final instant = const CalendarIcsCodec().resolveSchedulingDateTime(
-        date,
-        _collection,
-      );
-      return instant == null
-          ? null
-          : _displayTimeZone.display(instant).copyWith(isUtc: true);
-    }
-
-    final startClock = clock(start);
-    final endClock = clock(end);
     if (startClock == null || endClock == null) return;
     final dayStart = DateTime.utc(
       column.date.year,

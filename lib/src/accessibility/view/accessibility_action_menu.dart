@@ -109,8 +109,9 @@ String? _activeConversationIdFor(_AccessibilityStepEntry entry) {
 
 int _unreadCountFor(
   List<AccessibilityContact> contacts,
-  String conversationId,
+  String? conversationId,
 ) {
+  if (conversationId == null) return 0;
   for (final contact in contacts) {
     if (contact.recipientKey == conversationId) {
       return contact.unreadCount;
@@ -158,6 +159,7 @@ List<AccessibilityMenuSection> _sectionsFor(
   AccessibilityChatState? chatState,
 }) {
   final entry = state.stack.last;
+  final l10n = context.l10n;
   switch (entry.kind) {
     case AccessibilityStepKind.root:
       return _rootSectionsFor(context, state);
@@ -165,25 +167,13 @@ List<AccessibilityMenuSection> _sectionsFor(
       final purpose = entry.purpose ?? AccessibilityFlowPurpose.openChat;
       return _contactSectionsFor(context, state, purpose);
     case AccessibilityStepKind.unread:
-      return _unreadSectionsFor(context, state);
+      return _unreadSectionsFor(l10n, state);
     case AccessibilityStepKind.invites:
-      return _inviteSectionsFor(context, state);
-    case AccessibilityStepKind.composer:
-      return _conversationSectionsFor(
-        context,
-        state,
-        entry,
-        chatState: chatState,
-      );
+      return _inviteSectionsFor(l10n, state);
     case AccessibilityStepKind.newContact:
-      return _newContactSectionsFor(context, state);
+      return const [];
+    case AccessibilityStepKind.composer:
     case AccessibilityStepKind.chatMessages:
-      return _conversationSectionsFor(
-        context,
-        state,
-        entry,
-        chatState: chatState,
-      );
     case AccessibilityStepKind.conversation:
       return _conversationSectionsFor(
         context,
@@ -244,7 +234,7 @@ List<AccessibilityMenuSection> _rootSectionsFor(
   );
 
   if (state.invites.isNotEmpty) {
-    sections.addAll(_inviteSectionsFor(context, state));
+    sections.addAll(_inviteSectionsFor(l10n, state));
   }
 
   final chatItems = state.contacts
@@ -395,10 +385,9 @@ List<AccessibilityMenuSection> _contactSectionsFor(
 }
 
 List<AccessibilityMenuSection> _unreadSectionsFor(
-  BuildContext context,
+  AppLocalizations l10n,
   _AccessibilityMenuState state,
 ) {
-  final l10n = context.l10n;
   final items = state.contacts.where((contact) => contact.unreadCount > 0).map((
     contact,
   ) {
@@ -406,7 +395,7 @@ List<AccessibilityMenuSection> _unreadSectionsFor(
     return AccessibilityMenuItem(
       id: 'unread-${contact.recipientKey}',
       label: contact.target.localizedDisplayName(l10n),
-      description: _unreadDescriptionFor(context, contact),
+      description: l10n.chatsUnreadLabel(contact.unreadCount),
       kind: AccessibilityMenuItemKind.command,
       action: AccessibilityCommandAction(
         command: AccessibilityCommand.openChat,
@@ -443,10 +432,9 @@ List<AccessibilityMenuSection> _unreadSectionsFor(
 }
 
 List<AccessibilityMenuSection> _inviteSectionsFor(
-  BuildContext context,
+  AppLocalizations l10n,
   _AccessibilityMenuState state,
 ) {
-  final l10n = context.l10n;
   final items = <AccessibilityMenuItem>[];
   for (final invite in state.invites) {
     final dismissId = 'invite-${invite.accountJid}/${invite.jid}';
@@ -565,7 +553,7 @@ AccessibilityMenuSection _messageSectionFor(
       ],
     );
   }
-  final contact = _contactFor(state, context, conversationId);
+  final contact = _contactFor(state, conversationId);
   final items = <AccessibilityMenuItem>[];
   var lastSender = '';
   final attachmentIndex = chatState?.attachments ?? const {};
@@ -576,7 +564,7 @@ AccessibilityMenuSection _messageSectionFor(
   );
   late final timestampFormat = _timestampFormat(l10n);
   for (final message in messages) {
-    final messageId = _messageId(message);
+    final messageId = message.stanzaID;
     final sender = senders.senderFor(message);
     final senderLabel = _accessibilitySenderLabel(
       l10n,
@@ -588,14 +576,9 @@ AccessibilityMenuSection _messageSectionFor(
       message.timestamp,
       format: timestampFormat,
     );
-    final attachments = attachmentIndex[messageId] ?? const [];
-    final attachment = attachments.isNotEmpty ? attachments.first : null;
+    final attachment = attachmentIndex[messageId]?.firstOrNull;
     final body = (message.body ?? '').trim();
-    final attachmentNote = _attachmentLabelFor(
-      context,
-      message,
-      metadata: attachments,
-    );
+    final attachmentNote = _attachmentLabelFor(l10n, message, attachment);
     final fullBody = body.isNotEmpty
         ? body
         : (attachmentNote ?? l10n.accessibilityMessageNoContent);
@@ -642,50 +625,13 @@ AccessibilityMenuSection _messageSectionFor(
   );
 }
 
-List<AccessibilityMenuSection> _newContactSectionsFor(
-  BuildContext context,
-  _AccessibilityMenuState state,
-) {
-  final l10n = context.l10n;
-  return [
-    AccessibilityMenuSection(
-      id: 'new-contact',
-      title: l10n.keyboardShortcutAddRecipient,
-      items: [
-        AccessibilityMenuItem(
-          id: 'new-contact-confirm',
-          label: l10n.keyboardShortcutAddRecipient,
-          kind: AccessibilityMenuItemKind.command,
-          action: const AccessibilityCommandAction(
-            command: AccessibilityCommand.confirmNewContact,
-          ),
-          icon: Icons.check,
-          disabled: !RecipientTransportOptions.isRecipientAddress(
-            state.newContactInput.trim(),
-          ),
-        ),
-      ],
-    ),
-  ];
-}
-
-String _unreadDescriptionFor(
-  BuildContext context,
-  AccessibilityContact contact,
-) => context.l10n.chatsUnreadLabel(contact.unreadCount);
-
 AccessibilityContact _contactFor(
   _AccessibilityMenuState state,
-  BuildContext context,
-  String? recipientId,
+  String recipientId,
 ) {
-  if (recipientId == null) {
-    throw StateError(context.l10n.accessibilityUnknownContact);
-  }
-  for (final contact in <AccessibilityContact>{
-    ...state.contacts,
-    ...state.currentEntry.recipients,
-  }) {
+  for (final contact in state.contacts.followedBy(
+    state.currentEntry.recipients,
+  )) {
     if (contact.recipientKey == recipientId) {
       return contact;
     }
@@ -706,19 +652,15 @@ String _formatTimestamp(
 }
 
 String? _attachmentLabelFor(
-  BuildContext context,
-  Message message, {
-  List<FileMetadataData>? metadata,
-}) {
-  final l10n = context.l10n;
-  final resolvedMetadata = metadata == null || metadata.isEmpty
-      ? null
-      : metadata.first;
-  final filename = resolvedMetadata?.filename.trim();
+  AppLocalizations l10n,
+  Message message,
+  FileMetadataData? metadata,
+) {
+  final filename = metadata?.filename.trim();
   if (filename != null && filename.isNotEmpty) {
     return l10n.accessibilityAttachmentWithName(filename);
   }
-  if (metadata?.isNotEmpty == true || message.fileMetadataID != null) {
+  if (metadata != null || message.fileMetadataID != null) {
     return l10n.accessibilityAttachmentGeneric;
   }
   if (message.isFileUploadNotification) {
@@ -729,8 +671,6 @@ String? _attachmentLabelFor(
   }
   return null;
 }
-
-String _messageId(Message message) => message.stanzaID;
 
 class AccessibilityActionMenu extends StatelessWidget {
   const AccessibilityActionMenu({super.key});
@@ -995,12 +935,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
   void _removeRecipient(String recipientKey) {
     if (state.stack.length <= 1) return;
     final nextStack = List<_AccessibilityStepEntry>.of(state.stack);
-    final index = nextStack.lastIndexWhere(
-      (entry) =>
-          entry.kind == AccessibilityStepKind.composer ||
-          entry.kind == AccessibilityStepKind.chatMessages ||
-          entry.kind == AccessibilityStepKind.conversation,
-    );
+    final index = _composerEntryIndex(nextStack);
     if (index == -1) return;
     final entry = nextStack[index];
     final filtered = entry.recipients
@@ -1027,12 +962,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
   }) {
     if (state.stack.length <= 1) return;
     final nextStack = List<_AccessibilityStepEntry>.of(state.stack);
-    final index = nextStack.lastIndexWhere(
-      (entry) =>
-          entry.kind == AccessibilityStepKind.composer ||
-          entry.kind == AccessibilityStepKind.chatMessages ||
-          entry.kind == AccessibilityStepKind.conversation,
-    );
+    final index = _composerEntryIndex(nextStack);
     if (index == -1) return;
     final entry = nextStack[index];
     final recipients = entry.kind == AccessibilityStepKind.composer
@@ -1142,12 +1072,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
   }) {
     final draft = checkpoint.draft;
     final nextStack = List<_AccessibilityStepEntry>.of(state.stack);
-    final index = nextStack.lastIndexWhere(
-      (entry) =>
-          entry.kind == AccessibilityStepKind.composer ||
-          entry.kind == AccessibilityStepKind.chatMessages ||
-          entry.kind == AccessibilityStepKind.conversation,
-    );
+    final index = _composerEntryIndex(nextStack);
     if (index == -1) return;
     final entry = nextStack[index];
     final recipientKeys = entry.recipients
@@ -1170,14 +1095,8 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     );
   }
 
-  int _composerEntryIndex(List<_AccessibilityStepEntry> stack) {
-    return stack.lastIndexWhere(
-      (entry) =>
-          entry.kind == AccessibilityStepKind.composer ||
-          entry.kind == AccessibilityStepKind.chatMessages ||
-          entry.kind == AccessibilityStepKind.conversation,
-    );
-  }
+  int _composerEntryIndex(List<_AccessibilityStepEntry> stack) =>
+      stack.lastIndexWhere(_isChatStep);
 
   bool _hasUnsavedInput(
     _AccessibilityMenuState state, {
@@ -2013,27 +1932,15 @@ class _AccessibilityChatSync extends StatefulWidget {
 }
 
 class _AccessibilityChatSyncState extends State<_AccessibilityChatSync> {
-  List<AccessibilityContact>? _contacts;
-  int? _unreadCount;
-
-  @override
-  void initState() {
-    super.initState();
-    _contacts = widget.state.contacts;
-    _unreadCount = widget.unreadCount;
-  }
-
   @override
   void didUpdateWidget(covariant _AccessibilityChatSync oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(_contacts, widget.state.contacts)) {
-      _contacts = widget.state.contacts;
+    if (!identical(oldWidget.state.contacts, widget.state.contacts)) {
       context.read<AccessibilityChatBloc>().add(
         AccessibilityChatContactsUpdated(contacts: widget.state.contacts),
       );
     }
-    if (_unreadCount != widget.unreadCount) {
-      _unreadCount = widget.unreadCount;
+    if (oldWidget.unreadCount != widget.unreadCount) {
       context.read<AccessibilityChatBloc>().add(
         AccessibilityChatUnreadUpdated(widget.unreadCount),
       );
@@ -2100,19 +2007,6 @@ class _AccessibilityActionContent extends StatelessWidget {
     final messageSection = sections
         .where((section) => section.id == 'chat-messages')
         .firstOrNull;
-    int activeUnreadCount(
-      String? activeConversationId,
-      List<AccessibilityContact> recipients,
-    ) {
-      if (activeConversationId == null) return 0;
-      for (final recipient in recipients) {
-        if (recipient.recipientKey == activeConversationId) {
-          return recipient.unreadCount;
-        }
-      }
-      return 0;
-    }
-
     int messageInitialIndex(
       List<AccessibilityMenuItem> items,
       int unreadCount,
@@ -2133,9 +2027,9 @@ class _AccessibilityActionContent extends StatelessWidget {
       return 0;
     }
 
-    final actionSections = hasNewContact
-        ? <AccessibilityMenuSection>[]
-        : sections.where((section) => section.id != 'chat-messages').toList();
+    final actionSections = sections
+        .where((section) => section.id != 'chat-messages')
+        .toList();
     const statusOrder = NumericFocusOrder(1);
     const legendOrder = NumericFocusOrder(2);
     const messagesOrder = NumericFocusOrder(3);
@@ -2235,9 +2129,9 @@ class _AccessibilityActionContent extends StatelessWidget {
                             focusNode: messageFocusNode,
                             initialIndex: messageInitialIndex(
                               messageSection.items,
-                              activeUnreadCount(
-                                _activeConversationIdFor(state.currentEntry),
+                              _unreadCountFor(
                                 currentRecipients,
+                                _activeConversationIdFor(state.currentEntry),
                               ),
                             ),
                           ),

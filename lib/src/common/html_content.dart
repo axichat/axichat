@@ -32,7 +32,7 @@ class HtmlContentCodec {
   }
 
   static const String _htmlNamespaceUri = 'http://www.w3.org/1999/xhtml';
-  static const Set<String> _flutterTableWrapperTags = <String>{
+  static const Set<String> _tableWrapperTags = <String>{
     'table',
     'tbody',
     'tfoot',
@@ -120,7 +120,6 @@ pre, code {
   max-width: 100% !important;
 }
 ''';
-  static const Set<String> _webViewStylePropertiesToStrip = <String>{};
   static const Set<String> _recoverableZeroBoxStyleProperties = <String>{
     'height',
     'max-height',
@@ -547,7 +546,7 @@ pre, code {
         maxDuration: _maxHtmlParseDuration,
       );
       for (final node in fragment.nodes) {
-        _appendSimplifiedWebViewHtml(buffer, node, budget, 0);
+        _appendSanitizedHtml(buffer, node, budget, 0, simplifyTables: true);
       }
       final simplified = buffer.toString().trim();
       if (simplified.isNotEmpty) {
@@ -557,25 +556,6 @@ pre, code {
       // Fall back to the standard sanitizer below.
     }
     return sanitizeHtml(trimmed);
-  }
-
-  static bool webViewSimplificationLosesContent(String html) {
-    final originalText = toPlainText(html).trim();
-    if (originalText.isEmpty) {
-      return false;
-    }
-    final simplifiedText = toPlainText(simplifyHtmlForWebView(html)).trim();
-    if (simplifiedText.isEmpty) {
-      return true;
-    }
-    final originalLength = originalText.length;
-    final simplifiedLength = simplifiedText.length;
-    if (simplifiedLength * 2 < originalLength) {
-      return true;
-    }
-    final originalLines = '\n'.allMatches(originalText).length + 1;
-    final simplifiedLines = '\n'.allMatches(simplifiedText).length + 1;
-    return originalLines >= 3 && simplifiedLines == 1;
   }
 
   static String? canonicalizeHtml(String? html) {
@@ -800,7 +780,7 @@ pre, code {
     final boundaries = <({bool opening, int offset})>[];
     final raw = _emailTextFromNodes(
       body.nodes,
-      onQuoteBoundary: (opening, offset) =>
+      onQuoteBoundary: (offset, {required opening}) =>
           boundaries.add((opening: opening, offset: offset)),
     );
     var cursor = 0;
@@ -822,7 +802,7 @@ pre, code {
     List<dom.Node> nodes, {
     bool includeLinkTargets = true,
     bool preserveParagraphs = true,
-    void Function(bool, int)? onQuoteBoundary,
+    void Function(int offset, {required bool opening})? onQuoteBoundary,
   }) {
     final buffer = StringBuffer();
     _appendPlainText(
@@ -1897,7 +1877,7 @@ pre, code {
           index++;
           continue;
         }
-        if (flattenChildren && _flutterTableWrapperTags.contains(tag)) {
+        if (flattenChildren && _tableWrapperTags.contains(tag)) {
           final replacementNodes = node.nodes.toList();
           _flattenFlutterTableLayout(replacementNodes, flattenTable: true);
           nodes.removeAt(index);
@@ -2399,30 +2379,10 @@ pre, code {
     if (tag == 'th') {
       return true;
     }
-    final style = cell.attributes['style']?.trim().toLowerCase() ?? '';
-    final isZeroPointLayoutCell =
-        style.contains('font-size:0pt') ||
-        style.contains('font-size: 0pt') ||
-        style.contains('line-height:0pt') ||
-        style.contains('line-height: 0pt');
-    if (!isZeroPointLayoutCell) {
-      return false;
-    }
+    if (!_isFlutterZeroPointLayoutCell(cell)) return false;
     final previewText = _normalizePlainText(toPlainText(cell.innerHtml));
-    if (previewText.isEmpty) {
-      return true;
-    }
-    final hasNestedTables = _containsNestedFlutterTableStructure(cell.nodes);
-    final hasSemanticBlocks = _containsFlutterSemanticBlockContent(cell.nodes);
-    if (hasNestedTables || _isFlutterZeroPointLayoutCell(cell)) {
-      return previewText.length <= maxCompactPreviewTextLength ||
-          !hasSemanticBlocks;
-    }
-    if (tag == 'th') {
-      return !hasSemanticBlocks ||
-          previewText.length <= maxCompactPreviewTextLength;
-    }
-    return false;
+    return previewText.length <= maxCompactPreviewTextLength ||
+        !_containsFlutterSemanticBlockContent(cell.nodes);
   }
 
   static dom.Element? _formatFlutterScheduleTableRow(dom.Element row) {
@@ -3541,9 +3501,6 @@ pre, code {
     if (property == 'content') {
       return (sanitized: null, blocked: true);
     }
-    if (_webViewStylePropertiesToStrip.contains(property)) {
-      return (sanitized: null, blocked: false);
-    }
     if (_isBlockedWebViewStyleProperty(property)) {
       return (sanitized: null, blocked: true);
     }
@@ -3986,7 +3943,7 @@ pre, code {
     int depth, {
     required bool includeLinkTargets,
     bool preserveParagraphs = false,
-    void Function(bool opening, int offset)? onQuoteBoundary,
+    void Function(int offset, {required bool opening})? onQuoteBoundary,
   }) {
     for (final node in nodes) {
       if (!budget.allow(depth)) {
@@ -4024,7 +3981,9 @@ pre, code {
             buffer.write('\n');
           }
         }
-        if (tag == 'blockquote') onQuoteBoundary?.call(true, buffer.length);
+        if (tag == 'blockquote') {
+          onQuoteBoundary?.call(buffer.length, opening: true);
+        }
         _appendPlainText(
           buffer,
           node.nodes,
@@ -4034,7 +3993,9 @@ pre, code {
           preserveParagraphs: preserveParagraphs,
           onQuoteBoundary: onQuoteBoundary,
         );
-        if (tag == 'blockquote') onQuoteBoundary?.call(false, buffer.length);
+        if (tag == 'blockquote') {
+          onQuoteBoundary?.call(buffer.length, opening: false);
+        }
         if (isBlock) {
           _appendLineBreak(buffer);
           if (preserveParagraphs &&
@@ -4067,7 +4028,7 @@ pre, code {
     int depth, {
     required bool includeLinkTargets,
     bool preserveParagraphs = false,
-    void Function(bool opening, int offset)? onQuoteBoundary,
+    void Function(int offset, {required bool opening})? onQuoteBoundary,
   }) {
     final labelOffset = buffer.length;
     final labelBuffer = StringBuffer();
@@ -4080,7 +4041,8 @@ pre, code {
       preserveParagraphs: preserveParagraphs,
       onQuoteBoundary: onQuoteBoundary == null
           ? null
-          : (opening, offset) => onQuoteBoundary(opening, labelOffset + offset),
+          : (offset, {required opening}) =>
+                onQuoteBoundary(labelOffset + offset, opening: opening),
     );
     final label = labelBuffer.toString();
     buffer.write(label);
@@ -4320,129 +4282,59 @@ pre, code {
     StringBuffer buffer,
     dom.Node node,
     _HtmlNodeBudget budget,
-    int depth,
-  ) {
-    if (!budget.allow(depth)) {
-      return;
-    }
+    int depth, {
+    bool simplifyTables = false,
+  }) {
+    if (!budget.allow(depth)) return;
     if (node is dom.Text) {
       buffer.write(_escapeHtml(node.text));
       return;
     }
+    String? emittedTag;
     if (node is dom.Element) {
       final tag = (node.localName ?? '').toLowerCase();
-      if (!_sanitizedAllowedTags.contains(tag)) {
-        for (final child in node.nodes) {
-          _appendSanitizedHtml(buffer, child, budget, depth + 1);
-        }
-        return;
-      }
-      final attributes = _sanitizeAttributes(tag, node.attributes);
-      buffer
-        ..write('<')
-        ..write(tag);
-      final entries = attributes.entries.toList()
-        ..sort((a, b) => a.key.compareTo(b.key));
-      for (final entry in entries) {
+      if (simplifyTables && (tag == 'tr' || tag == 'td' || tag == 'th')) {
+        buffer.write('<div>');
+        emittedTag = 'div';
+      } else if (_sanitizedAllowedTags.contains(tag) &&
+          !(simplifyTables && _tableWrapperTags.contains(tag))) {
+        final attributes = _sanitizeAttributes(tag, node.attributes);
         buffer
-          ..write(' ')
-          ..write(entry.key)
-          ..write('="')
-          ..write(_escapeHtml(entry.value))
-          ..write('"');
+          ..write('<')
+          ..write(tag);
+        final entries = attributes.entries.toList()
+          ..sort((a, b) => a.key.compareTo(b.key));
+        for (final entry in entries) {
+          buffer
+            ..write(' ')
+            ..write(entry.key)
+            ..write('="')
+            ..write(_escapeHtml(entry.value))
+            ..write('"');
+        }
+        if (_sanitizedVoidTags.contains(tag)) {
+          buffer.write(' />');
+          return;
+        }
+        buffer.write('>');
+        emittedTag = tag;
       }
-      if (_sanitizedVoidTags.contains(tag)) {
-        buffer.write(' />');
-        return;
-      }
-      buffer.write('>');
-      for (final child in node.nodes) {
-        _appendSanitizedHtml(buffer, child, budget, depth + 1);
-      }
+    }
+    for (final child in node.nodes) {
+      _appendSanitizedHtml(
+        buffer,
+        child,
+        budget,
+        depth + 1,
+        simplifyTables: simplifyTables,
+      );
+    }
+    if (emittedTag != null) {
       buffer
         ..write('</')
-        ..write(tag)
+        ..write(emittedTag)
         ..write('>');
-      return;
     }
-    if (node.nodes.isNotEmpty) {
-      for (final child in node.nodes) {
-        _appendSanitizedHtml(buffer, child, budget, depth + 1);
-      }
-    }
-  }
-
-  static void _appendSimplifiedWebViewHtml(
-    StringBuffer buffer,
-    dom.Node node,
-    _HtmlNodeBudget budget,
-    int depth,
-  ) {
-    if (!budget.allow(depth)) {
-      return;
-    }
-    if (node is dom.Text) {
-      buffer.write(_escapeHtml(node.text));
-      return;
-    }
-    if (node is! dom.Element) {
-      for (final child in node.nodes) {
-        _appendSimplifiedWebViewHtml(buffer, child, budget, depth + 1);
-      }
-      return;
-    }
-    final tag = (node.localName ?? '').toLowerCase();
-    if (tag == 'table' ||
-        tag == 'tbody' ||
-        tag == 'thead' ||
-        tag == 'tfoot' ||
-        tag == 'html' ||
-        tag == 'body') {
-      for (final child in node.nodes) {
-        _appendSimplifiedWebViewHtml(buffer, child, budget, depth + 1);
-      }
-      return;
-    }
-    if (tag == 'tr' || tag == 'td' || tag == 'th') {
-      buffer.write('<div>');
-      for (final child in node.nodes) {
-        _appendSimplifiedWebViewHtml(buffer, child, budget, depth + 1);
-      }
-      buffer.write('</div>');
-      return;
-    }
-    if (!_sanitizedAllowedTags.contains(tag)) {
-      for (final child in node.nodes) {
-        _appendSimplifiedWebViewHtml(buffer, child, budget, depth + 1);
-      }
-      return;
-    }
-    final attributes = _sanitizeAttributes(tag, node.attributes);
-    buffer
-      ..write('<')
-      ..write(tag);
-    final entries = attributes.entries.toList()
-      ..sort((a, b) => a.key.compareTo(b.key));
-    for (final entry in entries) {
-      buffer
-        ..write(' ')
-        ..write(entry.key)
-        ..write('="')
-        ..write(_escapeHtml(entry.value))
-        ..write('"');
-    }
-    if (_sanitizedVoidTags.contains(tag)) {
-      buffer.write(' />');
-      return;
-    }
-    buffer.write('>');
-    for (final child in node.nodes) {
-      _appendSimplifiedWebViewHtml(buffer, child, budget, depth + 1);
-    }
-    buffer
-      ..write('</')
-      ..write(tag)
-      ..write('>');
   }
 
   static Map<String, String> _sanitizeAttributes(

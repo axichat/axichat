@@ -16,9 +16,10 @@ class TaskShareFormatter {
     DateTime? now,
   }) {
     final reference = now ?? DateTime.now();
-    final title = task.title.trim().isEmpty
+    final trimmedTitle = task.title.trim();
+    final title = trimmedTitle.isEmpty
         ? l10n.taskShareTitleFallback
-        : task.title.trim();
+        : trimmedTitle;
     final qualifiers = <String>[];
     final priority = _priorityWord(task.effectivePriority, l10n);
     if (task.isCompleted) {
@@ -113,54 +114,37 @@ class TaskShareFormatter {
     RecurrenceRule recurrence,
     DateTime reference,
   ) {
-    if (recurrence.isNone) {
-      return null;
-    }
-    final parts = <String>[];
+    String label;
     switch (recurrence.frequency) {
       case RecurrenceFrequency.daily:
-        parts.add(
-          recurrence.interval == 2
-              ? l10n.taskShareRecurrenceEveryOtherDay
-              : l10n.taskShareRecurrenceEveryDays(recurrence.interval),
-        );
+        label = recurrence.interval == 2
+            ? l10n.taskShareRecurrenceEveryOtherDay
+            : l10n.taskShareRecurrenceEveryDays(recurrence.interval);
       case RecurrenceFrequency.weekdays:
-        parts.add(l10n.taskShareRecurrenceEveryWeekdays(recurrence.interval));
+        label = l10n.taskShareRecurrenceEveryWeekdays(recurrence.interval);
       case RecurrenceFrequency.weekly:
-        final weekdayLabels =
-            recurrence.byWeekdays
-                ?.map((int value) => _weekdayLabel(l10n, value))
-                .whereType<String>()
-                .toList(growable: false) ??
-            const <String>[];
+        final weekdayLabels = _weekdayLabels(l10n, recurrence.byWeekdays);
         final dayPortion = weekdayLabels.isEmpty
             ? ''
             : l10n.taskShareRecurrenceOnDays(_joinWithAnd(l10n, weekdayLabels));
-        parts.add(
-          '${l10n.taskShareRecurrenceEveryWeeks(recurrence.interval)}$dayPortion',
-        );
+        label =
+            '${l10n.taskShareRecurrenceEveryWeeks(recurrence.interval)}$dayPortion';
       case RecurrenceFrequency.monthly:
-        parts.add(l10n.taskShareRecurrenceEveryMonths(recurrence.interval));
+        label = l10n.taskShareRecurrenceEveryMonths(recurrence.interval);
       case RecurrenceFrequency.yearly:
-        parts.add(
-          recurrence.interval == 2
-              ? l10n.taskShareRecurrenceEveryOtherYear
-              : l10n.taskShareRecurrenceEveryYears(recurrence.interval),
-        );
+        label = recurrence.interval == 2
+            ? l10n.taskShareRecurrenceEveryOtherYear
+            : l10n.taskShareRecurrenceEveryYears(recurrence.interval);
       case RecurrenceFrequency.none:
         return null;
     }
-    if (recurrence.until != null) {
-      parts.add(
-        l10n.taskShareRecurrenceUntil(
-          _formatDate(recurrence.until!, reference),
-        ),
-      );
+    if (recurrence.until case final until?) {
+      label += l10n.taskShareRecurrenceUntil(_formatDate(until, reference));
     }
-    if (recurrence.count != null) {
-      parts.add(l10n.taskShareRecurrenceCount(recurrence.count!));
+    if (recurrence.count case final count?) {
+      label += l10n.taskShareRecurrenceCount(count);
     }
-    return parts.join();
+    return label;
   }
 
   static String? _priorityWord(TaskPriority priority, AppLocalizations l10n) {
@@ -189,22 +173,24 @@ class TaskShareFormatter {
   static String _clean(String input) =>
       input.replaceAll(RegExp(r'\s+'), ' ').trim();
 
-  static String? _weekdayLabel(AppLocalizations l10n, int value) {
-    if (value < DateTime.monday || value > DateTime.sunday) {
-      return null;
-    }
-    final base = DateTime.utc(2024);
-    final target = base.add(Duration(days: value - DateTime.monday));
-    return DateFormat.EEEE(l10n.localeName).format(target);
+  static List<String> _weekdayLabels(
+    AppLocalizations l10n,
+    List<int>? weekdays,
+  ) {
+    if (weekdays == null || weekdays.isEmpty) return const [];
+    late final formatter = DateFormat.EEEE(l10n.localeName);
+    return [
+      for (final weekday in weekdays)
+        if (weekday >= DateTime.monday && weekday <= DateTime.sunday)
+          formatter.format(DateTime.utc(2024, DateTime.january, weekday)),
+    ];
   }
 
   static String _joinWithAnd(AppLocalizations l10n, List<String> items) {
     if (items.length <= 1) {
       return items.join();
     }
-    final head = items
-        .sublist(0, items.length - 1)
-        .join(l10n.commonListSeparator);
+    final head = items.take(items.length - 1).join(l10n.commonListSeparator);
     return l10n.commonListAnd(head, items.last);
   }
 

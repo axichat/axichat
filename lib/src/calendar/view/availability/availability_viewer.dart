@@ -145,7 +145,11 @@ class _CalendarAvailabilityShareViewerScreenState
       fallbackLabel: share.overlay.owner,
     );
     final title = _formatOwnerTitle(l10n, ownerLabel);
-    final rangeLabel = _formatRange(l10n, rangeStart, rangeEnd);
+    final rangeLabel = TimeFormatter.formatFriendlyDateTimeRange(
+      l10n,
+      rangeStart,
+      rangeEnd,
+    );
     final rangeHint = _formatRangeDurationHint(l10n, rangeStart, rangeEnd);
     final canUseChat = widget.enableChatCalendar;
     final showRequestHint = widget.onRequest != null;
@@ -579,15 +583,6 @@ String _formatChatCalendarLabel(AppLocalizations l10n, String? chatLabel) {
     return l10n.calendarAvailabilityViewerChatLabel;
   }
   return l10n.calendarAvailabilityViewerChatLabelFor(trimmed);
-}
-
-String _formatRange(AppLocalizations l10n, DateTime start, DateTime end) {
-  final startLabel = TimeFormatter.formatFriendlyDateTime(l10n, start);
-  final endLabel = TimeFormatter.formatFriendlyDateTime(l10n, end);
-  if (startLabel == endLabel) {
-    return startLabel;
-  }
-  return l10n.commonRangeLabel(startLabel, endLabel);
 }
 
 String? _formatRangeDurationHint(

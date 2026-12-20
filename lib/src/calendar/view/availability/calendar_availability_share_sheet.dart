@@ -83,9 +83,7 @@ Future<void> showCalendarAvailabilityShareSheet({
   if (lockToChat && available.isEmpty) {
     FeedbackSystem.showInfo(
       context,
-      lockToChat
-          ? l10n.calendarAvailabilityShareLockedChatUnavailable
-          : l10n.calendarAvailabilityShareMissingChats,
+      l10n.calendarAvailabilityShareLockedChatUnavailable,
     );
     return;
   }
@@ -376,15 +374,7 @@ class _CalendarAvailabilityShareScreenState
     if (start == null || end == null || !end.isAfter(start)) {
       return context.l10n.calendarAvailabilityShareInvalidRange;
     }
-    final startLabel = TimeFormatter.formatFriendlyDateTime(
-      context.l10n,
-      start,
-    );
-    final endLabel = TimeFormatter.formatFriendlyDateTime(context.l10n, end);
-    if (startLabel == endLabel) {
-      return startLabel;
-    }
-    return context.l10n.commonRangeLabel(startLabel, endLabel);
+    return TimeFormatter.formatFriendlyDateTimeRange(context.l10n, start, end);
   }
 
   void _handleRangeStartChanged(DateTime? value) {

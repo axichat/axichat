@@ -8,6 +8,7 @@ import 'package:axichat/src/calendar/constants.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/calendar/view/availability/calendar_free_busy_style.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
@@ -323,33 +324,7 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
         !snapped.isBefore(end.subtract(_freeBusyMinimumDuration))) {
       return;
     }
-    setState(() {
-      final index = _segments.indexOf(segment);
-      if (index == -1) {
-        return;
-      }
-      final now = DateTime.now();
-      final left = _FreeBusySegment(
-        id: _freeBusySegmentIdGenerator.v4(),
-        start: segment.start,
-        end: snapped,
-        type: segment.type,
-        createdAt: now,
-        modifiedAt: now,
-      );
-      final right = _FreeBusySegment(
-        id: _freeBusySegmentIdGenerator.v4(),
-        start: snapped,
-        end: segment.end,
-        type: segment.type,
-        createdAt: now,
-        modifiedAt: now,
-      );
-      _segments
-        ..removeAt(index)
-        ..insertAll(index, [left, right]);
-    });
-    _emitIntervals();
+    _splitSegment(segment, snapped);
   }
 
   void _handleSplitSegmentAt(_FreeBusySegment segment, DateTime splitTime) {
@@ -371,6 +346,10 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
     if (!snapped.isAfter(start) || !snapped.isBefore(end)) {
       return;
     }
+    _splitSegment(segment, snapped);
+  }
+
+  void _splitSegment(_FreeBusySegment segment, DateTime splitTime) {
     setState(() {
       final index = _segments.indexOf(segment);
       if (index == -1) {
@@ -380,14 +359,14 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
       final left = _FreeBusySegment(
         id: _freeBusySegmentIdGenerator.v4(),
         start: segment.start,
-        end: snapped,
+        end: splitTime,
         type: segment.type,
         createdAt: now,
         modifiedAt: now,
       );
       final right = _FreeBusySegment(
         id: _freeBusySegmentIdGenerator.v4(),
-        start: snapped,
+        start: splitTime,
         end: segment.end,
         type: segment.type,
         createdAt: now,
@@ -1194,7 +1173,7 @@ class _FreeBusyTaskTile extends StatelessWidget {
     );
     final resolvedTitle = customTitle ?? segment.type.label(context.l10n);
     final task = segment.asTask(title: resolvedTitle);
-    final accentColor = segment.type.tileColor;
+    final accentColor = segment.type.baseColor;
     final showControls =
         !isReadOnly &&
         height >=
@@ -1494,13 +1473,6 @@ class _FreeBusySegment {
 extension _FreeBusyTypeLabelX on CalendarFreeBusyType {
   CalendarFreeBusyType get toggled =>
       isFree ? CalendarFreeBusyType.busy : CalendarFreeBusyType.free;
-
-  Color get tileColor => switch (this) {
-    CalendarFreeBusyType.free => calendarSuccessColor,
-    CalendarFreeBusyType.busy => calendarDangerColor,
-    CalendarFreeBusyType.busyUnavailable => calendarDangerColor,
-    CalendarFreeBusyType.busyTentative => calendarPrimaryColor,
-  };
 }
 
 extension _FreeBusySegmentTaskX on _FreeBusySegment {
@@ -1675,13 +1647,7 @@ List<CalendarFreeBusyInterval> _intervalsFromSegments({
     return const <CalendarFreeBusyInterval>[];
   }
   return segments
-      .map(
-        (segment) => CalendarFreeBusyInterval(
-          start: CalendarDateTime(value: segment.start, tzid: tzid),
-          end: CalendarDateTime(value: segment.end, tzid: tzid),
-          type: segment.type,
-        ),
-      )
+      .map((segment) => segment.toInterval(tzid))
       .toList(growable: false);
 }
 

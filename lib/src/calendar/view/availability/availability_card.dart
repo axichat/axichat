@@ -7,7 +7,6 @@ import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/calendar/view/tasks/task_tile_surface.dart';
-import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -112,7 +111,7 @@ class _AvailabilityShareBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final overlay = share.overlay;
-    final rangeLabel = _formatRange(
+    final rangeLabel = TimeFormatter.formatFriendlyDateTimeRange(
       l10n,
       overlay.rangeStart.displayIn(context.displayTimeZone),
       overlay.rangeEnd.displayIn(context.displayTimeZone),
@@ -191,7 +190,7 @@ class _AvailabilityRequestBody extends StatelessWidget {
           ),
         ),
         Text(
-          _formatRange(
+          TimeFormatter.formatFriendlyDateTimeRange(
             l10n,
             request.start.displayIn(context.displayTimeZone),
             request.end.displayIn(context.displayTimeZone),
@@ -263,13 +262,4 @@ Color _accentColorForMessage(
     response: (value) =>
         value.response.status.isAccepted ? colors.primary : colors.destructive,
   );
-}
-
-String _formatRange(AppLocalizations l10n, DateTime start, DateTime end) {
-  final startLabel = TimeFormatter.formatFriendlyDateTime(l10n, start);
-  final endLabel = TimeFormatter.formatFriendlyDateTime(l10n, end);
-  if (startLabel == endLabel) {
-    return startLabel;
-  }
-  return l10n.commonRangeLabel(startLabel, endLabel);
 }

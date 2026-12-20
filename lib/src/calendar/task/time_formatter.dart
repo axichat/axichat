@@ -7,10 +7,6 @@ import 'package:intl/intl.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 
 class TimeFormatter {
-  static String formatDateTime(DateTime time) {
-    return DateFormat.Hm().format(time);
-  }
-
   static String formatLocalTime(BuildContext context, DateTime time) {
     final locale = Localizations.localeOf(context).toString();
     final format = MediaQuery.alwaysUse24HourFormatOf(context)
@@ -49,13 +45,6 @@ class TimeFormatter {
     return l10n.commonDurationHours(hours);
   }
 
-  static String formatDurationShort(AppLocalizations l10n, Duration duration) {
-    if (duration.inMinutes < 60) {
-      return l10n.commonDurationMinutesShort(duration.inMinutes);
-    }
-    return l10n.commonDurationHoursShort(duration.inHours);
-  }
-
   static String formatFriendlyDate(DateTime date) {
     return DateFormat.yMMMd().format(date);
   }
@@ -67,5 +56,18 @@ class TimeFormatter {
     final dateLabel = DateFormat.yMMMd(l10n.localeName).format(dateTime);
     final timeLabel = DateFormat.jm(l10n.localeName).format(dateTime);
     return l10n.commonDateTimeLabel(dateLabel, timeLabel);
+  }
+
+  static String formatFriendlyDateTimeRange(
+    AppLocalizations l10n,
+    DateTime start,
+    DateTime end,
+  ) {
+    final startLabel = formatFriendlyDateTime(l10n, start);
+    final endLabel = formatFriendlyDateTime(l10n, end);
+    if (startLabel == endLabel) {
+      return startLabel;
+    }
+    return l10n.commonRangeLabel(startLabel, endLabel);
   }
 }

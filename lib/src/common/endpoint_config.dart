@@ -106,10 +106,8 @@ class EndpointConfig extends Equatable {
 
     return EndpointConfig(
       domain: (json['domain'] as String? ?? defaultDomain).trim(),
-      xmppEnabled:
-          json['xmppEnabled'] as bool? ?? json['xmppEnabled'] as bool? ?? true,
-      smtpEnabled:
-          json['smtpEnabled'] as bool? ?? json['smtpEnabled'] as bool? ?? true,
+      xmppEnabled: json['xmppEnabled'] as bool? ?? true,
+      smtpEnabled: json['smtpEnabled'] as bool? ?? true,
       imapHost: (json['imapHost'] as String?)?.trim(),
       imapPort: readPort(json['imapPort'], defaultImapPort),
       smtpHost: (json['smtpHost'] as String?)?.trim(),

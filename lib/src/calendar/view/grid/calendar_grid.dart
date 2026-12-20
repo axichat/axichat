@@ -1422,11 +1422,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     final inlineActions = _taskContextActions(
       task: displayTask,
       state: locate<T>().state,
-      includeDeleteAction: false,
-      includeCompletionAction: false,
-      includePriorityActions: false,
-      includeSplitAction: true,
-      stripTaskKeyword: true,
+      inline: true,
     );
     final locationHelper = LocationAutocompleteHelper.fromState(
       locate<T>().state,
@@ -1554,16 +1550,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
                 controller: editor,
                 editorFocus: _taskEditorFocus,
                 parentScrollController: _verticalController,
-                inlineActionsFor: (task, state) => _taskContextActions(
-                  task: task,
-                  state: state,
-                  onTaskDeleted: () => _closeTaskPopover(editor),
-                  includeDeleteAction: false,
-                  includeCompletionAction: false,
-                  includePriorityActions: false,
-                  includeSplitAction: true,
-                  stripTaskKeyword: true,
-                ),
+                inlineActionsFor: (task, state) =>
+                    _taskContextActions(task: task, state: state, inline: true),
                 onClose: () => _closeTaskPopover(editor),
                 onCloseRequested: () => _requestCloseTaskPopover(editor),
                 onEscape: () {
@@ -2207,7 +2195,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     required double y,
     required double height,
     required double fastBandHeight,
-    required double slowBandHeight,
     required double fastOffsetPerFrame,
     required double slowOffsetPerFrame,
   }) {
@@ -2314,7 +2301,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       y: y,
       height: height,
       fastBandHeight: fastBandHeight,
-      slowBandHeight: slowBandHeight,
       fastOffsetPerFrame: fastOffsetPerFrame,
       slowOffsetPerFrame: slowOffsetPerFrame,
     );
@@ -2656,12 +2642,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   List<TaskContextAction> _taskContextActions({
     required CalendarTask task,
     required CalendarState state,
-    VoidCallback? onTaskDeleted,
-    bool includeDeleteAction = true,
-    bool includeCompletionAction = true,
-    bool includePriorityActions = true,
-    bool includeSplitAction = false,
-    bool stripTaskKeyword = false,
+    bool inline = false,
   }) {
     final l10n = context.l10n;
     final actions = <TaskContextAction>[
@@ -2700,7 +2681,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       ),
     ];
 
-    if (includeCompletionAction) {
+    if (!inline) {
       actions.add(
         TaskContextAction(
           key: (task.id, 'toggle-completion'),
@@ -2711,9 +2692,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
           onSelected: () => _toggleTaskCompletion(task),
         ),
       );
-    }
 
-    if (includePriorityActions) {
       final importantFlag = _taskHasImportantFlag(task);
       final urgentFlag = _taskHasUrgentFlag(task);
 
@@ -2766,23 +2745,20 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     final hasSeriesGroup = seriesIds.length > 1;
     final isSeriesTask =
         hasSeriesGroup || task.isOccurrence || task.hasRecurrenceData;
-    final isOccurrenceSelected = selectedIds.contains(task.id);
     final isSeriesSelected =
         hasSeriesGroup && seriesIds.every(selectedIds.contains);
     final isSelected = selectedIds.contains(task.id);
 
     if (isSeriesTask) {
       final occurrenceLabel = selectionModeActive
-          ? (isOccurrenceSelected
+          ? (isSelected
                 ? l10n.calendarDeselectTask
                 : l10n.calendarAddTaskToSelection)
           : l10n.calendarSelectTask;
       actions.add(
         TaskContextAction(
           key: (task.id, 'select-occurrence'),
-          icon: isOccurrenceSelected
-              ? Icons.check_box
-              : Icons.check_box_outline_blank,
+          icon: isSelected ? Icons.check_box : Icons.check_box_outline_blank,
           label: occurrenceLabel,
           onSelected: () {
             if (selectionModeActive) {
@@ -2865,7 +2841,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       );
     }
 
-    if (includeSplitAction) {
+    if (inline) {
       actions.add(
         TaskContextAction(
           key: (task.id, 'split'),
@@ -2887,7 +2863,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       );
     }
 
-    if (includeDeleteAction) {
+    if (!inline) {
       actions.add(
         TaskContextAction(
           key: (task.id, 'delete'),
@@ -2896,13 +2872,9 @@ class _CalendarGridState<T extends BaseCalendarBloc>
           destructive: true,
           onSelected: () {
             context.read<T>().add(CalendarEvent.taskDeleted(taskId: task.id));
-            onTaskDeleted?.call();
           },
         ),
       );
-    }
-
-    if (!stripTaskKeyword) {
       return actions;
     }
     return actions
@@ -3104,10 +3076,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       windows.addAll(entry.windows);
     }
     return windows;
-  }
-
-  List<CalendarAvailabilityOverlay> _resolveAvailabilityOverlays() {
-    return const <CalendarAvailabilityOverlay>[];
   }
 
   bool _isTaskVisible(CalendarTask task) {
@@ -3465,7 +3433,6 @@ class _CalendarWeekView extends StatelessWidget {
                             child: _CalendarDayHeaderRow(
                               gridState: gridState,
                               weekDates: headerDates,
-                              compact: compact,
                               isWeekView: isWeekView,
                               navigationColumnWidth: navigationColumnWidth,
                               dayColumnWidth: dayColumnWidth,
@@ -4129,9 +4096,12 @@ class _CalendarGridContent extends StatelessWidget {
         final taskEntries = <Widget>[];
         gridState._visibleMeetingsByTaskId.clear();
         for (final DateTime date in columns) {
+          final columnDate = gridState._dayKey(date);
           final tasks = weekTasks == null
               ? gridState._getTasksForDay(date)
-              : (weekTasks[gridState._dayKey(date)] ?? const <CalendarTask>[]);
+              : (weekTasks[columnDate] ?? const <CalendarTask>[]);
+          if (tasks.isEmpty) continue;
+          final columnKey = columnDate.toIso8601String();
           for (final CalendarTask task in tasks) {
             gridState._visibleTasks[task.id] = task;
             final bindings = gridState._createTaskBindings(
@@ -4141,9 +4111,7 @@ class _CalendarGridContent extends StatelessWidget {
               dragTipOrder: taskEntries.length,
             );
 
-            final columnDate = DateTime(date.year, date.month, date.day);
-            final keyId =
-                'calendar-task-${task.id}-${columnDate.toIso8601String()}';
+            final keyId = 'calendar-task-${task.id}-$columnKey';
             taskEntries.add(
               CalendarSurfaceTaskEntry(
                 key: ValueKey<String>(keyId),
@@ -4294,7 +4262,6 @@ class _CalendarGridContent extends StatelessWidget {
         );
 
         final availabilityWindows = gridState._resolveAvailabilityWindows();
-        final availabilityOverlays = gridState._resolveAvailabilityOverlays();
 
         final Widget renderSurface = CalendarRenderSurface(
           key: gridState._surfaceKey,
@@ -4315,7 +4282,7 @@ class _CalendarGridContent extends StatelessWidget {
           interactionController: gridState._taskInteractionController,
           availabilityWindows: availabilityWindows,
           collection: gridState.widget.state.model.collection,
-          availabilityOverlays: availabilityOverlays,
+          availabilityOverlays: const <CalendarAvailabilityOverlay>[],
           hoveredSlot: hoveredSlot,
           dragPreview: gridState._taskInteractionController.preview.value,
           onDragUpdate: gridState._handleSurfaceDragUpdate,
@@ -4853,7 +4820,6 @@ class _CalendarDayHeaderRow extends StatelessWidget {
   const _CalendarDayHeaderRow({
     required this.gridState,
     required this.weekDates,
-    required this.compact,
     required this.isWeekView,
     required this.navigationColumnWidth,
     required this.timeColumnWidth,
@@ -4864,7 +4830,6 @@ class _CalendarDayHeaderRow extends StatelessWidget {
 
   final _CalendarGridState gridState;
   final List<DateTime> weekDates;
-  final bool compact;
   final bool isWeekView;
   final double? navigationColumnWidth;
   final double timeColumnWidth;

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-// ignore_for_file: unnecessary_getters_setters
-
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -134,12 +132,12 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
     required bool isSelected,
     required bool isPopoverOpen,
     double Function()? viewportScrollOffsetProvider,
-    ValueChanged<CalendarTask>? onResizePreview,
-    ValueChanged<CalendarTask>? onResizeEnd,
-    ValueChanged<Offset>? onResizePointerMove,
-    void Function(CalendarTask task, Rect globalBounds)? onTap,
-    VoidCallback? onToggleSelection,
-    TaskTileContextMenuCallback? onContextMenuPosition,
+    this.onResizePreview,
+    this.onResizeEnd,
+    this.onResizePointerMove,
+    this.onTap,
+    this.onToggleSelection,
+    this.onContextMenuPosition,
     double handleExtent = 8.0,
     Duration touchHoldDelay = kLongPressTimeout,
     super.child,
@@ -153,12 +151,6 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
        _isSelectionMode = isSelectionMode,
        _isSelected = isSelected,
        _isPopoverOpen = isPopoverOpen,
-       _onResizePreview = onResizePreview,
-       _onResizeEnd = onResizeEnd,
-       _onResizePointerMove = onResizePointerMove,
-       _onTap = onTap,
-       _onToggleSelection = onToggleSelection,
-       _onContextMenuPosition = onContextMenuPosition,
        _handleExtent = handleExtent,
        _touchHoldDelay = touchHoldDelay {
     onEnter = _handlePointerEnter;
@@ -184,12 +176,12 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
   bool _isSelectionMode;
   bool _isSelected;
   bool _isPopoverOpen;
-  ValueChanged<CalendarTask>? _onResizePreview;
-  ValueChanged<CalendarTask>? _onResizeEnd;
-  ValueChanged<Offset>? _onResizePointerMove;
-  void Function(CalendarTask task, Rect globalBounds)? _onTap;
-  VoidCallback? _onToggleSelection;
-  TaskTileContextMenuCallback? _onContextMenuPosition;
+  ValueChanged<CalendarTask>? onResizePreview;
+  ValueChanged<CalendarTask>? onResizeEnd;
+  ValueChanged<Offset>? onResizePointerMove;
+  void Function(CalendarTask task, Rect globalBounds)? onTap;
+  VoidCallback? onToggleSelection;
+  TaskTileContextMenuCallback? onContextMenuPosition;
   Duration _touchHoldDelay;
   double get handleExtent => _handleExtent;
   set handleExtent(double value) {
@@ -304,37 +296,6 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
   set isPopoverOpen(bool value) {
     if (_isPopoverOpen == value) return;
     _isPopoverOpen = value;
-  }
-
-  ValueChanged<CalendarTask>? get onResizePreview => _onResizePreview;
-  set onResizePreview(ValueChanged<CalendarTask>? value) {
-    _onResizePreview = value;
-  }
-
-  ValueChanged<CalendarTask>? get onResizeEnd => _onResizeEnd;
-  set onResizeEnd(ValueChanged<CalendarTask>? value) {
-    _onResizeEnd = value;
-  }
-
-  ValueChanged<Offset>? get onResizePointerMove => _onResizePointerMove;
-  set onResizePointerMove(ValueChanged<Offset>? value) {
-    _onResizePointerMove = value;
-  }
-
-  void Function(CalendarTask task, Rect globalBounds)? get onTap => _onTap;
-  set onTap(void Function(CalendarTask task, Rect globalBounds)? value) {
-    _onTap = value;
-  }
-
-  VoidCallback? get onToggleSelection => _onToggleSelection;
-  set onToggleSelection(VoidCallback? value) {
-    _onToggleSelection = value;
-  }
-
-  TaskTileContextMenuCallback? get onContextMenuPosition =>
-      _onContextMenuPosition;
-  set onContextMenuPosition(TaskTileContextMenuCallback? value) {
-    _onContextMenuPosition = value;
   }
 
   bool get _isDraggingSelf => interactionController.isDraggingTask(task);

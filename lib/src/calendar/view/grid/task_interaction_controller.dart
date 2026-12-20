@@ -211,7 +211,6 @@ class TaskInteractionController extends ChangeNotifier {
   String? _draggingTaskBaseId;
   DateTime? _dragStartScheduledTime;
   DateTime? _dragOriginSlot;
-  DateTime? _pendingAnchorMinutes;
 
   double? dragPointerOffsetFromTop;
   double? _pendingPointerOffsetFraction;
@@ -241,7 +240,6 @@ class TaskInteractionController extends ChangeNotifier {
   String? get draggingTaskBaseId => _draggingTaskBaseId;
   DateTime? get dragStartScheduledTime => _dragStartScheduledTime;
   DateTime? get dragOriginSlot => _dragOriginSlot;
-  DateTime? get pendingAnchorMinutes => _pendingAnchorMinutes;
   Map<String, CalendarTask> get resizePreviews => _resizePreviews;
 
   CalendarTask? get clipboardTemplate => clipboard.template;
@@ -490,13 +488,8 @@ class TaskInteractionController extends ChangeNotifier {
       interactionSession.value = null;
     }
     dragHasMoved = false;
-    _pendingAnchorMinutes = null;
     clearPreview();
     notifyListeners();
-  }
-
-  void updatePendingAnchorMinutes(DateTime? anchorMinutes) {
-    _pendingAnchorMinutes = anchorMinutes;
   }
 
   void setResizePreview(String id, CalendarTask task) {

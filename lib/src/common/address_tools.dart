@@ -563,24 +563,12 @@ extension EndpointConfigValidation on EndpointConfig {
 }
 
 extension AddressStringExtensions on String {
-  String? get normalizedJid => normalizeAddress(this);
-
-  String? get bareJid => bareAddress(this);
-
   String? validatedBareJid({required int maxBytes}) =>
       validatedBareAddress(this, maxBytes: maxBytes);
-
-  String? get normalizedJidKey => normalizedAddressKey(this);
-
-  bool sameBare(String? other) => sameBareAddress(this, other);
-
-  bool sameFull(String? other) => sameFullAddress(this, other);
 
   bool get isValidJid => isValidAddress(this);
 
   bool get isAxiJid => _isAxiJidInternal(this);
-
-  String? get displaySafeJid => displaySafeAddress(this);
 
   mox.JID toJid() => parseJidOrThrow(this);
 }

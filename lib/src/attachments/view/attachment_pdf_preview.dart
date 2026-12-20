@@ -121,12 +121,9 @@ class _PdfPreviewState extends State<_PdfPreview> {
       if (state.status == AttachmentPdfStatus.passwordRequired ||
           state.status == AttachmentPdfStatus.passwordRejected ||
           state.status == AttachmentPdfStatus.unlocking) {
-        return SizedBox(
-          height: null,
-          child: _PdfPasswordPrompt(
-            rejected: state.status == AttachmentPdfStatus.passwordRejected,
-            loading: state.status == AttachmentPdfStatus.unlocking,
-          ),
+        return _PdfPasswordPrompt(
+          rejected: state.status == AttachmentPdfStatus.passwordRejected,
+          loading: state.status == AttachmentPdfStatus.unlocking,
         );
       }
       if (state.status == AttachmentPdfStatus.loading) {

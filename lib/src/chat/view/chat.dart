@@ -81,7 +81,6 @@ import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/chats/view/contact_rename_dialog.dart';
 import 'package:axichat/src/chats/view/selection_panel_shell.dart';
 import 'package:axichat/src/common/attachment_drop.dart';
-import 'package:axichat/src/common/bool_tool.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
@@ -3819,36 +3818,25 @@ class _ChatState extends State<_ChatSession> {
     final verified = context.select<ChatBloc, bool>(
       (bloc) => bloc.state.isMessageVerified(timelineMessageItem.messageModel),
     );
-    final verification = isEmailMessage
-        ? (trusted == null
-              ? null
-              : iconDetailSpan(
-                  trusted.toShieldIcon,
-                  trusted ? axiGreen : colors.destructive,
-                  baseStyle: detailStyle,
-                ))
-        : (verified
-              ? iconDetailSpan(
-                  LucideIcons.shieldCheck,
-                  axiGreen,
-                  baseStyle: detailStyle,
-                )
-              : null);
-    final surfaceVerification = isEmailMessage
-        ? (trusted == null
-              ? null
-              : iconDetailSpan(
-                  trusted.toShieldIcon,
-                  trusted ? axiGreen : colors.destructive,
-                  baseStyle: surfaceDetailStyle,
-                ))
-        : (verified
-              ? iconDetailSpan(
-                  LucideIcons.shieldCheck,
-                  axiGreen,
-                  baseStyle: surfaceDetailStyle,
-                )
-              : null);
+    final shield = switch ((isEmailMessage, trusted, verified)) {
+      (true, true, _) => (icon: LucideIcons.shieldHalf, color: axiGreen),
+      (true, false, _) => (
+        icon: LucideIcons.shieldX,
+        color: colors.destructive,
+      ),
+      (false, _, true) => (icon: LucideIcons.shieldCheck, color: axiGreen),
+      _ => null,
+    };
+    final verification = shield == null
+        ? null
+        : iconDetailSpan(shield.icon, shield.color, baseStyle: detailStyle);
+    final surfaceVerification = shield == null
+        ? null
+        : iconDetailSpan(
+            shield.icon,
+            shield.color,
+            baseStyle: surfaceDetailStyle,
+          );
     final pinnedDetail = isPinned
         ? iconDetailSpan(LucideIcons.pin, textColor, baseStyle: detailStyle)
         : null;
