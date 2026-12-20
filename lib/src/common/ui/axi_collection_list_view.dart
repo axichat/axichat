@@ -41,8 +41,8 @@ Future<bool> revealAxiCollectionItem({
       return false;
     }
     final keys = collectionController.itemKeys;
-    final targetIndex = keys.indexOf(itemKey);
-    if (targetIndex < 0) return false;
+    final targetIndex = collectionController.itemIndex(itemKey);
+    if (targetIndex == null) return false;
 
     double nextOffset;
     if (targetIndex == 0) {
@@ -52,7 +52,7 @@ Future<bool> revealAxiCollectionItem({
     } else {
       int? nearestIndex;
       double? nearestDistance;
-      for (var index = 0; index < keys.length; index += 1) {
+      for (final index in collectionController.registeredItemIndexes) {
         final rowContext = collectionController.itemContext(keys[index]);
         if (rowContext == null || !rowContext.mounted) continue;
         final renderObject = _laidOutItem(rowContext);
@@ -258,10 +258,6 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView>
 
   @override
   Widget build(BuildContext context) {
-    final indexes = <Key, int>{
-      for (var index = 0; index < widget.itemKeys.length; index += 1)
-        ValueKey(widget.itemKeys[index]): index,
-    };
     final list = AxiCollectionFocus.sliver(
       controller: _controller,
       itemKeys: widget.itemKeys,
@@ -279,7 +275,9 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView>
                   )
           : SliverList.builder(
               itemCount: widget.itemKeys.length,
-              findChildIndexCallback: (key) => indexes[key],
+              findChildIndexCallback: (key) => key is ValueKey<Object>
+                  ? _controller.itemIndex(key.value)
+                  : null,
               itemBuilder: (_, index) => AxiCollectionItem(
                 key: ValueKey(widget.itemKeys[index]),
                 itemKey: widget.itemKeys[index],

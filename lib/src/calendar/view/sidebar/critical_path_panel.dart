@@ -122,15 +122,11 @@ class CriticalPathPanel extends StatelessWidget {
     final l10n = context.l10n;
     final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     final spacing = context.spacing;
-    final orderingPath = _pathById(orderingPathId);
-    final reorderTarget = orderingPath;
-    final showingSinglePath = orderingPath != null;
+    final reorderTarget = _pathById(orderingPathId);
     final List<CalendarTask> focusedTasks = reorderTarget != null
         ? _tasksForPath(reorderTarget)
         : const [];
-    final visiblePaths = orderingPath != null
-        ? <CalendarCriticalPath>[orderingPath]
-        : paths.where((path) => !(hideCompleted && _isPathCompleted(path)));
+    final visiblePaths = _visiblePaths(reorderTarget);
     return Container(
       decoration: BoxDecoration(
         color: colors.card,
@@ -179,7 +175,7 @@ class CriticalPathPanel extends StatelessWidget {
                 spacing: context.spacing.xxs,
                 runSpacing: context.spacing.xxs,
                 children: [
-                  if (showingSinglePath && onCloseOrdering != null) ...[
+                  if (reorderTarget != null && onCloseOrdering != null) ...[
                     AxiButton.ghost(
                       size: AxiButtonSize.sm,
                       onPressed: onCloseOrdering,
@@ -253,7 +249,7 @@ class CriticalPathPanel extends StatelessWidget {
                 children: [
                   SizedBox(height: context.spacing.m),
                   AxiCollectionFocus(
-                    itemKeys: [for (final path in visiblePaths) path.id],
+                    itemKeys: [for (final (path, _) in visiblePaths) path.id],
                     emptyLabel: context.l10n.calendarCriticalPathsEmpty,
                     child: Column(
                       children: [
@@ -262,8 +258,7 @@ class CriticalPathPanel extends StatelessWidget {
                             context.l10n.calendarCriticalPathsEmpty,
                             style: context.textTheme.muted,
                           ),
-                        for (final CalendarCriticalPath path
-                            in visiblePaths) ...[
+                        for (final (path, progress) in visiblePaths) ...[
                           AxiCollectionItem(
                             key: ValueKey(path.id),
                             itemKey: path.id,
@@ -273,7 +268,7 @@ class CriticalPathPanel extends StatelessWidget {
                                 path: path,
                                 isFocused: focusedPathId == path.id,
                                 isActive: orderingPathId == path.id,
-                                progress: _progressFor(path),
+                                progress: progress ?? _progressFor(path),
                                 onFocus: () => onFocusPath(
                                   focusedPathId == path.id ? null : path,
                                 ),
@@ -321,8 +316,23 @@ class CriticalPathPanel extends StatelessWidget {
     return computeCriticalPathProgress(path: path, tasks: tasks);
   }
 
-  CalendarTask? _taskForId(String id) {
-    return tasks[id];
+  List<(CalendarCriticalPath, CriticalPathProgress?)> _visiblePaths(
+    CalendarCriticalPath? reorderTarget,
+  ) {
+    if (reorderTarget != null) {
+      return [(reorderTarget, null)];
+    }
+    final visible = <(CalendarCriticalPath, CriticalPathProgress?)>[];
+    for (final path in paths) {
+      final progress = hideCompleted ? _progressFor(path) : null;
+      if (progress != null &&
+          progress.total > _criticalPathZeroCount &&
+          progress.completed >= progress.total) {
+        continue;
+      }
+      visible.add((path, progress));
+    }
+    return visible;
   }
 
   CalendarCriticalPath? _pathById(String? pathId) {
@@ -340,7 +350,7 @@ class CriticalPathPanel extends StatelessWidget {
   List<CalendarTask> _tasksForPath(CalendarCriticalPath path) {
     final ordered = <CalendarTask>[];
     for (final String id in path.taskIds) {
-      final task = _taskForId(id);
+      final task = tasks[id];
       if (task != null) {
         ordered.add(task);
       }
@@ -348,24 +358,17 @@ class CriticalPathPanel extends StatelessWidget {
     return ordered;
   }
 
-  bool _isPathCompleted(CalendarCriticalPath path) {
-    final progress = _progressFor(path);
-    return progress.total > _criticalPathZeroCount &&
-        progress.completed >= progress.total;
-  }
-
   void _handleReorder(CalendarCriticalPath path, int oldIndex, int newIndex) {
-    final visible = _tasksForPath(path).map((task) => task.id).toList();
+    final reordered = _tasksForPath(path).map((task) => task.id).toList();
     if (oldIndex < 0 ||
-        oldIndex >= visible.length ||
+        oldIndex >= reordered.length ||
         newIndex < 0 ||
-        newIndex >= visible.length) {
+        newIndex >= reordered.length) {
       return;
     }
-    final reordered = List<String>.of(visible);
+    final visibleIds = reordered.toSet();
     final moved = reordered.removeAt(oldIndex);
     reordered.insert(newIndex, moved);
-    final visibleIds = visible.toSet();
     final replacements = reordered.iterator;
     final ordered = <String>[];
     for (final taskId in path.taskIds) {

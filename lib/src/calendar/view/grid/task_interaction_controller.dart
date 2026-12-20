@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'dart:async';
 import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:flutter/foundation.dart';
@@ -231,10 +230,6 @@ class TaskInteractionController extends ChangeNotifier {
   int? _activeDragPointerId;
   bool dragHasMoved = false;
 
-  Timer? _dragWidthDebounce;
-  Timer? _pendingDragWidthTimer;
-  double? _pendingDragWidth;
-  bool _pendingDragForceCenter = false;
   ResizeAutoScrollHandler? _resizeAutoScrollHandler;
   final Map<int, (String taskId, CalendarTaskPointerTarget target)>
   _pendingTaskPointerTargets = <int, (String, CalendarTaskPointerTarget)>{};
@@ -466,7 +461,6 @@ class TaskInteractionController extends ChangeNotifier {
     );
     dragHasMoved = false;
     _dragOriginSlot = originSlot;
-    _cancelPendingWidthUpdates();
     notifyListeners();
   }
 
@@ -498,7 +492,6 @@ class TaskInteractionController extends ChangeNotifier {
     dragHasMoved = false;
     _pendingAnchorMinutes = null;
     clearPreview();
-    _cancelPendingWidthUpdates();
     notifyListeners();
   }
 
@@ -722,67 +715,11 @@ class TaskInteractionController extends ChangeNotifier {
 
   void markDragMoved() {
     dragHasMoved = true;
-    cancelWidthDebounce();
     notifyListeners();
-  }
-
-  bool get isWidthDebounceActive => _dragWidthDebounce?.isActive ?? false;
-  bool get hasPendingWidthUpdate => _pendingDragWidthTimer?.isActive ?? false;
-
-  void startWidthDebounce(Duration duration) {
-    _dragWidthDebounce?.cancel();
-    _dragWidthDebounce = Timer(duration, () {
-      _dragWidthDebounce = null;
-    });
-  }
-
-  void cancelWidthDebounce() {
-    _dragWidthDebounce?.cancel();
-    _dragWidthDebounce = null;
-  }
-
-  void schedulePendingWidth({
-    required double width,
-    required bool forceCenter,
-    required Duration delay,
-    required VoidCallback onApply,
-  }) {
-    _pendingDragWidth = width;
-    _pendingDragForceCenter = forceCenter;
-    _pendingDragWidthTimer?.cancel();
-    _pendingDragWidthTimer = Timer(delay, () {
-      _pendingDragWidthTimer = null;
-      _pendingDragWidth = null;
-      _pendingDragForceCenter = false;
-      onApply();
-    });
-  }
-
-  bool shouldReusePendingWidth({
-    required double width,
-    required bool forceCenter,
-  }) {
-    if (!(_pendingDragWidthTimer?.isActive ?? false)) {
-      return false;
-    }
-    if (_pendingDragWidth == null) {
-      return false;
-    }
-    const tolerance = 0.5;
-    return (_pendingDragWidth! - width).abs() <= tolerance &&
-        _pendingDragForceCenter == forceCenter;
-  }
-
-  void cancelPendingWidthTimer() {
-    _pendingDragWidthTimer?.cancel();
-    _pendingDragWidthTimer = null;
-    _pendingDragWidth = null;
-    _pendingDragForceCenter = false;
   }
 
   @override
   void dispose() {
-    _cancelPendingWidthUpdates();
     preview.dispose();
     if (_ownsClipboardController) {
       clipboard.dispose();
@@ -794,14 +731,5 @@ class TaskInteractionController extends ChangeNotifier {
     resizeInteraction.dispose();
     interactionSession.dispose();
     super.dispose();
-  }
-
-  void _cancelPendingWidthUpdates() {
-    _dragWidthDebounce?.cancel();
-    _dragWidthDebounce = null;
-    _pendingDragWidthTimer?.cancel();
-    _pendingDragWidthTimer = null;
-    _pendingDragWidth = null;
-    _pendingDragForceCenter = false;
   }
 }

@@ -60,7 +60,6 @@ class CalendarLayoutTheme {
   final double sidebarMinWidthFraction;
   final double sidebarMaxWidthFraction;
   final double sidebarScrollbarThickness = calendarSidebarScrollbarThickness;
-  final Duration dragWidthDebounceDelay = calendarDragWidthDebounceDelay;
   final Duration edgeAutoPageDebounceDelay = calendarAutoPageDebounceDelay;
   final Duration splitPreviewAnimationDuration;
   final Duration scrollAnimationDuration = calendarScrollAnimationDuration;

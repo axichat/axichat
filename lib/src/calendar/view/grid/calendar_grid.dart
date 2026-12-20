@@ -257,8 +257,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   int _lastDragCompletionRevision = 0;
   int? _activeTaskDragPointerId;
 
-  bool get _isWidthDebounceActive =>
-      _taskInteractionController.isWidthDebounceActive;
   CalendarTaskFocusRequest? _lastHandledFocusRequest;
   bool _isCompactActive = false;
   int? _preCompactZoomIndex;
@@ -353,7 +351,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     } else {
       clock.removeListener(_refreshClock);
       _stopEdgeAutoScroll();
-      _cancelPendingDragWidth();
       if (_taskInteractionController.activeDragPointerId == null) {
         _taskInteractionController.endDrag();
       }
@@ -742,11 +739,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     _updateEdgeAutoPageTimer(intent, startRepeat: true);
   }
 
-  void _updateDragFeedbackWidth(
-    double width, {
-    bool forceCenterPointer = false,
-    bool forceApply = false,
-  }) {
+  void _updateDragFeedbackWidth(double width) {
     if (width <= 0) {
       return;
     }
@@ -755,82 +748,14 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         _taskInteractionController.activeDragWidth ??
         _taskInteractionController.draggingTaskWidth ??
         width;
-    final diff = width - currentWidth;
-
-    if (forceApply) {
-      _cancelPendingDragWidth();
-      _applyDragFeedbackWidthNow(
-        width,
-        forceCenterPointer: forceCenterPointer && width < currentWidth,
-      );
-      return;
-    }
-
-    var applyImmediately = forceCenterPointer;
-    if (!applyImmediately) {
-      if (diff < 0) {
-        applyImmediately = true;
-      } else if (diff.abs() <= 0.5) {
-        applyImmediately = true;
-      }
-    }
-
-    if (applyImmediately) {
-      _cancelPendingDragWidth();
-      _applyDragFeedbackWidthNow(width, forceCenterPointer: forceCenterPointer);
-      return;
-    }
-
-    final widthChanged = diff.abs() > 0.5;
-    if (!widthChanged) {
-      return;
-    }
-
-    if (_taskInteractionController.shouldReusePendingWidth(
-      width: width,
-      forceCenter: forceCenterPointer,
-    )) {
-      return;
-    }
-
-    final layoutTheme = CalendarLayoutTheme.fromContext(context);
-    _taskInteractionController.schedulePendingWidth(
-      width: width,
-      forceCenter: forceCenterPointer,
-      delay: layoutTheme.dragWidthDebounceDelay,
-      onApply: () {
-        if (!mounted) {
-          return;
-        }
-        _applyDragFeedbackWidthNow(
-          width,
-          forceCenterPointer: forceCenterPointer,
-        );
-      },
-    );
-  }
-
-  void _cancelPendingDragWidth() {
-    _taskInteractionController.cancelPendingWidthTimer();
-  }
-
-  void _applyDragFeedbackWidthNow(
-    double width, {
-    bool forceCenterPointer = false,
-  }) {
-    final currentWidth =
-        _taskInteractionController.activeDragWidth ??
-        _taskInteractionController.draggingTaskWidth ??
-        width;
     final widthChanged = (currentWidth - width).abs() > 0.5;
-    final shouldCenter = forceCenterPointer || widthChanged;
     var normalizedPointer = _taskInteractionController.dragPointerNormalized
         .clamp(0.0, 1.0);
     final pointerGlobalX =
         _taskInteractionController.dragPointerGlobalX ??
         (_taskInteractionController.dragStartGlobalLeft ?? 0.0) +
             (currentWidth * normalizedPointer);
-    if (shouldCenter) {
+    if (widthChanged) {
       normalizedPointer = 0.5;
       _taskInteractionController.setDragPointerNormalized(normalizedPointer);
     }
@@ -954,7 +879,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
 
     final origin = _taskInteractionController.dragOriginSlot;
     if (!_taskInteractionController.dragHasMoved &&
-        !_isWidthDebounceActive &&
         origin != null &&
         !start.isAtSameMomentAs(origin)) {
       _taskInteractionController.markDragMoved();
@@ -998,7 +922,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         _taskInteractionController.activeDragPointerId,
       );
       _lastNotifiedTaskSurfaceDragSession = session;
-      _handleTaskDragStarted();
+      _stopEdgeAutoScroll();
       _handleTaskDragGlobalPosition(
         session.globalPosition,
         markDragMoved: false,
@@ -1062,7 +986,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (!hasLingeringDrag) {
       return;
     }
-    _cancelPendingDragWidth();
     _taskInteractionController.endDrag();
     _cancelEdgeAutoPageTimer();
   }
@@ -1185,11 +1108,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
 
   void _clearSelectionMode() {
     context.read<T>().add(const CalendarEvent.selectionCleared());
-  }
-
-  void _handleTaskDragStarted() {
-    _stopEdgeAutoScroll();
-    _cancelPendingDragWidth();
   }
 
   DateTime? _computeOriginSlot(DateTime? scheduled) {
@@ -1361,7 +1279,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         _taskInteractionController.preview.value == null) {
       return;
     }
-    _cancelPendingDragWidth();
     _taskInteractionController.endDrag();
     _cancelEdgeAutoPageTimer();
     _stopEdgeAutoScroll();
@@ -1907,32 +1824,10 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         0;
 
     var targetWidth = baselineWidth;
-    var forceApply = !details.shouldNarrowWidth;
-    var forceCenterPointer = details.forceCenterPointer;
-
-    if (details.shouldNarrowWidth) {
-      if (details.narrowedWidth != null && details.narrowedWidth! > 0) {
-        targetWidth = details.narrowedWidth!;
-      } else if (columnWidth != null && columnWidth > 0) {
-        targetWidth = columnWidth;
-      }
-    } else if (columnWidth != null && columnWidth > 0) {
+    if (columnWidth != null && (columnWidth > 0 || baselineWidth <= 0)) {
       targetWidth = columnWidth;
     }
-
-    if (targetWidth <= 0 && columnWidth != null) {
-      targetWidth = columnWidth;
-    }
-
-    if (details.forceCenterPointer && targetWidth < baselineWidth) {
-      forceCenterPointer = true;
-    }
-
-    _updateDragFeedbackWidth(
-      targetWidth,
-      forceApply: forceApply,
-      forceCenterPointer: forceCenterPointer,
-    );
+    _updateDragFeedbackWidth(targetWidth);
   }
 
   void _handleSurfaceDragEnd(CalendarSurfaceDragEndDetails details) {
@@ -1945,7 +1840,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
 
   void _handleSurfaceDragExit() {
     _clearDragPreview();
-    _cancelPendingDragWidth();
     if (_taskInteractionController.activeInteractionSession == null) {
       _clearActiveInteractionEdgeIntent();
     }
@@ -2060,7 +1954,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       onResizePreview: _handleResizePreview,
       onResizeEnd: _handleResizeCommit,
       onResizePointerMove: _handleResizeAutoScroll,
-      onDragStarted: _handleTaskDragStarted,
+      onDragStarted: _stopEdgeAutoScroll,
       resolveDragOriginSlot: (dragTask) =>
           _computeOriginSlot(dragTask.scheduledTime),
       onDragUpdate: _handleTaskDragUpdate,
@@ -2068,8 +1962,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       onEnterSelectionMode: () => _enterSelectionMode(task.id),
       onToggleSelection: () => _toggleTaskSelection(task.id),
       onTap: _onScheduledTaskTapped,
-      onToggleCompletion: (target, completed) =>
-          _setTaskCompletion(target, completed),
     );
   }
 
@@ -2078,7 +1970,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       onResizePreview: _handleResizePreview,
       onResizeEnd: _handleResizeCommit,
       onResizePointerMove: _handleResizeAutoScroll,
-      onDragStarted: _handleTaskDragStarted,
+      onDragStarted: _stopEdgeAutoScroll,
       resolveDragOriginSlot: (task) => _computeOriginSlot(task.scheduledTime),
       onDragUpdate: _handleTaskDragUpdate,
       onDragEnded: _handleTaskDragEnded,
@@ -4253,7 +4145,6 @@ class _CalendarGridContent extends StatelessWidget {
               CalendarSurfaceTaskEntry(
                 key: ValueKey<String>(keyId),
                 task: task,
-                bindings: bindings,
                 child: _CalendarScheduleEntryFocus(
                   kind: CalendarScheduleEntryKind.task,
                   id: task.id,
@@ -4342,7 +4233,6 @@ class _CalendarGridContent extends StatelessWidget {
                   'calendar-meeting-${meeting.id}-${date.microsecondsSinceEpoch}',
                 ),
                 task: task,
-                bindings: bindings,
                 child: _CalendarScheduleEntryFocus(
                   kind: CalendarScheduleEntryKind.meeting,
                   id: meeting.id,

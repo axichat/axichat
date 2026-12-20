@@ -31,7 +31,6 @@ class CalendarTaskTileCallbacks {
     required this.onEnterSelectionMode,
     required this.onToggleSelection,
     required this.onTap,
-    this.onToggleCompletion,
   });
 
   final ValueChanged<CalendarTask> onResizePreview;
@@ -44,7 +43,6 @@ class CalendarTaskTileCallbacks {
   final VoidCallback onEnterSelectionMode;
   final VoidCallback onToggleSelection;
   final void Function(CalendarTask task, Rect globalBounds)? onTap;
-  final void Function(CalendarTask task, bool completed)? onToggleCompletion;
 }
 
 class CalendarTaskEntryBindings {
@@ -134,7 +132,6 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
   late final VoidCallback _controllerListener;
   String? _lastDraggingTaskId;
   late final VoidCallback _geometryListener;
-  CalendarTaskEntryBindings? _geometryBindings;
   static const double _splitOverlayFallbackThreshold = 0.98;
   static const double _minSideBySideGhostWidth = 36.0;
 
@@ -170,12 +167,12 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
       _scheduleRebuild();
     };
     _attachController(widget.bindings.interactionController);
-    _attachGeometryListener(widget.bindings);
+    widget.bindings.addGeometryListener(_geometryListener);
   }
 
   @override
   void dispose() {
-    _detachGeometryListener();
+    widget.bindings.removeGeometryListener(_geometryListener);
     _attachedController?.draggingTaskIdNotifier.removeListener(
       _controllerListener,
     );
@@ -190,8 +187,12 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
         widget.bindings.interactionController) {
       _attachController(widget.bindings.interactionController);
     }
-    if (!identical(oldWidget.bindings, widget.bindings)) {
-      _attachGeometryListener(widget.bindings);
+    if (oldWidget.bindings.addGeometryListener !=
+            widget.bindings.addGeometryListener ||
+        oldWidget.bindings.removeGeometryListener !=
+            widget.bindings.removeGeometryListener) {
+      oldWidget.bindings.removeGeometryListener(_geometryListener);
+      widget.bindings.addGeometryListener(_geometryListener);
     }
   }
 
@@ -212,24 +213,6 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
     _attachedController = controller;
     _lastDraggingTaskId = controller.draggingTaskIdNotifier.value;
     controller.draggingTaskIdNotifier.addListener(_controllerListener);
-  }
-
-  void _attachGeometryListener(CalendarTaskEntryBindings bindings) {
-    if (identical(_geometryBindings, bindings)) {
-      return;
-    }
-    _detachGeometryListener();
-    _geometryBindings = bindings;
-    bindings.addGeometryListener(_geometryListener);
-  }
-
-  void _detachGeometryListener() {
-    final bindings = _geometryBindings;
-    if (bindings == null) {
-      return;
-    }
-    bindings.removeGeometryListener(_geometryListener);
-    _geometryBindings = null;
   }
 
   void _scheduleRebuild() {
@@ -282,13 +265,11 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
               isHoverTarget: isHoverTarget,
             );
             final showSplitPreview = previewTaskCandidate != null;
-            final allowNarrowing =
-                _interactionController.dragHasMoved &&
-                !_interactionController.isWidthDebounceActive;
 
             final width = geometry.rect.width;
             final height = geometry.rect.height;
-            final primaryWidth = showSplitPreview && allowNarrowing
+            final primaryWidth =
+                showSplitPreview && _interactionController.dragHasMoved
                 ? geometry.narrowedWidth
                 : width;
 

@@ -190,9 +190,6 @@ class _ParsedMessageBody extends StatefulWidget {
 
 class _ParsedMessageBodyState extends State<_ParsedMessageBody> {
   late ParsedMessageText _parsed;
-  String? _text;
-  TextStyle? _baseStyle;
-  TextStyle? _linkStyle;
 
   @override
   void initState() {
@@ -203,17 +200,14 @@ class _ParsedMessageBodyState extends State<_ParsedMessageBody> {
   @override
   void didUpdateWidget(covariant _ParsedMessageBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_text != widget.text ||
-        _baseStyle != widget.baseStyle ||
-        _linkStyle != widget.linkStyle) {
+    if (oldWidget.text != widget.text ||
+        oldWidget.baseStyle != widget.baseStyle ||
+        oldWidget.linkStyle != widget.linkStyle) {
       _refreshParsedText();
     }
   }
 
   void _refreshParsedText() {
-    _text = widget.text;
-    _baseStyle = widget.baseStyle;
-    _linkStyle = widget.linkStyle;
     _parsed = parseMessageText(
       text: widget.text,
       baseStyle: widget.baseStyle,
@@ -223,8 +217,6 @@ class _ParsedMessageBodyState extends State<_ParsedMessageBody> {
 
   @override
   Widget build(BuildContext context) {
-    void handleLinkTap(String url) => widget.onLinkTap(url);
-
     final textKey = widget.contentKey == null
         ? null
         : ValueKey(widget.contentKey);
@@ -236,8 +228,8 @@ class _ParsedMessageBodyState extends State<_ParsedMessageBody> {
         details: widget.details,
         detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
         links: _parsed.links,
-        onLinkTap: handleLinkTap,
-        onLinkLongPress: handleLinkTap,
+        onLinkTap: widget.onLinkTap,
+        onLinkLongPress: widget.onLinkTap,
       ),
     );
   }
@@ -363,23 +355,28 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
     for (final child in root.nodes.toList()) {
       visit(child);
     }
+    html_dom.Element? previousParent;
+    var groupIndex = 0;
     for (final quotes in runs) {
       final group = quotes.length == 1 ? quotes.single : _mergeQuoteRun(quotes);
       final parent = group.parent!;
-      final previous = parent.nodes
-          .takeWhile((child) => child != group)
-          .where(
-            (child) =>
-                child is! html_dom.Comment &&
-                (child is! html_dom.Text || child.text.trim().isNotEmpty),
-          )
-          .lastOrNull;
+      if (parent != previousParent) groupIndex = 0;
+      previousParent = parent;
+      html_dom.Node? previous;
+      while (parent.nodes[groupIndex] != group) {
+        final child = parent.nodes[groupIndex++];
+        if (child is! html_dom.Comment &&
+            (child is! html_dom.Text || child.text.trim().isNotEmpty)) {
+          previous = child;
+        }
+      }
       if (previous != null &&
           (previous is! html_dom.Element ||
               (previous.localName != 'br' &&
                   previous.localName != 'axi-email-text' &&
                   !HtmlContentCodec.isBlockTagForText(previous.localName)))) {
-        parent.insertBefore(html_dom.Element.tag('br'), group);
+        parent.nodes.insert(groupIndex, html_dom.Element.tag('br'));
+        groupIndex++;
       }
       _groupVisibleQuotes(group, hideUnquotedText: false);
       deferEmailQuote(group);
@@ -435,7 +432,7 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
   }
 
   static html_dom.Document _documentForHtml(String html) {
-    final key = _documentCacheKey(html);
+    final (:key, :retainedBytes) = _documentCacheKey(html);
     final cached = _cachedDocumentForKey(key);
     if (cached != null) {
       try {
@@ -446,7 +443,7 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
     }
     try {
       final document = HtmlContentCodec.parseDocument(html);
-      _putCachedDocument(key, document, _documentRetainedBytes(key, html));
+      _putCachedDocument(key, document, retainedBytes);
       return document.clone(true);
     } on Exception {
       return HtmlContentCodec.parseDocument(html);
@@ -495,13 +492,12 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
     }
   }
 
-  static String _documentCacheKey(String html) {
-    final digest = sha256.convert(utf8.encode(html));
-    return '${html.length}:$digest';
+  static ({String key, int retainedBytes}) _documentCacheKey(String html) {
+    final bytes = utf8.encode(html);
+    final digest = sha256.convert(bytes);
+    final key = '${html.length}:$digest';
+    return (key: key, retainedBytes: key.length + bytes.length);
   }
-
-  static int _documentRetainedBytes(String key, String html) =>
-      key.length + utf8.encode(html).length;
 
   @visibleForTesting
   static void resetDocumentCacheForTesting() {

@@ -17,18 +17,18 @@ class ParsedMessageText {
       RegExp.escape(query),
       caseSensitive: false,
       unicode: true,
-    ).allMatches(body.toPlainText()).toList(growable: false);
-    if (matches.isEmpty) return body;
+    ).allMatches(body.toPlainText()).iterator;
+    var hasMatch = matches.moveNext();
+    if (!hasMatch) return body;
     var offset = 0;
-    var matchIndex = 0;
     TextSpan highlight(TextSpan span) {
       final text = span.text ?? '';
       final start = offset;
       final end = start + text.length;
       final children = <InlineSpan>[];
       var cursor = start;
-      for (; matchIndex < matches.length; matchIndex++) {
-        final match = matches[matchIndex];
+      for (; hasMatch; hasMatch = matches.moveNext()) {
+        final match = matches.current;
         if (match.end <= start) continue;
         if (match.start >= end) break;
         final matchStart = match.start.clamp(start, end);
@@ -85,11 +85,8 @@ ParsedMessageText parseMessageText({
     }
 
     final matchText = match.group(0)!;
-    var linkText = matchText;
-    var linkStart = match.start;
-    var linkEnd = match.end;
-    linkText = trimTrailingLinkPunctuation(linkText);
-    linkEnd -= matchText.length - linkText.length;
+    final linkText = trimTrailingLinkPunctuation(matchText);
+    final linkEnd = match.start + linkText.length;
 
     if (linkText.isEmpty) {
       spans.add(TextSpan(text: matchText, style: baseStyle));
@@ -101,7 +98,7 @@ ParsedMessageText parseMessageText({
     spans.add(TextSpan(text: linkText, style: linkStyle));
     links.add(
       DynamicTextLink(
-        range: TextRange(start: linkStart, end: linkEnd),
+        range: TextRange(start: match.start, end: linkEnd),
         url: normalized,
       ),
     );

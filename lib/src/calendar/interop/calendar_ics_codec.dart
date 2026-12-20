@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart' show sha256;
@@ -291,7 +292,7 @@ class CalendarIcsCodec {
       writer.writeRawComponent(zone.component);
     }
 
-    final criticalPathLinks = _buildCriticalPathLinks(model);
+    final nextTaskIdsByTaskId = _buildNextTaskIdsByTaskId(model);
     final taskUids = _buildTaskUidLookup(model);
 
     for (final CalendarTask task in model.tasks.values) {
@@ -299,7 +300,7 @@ class CalendarIcsCodec {
         writer,
         task,
         collection: model.collection,
-        criticalPathLinks: criticalPathLinks,
+        nextTaskIdsByTaskId: nextTaskIdsByTaskId,
         taskUids: taskUids,
       );
     }
@@ -2830,7 +2831,7 @@ Map<String, CalendarCriticalPath> _buildStandardCriticalPaths({
       final nextTaskId = taskIdByUid[property.value];
       if (nextTaskId != null && nextTaskId != sourceTaskId) {
         nextTaskIdsByTaskId
-            .putIfAbsent(sourceTaskId, () => <String>{})
+            .putIfAbsent(sourceTaskId, SplayTreeSet<String>.new)
             .add(nextTaskId);
       }
     }
@@ -2842,15 +2843,7 @@ Map<String, CalendarCriticalPath> _buildStandardCriticalPaths({
   final targets = nextTaskIdsByTaskId.values
       .expand((taskIds) => taskIds)
       .toSet();
-  final roots =
-      nextTaskIdsByTaskId.keys
-          .where((taskId) => !targets.contains(taskId))
-          .toList(growable: true)
-        ..sort();
-  final remainingEdges = <(String, String)>{
-    for (final entry in nextTaskIdsByTaskId.entries)
-      for (final nextTaskId in entry.value) (entry.key, nextTaskId),
-  };
+  final sources = nextTaskIdsByTaskId.keys.toList()..sort();
   final paths = <String, CalendarCriticalPath>{};
   final pathCountsByRoot = <String, int>{};
   final now = DateTime.now();
@@ -2860,20 +2853,17 @@ Map<String, CalendarCriticalPath> _buildStandardCriticalPaths({
     final visited = <String>{root};
     var current = root;
     while (true) {
-      final candidates =
-          (nextTaskIdsByTaskId[current] ?? const {})
-              .where(
-                (nextTaskId) =>
-                    !visited.contains(nextTaskId) &&
-                    remainingEdges.contains((current, nextTaskId)),
-              )
-              .toList(growable: false)
-            ..sort();
-      if (candidates.isEmpty) {
+      final candidates = nextTaskIdsByTaskId[current];
+      if (candidates == null) {
         break;
       }
-      final nextTaskId = candidates.first;
-      remainingEdges.remove((current, nextTaskId));
+      final nextTaskId = candidates.firstMatching(
+        (id) => !visited.contains(id),
+      );
+      if (nextTaskId == null) {
+        break;
+      }
+      candidates.remove(nextTaskId);
       taskIds.add(nextTaskId);
       visited.add(nextTaskId);
       current = nextTaskId;
@@ -2901,16 +2891,20 @@ Map<String, CalendarCriticalPath> _buildStandardCriticalPaths({
     );
   }
 
-  for (final root in roots) {
-    while (remainingEdges.any((edge) => edge.$1 == root)) {
+  void drainPaths(String root) {
+    final outgoing = nextTaskIdsByTaskId[root]!;
+    while (outgoing.isNotEmpty) {
       addPath(root);
     }
   }
-  while (remainingEdges.isNotEmpty) {
-    final candidates =
-        remainingEdges.map((edge) => edge.$1).toSet().toList(growable: false)
-          ..sort();
-    addPath(candidates.first);
+
+  for (final source in sources) {
+    if (!targets.contains(source)) {
+      drainPaths(source);
+    }
+  }
+  for (final source in sources) {
+    drainPaths(source);
   }
   return paths;
 }
@@ -3105,19 +3099,29 @@ List<CalendarAvailabilityWindow> _parseAvailabilityWindows(
   return windows;
 }
 
-Map<String, List<CalendarCriticalPathLink>> _buildCriticalPathLinks(
-  CalendarModel model,
-) {
-  final links = <String, List<CalendarCriticalPathLink>>{};
+Map<String, List<String>> _buildNextTaskIdsByTaskId(CalendarModel model) {
+  final positionsByTask = <String, List<(String, int)>>{};
   for (final CalendarCriticalPath path in model.criticalPaths.values) {
     for (var index = 0; index < path.taskIds.length; index++) {
       final taskId = path.taskIds[index];
-      links
-          .putIfAbsent(taskId, () => <CalendarCriticalPathLink>[])
-          .add(CalendarCriticalPathLink(pathId: path.id, order: index));
+      (positionsByTask[taskId] ??= []).add((path.id, index));
     }
   }
-  return links;
+
+  final taskByPosition = <(String, int), String>{};
+  for (final entry in positionsByTask.entries) {
+    for (final position in entry.value) {
+      taskByPosition[position] ??= entry.key;
+    }
+  }
+  return {
+    for (final entry in positionsByTask.entries)
+      entry.key: [
+        for (final (pathId, index) in entry.value)
+          if (taskByPosition[(pathId, index + 1)] case final String nextTaskId)
+            nextTaskId,
+      ],
+  };
 }
 
 Map<String, String> _buildTaskUidLookup(CalendarModel model) {
@@ -3145,7 +3149,7 @@ CalendarIcsComponentType _resolveTaskComponentType(
 void _writeTaskComponent(
   _IcsWriter writer,
   CalendarTask task, {
-  required Map<String, List<CalendarCriticalPathLink>> criticalPathLinks,
+  required Map<String, List<String>> nextTaskIdsByTaskId,
   required Map<String, String> taskUids,
   required CalendarCollection? collection,
 }) {
@@ -3450,23 +3454,18 @@ void _writeTaskComponent(
     _writeAlarm(writer, alarm);
   }
 
-  final links =
-      criticalPathLinks[task.id] ?? const <CalendarCriticalPathLink>[];
-  for (final CalendarCriticalPathLink link in links) {
-    final related = _nextRelatedTaskUid(link, criticalPathLinks, taskUids);
-    if (related != null) {
-      writer.writeProperty(
-        _icsPropertyRelatedTo,
-        related,
-        parameters: const <CalendarPropertyParameter>[
-          CalendarPropertyParameter(
-            name: _icsParamRelType,
-            values: <String>[_icsValueNext],
-          ),
-        ],
-        escapeText: false,
-      );
-    }
+  for (final nextTaskId in nextTaskIdsByTaskId[task.id] ?? const <String>[]) {
+    writer.writeProperty(
+      _icsPropertyRelatedTo,
+      taskUids[nextTaskId] ?? nextTaskId,
+      parameters: const <CalendarPropertyParameter>[
+        CalendarPropertyParameter(
+          name: _icsParamRelType,
+          values: <String>[_icsValueNext],
+        ),
+      ],
+      escapeText: false,
+    );
   }
 
   _writeParticipants(writer, meta);
@@ -3484,28 +3483,6 @@ void _writeTaskComponent(
     componentType: componentType,
     collection: collection,
   );
-}
-
-String? _nextRelatedTaskUid(
-  CalendarCriticalPathLink link,
-  Map<String, List<CalendarCriticalPathLink>> links,
-  Map<String, String> taskUids,
-) {
-  if (link.order == null) {
-    return null;
-  }
-  final targetOrder = link.order! + 1;
-  for (final MapEntry<String, List<CalendarCriticalPathLink>> entry
-      in links.entries) {
-    final match = entry.value.firstMatching(
-      (item) => item.pathId == link.pathId && item.order == targetOrder,
-    );
-    if (match != null) {
-      final nextTaskId = entry.key;
-      return taskUids[nextTaskId] ?? nextTaskId;
-    }
-  }
-  return null;
 }
 
 void _writeOverrides(

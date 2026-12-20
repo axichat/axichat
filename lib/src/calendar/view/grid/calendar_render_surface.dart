@@ -24,7 +24,6 @@ import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart'
 import 'package:axichat/src/calendar/view/grid/calendar_layout.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_task_geometry.dart';
-import 'package:axichat/src/calendar/view/grid/calendar_task_surface.dart';
 import 'package:axichat/src/calendar/view/availability/calendar_free_busy_style.dart';
 
 class CalendarSurfaceController {
@@ -173,30 +172,16 @@ class CalendarDayColumn {
 @immutable
 class CalendarSurfaceDragUpdateDetails {
   const CalendarSurfaceDragUpdateDetails({
-    required this.slotStart,
     required this.localPosition,
-    required this.globalPosition,
     required this.columnWidth,
     required this.previewStart,
     required this.previewDuration,
-    this.hoverTaskId,
-    this.narrowedWidth,
-    this.overlapsScheduled = false,
-    this.shouldNarrowWidth = false,
-    this.forceCenterPointer = false,
   });
 
-  final DateTime slotStart;
   final Offset localPosition;
-  final Offset globalPosition;
   final double? columnWidth;
   final DateTime previewStart;
   final Duration previewDuration;
-  final String? hoverTaskId;
-  final double? narrowedWidth;
-  final bool overlapsScheduled;
-  final bool shouldNarrowWidth;
-  final bool forceCenterPointer;
 }
 
 @immutable
@@ -355,12 +340,10 @@ class CalendarSurfaceTaskEntry
   const CalendarSurfaceTaskEntry({
     super.key,
     required this.task,
-    required this.bindings,
     required super.child,
   });
 
   final CalendarTask task;
-  final CalendarTaskEntryBindings bindings;
 
   @override
   void applyParentData(RenderObject renderObject) {
@@ -381,9 +364,6 @@ class CalendarSurfaceTaskEntry
         ..meeting = null
         ..meetingDate = null;
       needsLayout = true;
-    }
-    if (!identical(parentData.bindings, bindings)) {
-      parentData.bindings = bindings;
     }
 
     if (needsLayout) {
@@ -415,15 +395,13 @@ class CalendarSurfaceMeetingEntry
     final parentData = renderObject.parentData! as CalendarSurfaceParentData;
     if (parentData.meeting == meeting &&
         parentData.meetingDate == date &&
-        parentData.task == null &&
-        parentData.bindings == null) {
+        parentData.task == null) {
       return;
     }
     parentData
       ..meeting = meeting
       ..meetingDate = date
-      ..task = null
-      ..bindings = null;
+      ..task = null;
     final parent = renderObject.parent;
     parent?.markNeedsLayout();
   }
@@ -436,7 +414,6 @@ class CalendarSurfaceParentData extends ContainerBoxParentData<RenderBox> {
   CalendarTask? task;
   MeetingOccurrence? meeting;
   DateTime? meetingDate;
-  CalendarTaskEntryBindings? bindings;
   CalendarTaskGeometry geometry = CalendarTaskGeometry.empty;
 }
 
@@ -450,20 +427,6 @@ class _DayColumnGeometry {
       date.year == target.year &&
       date.month == target.month &&
       date.day == target.day;
-}
-
-class _TaskHit {
-  const _TaskHit({required this.task, required this.geometry});
-
-  final CalendarTask task;
-  final CalendarTaskGeometry geometry;
-}
-
-class _DragLayoutOverride {
-  const _DragLayoutOverride({required this.rect, required this.columnDate});
-
-  final Rect rect;
-  final DateTime columnDate;
 }
 
 class _PreviewMetrics {
@@ -798,7 +761,7 @@ class RenderCalendarSurface extends RenderBox
     _interactionController?.setDropHoverTaskId(taskId);
   }
 
-  _TaskHit? _taskHitTest(Offset localPosition) {
+  CalendarTask? _taskHitTest(Offset localPosition) {
     var child = firstChild;
     while (child != null) {
       final parentData = child.parentData as CalendarSurfaceParentData;
@@ -808,16 +771,14 @@ class RenderCalendarSurface extends RenderBox
           geometry.rect.width > 0 &&
           geometry.rect.height > 0 &&
           geometry.rect.contains(localPosition)) {
-        return _TaskHit(task: task, geometry: geometry);
+        return task;
       }
       child = childAfter(child);
     }
     return null;
   }
 
-  _DragLayoutOverride? _resolveActiveDragLayoutOverride(
-    CalendarLayoutMetrics metrics,
-  ) {
+  Rect? _activeDragRect(CalendarLayoutMetrics metrics) {
     final controller = _interactionController;
     final preview = _dragPreview;
     if (controller == null || preview == null) {
@@ -873,18 +834,7 @@ class RenderCalendarSurface extends RenderBox
       left = left.clamp(minLeft, maxLeft);
     }
 
-    final Rect rect = Rect.fromLTWH(
-      left,
-      clampedTop,
-      width,
-      clampedBottom - clampedTop,
-    );
-    final normalizedColumnDate = DateTime(
-      columnGeometry.date.year,
-      columnGeometry.date.month,
-      columnGeometry.date.day,
-    );
-    return _DragLayoutOverride(rect: rect, columnDate: normalizedColumnDate);
+    return Rect.fromLTWH(left, clampedTop, width, clampedBottom - clampedTop);
   }
 
   _PreviewMetrics? _computePreviewMetricsForPointer({
@@ -1188,39 +1138,23 @@ class RenderCalendarSurface extends RenderBox
       return false;
     }
 
-    var previewStart = previewMetrics.start;
-    final previewDuration = previewMetrics.duration;
-
     final hit = _taskHitTest(clampedLocal);
-    final hoverTaskId = hit != null && controller.draggingTaskId != hit.task.id
-        ? hit.task.id
-        : null;
-    _updateHoverTask(hoverTaskId);
+    _updateHoverTask(
+      hit != null && controller.draggingTaskId != hit.id ? hit.id : null,
+    );
 
     if (markDragMoved && !controller.dragHasMoved) {
       controller.markDragMoved();
     }
 
-    final overlapsScheduled = _previewOverlapsScheduled(
-      previewStart,
-      previewDuration,
-    );
-
     final columnWidth = columnWidthForOffset(clampedLocal);
 
     onDragUpdate?.call(
       CalendarSurfaceDragUpdateDetails(
-        slotStart: previewStart,
         localPosition: clampedLocal,
-        globalPosition: globalPosition,
         columnWidth: columnWidth,
-        previewStart: previewStart,
-        previewDuration: previewDuration,
-        hoverTaskId: hoverTaskId,
-        narrowedWidth: null,
-        overlapsScheduled: overlapsScheduled,
-        shouldNarrowWidth: false,
-        forceCenterPointer: false,
+        previewStart: previewMetrics.start,
+        previewDuration: previewMetrics.duration,
       ),
     );
     return true;
@@ -1983,17 +1917,14 @@ class RenderCalendarSurface extends RenderBox
     if (preview == null || preview.duration <= Duration.zero) {
       return;
     }
-    final override = _resolveActiveDragLayoutOverride(metrics);
-    if (override == null) {
+    final previewRect = _activeDragRect(metrics)?.shift(offset);
+    if (previewRect == null ||
+        previewRect.width <= 0 ||
+        previewRect.height <= 0) {
       return;
     }
 
-    final previewRect = override.rect.shift(offset);
-    if (previewRect.width <= 0 || previewRect.height <= 0) {
-      return;
-    }
-
-    final fillRect = RRect.fromRectAndRadius(
+    final roundedRect = RRect.fromRectAndRadius(
       previewRect.deflate(0.5),
       const Radius.circular(calendarBorderRadius),
     );
@@ -2002,19 +1933,15 @@ class RenderCalendarSurface extends RenderBox
       ..color = calendarPrimaryColor.withValues(
         alpha: calendarSlotPreviewOpacity,
       );
-    canvas.drawRRect(fillRect, fillPaint);
+    canvas.drawRRect(roundedRect, fillPaint);
 
-    final outlineRect = RRect.fromRectAndRadius(
-      previewRect.deflate(0.5),
-      const Radius.circular(calendarBorderRadius),
-    );
     final outlinePaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2
       ..color = calendarPrimaryColor.withValues(
         alpha: calendarSlotPreviewOpacity,
       );
-    canvas.drawRRect(outlineRect, outlinePaint);
+    canvas.drawRRect(roundedRect, outlinePaint);
 
     final anchorHeight = math.min(metrics.slotHeight, previewRect.height);
     final anchorBounds = Rect.fromLTWH(
@@ -2178,34 +2105,6 @@ class RenderCalendarSurface extends RenderBox
     while (child != null) {
       final parentData = child.parentData! as CalendarSurfaceParentData;
       if (parentData.geometry.rect.contains(localPosition)) {
-        return true;
-      }
-      child = childAfter(child);
-    }
-    return false;
-  }
-
-  bool _previewOverlapsScheduled(DateTime previewStart, Duration duration) {
-    final previewEnd = previewStart.add(duration);
-    final draggingId = _interactionController?.draggingTaskId;
-    var child = firstChild;
-    while (child != null) {
-      final parentData = child.parentData as CalendarSurfaceParentData;
-      final task = parentData.task;
-      if (task != null && task.scheduledTime != null && task.id != draggingId) {
-        final taskStart = task.scheduledTime!;
-        final taskEnd =
-            task.effectiveEndDate ??
-            taskStart.add(task.duration ?? const Duration(hours: 1));
-        if (previewStart.isBefore(taskEnd) && previewEnd.isAfter(taskStart)) {
-          return true;
-        }
-      }
-      final meeting = parentData.meeting;
-      if (meeting != null &&
-          !meeting.isAllDay &&
-          previewStart.isBefore(meeting.end) &&
-          previewEnd.isAfter(meeting.start)) {
         return true;
       }
       child = childAfter(child);

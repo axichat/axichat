@@ -25,6 +25,7 @@ class AxiCollectionFocusController extends ChangeNotifier {
   _AxiCollectionFocusState? _owner;
   final Map<Object, ({FocusNode node, FocusNode subtree})> _items = {};
   List<Object> _itemKeys = const <Object>[];
+  Map<Object, int> _itemIndexes = const {};
   Object? _currentItemKey;
   ({Object token, Object itemKey, FocusNode? origin})? _pendingReveal;
   Object? _restoreWhenRegistered;
@@ -47,22 +48,39 @@ class AxiCollectionFocusController extends ChangeNotifier {
 
   List<Object> get itemKeys => _itemKeys;
 
+  int? itemIndex(Object itemKey) => _itemIndexes[itemKey];
+
+  List<int> get registeredItemIndexes =>
+      [for (final key in _items.keys) ?_itemIndexes[key]]..sort();
+
+  Object? _focusableFrom(int start, {required bool forward}) {
+    final step = forward ? 1 : -1;
+    for (
+      var index = start;
+      index >= 0 && index < _itemKeys.length;
+      index += step
+    ) {
+      final key = _itemKeys[index];
+      if (_items[key]?.node.canRequestFocus != false) return key;
+    }
+    return null;
+  }
+
+  Object? _nearestFocusable(int start, {required bool forward}) {
+    final index = start.clamp(0, _itemKeys.length - 1);
+    final preferred = _focusableFrom(index, forward: forward);
+    if (preferred != null) return preferred;
+    return _focusableFrom(forward ? index - 1 : index + 1, forward: !forward);
+  }
+
   Object? get _entryItemKey {
     final current = _currentItemKey;
     if (current == null || _items[current]?.node.canRequestFocus != false) {
       return current;
     }
-    final index = _itemKeys.indexOf(current);
-    if (index < 0) return null;
-    for (var next = index + 1; next < _itemKeys.length; next += 1) {
-      final key = _itemKeys[next];
-      if (_items[key]?.node.canRequestFocus != false) return key;
-    }
-    for (var previous = index - 1; previous >= 0; previous -= 1) {
-      final key = _itemKeys[previous];
-      if (_items[key]?.node.canRequestFocus != false) return key;
-    }
-    return null;
+    final index = _itemIndexes[current];
+    if (index == null) return null;
+    return _nearestFocusable(index, forward: true);
   }
 
   Object? _visibleEntryItem({required bool forward}) {
@@ -92,9 +110,12 @@ class AxiCollectionFocusController extends ChangeNotifier {
 
     final current = _currentItemKey;
     if (current != null && isVisible(current)) return current;
-    return (forward ? _itemKeys : _itemKeys.reversed)
-        .where(isVisible)
-        .firstOrNull;
+    final indexes = registeredItemIndexes;
+    for (final index in forward ? indexes : indexes.reversed) {
+      final key = _itemKeys[index];
+      if (isVisible(key)) return key;
+    }
+    return null;
   }
 
   bool get hasFocus => _owner?._entryNode.hasFocus == true;
@@ -124,7 +145,7 @@ class AxiCollectionFocusController extends ChangeNotifier {
 
   Future<bool> focusItem(Object itemKey, {bool reveal = true}) async {
     final owner = _owner;
-    if (owner == null || !_itemKeys.contains(itemKey)) return false;
+    if (owner == null || !_itemIndexes.containsKey(itemKey)) return false;
     final origin = _focusedControl(owner);
     final request = (token: Object(), itemKey: itemKey, origin: origin);
     _pendingReveal = request;
@@ -136,7 +157,7 @@ class AxiCollectionFocusController extends ChangeNotifier {
       }
       if (_pendingReveal != request ||
           _owner != owner ||
-          !_itemKeys.contains(itemKey) ||
+          !_itemIndexes.containsKey(itemKey) ||
           _focusedControl(owner) != origin) {
         return false;
       }
@@ -172,40 +193,28 @@ class AxiCollectionFocusController extends ChangeNotifier {
   }
 
   void _configure(List<Object> keys, {Object? initialItemKey}) {
-    if (keys.toSet().length != keys.length) {
+    final indexes = {for (final (index, key) in keys.indexed) key: index};
+    if (indexes.length != keys.length) {
       throw ArgumentError.value(keys, 'itemKeys', 'Keys must be unique.');
     }
-    if (initialItemKey != null && !keys.contains(initialItemKey)) {
+    if (initialItemKey != null && !indexes.containsKey(initialItemKey)) {
       throw ArgumentError.value(initialItemKey, 'initialItemKey');
     }
     final currentKey = _currentItemKey;
-    final oldIndex = currentKey == null ? -1 : _itemKeys.indexOf(currentKey);
+    final oldIndex = _itemIndexes[currentKey];
+    _itemIndexes = indexes;
     _itemKeys = List<Object>.unmodifiable(keys);
     final pendingKey = _pendingReveal?.itemKey;
-    if (pendingKey != null && !keys.contains(pendingKey)) cancelPendingReveal();
-    if (_currentItemKey != null && keys.contains(_currentItemKey)) return;
+    if (pendingKey != null && !indexes.containsKey(pendingKey)) {
+      cancelPendingReveal();
+    }
+    if (currentKey != null && indexes.containsKey(currentKey)) return;
     cancelPendingReveal();
     final Object? next;
     if (keys.isEmpty) {
       next = null;
-    } else if (oldIndex >= 0) {
-      Object? replacement;
-      for (var index = oldIndex; index < keys.length; index += 1) {
-        if (_items[keys[index]]?.node.canRequestFocus == false) continue;
-        replacement = keys[index];
-        break;
-      }
-      if (replacement == null) {
-        final previousIndex = oldIndex < keys.length
-            ? oldIndex - 1
-            : keys.length - 1;
-        for (var index = previousIndex; index >= 0; index -= 1) {
-          if (_items[keys[index]]?.node.canRequestFocus == false) continue;
-          replacement = keys[index];
-          break;
-        }
-      }
-      next = replacement;
+    } else if (oldIndex != null) {
+      next = _nearestFocusable(oldIndex, forward: true);
     } else if (initialItemKey != null) {
       next = initialItemKey;
     } else {
@@ -257,7 +266,7 @@ class AxiCollectionFocusController extends ChangeNotifier {
 
   void _itemFocused(Object key) {
     cancelPendingReveal();
-    if (_itemKeys.contains(key)) _setCurrent(key);
+    if (_itemIndexes.containsKey(key)) _setCurrent(key);
   }
 
   void _traverseOutside(bool forward) {
@@ -397,8 +406,7 @@ class _AxiCollectionFocusState extends State<AxiCollectionFocus> {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
-    if (!_entryNode.hasPrimaryFocus &&
-        !_controller._items.values.any((item) => item.node.hasPrimaryFocus)) {
+    if (!_controller.hasPrimaryFocus) {
       return KeyEventResult.ignored;
     }
     if (HardwareKeyboard.instance.isControlPressed ||
@@ -447,38 +455,29 @@ class _AxiCollectionFocusState extends State<AxiCollectionFocus> {
       }
       return KeyEventResult.handled;
     }
-    final pendingKey = _controller._pendingReveal?.itemKey;
-    final currentKey = switch (pendingKey) {
-      null => _controller.currentItemKey,
-      final key => key,
-    };
-    final index = currentKey == null ? -1 : keys.indexOf(currentKey);
-    final candidates = <int>[
-      for (var index = 0; index < keys.length; index += 1)
-        if (_controller._items[keys[index]]?.node.canRequestFocus != false)
-          index,
-    ];
-    if (candidates.isEmpty) return KeyEventResult.ignored;
-    final int target;
+    final Object? target;
     if (event.logicalKey == LogicalKeyboardKey.home) {
-      target = candidates.first;
+      target = _controller._focusableFrom(0, forward: true);
     } else if (event.logicalKey == LogicalKeyboardKey.end) {
-      target = candidates.last;
-    } else if (event.logicalKey == forwardKey) {
-      target = candidates.firstWhere(
-        (candidate) => candidate > index,
-        orElse: () => candidates.last,
-      );
-    } else if (event.logicalKey == backwardKey) {
-      target = candidates.lastWhere(
-        (candidate) => candidate < index,
-        orElse: () => candidates.first,
+      target = _controller._focusableFrom(keys.length - 1, forward: false);
+    } else if (event.logicalKey == forwardKey ||
+        event.logicalKey == backwardKey) {
+      final currentKey = switch (_controller._pendingReveal) {
+        null => _controller.currentItemKey,
+        final request => request.itemKey,
+      };
+      final index = _controller._itemIndexes[currentKey] ?? -1;
+      final forward = event.logicalKey == forwardKey;
+      target = _controller._nearestFocusable(
+        forward ? index + 1 : index - 1,
+        forward: forward,
       );
     } else {
       return KeyEventResult.ignored;
     }
+    if (target == null) return KeyEventResult.ignored;
     widget.onUserScrollIntent?.call();
-    unawaited(_controller.focusItem(keys[target]));
+    unawaited(_controller.focusItem(target));
     return KeyEventResult.handled;
   }
 

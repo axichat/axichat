@@ -839,17 +839,21 @@ class _AxiTextFieldState extends State<AxiTextField>
 
   bool get _isEnabled => widget.enabled ?? widget.decoration?.enabled ?? true;
 
-  int get _currentLength => _effectiveController.value.text.characters.length;
+  var _lengthCache = (text: '', length: 0);
+
+  int get _currentLength {
+    final text = _effectiveController.value.text;
+    if (text != _lengthCache.text) {
+      _lengthCache = (text: text, length: text.characters.length);
+    }
+    return _lengthCache.length;
+  }
 
   bool get _hasIntrinsicError =>
       widget.maxLength != null &&
       widget.maxLength! > 0 &&
-      (widget.controller == null
-          ? !restorePending &&
-                _effectiveController.value.text.characters.length >
-                    widget.maxLength!
-          : _effectiveController.value.text.characters.length >
-                widget.maxLength!);
+      (widget.controller != null || !restorePending) &&
+      _currentLength > widget.maxLength!;
 
   bool get _hasError =>
       widget.decoration?.errorText != null ||
@@ -881,15 +885,12 @@ class _AxiTextFieldState extends State<AxiTextField>
     }
 
     // If buildCounter was provided, use it to generate a counter widget.
-    Widget? counter;
-    final currentLength = _currentLength;
-    if (effectiveDecoration.counter == null &&
-        effectiveDecoration.counterText == null &&
-        widget.buildCounter != null) {
+    if (widget.buildCounter != null) {
+      Widget? counter;
       final isFocused = _effectiveFocusNode.hasFocus;
       final builtCounter = widget.buildCounter!(
         context,
-        currentLength: currentLength,
+        currentLength: _currentLength,
         maxLength: widget.maxLength,
         isFocused: isFocused,
       );
@@ -908,6 +909,7 @@ class _AxiTextFieldState extends State<AxiTextField>
       return effectiveDecoration;
     } // No counter widget
 
+    final currentLength = _currentLength;
     var counterText = '$currentLength';
     var semanticCounterText = '';
 
