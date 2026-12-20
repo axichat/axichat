@@ -923,16 +923,6 @@ _CutoutLayoutResult<ReactionPreview> _layoutReactionStrip({
     textDirection: textDirection,
     textScaler: textScaler,
   );
-  final reactionWidths = [
-    for (final reaction in reactions)
-      measureReactionChipWidth(
-        context: context,
-        reaction: reaction,
-        textDirection: textDirection,
-        textScaler: textScaler,
-      ),
-  ];
-
   final visible = <ReactionPreview>[];
   double used = 0;
 
@@ -942,7 +932,12 @@ _CutoutLayoutResult<ReactionPreview> _layoutReactionStrip({
 
   for (var i = 0; i < reactions.length; i++) {
     final reaction = reactions[i];
-    final reactionWidth = reactionWidths[i];
+    final reactionWidth = measureReactionChipWidth(
+      context: context,
+      reaction: reaction,
+      textDirection: textDirection,
+      textScaler: textScaler,
+    );
     final spacing = visible.isEmpty ? 0 : reactionChipSpacing;
     final addition = spacing + reactionWidth;
     final hasMoreAfter = i < reactions.length - 1;
@@ -951,6 +946,13 @@ _CutoutLayoutResult<ReactionPreview> _layoutReactionStrip({
               ((visible.length + 1) > 1 ? reactionOverflowSpacing : 0.0)
         : 0.0;
     if (limit.isFinite && used + addition + overflowReservation > limit) {
+      if (visible.isEmpty) {
+        return _CutoutLayoutResult(
+          items: <ReactionPreview>[reaction],
+          overflowed: false,
+          totalWidth: math.min(maxContentWidth, reactionWidth),
+        );
+      }
       break;
     }
     visible.add(reaction);
@@ -958,21 +960,6 @@ _CutoutLayoutResult<ReactionPreview> _layoutReactionStrip({
   }
 
   final truncated = visible.length < reactions.length;
-  if (visible.isEmpty) {
-    final firstWidth = reactionWidths.first;
-    final canShowOverflow =
-        reactions.length > 1 &&
-        (!limit.isFinite || firstWidth + reactionOverflowGlyphWidth <= limit);
-    final totalWidth = canShowOverflow
-        ? firstWidth + reactionOverflowGlyphWidth
-        : firstWidth;
-    return _CutoutLayoutResult(
-      items: <ReactionPreview>[reactions.first],
-      overflowed: canShowOverflow,
-      totalWidth: math.min(maxContentWidth, totalWidth),
-    );
-  }
-
   return _CutoutLayoutResult(
     items: visible,
     overflowed: truncated,
@@ -1000,7 +987,7 @@ double measureReactionChipWidth({
   );
   final reactionSubscriptPadding = spacing.xs;
   final highlighted = reaction.reactedBySelf;
-  final emojiPainter = TextPainter(
+  final emojiWidth = TextPainter.computeWidth(
     text: TextSpan(
       text: reaction.emoji,
       style: reactionEmojiTextStyle(context, highlighted: highlighted),
@@ -1008,12 +995,10 @@ double measureReactionChipWidth({
     maxLines: 1,
     textDirection: textDirection,
     textScaler: textScaler,
-  )..layout();
-
-  var width = emojiPainter.width + reactionChipPadding.horizontal;
+  );
 
   if (reaction.count > 1) {
-    final countPainter = TextPainter(
+    final countWidth = TextPainter.computeWidth(
       text: TextSpan(
         text: reaction.count.toString(),
         style: reactionCountTextStyle(context, highlighted: highlighted),
@@ -1021,15 +1006,14 @@ double measureReactionChipWidth({
       maxLines: 1,
       textDirection: textDirection,
       textScaler: textScaler,
-    )..layout();
-    width =
-        emojiPainter.width +
+    );
+    return emojiWidth +
         reactionSubscriptPadding +
-        countPainter.width +
+        countWidth +
         reactionChipPadding.horizontal;
   }
 
-  return width;
+  return emojiWidth + reactionChipPadding.horizontal;
 }
 
 double measureReactionOverflowGlyphWidth({
@@ -1037,7 +1021,7 @@ double measureReactionOverflowGlyphWidth({
   required TextDirection textDirection,
   required TextScaler textScaler,
 }) {
-  final painter = TextPainter(
+  return TextPainter.computeWidth(
     text: TextSpan(
       text: context.l10n.commonEllipsis,
       style: reactionOverflowTextStyle(context),
@@ -1045,8 +1029,7 @@ double measureReactionOverflowGlyphWidth({
     maxLines: 1,
     textDirection: textDirection,
     textScaler: textScaler,
-  )..layout();
-  return painter.width;
+  );
 }
 
 _CutoutLayoutResult<chat_models.Chat> _layoutRecipientStrip({

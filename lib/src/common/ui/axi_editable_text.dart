@@ -5435,8 +5435,14 @@ class EditableTextState extends State<EditableText>
       locale: renderEditable.locale,
       strutStyle: widget.strutStyle,
       textHeightBehavior: widget.textHeightBehavior,
-    )..layout();
-    final size = painter.size;
+    );
+    final Size size;
+    try {
+      painter.layout();
+      size = painter.size;
+    } finally {
+      painter.dispose();
+    }
     if (size.width <= 0 || size.height <= 0) {
       return null;
     }
@@ -5552,7 +5558,7 @@ class EditableTextState extends State<EditableText>
     _typingCaretPainter?.caretOffset = offset;
   }
 
-  void _syncTypingCaretToSelection({bool animate = false}) {
+  void _syncTypingCaretToSelection() {
     final renderEditable = _typingRenderEditable;
     if (renderEditable == null || !renderEditable.hasSize) {
       return;
@@ -5567,17 +5573,6 @@ class EditableTextState extends State<EditableText>
       updatePainter: true,
     );
     if (caretOffset == null) {
-      return;
-    }
-    final shouldAnimate =
-        animate &&
-        _hasFocus &&
-        !widget.readOnly &&
-        _cursorVisibilityNotifier.value &&
-        _typingAnimationsEnabled;
-    if (shouldAnimate) {
-      _animateTypingCaret(_typingCaretOffset, caretOffset, renderEditable);
-      _refreshTypingCaretViewportVisibility();
       return;
     }
     _jumpTypingCaret(caretOffset);

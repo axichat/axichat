@@ -395,8 +395,13 @@ class _ChatScaffoldLayout extends StatelessWidget {
             textDirection: Directionality.of(context),
             textScaler: textScaler,
             maxLines: 1,
-          )..layout();
-          return painter.size;
+          );
+          try {
+            painter.layout();
+            return painter.size;
+          } finally {
+            painter.dispose();
+          }
         }
 
         final appBarWidth = constraints.maxWidth;

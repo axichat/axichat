@@ -280,16 +280,16 @@ class _AnimatedChatTile extends StatelessWidget {
         child: child,
       );
     }
+    final sizeFactor = animation.drive(
+      CurveTween(curve: Curves.easeInOutCubic),
+    );
     return LayoutBuilder(
       builder: (_, constraints) {
         final transitionChild = constraints.hasBoundedWidth
             ? SizedBox(width: constraints.maxWidth, child: child)
             : child;
         return SizeTransition(
-          sizeFactor: CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeInOutCubic,
-          ),
+          sizeFactor: sizeFactor,
           alignment: AlignmentDirectional.topStart,
           child: transitionChild,
         );

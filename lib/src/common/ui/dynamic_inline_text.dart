@@ -325,8 +325,9 @@ class DynamicInlineTextRenderObject extends RenderBox
   List<LineMetrics> _textLineMetrics = const [];
   List<LineMetrics> _detailLineMetrics = const [];
 
-  late TextPainter _textPainter;
-  late List<TextPainter> _detailPainters;
+  TextPainter? _bodyPainter;
+  TextPainter get _textPainter => _bodyPainter!;
+  final List<TextPainter> _detailPainters = [];
   late List<double> _detailWidths;
   late List<double> _detailHeights;
   var _textLayoutReady = false;
@@ -912,8 +913,18 @@ class DynamicInlineTextRenderObject extends RenderBox
     super.detach();
   }
 
+  void _disposePainters() {
+    _bodyPainter?.dispose();
+    _bodyPainter = null;
+    for (final painter in _detailPainters) {
+      painter.dispose();
+    }
+    _detailPainters.clear();
+  }
+
   @override
   void dispose() {
+    _disposePainters();
     _detailTapGestureRecognizer.dispose();
     _linkTapGestureRecognizer.dispose();
     _linkLongPressGestureRecognizer.dispose();
@@ -939,7 +950,8 @@ class DynamicInlineTextRenderObject extends RenderBox
     _detailWidths = const [];
     _detailHeights = const [];
 
-    _textPainter = TextPainter(
+    _disposePainters();
+    _bodyPainter = TextPainter(
       text: text,
       textDirection: _textDirection,
       textScaler: _textScaler,
@@ -950,7 +962,6 @@ class DynamicInlineTextRenderObject extends RenderBox
     final textLines = _textPainter.computeLineMetrics();
     _textLineMetrics = textLines;
 
-    _detailPainters = [];
     _detailLineMetrics = [];
     _detailWidths = [];
     _detailHeights = [];
@@ -964,6 +975,7 @@ class DynamicInlineTextRenderObject extends RenderBox
         textDirection: _textDirection,
         textScaler: _textScaler,
       );
+      _detailPainters.add(painter);
       painter.layout(maxWidth: maxWidth);
       final lineMetrics = painter.computeLineMetrics();
       if (lineMetrics.isNotEmpty) {
@@ -991,7 +1003,6 @@ class DynamicInlineTextRenderObject extends RenderBox
         _detailWidths.add(0);
         _detailHeights.add(0);
       }
-      _detailPainters.add(painter);
       final hasTrailingDetail = index < _details.length - 1;
       if (hasTrailingDetail) {
         _detailsWidth += _detailSpacing;

@@ -4,6 +4,7 @@
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -117,7 +118,7 @@ class TypingTextEditingController extends TextEditingController {
 
   void setHiddenRanges(List<TextRange> ranges) {
     final nextRanges = _normalizedHiddenRanges(ranges);
-    if (_rangesEqual(_hiddenRanges, nextRanges)) {
+    if (listEquals(_hiddenRanges, nextRanges)) {
       return;
     }
     _hiddenRanges = nextRanges;
@@ -205,10 +206,6 @@ class TypingTextEditingController extends TextEditingController {
       }
       valid.add(range);
     }
-    if (valid.length < 2) {
-      return valid;
-    }
-    valid.sort((TextRange a, TextRange b) => a.start.compareTo(b.start));
     return valid;
   }
 
@@ -229,21 +226,6 @@ class TypingTextEditingController extends TextEditingController {
     final normalized = unique.toList()
       ..sort((TextRange a, TextRange b) => a.start.compareTo(b.start));
     return normalized;
-  }
-
-  bool _rangesEqual(List<TextRange> a, List<TextRange> b) {
-    if (identical(a, b)) {
-      return true;
-    }
-    if (a.length != b.length) {
-      return false;
-    }
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) {
-        return false;
-      }
-    }
-    return true;
   }
 
   TextStyle _hiddenTextStyle(TextStyle style, Color hiddenColor) {
@@ -483,20 +465,25 @@ class TypingCaretPainter extends RenderEditablePainter {
       textDirection: renderEditable.textDirection,
       textScaler: renderEditable.textScaler,
       locale: renderEditable.locale,
-    )..layout();
-    final size = painter.size;
-    if (size.width <= 0 || size.height <= 0) {
-      return null;
+    );
+    try {
+      painter.layout();
+      final size = painter.size;
+      if (size.width <= 0 || size.height <= 0) {
+        return null;
+      }
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      painter.paint(canvas, Offset.zero);
+      if (_disposed) {
+        final picture = recorder.endRecording();
+        picture.dispose();
+        return null;
+      }
+      return _TypingGlyphPicture(picture: recorder.endRecording(), size: size);
+    } finally {
+      painter.dispose();
     }
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    painter.paint(canvas, Offset.zero);
-    if (_disposed) {
-      final picture = recorder.endRecording();
-      picture.dispose();
-      return null;
-    }
-    return _TypingGlyphPicture(picture: recorder.endRecording(), size: size);
   }
 
   void _pruneGlyphPictures(List<TypingGlyphFrame> frames) {
