@@ -21,7 +21,7 @@ class CalendarAlertBadgeBuilder extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<DateTime>(
     valueListenable: clock,
-    builder: (context, now, _) =>
+    builder: (_, now, _) =>
         _CalendarAlertBadges(calendar: calendar, now: now, builder: builder),
   );
 }

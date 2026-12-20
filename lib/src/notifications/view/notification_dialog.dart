@@ -18,7 +18,7 @@ Future<bool?> showNotificationDialog(
   final capability = locate<Capability>();
   return showFadeScaleDialog<bool>(
     context: context,
-    builder: (context) =>
+    builder: (_) =>
         BlocBuilder<NotificationRequestCubit, NotificationRequestState>(
           bloc: notificationCubit,
           builder: (context, state) {

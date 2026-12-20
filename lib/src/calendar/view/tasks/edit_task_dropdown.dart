@@ -23,7 +23,6 @@ import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/schedule_range_utils.dart';
-import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
@@ -149,12 +148,12 @@ class EditTaskDropdown<B extends BaseCalendarBloc> extends StatefulWidget {
     required this.onClose,
     required this.onSave,
     required this.onTaskDeleted,
+    required this.locationHelper,
     this.maxHeight = 520,
     this.scaffoldMessenger,
     this.isSheet = false,
     this.inlineActions = _emptyInlineActions,
     this.collectionMethod,
-    required this.locationHelper,
     this.parentScrollController,
     this.closeController,
     this.initialFocus = EditTaskInitialFocus.title,
@@ -297,7 +296,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         );
       }
 
-      final String descriptionText = task.description ?? '';
+      final descriptionText = task.description ?? '';
       if (_descriptionController.text != descriptionText) {
         _descriptionController.value = TextEditingValue(
           text: descriptionText,
@@ -305,7 +304,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         );
       }
 
-      final String locationText = task.location ?? '';
+      final locationText = task.location ?? '';
       if (_locationController.text != locationText) {
         _locationController.value = TextEditingValue(
           text: locationText,
@@ -322,8 +321,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       _openedTask = task;
       final displayTask = _taskForInput(task);
       _startTime = displayTask.scheduledTime;
-      final Duration fallbackDuration =
-          task.duration ?? calendarDefaultTaskDuration;
+      final fallbackDuration = task.duration ?? calendarDefaultTaskDuration;
       _endTime =
           displayTask.effectiveEndDate ?? _startTime?.add(fallbackDuration);
       _deadline = displayTask.deadline;
@@ -395,7 +393,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     if (!_hasUnsavedChanges) {
       return true;
     }
-    final _EditTaskCloseAction? action = await _confirmCloseAction();
+    final action = await _confirmCloseAction();
     if (!mounted) {
       return false;
     }
@@ -446,7 +444,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   }
 
   bool get _hasUnsavedChanges {
-    final CalendarTask? baseTask = _resolveLatestTaskSnapshot();
+    final baseTask = _resolveLatestTaskSnapshot();
     if (baseTask == null) {
       return _touchedFields.isNotEmpty || _metadata.hasChanges;
     }
@@ -514,7 +512,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   }
 
   String? _optionalText(String value) {
-    final String trimmed = value.trim();
+    final trimmed = value.trim();
     return trimmed.isEmpty ? null : trimmed;
   }
 
@@ -553,22 +551,21 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
           _EditTaskActionsMenu(actions: widget.inlineActions),
       ],
     );
-    final CalendarMethod? method = widget.collectionMethod;
-    final CalendarIcsMeta? icsMeta = widget.task.icsMeta;
-    final List<CalendarRawProperty> rawProperties =
-        icsMeta?.rawProperties ?? _emptyRawProperties;
-    final int? sequence = icsMeta?.sequence;
-    final bool showInvitationStatus = hasInvitationStatusData(
+    final method = widget.collectionMethod;
+    final icsMeta = widget.task.icsMeta;
+    final rawProperties = icsMeta?.rawProperties ?? _emptyRawProperties;
+    final sequence = icsMeta?.sequence;
+    final showInvitationStatus = hasInvitationStatusData(
       method: method,
       sequence: sequence,
       rawProperties: rawProperties,
     );
-    final bool showDiagnostics = hasIcsDiagnosticsData(icsMeta);
-    final bool showOccurrenceScope = widget.task.isOccurrence;
+    final showDiagnostics = hasIcsDiagnosticsData(icsMeta);
+    final showOccurrenceScope = widget.task.isOccurrence;
     final actionRow = ValueListenableBuilder<TextEditingValue>(
       valueListenable: _titleController,
-      builder: (context, value, _) {
-        final bool canSave = _validateEditedTitle(value.text) == null;
+      builder: (_, value, _) {
+        final canSave = _validateEditedTitle(value.text) == null;
         return _EditTaskActionsRow(
           onDelete: () {
             widget.onTaskDeleted(widget.task.id);
@@ -582,8 +579,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       },
     );
     final footerActionRow = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         if (_invalidTimeSlot) ...[
           AxiErrorText(context.l10n.calendarTimeZoneInvalidSlot),
@@ -656,7 +653,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     final sections = <AxiSheetSection>[
       AxiSheetSection(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             title,
             SizedBox(height: context.spacing.s),
@@ -667,7 +664,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       if (showOccurrenceScope) AxiSheetSection(child: occurrence),
       AxiSheetSection(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             TaskSectionHeader(title: context.l10n.calendarPriorityLabel),
             SizedBox(height: context.spacing.s),
@@ -677,7 +674,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       ),
       AxiSheetSection(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             TaskSectionHeader(title: context.l10n.calendarTaskDetailsSection),
             SizedBox(height: context.spacing.s),
@@ -789,9 +786,9 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                   parentScrollController: widget.parentScrollController,
                   child: SingleChildScrollView(
                     controller: _contentScrollController,
-                    padding: EdgeInsets.symmetric(vertical: context.spacing.m),
+                    padding: .symmetric(vertical: context.spacing.m),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      crossAxisAlignment: .stretch,
                       children: [
                         for (final (index, section) in sections.indexed) ...[
                           if (index != 0) ...[
@@ -800,7 +797,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                             SizedBox(height: context.spacing.m),
                           ],
                           AxiSheetBodyItem(
-                            horizontalPadding: EdgeInsets.symmetric(
+                            horizontalPadding: .symmetric(
                               horizontal: context.spacing.m,
                             ),
                             child: section.child,
@@ -815,7 +812,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     );
     final editor = widget.isSheet
         ? LayoutBuilder(
-            builder: (context, constraints) => ConstrainedBox(
+            builder: (_, constraints) => ConstrainedBox(
               constraints: BoxConstraints(
                 maxHeight: constraints.hasBoundedHeight
                     ? constraints.maxHeight
@@ -839,7 +836,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         : null;
     return ListenableBuilder(
       listenable: Listenable.merge([surfaces?.canPopNotifier]),
-      builder: (context, child) {
+      builder: (_, child) {
         final menuOpen = surfaces?.hasOpenSurface == true;
         return PopScope<Object?>(
           canPop: false,
@@ -919,8 +916,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     }
     _updateDraft(() {
       _markTouched(_TaskEditField.schedule);
-      final DateTime? previousStart = _startTime;
-      final DateTime? previousEnd = _endTime;
+      final previousStart = _startTime;
+      final previousEnd = _endTime;
       _startTime = value;
       _endTime = shiftEndTimeWithStart(
         previousStart: previousStart,
@@ -1033,14 +1030,14 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     final isOccurrenceEdit = !_clearingRecurrence && widget.task.isOccurrence;
     final baseTask = target.instance;
     final inputTask = _taskForInput(_openedTask);
-    final bool startChanged =
+    final startChanged =
         _isTouched(_TaskEditField.schedule) &&
         _startTime != inputTask.scheduledTime;
-    final bool endChanged =
+    final endChanged =
         _isTouched(_TaskEditField.schedule) &&
         _endTime != _taskEndTime(inputTask);
     final scheduleTouched = startChanged || endChanged;
-    final bool deadlineTouched = _isTouched(_TaskEditField.deadline);
+    final deadlineTouched = _isTouched(_TaskEditField.deadline);
     final resolved = const CalendarIcsCodec().resolveRetainedTaskDates(
       baseTask,
       widget.collection,
@@ -1065,7 +1062,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       return false;
     }
     if (_invalidTimeSlot) setState(() => _invalidTimeSlot = false);
-    final bool recurrenceTouched = _isTouched(_TaskEditField.recurrence);
+    final recurrenceTouched = _isTouched(_TaskEditField.recurrence);
     final recurrenceSource = _recurrenceSource(baseTask);
     var authoringZone = recurrenceSource?.tzid;
     if (recurrenceSource != null &&
@@ -1093,8 +1090,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         _recurrenceClock(start, recurrenceSource) ??
         inputTask.scheduledTime ??
         _inputTimeZone.display(DateTime.now());
-    final RecurrenceRule? nextRecurrence =
-        recurrenceTouched && _recurrence.isActive
+    final nextRecurrence = recurrenceTouched && _recurrence.isActive
         ? _recurrence.normalizeLimitFields().toRule(
             start: recurrenceAnchor,
             recurrenceTimeZone: authoringZone,
@@ -1173,18 +1169,18 @@ class _EditTaskScrollBridge extends StatelessWidget {
     if (event is! PointerScrollEvent) {
       return;
     }
-    final ScrollController? parent = parentScrollController;
+    final parent = parentScrollController;
     if (parent == null || !parent.hasClients || !scrollController.hasClients) {
       return;
     }
-    final ScrollPosition childPosition = scrollController.position;
+    final childPosition = scrollController.position;
     if (!childPosition.hasPixels || !childPosition.hasContentDimensions) {
       return;
     }
-    final double delta = event.scrollDelta.dy;
-    final bool pushingPastTop =
+    final delta = event.scrollDelta.dy;
+    final pushingPastTop =
         delta < 0 && childPosition.pixels <= childPosition.minScrollExtent;
-    final bool pushingPastBottom =
+    final pushingPastBottom =
         delta > 0 && childPosition.pixels >= childPosition.maxScrollExtent;
     if (!pushingPastTop && !pushingPastBottom) {
       return;
@@ -1198,14 +1194,14 @@ class _EditTaskScrollBridge extends StatelessWidget {
         !scrollController.hasClients) {
       return false;
     }
-    final ScrollPosition childPosition = scrollController.position;
+    final childPosition = scrollController.position;
     if (!childPosition.hasPixels || !childPosition.hasContentDimensions) {
       return false;
     }
-    final bool pushingPastTop =
+    final pushingPastTop =
         notification.overscroll < 0 &&
         childPosition.pixels <= childPosition.minScrollExtent;
-    final bool pushingPastBottom =
+    final pushingPastBottom =
         notification.overscroll > 0 &&
         childPosition.pixels >= childPosition.maxScrollExtent;
     if (!pushingPastTop && !pushingPastBottom) {
@@ -1216,12 +1212,12 @@ class _EditTaskScrollBridge extends StatelessWidget {
   }
 
   void _scrollParentBy(double delta) {
-    final ScrollController? parent = parentScrollController;
+    final parent = parentScrollController;
     if (parent == null || !parent.hasClients) {
       return;
     }
-    final ScrollPosition parentPosition = parent.position;
-    final double targetOffset = (parentPosition.pixels + delta).clamp(
+    final parentPosition = parent.position;
+    final targetOffset = (parentPosition.pixels + delta).clamp(
       parentPosition.minScrollExtent,
       parentPosition.maxScrollExtent,
     );
@@ -1243,7 +1239,7 @@ class _EditTaskActionsMenu extends StatelessWidget {
       listenable: Listenable.merge(
         actions.map((action) => action.enabledListenable).toList(),
       ),
-      builder: (context, _) => AxiMore(
+      builder: (_, _) => AxiMore(
         actions: [
           for (final action in actions)
             AxiMenuAction(
@@ -1276,7 +1272,7 @@ class _EditTaskTitleField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         TaskTitleField(
           variant: AxiInputVariant.outlined,
@@ -1287,8 +1283,8 @@ class _EditTaskTitleField extends StatelessWidget {
           hintText: '',
           onChanged: onChanged,
           validator: validator,
-          autovalidateMode: AutovalidateMode.disabled,
-          textInputAction: TextInputAction.done,
+          autovalidateMode: .disabled,
+          textInputAction: .done,
           enabled: true,
         ),
         TaskFieldCharacterHint(controller: controller),
@@ -1318,7 +1314,7 @@ class _EditTaskDescriptionField extends StatelessWidget {
       hintText: '',
       minLines: 2,
       maxLines: 4,
-      textCapitalization: TextCapitalization.sentences,
+
       enabled: true,
       validator: validator,
     );
@@ -1343,7 +1339,7 @@ class _EditTaskLocationField extends StatelessWidget {
       labelText: context.l10n.calendarLocationLabel,
       controller: controller,
       hintText: '',
-      textCapitalization: TextCapitalization.words,
+
       autocomplete: locationHelper,
       onChanged: onChanged,
       enabled: true,
@@ -1397,9 +1393,9 @@ class _EditTaskOccurrenceScopeSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle hintStyle = context.textTheme.muted;
+    final hintStyle = context.textTheme.muted;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         TaskSectionHeader(title: context.l10n.calendarOccurrenceScopeTitle),
         SizedBox(height: context.spacing.xxs),
@@ -1460,7 +1456,7 @@ class _EditTaskDeadlineField extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         TaskSectionHeader(title: l10n.calendarDeadlineLabel),
         SizedBox(height: context.spacing.xs),

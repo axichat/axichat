@@ -14,8 +14,8 @@ class AddressAutocompleteField extends StatelessWidget {
     super.key,
     required this.controller,
     required this.focusNode,
-    this.onChanged,
     required this.knownAddresses,
+    this.onChanged,
     this.suggestionDomains = const <String>{},
     this.preferredDomains = defaultAddressAutocompleteDomains,
     this.primaryDomain,
@@ -56,7 +56,7 @@ class AddressAutocompleteField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return RawAutocomplete<String>(
-      optionsViewOpenDirection: OptionsViewOpenDirection.mostSpace,
+      optionsViewOpenDirection: .mostSpace,
       textEditingController: controller,
       focusNode: focusNode,
       displayStringForOption: (option) => option,
@@ -77,7 +77,7 @@ class AddressAutocompleteField extends StatelessWidget {
           requireEmailAddress: requireEmailAddress,
         );
       },
-      optionsViewBuilder: (context, onSelected, options) => TextFieldTapRegion(
+      optionsViewBuilder: (_, onSelected, options) => TextFieldTapRegion(
         groupId: tapRegionGroup ?? focusNode,
         child: AddressAutocompleteOptions(
           options: options,
@@ -86,8 +86,8 @@ class AddressAutocompleteField extends StatelessWidget {
       ),
       fieldViewBuilder: (context, controller, focusNode, selectHighlighted) {
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: .start,
+          mainAxisSize: .min,
           children: [
             if (validator != null)
               AxiTextFormField(
@@ -122,7 +122,7 @@ class AddressAutocompleteField extends StatelessWidget {
                 readOnly: readOnly,
                 autocorrect: false,
                 keyboardType: TextInputType.emailAddress,
-                textCapitalization: TextCapitalization.none,
+
                 textInputAction: textInputAction,
                 placeholder: placeholder,
                 onChanged: onChanged,
@@ -176,8 +176,8 @@ class AddressAutocompleteOptions extends StatelessWidget {
             constraints: BoxConstraints(maxHeight: maxHeight),
             child: SingleChildScrollView(
               child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: .min,
+                crossAxisAlignment: .stretch,
                 children: [
                   for (final (index, option) in renderedOptions.indexed)
                     _AddressAutocompleteOption(

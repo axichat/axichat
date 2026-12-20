@@ -66,7 +66,7 @@ class _AxiSelectionAreaState extends State<AxiSelectionArea> {
       onSelectionChanged: _selectionChanged,
       contextMenuBuilder:
           widget.contextMenuBuilder ??
-          (context, state) => AdaptiveTextSelectionToolbar.selectableRegion(
+          (_, state) => AdaptiveTextSelectionToolbar.selectableRegion(
             selectableRegionState: state,
           ),
       child: widget.child,

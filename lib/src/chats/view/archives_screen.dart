@@ -51,7 +51,7 @@ class _ArchivesScreenState extends State<ArchivesScreen> {
     final desktop = EnvScope.of(context).isDesktopPlatform;
     return BlocBuilder<ChatsCubit, ChatsState>(
       bloc: locate<ChatsCubit>(),
-      builder: (context, chatsState) {
+      builder: (_, chatsState) {
         return BlocBuilder<ProfileCubit, ProfileState>(
           bloc: locate<ProfileCubit>(),
           builder: (context, profileState) {
@@ -60,7 +60,7 @@ class _ArchivesScreenState extends State<ArchivesScreen> {
             final sizing = context.sizing;
             final profileJid = profileState.jid;
             final resolvedProfileJid = profileJid.trim();
-            final String? selfJid = resolvedProfileJid.isNotEmpty
+            final selfJid = resolvedProfileJid.isNotEmpty
                 ? resolvedProfileJid
                 : null;
             final selfIdentity = SelfAvatar(
@@ -80,7 +80,7 @@ class _ArchivesScreenState extends State<ArchivesScreen> {
                 title: AxiSelectionArea(child: Text(l10n.chatsArchiveTitle)),
                 leadingWidth: sizing.iconButtonTapTarget + spacing.m,
                 leading: Padding(
-                  padding: EdgeInsets.only(left: spacing.s),
+                  padding: .only(left: spacing.s),
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: SizedBox.square(

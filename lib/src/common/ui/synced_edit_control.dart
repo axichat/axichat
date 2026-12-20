@@ -13,9 +13,9 @@ class SyncedEditScope extends InheritedNotifier<ValueListenable<bool>> {
   const SyncedEditScope({
     super.key,
     required ValueListenable<bool> ready,
+    required super.child,
     this.chatReady,
     this.rosterReady,
-    required super.child,
   }) : super(notifier: ready);
   final bool Function(Chat)? chatReady;
   final bool Function(String)? rosterReady;

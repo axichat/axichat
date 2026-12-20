@@ -33,7 +33,7 @@ class ShortcutHint extends StatelessWidget {
               constraints: BoxConstraints(
                 minWidth: context.sizing.iconButtonIconSize,
               ),
-              padding: EdgeInsets.symmetric(
+              padding: .symmetric(
                 horizontal: spacing.xs,
                 vertical: spacing.xxs,
               ),
@@ -44,7 +44,7 @@ class ShortcutHint extends StatelessWidget {
               ),
               child: Text(
                 part,
-                textAlign: TextAlign.center,
+                textAlign: .center,
                 style: context.textTheme.small,
               ),
             ),

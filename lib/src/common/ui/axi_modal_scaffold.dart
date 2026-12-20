@@ -66,8 +66,8 @@ class AxiModalHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final Widget titleBlock = AxiSelectionArea(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: .start,
+        mainAxisSize: .min,
         children: [
           DefaultTextStyle.merge(
             style: context.modalHeaderTextStyle,
@@ -87,7 +87,7 @@ class AxiModalHeader extends StatelessWidget {
     );
 
     final Widget content = Padding(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: context.spacing.s + context.spacing.xs,
         vertical: context.spacing.xs,
       ),
@@ -123,8 +123,8 @@ class AxiModalHeader extends StatelessWidget {
       return content;
     }
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [content, const AxiModalEdgeDivider()],
     );
   }
@@ -194,11 +194,11 @@ class AxiModalScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Widget? fixedBody = body;
-    final List<Widget>? scrollChildren = _scrollChildren;
-    final List<AxiModalSection>? sections = _sections;
-    final Widget? fixedFooter = footer;
-    final bool footerHiddenByKeyboard =
+    final fixedBody = body;
+    final scrollChildren = _scrollChildren;
+    final sections = _sections;
+    final fixedFooter = footer;
+    final footerHiddenByKeyboard =
         footerKeyboardPolicy ==
             AxiModalFooterKeyboardPolicy.hideWhenKeyboardOpen &&
         keyboardInset > 0;
@@ -210,8 +210,8 @@ class AxiModalScaffold extends StatelessWidget {
         child: fixedBody,
       );
       return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         children: [
           header,
           Flexible(fit: FlexFit.loose, child: insetBody),
@@ -220,7 +220,7 @@ class AxiModalScaffold extends StatelessWidget {
               visible: !footerHiddenByKeyboard,
               maintainState: true,
               child: Padding(
-                padding: EdgeInsets.only(bottom: keyboardInset),
+                padding: .only(bottom: keyboardInset),
                 child: fixedFooter,
               ),
             ),
@@ -280,7 +280,7 @@ class AxiDialogScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Widget? fixedBody = body;
+    final fixedBody = body;
     if (fixedBody != null) {
       return AxiModalScaffold(header: header, body: fixedBody, footer: footer);
     }
@@ -325,24 +325,24 @@ class _AxiModalScrollableBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<AxiModalSection>? sections = this.sections;
-    final AxiModalSection? firstSection = sections == null || sections.isEmpty
+    final sections = this.sections;
+    final firstSection = sections == null || sections.isEmpty
         ? null
         : sections.first;
-    final AxiModalSection? lastSection = sections == null || sections.isEmpty
+    final lastSection = sections == null || sections.isEmpty
         ? null
         : sections.last;
-    final EdgeInsets resolvedPadding = EdgeInsets.only(
+    final resolvedPadding = EdgeInsets.only(
       left: context.spacing.s + context.spacing.xs,
       top: firstSection?.edgeToEdge == true ? 0 : context.spacing.xs,
       right: context.spacing.s + context.spacing.xs,
       bottom: lastSection?.edgeToEdge == true ? 0 : context.spacing.s,
     );
-    final EdgeInsets listPadding = EdgeInsets.only(
+    final listPadding = EdgeInsets.only(
       top: resolvedPadding.top,
       bottom: resolvedPadding.bottom,
     );
-    final EdgeInsets horizontalPadding = EdgeInsets.only(
+    final horizontalPadding = EdgeInsets.only(
       left: resolvedPadding.left,
       right: resolvedPadding.right,
     );
@@ -375,7 +375,7 @@ class _AxiModalScrollableBody extends StatelessWidget {
       }
     }
     return Padding(
-      padding: EdgeInsets.only(bottom: keyboardInset),
+      padding: .only(bottom: keyboardInset),
       child: AxiPinnedScrollView(
         header: header,
         physics: scrollPhysics,
@@ -389,8 +389,8 @@ class _AxiModalScrollableBody extends StatelessWidget {
         body: Padding(
           padding: listPadding,
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
             children: bodyItems,
           ),
         ),
@@ -458,7 +458,7 @@ class AxiModalActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Widget content = Padding(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: context.spacing.s + context.spacing.xs,
         vertical: context.spacing.s,
       ),
@@ -469,8 +469,8 @@ class AxiModalActions extends StatelessWidget {
       ),
     );
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [const AxiModalEdgeDivider(), content],
     );
   }
@@ -516,8 +516,8 @@ class AxiFormActions extends StatelessWidget {
     final spacing = gap ?? AxiButton.groupSpacing(context);
     if (primaryAction case final action? when context.isMobilePlatform) {
       return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         spacing: spacing,
         children: [action, ...children],
       );
@@ -533,12 +533,11 @@ class AxiFormActions extends StatelessWidget {
         gap: spacing,
       );
     }
-    final bool usesFlex = actions.any(
+    final usesFlex = actions.any(
       (widget) => widget is Expanded || widget is Flexible || widget is Spacer,
     );
     if (usesFlex) {
       return Row(
-        mainAxisSize: MainAxisSize.max,
         children: _withGaps(
           gap: gap ?? context.spacing.s,
           children: actions,

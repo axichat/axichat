@@ -44,8 +44,8 @@ class CalendarSidebarController extends ChangeNotifier {
       return;
     }
 
-    final double clampedMin = minWidth;
-    final double clampedMax = maxWidth < clampedMin ? clampedMin : maxWidth;
+    final clampedMin = minWidth;
+    final clampedMax = maxWidth < clampedMin ? clampedMin : maxWidth;
     final nextWidth = (_state.preferredWidth ?? defaultWidth).clamp(
       clampedMin,
       clampedMax,
@@ -74,7 +74,7 @@ class CalendarSidebarController extends ChangeNotifier {
 
   void adjustWidth(double delta) {
     if (delta == 0) return;
-    final double nextWidth = (_state.width + delta).clamp(
+    final nextWidth = (_state.width + delta).clamp(
       _state.minWidth,
       _state.maxWidth,
     );
@@ -106,9 +106,7 @@ class CalendarSidebarController extends ChangeNotifier {
   }
 
   void toggleSection(CalendarSidebarSection section) {
-    final CalendarSidebarSection? next = _state.expandedSection == section
-        ? null
-        : section;
+    final next = _state.expandedSection == section ? null : section;
     if (next != _state.expandedSection) {
       _updateState(
         _state.copyWith(expandedSection: next, expandedSectionSpecified: true),
@@ -129,9 +127,7 @@ class CalendarSidebarController extends ChangeNotifier {
     String? taskId, {
     TaskPopoverAnchorToken? anchorToken,
   }) {
-    final TaskPopoverAnchorToken? resolvedAnchor = taskId == null
-        ? null
-        : anchorToken;
+    final resolvedAnchor = taskId == null ? null : anchorToken;
     if (taskId != _state.activePopoverTaskId ||
         resolvedAnchor != _state.activePopoverAnchorToken) {
       _updateState(
@@ -146,7 +142,7 @@ class CalendarSidebarController extends ChangeNotifier {
   }
 
   void resetForm({bool preserveAdvancedVisibility = true}) {
-    final bool nextShowAdvanced = preserveAdvancedVisibility
+    final nextShowAdvanced = preserveAdvancedVisibility
         ? _state.showAdvancedOptions
         : false;
     setAdvancedOptionsVisible(nextShowAdvanced);

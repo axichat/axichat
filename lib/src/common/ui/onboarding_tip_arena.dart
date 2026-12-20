@@ -68,9 +68,9 @@ class OnboardingTipArena extends StatefulWidget {
     required this.kind,
     required this.enabled,
     required this.identity,
-    this.candidateIdentity,
     required this.onCompleted,
     required this.child,
+    this.candidateIdentity,
   });
 
   final OnboardingTipKind kind;
@@ -629,7 +629,7 @@ class _OnboardingTipTargetState extends State<OnboardingTipTarget> {
     final targetRect = _targetProxyRect(
       target: rect,
       viewport: viewport,
-      targetPadding: EdgeInsets.all(context.spacing.xs),
+      targetPadding: .all(context.spacing.xs),
     );
     if (targetRect == null) {
       return null;
@@ -682,7 +682,7 @@ class _OnboardingTipShowcase extends StatelessWidget {
       ),
       targetBorderRadius: context.radius,
       targetPadding: targetPadding,
-      tooltipPadding: EdgeInsets.all(context.spacing.s),
+      tooltipPadding: .all(context.spacing.s),
       tooltipBorderRadius: context.radius,
       tooltipBackgroundColor: context.colorScheme.card,
       textColor: context.colorScheme.foreground,

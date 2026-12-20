@@ -1067,7 +1067,7 @@ class _RoomOccupantDirectory {
     if (nick == null || nick.isEmpty) {
       return direct;
     }
-    Occupant? fallback = direct;
+    var fallback = direct;
     for (final occupant in occupants.values) {
       if (!occupant.matchesNick(nick)) {
         continue;

@@ -9,8 +9,8 @@ import 'package:material_ui/material_ui.dart';
 class ContactRenameDialog extends StatefulWidget {
   const ContactRenameDialog({
     required this.initialValue,
-    this.onSave,
     required this.offlineReason,
+    this.onSave,
     super.key,
   });
 
@@ -118,8 +118,8 @@ class _ContactRenameDialogState extends State<ContactRenameDialog> {
         ),
       ],
       content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         children: [
           Text(l10n.chatContactRenameDescription),
           SizedBox(height: spacing.s),
@@ -130,7 +130,7 @@ class _ContactRenameDialogState extends State<ContactRenameDialog> {
             readOnly: _submission != null,
             label: l10n.chatContactRenamePlaceholder,
             keyboardType: TextInputType.text,
-            textInputAction: TextInputAction.done,
+            textInputAction: .done,
 
             onSubmitted: _submission == null ? (_) => _submit() : null,
           ),
@@ -158,7 +158,7 @@ Future<String?> showContactRenameDialog({
 }) {
   return showFadeScaleDialog<String>(
     context: context,
-    builder: (dialogContext) => ContactRenameDialog(
+    builder: (_) => ContactRenameDialog(
       initialValue: initialValue,
       onSave: onSave,
       offlineReason: offlineReason,

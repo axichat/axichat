@@ -186,9 +186,9 @@ class ChatCutoutComposer extends StatelessWidget {
         child: ConstrainedBox(
           constraints: constraints,
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: .min,
+            mainAxisAlignment: .center,
+            crossAxisAlignment: .stretch,
             children: [
               if (header != null) ...[
                 Padding(

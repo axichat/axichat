@@ -10,7 +10,7 @@ import 'package:logging/logging.dart';
 bool isHiveLockUnavailable(Object error) {
   if (error is FileSystemException) {
     const lockUnavailableErrorCode = 11;
-    final OSError? osError = error.osError;
+    final osError = error.osError;
     return osError != null && osError.errorCode == lockUnavailableErrorCode;
   }
   return false;
@@ -42,7 +42,7 @@ extension HiveInterfaceOpenBoxRetry on HiveInterface {
           path: path,
         );
       } catch (error, stackTrace) {
-        final bool shouldRetry =
+        final shouldRetry =
             isHiveLockUnavailable(error) && attempt < lockRetryAttempts - 1;
         if (!shouldRetry) {
           rethrow;

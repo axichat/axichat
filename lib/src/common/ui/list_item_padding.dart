@@ -29,7 +29,7 @@ class AxiMessageListItem extends StatelessWidget {
             constraints.maxWidth - spacing.s * 2 >=
             scaler.scale(context.sizing.desktopPrimaryPaneMaxWidth);
         return ListItemPadding(
-          padding: EdgeInsets.symmetric(
+          padding: .symmetric(
             horizontal: spacing.s,
             vertical: inlineActions ? spacing.xs : scaler.scale(spacing.s),
           ),

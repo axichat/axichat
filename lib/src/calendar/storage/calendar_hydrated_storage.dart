@@ -25,8 +25,8 @@ class CalendarHydratedStorage implements Storage {
     HiveInterface? hive,
     String? path,
   }) async {
-    final Logger logger = Logger('CalendarHydratedStorage');
-    final HiveInterface hiveInstance = hive ?? Hive;
+    final logger = Logger('CalendarHydratedStorage');
+    final hiveInstance = hive ?? Hive;
 
     registerCalendarHiveAdapters(hiveInstance);
 
@@ -41,12 +41,12 @@ class CalendarHydratedStorage implements Storage {
     }
 
     if (hiveInstance.isBoxOpen(boxName)) {
-      final Box<dynamic> existing = hiveInstance.box<dynamic>(boxName);
+      final existing = hiveInstance.box<dynamic>(boxName);
       return CalendarHydratedStorage._(existing, prefix);
     }
 
     try {
-      final Box<dynamic> box = await openBoxWithRetry();
+      final box = await openBoxWithRetry();
       return CalendarHydratedStorage._(box, prefix);
     } catch (error, stackTrace) {
       logger.warning(

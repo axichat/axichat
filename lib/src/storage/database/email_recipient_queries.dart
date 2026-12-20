@@ -240,12 +240,12 @@ mixin _EmailRecipientQueries on _$XmppDrift, _RosterChatProjection {
   }
 
   Future<void> storeEmailRecipients({
-    List<String>? from,
     required String accountJid,
     required String chatId,
     required String messageId,
     required List<String> to,
     required List<String> cc,
+    List<String>? from,
     ({String? fromName, List<String> subaddresses})? displayMetadata,
   }) async {
     final account = _recipientAddress(accountJid);

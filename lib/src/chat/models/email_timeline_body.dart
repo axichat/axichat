@@ -550,8 +550,8 @@ final class EmailTimelineBody {
   static _EmailTextDisplay _translateHtml(
     String html, {
     required bool bodyField,
-    String Function(String)? cleanAuthoredPrefix,
     required bool buildQuoteHtml,
+    String Function(String)? cleanAuthoredPrefix,
   }) {
     final prepared = HtmlContentCodec.emailPreviewDom(html);
     final body = prepared.body;
@@ -569,9 +569,9 @@ final class EmailTimelineBody {
   static _EmailTextDisplay _translateHtmlBody(
     dom.Element body, {
     required bool bodyField,
-    String Function(String)? cleanAuthoredPrefix,
     required bool buildQuoteHtml,
     required bool hasMedia,
+    String Function(String)? cleanAuthoredPrefix,
   }) {
     if (bodyField) {
       var container = body;

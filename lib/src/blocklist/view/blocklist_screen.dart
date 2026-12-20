@@ -74,7 +74,7 @@ class _BlocklistActions extends StatelessWidget {
     final spacing = context.spacing;
     return BlocSelector<BlocklistCubit, BlocklistState, bool>(
       selector: (state) => state.items?.isNotEmpty == true,
-      builder: (context, hasEntries) {
+      builder: (_, hasEntries) {
         return Wrap(
           alignment: WrapAlignment.end,
           spacing: spacing.s,

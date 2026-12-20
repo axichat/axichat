@@ -180,14 +180,14 @@ class OperationProgressBar extends StatelessWidget {
           ? const SizedBox.shrink()
           : AnimatedBuilder(
               animation: animation,
-              builder: (context, child) {
+              builder: (context, _) {
                 final percent = (animation.value * 100).clamp(0, 100).round();
                 return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   children: [
                     Text(
                       label,
-                      textAlign: TextAlign.start,
+                      textAlign: .start,
                       style: textTheme.secondaryControl,
                     ),
                     SizedBox(height: spacing.s),

@@ -54,9 +54,9 @@ enum _HomeRefreshTargetOutcome {
 class HomeBloc extends Bloc<HomeEvent, HomeState> {
   HomeBloc({
     required XmppService xmppService,
+    required List<HomeTab> tabs,
     EmailService? emailService,
     Future<List<String>> Function()? refreshLinkedXmpp,
-    required List<HomeTab> tabs,
     Map<HomeTab, SearchFilterId?> initialFilters = const {},
   }) : _xmppService = xmppService,
        _emailService = emailService,
@@ -77,7 +77,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         ),
       );
     });
-    on<HomeShowAllContactsRequested>((event, emit) {
+    on<HomeShowAllContactsRequested>((_, emit) {
       const slot = HomeSearchSlot.contacts;
       _emitSearchState(
         emit,

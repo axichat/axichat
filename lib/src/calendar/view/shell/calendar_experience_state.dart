@@ -185,7 +185,7 @@ abstract class CalendarExperienceState<
     if (context.reduceOrnamentalMotion) {
       _updateTasksTabPulse(false);
     }
-    final CalendarTaskOffGridDragController offGridDragController = context
+    final offGridDragController = context
         .read<CalendarTaskOffGridDragController>();
     if (_offGridDragController == offGridDragController) {
       return;
@@ -215,32 +215,26 @@ abstract class CalendarExperienceState<
       builder: (context, calendarState) {
         final zone = context.displayTimeZone;
         final state = calendarState.inDisplayTimeZone(zone);
-        final CalendarResponsiveSpec spec = ResponsiveHelper.spec(context);
-        final MediaQueryData mediaQuery = MediaQuery.of(context);
-        final CalendarSizeClass sizeClass = resolveLayoutSizeClass(
-          spec,
-          mediaQuery,
-        );
+        final spec = ResponsiveHelper.spec(context);
+        final mediaQuery = MediaQuery.of(context);
+        final sizeClass = resolveLayoutSizeClass(spec, mediaQuery);
         _onLayoutSizeClassResolved(state, sizeClass);
-        final bool usesDesktopLayout = shouldUseDesktopLayout(
-          sizeClass,
-          mediaQuery,
-        );
+        final usesDesktopLayout = shouldUseDesktopLayout(sizeClass, mediaQuery);
         _usesMobileLayout = !usesDesktopLayout;
         onLayoutModeResolved(state, usesDesktopLayout);
 
-        final bool highlightTasksTab =
+        final highlightTasksTab =
             !usesDesktopLayout &&
             state.isSelectionMode &&
             _mobileTabController.index != 1;
 
-        final Widget navigation = buildNavigation(
+        final navigation = buildNavigation(
           context,
           state,
           spec,
           usesDesktopLayout,
         );
-        final Widget? errorBanner = buildErrorBanner(
+        final errorBanner = buildErrorBanner(
           context,
           state,
           spec,
@@ -264,7 +258,7 @@ abstract class CalendarExperienceState<
           taskClipboardController: _taskClipboardController,
           onFocusTask: _focusCalendarTask,
         );
-        final bool isMonthView = state.viewMode == CalendarView.month;
+        final isMonthView = state.viewMode == CalendarView.month;
         final Widget calendarSurface = isMonthView
             ? CalendarMonthHost<B>(
                 state: state,
@@ -298,27 +292,27 @@ abstract class CalendarExperienceState<
                 dragCompletionRevision: _gridDragCompletionRevision,
                 taskClipboardController: _taskClipboardController,
               );
-        final Widget dragTargets = isMonthView
+        final dragTargets = isMonthView
             ? const SizedBox.shrink()
             : buildDragEdgeTargets();
-        final double tabSwitcherBottomInset = resolveTabSwitcherBottomInset(
+        final tabSwitcherBottomInset = resolveTabSwitcherBottomInset(
           context,
           mediaQuery,
           usesDesktopLayout,
         );
-        final double cancelBucketBottomInset = resolveCancelBucketBottomInset(
+        final cancelBucketBottomInset = resolveCancelBucketBottomInset(
           context,
           mediaQuery,
           usesDesktopLayout,
         );
-        final Widget tabSwitcher = usesDesktopLayout
+        final tabSwitcher = usesDesktopLayout
             ? const SizedBox.shrink()
             : AxiNowTicker(
                 interval: calendarClockTickInterval,
-                builder: (context, clock) => CalendarAlertBadgeBuilder(
+                builder: (_, clock) => CalendarAlertBadgeBuilder(
                   clock: clock,
                   calendar: calendarState,
-                  builder: (context, now, counts) => buildDragAwareTabBar(
+                  builder: (context, _, counts) => buildDragAwareTabBar(
                     context: context,
                     bottomInset: tabSwitcherBottomInset,
                     scheduleTabLabel: AxiBottomNavBadgeIcon(
@@ -336,20 +330,17 @@ abstract class CalendarExperienceState<
                   ),
                 ),
               );
-        final Widget cancelBucket = usesDesktopLayout
+        final cancelBucket = usesDesktopLayout
             ? const SizedBox.shrink()
             : buildDragCancelBucket(
                 context: context,
                 bottomInset: cancelBucketBottomInset,
               );
-        final Widget mobileTabShell = usesDesktopLayout
+        final mobileTabShell = usesDesktopLayout
             ? const SizedBox.shrink()
             : buildMobileTabShell(context, tabSwitcher, cancelBucket);
-        final Widget? desktopTopHeader = buildDesktopTopHeader(
-          navigation,
-          errorBanner,
-        );
-        final Widget? desktopBodyHeader = buildDesktopBodyHeader(
+        final desktopTopHeader = buildDesktopTopHeader(navigation, errorBanner);
+        final desktopBodyHeader = buildDesktopBodyHeader(
           navigation,
           errorBanner,
         );
@@ -406,14 +397,15 @@ abstract class CalendarExperienceState<
             errorBanner,
           ),
         );
-        final String? taskDragTipAccountJid = calendarTaskDragTipAccountJid;
-        final Set<CalendarTaskDragTipSource> taskDragTipSources =
-            calendarTaskDragTipVisibleSources(
-              usesDesktopLayout: usesDesktopLayout,
-              mobileTabIndex: _calendarTaskDragTipMobileTabIndex,
-            );
-        final Object taskDragTipRescanIdentity =
-            calendarTaskDragTipRescanIdentity(state, taskDragTipSources);
+        final taskDragTipAccountJid = calendarTaskDragTipAccountJid;
+        final taskDragTipSources = calendarTaskDragTipVisibleSources(
+          usesDesktopLayout: usesDesktopLayout,
+          mobileTabIndex: _calendarTaskDragTipMobileTabIndex,
+        );
+        final taskDragTipRescanIdentity = calendarTaskDragTipRescanIdentity(
+          state,
+          taskDragTipSources,
+        );
         final Widget onboardingLayout = CalendarTaskDragTipHost(
           accountJid: taskDragTipAccountJid,
           enabled:
@@ -428,10 +420,8 @@ abstract class CalendarExperienceState<
         );
 
         _updateTasksTabPulse(highlightTasksTab);
-        final Color surfaceColor = resolveSurfaceColor(context);
-        final bool resizeForKeyboard = shouldResizeForKeyboard(
-          usesDesktopLayout,
-        );
+        final surfaceColor = resolveSurfaceColor(context);
+        final resizeForKeyboard = shouldResizeForKeyboard(usesDesktopLayout);
 
         return SizedBox.expand(
           child: ColoredBox(
@@ -475,7 +465,7 @@ abstract class CalendarExperienceState<
                         right: 0,
                         child: SafeArea(
                           child: Padding(
-                            padding: EdgeInsets.symmetric(
+                            padding: .symmetric(
                               horizontal: context.spacing.m,
                               vertical: context.spacing.s,
                             ),
@@ -574,7 +564,7 @@ abstract class CalendarExperienceState<
     if (_mobileTabController.indexIsChanging) {
       return;
     }
-    final int tabIndex = _mobileTabController.index;
+    final tabIndex = _mobileTabController.index;
     if (_calendarTaskDragTipMobileTabIndex == tabIndex) {
       return;
     }
@@ -585,7 +575,7 @@ abstract class CalendarExperienceState<
   }
 
   void _handleFocusedCriticalPathNoticeStateChanged(CalendarState state) {
-    final CalendarState? previousState = _lastFocusedCriticalPathNoticeState;
+    final previousState = _lastFocusedCriticalPathNoticeState;
     _lastFocusedCriticalPathNoticeState = state;
     if (_dismissedFocusedPathId != state.focusedCriticalPathId ||
         (previousState?.isCriticalPathMutating == true &&
@@ -642,7 +632,7 @@ abstract class CalendarExperienceState<
     final zone = context.read<SettingsCubit>().state.displayTimeZone;
     final floating = task.hasFloatingSchedule;
     final end = task.endDate;
-    final CalendarTask normalized = task
+    final normalized = task
         .copyWith(
           endDate: end == null
               ? null
@@ -654,8 +644,7 @@ abstract class CalendarExperienceState<
 
   void _showQuickAddTask(DateTime prefilledTime) {
     final zone = context.read<SettingsCubit>().state.displayTimeZone;
-    final LocationAutocompleteHelper helper =
-        LocationAutocompleteHelper.fromState(calendarBloc.state);
+    final helper = LocationAutocompleteHelper.fromState(calendarBloc.state);
     showQuickAddModal(
       context: calendarModalContext,
       ownerActive: _quickAddOwnerActive,
@@ -787,7 +776,7 @@ abstract class CalendarExperienceState<
 
   @override
   void onMobileCalendarTabSelected(int index) {
-    final CalendarAlertBadgeBucket? bucket = switch (index) {
+    final bucket = switch (index) {
       0 => CalendarAlertBadgeBucket.scheduled,
       1 => CalendarAlertBadgeBucket.unscheduled,
       _ => null,
@@ -819,7 +808,7 @@ abstract class CalendarExperienceState<
 
   @override
   void onDragDayShiftRequested(int deltaDays) {
-    final DateTime selected = calendarBloc.state.selectedDate;
+    final selected = calendarBloc.state.selectedDate;
     calendarBloc.add(
       CalendarEvent.dateSelected(date: selected.add(Duration(days: deltaDays))),
     );
@@ -857,8 +846,8 @@ abstract class CalendarExperienceState<
     CalendarResponsiveSpec spec,
     bool usesDesktopLayout,
   ) {
-    final CalendarChatAcl? chatAcl = buildNavigationChatAcl(state);
-    final String? chatTitle = buildNavigationChatTitle(state);
+    final chatAcl = buildNavigationChatAcl(state);
+    final chatTitle = buildNavigationChatTitle(state);
     final Widget base = CalendarNavigation(
       state: state,
       dateFocusNode: navigationDateFocusNode,
@@ -887,7 +876,7 @@ abstract class CalendarExperienceState<
       chatAcl: chatAcl,
       chatTitle: chatTitle,
     );
-    final EdgeInsets? padding = navigationPadding(spec, usesDesktopLayout);
+    final padding = navigationPadding(spec, usesDesktopLayout);
     if (padding == null) {
       return base;
     }
@@ -1051,8 +1040,8 @@ abstract class CalendarExperienceState<
     CalendarResponsiveSpec spec,
     MediaQueryData mediaQuery,
   ) {
-    final CalendarSizeClass base = spec.sizeClass;
-    final bool landscapeCompactDevice =
+    final base = spec.sizeClass;
+    final landscapeCompactDevice =
         mediaQuery.orientation == Orientation.landscape &&
         mediaQuery.size.shortestSide < compactDeviceBreakpoint;
     if (landscapeCompactDevice && base == CalendarSizeClass.expanded) {
@@ -1062,7 +1051,7 @@ abstract class CalendarExperienceState<
   }
 
   void _handleKeyboardNavigate(CalendarState state, int steps) {
-    final DateTime nextDate = _shiftedDate(state, steps);
+    final nextDate = _shiftedDate(state, steps);
     calendarBloc.add(CalendarEvent.dateSelected(date: nextDate));
   }
 
@@ -1083,11 +1072,8 @@ abstract class CalendarExperienceState<
       _previousLayoutSizeClass = sizeClass;
       return;
     }
-    final CalendarSizeClass? previousSizeClass = _previousLayoutSizeClass;
-    final bool shouldPromoteDayToWeek = switch ((
-      previousSizeClass,
-      sizeClass,
-    )) {
+    final previousSizeClass = _previousLayoutSizeClass;
+    final shouldPromoteDayToWeek = switch ((previousSizeClass, sizeClass)) {
       (CalendarSizeClass.compact, CalendarSizeClass.medium) => true,
       (CalendarSizeClass.medium, CalendarSizeClass.expanded) => true,
       _ => false,
@@ -1106,20 +1092,16 @@ abstract class CalendarExperienceState<
   }
 
   DateTime _shiftedDate(CalendarState state, int steps) {
-    final DateTime base = state.selectedDate;
+    final base = state.selectedDate;
     switch (state.viewMode) {
       case CalendarView.day:
         return base.add(Duration(days: steps));
       case CalendarView.week:
         return base.add(Duration(days: 7 * steps));
       case CalendarView.month:
-        final DateTime targetMonth = DateTime(base.year, base.month + steps, 1);
-        final int maxDay = DateTime(
-          targetMonth.year,
-          targetMonth.month + 1,
-          0,
-        ).day;
-        final int clampedDay = base.day.clamp(1, maxDay).toInt();
+        final targetMonth = DateTime(base.year, base.month + steps, 1);
+        final maxDay = DateTime(targetMonth.year, targetMonth.month + 1, 0).day;
+        final clampedDay = base.day.clamp(1, maxDay).toInt();
         return DateTime(targetMonth.year, targetMonth.month, clampedDay);
     }
   }
@@ -1137,8 +1119,8 @@ class CalendarQuickAddDialog extends StatelessWidget {
     title: Text(context.l10n.calendarQuickAddTitle),
     description: Text(TimeFormatter.formatFriendlyDateTime(context.l10n, time)),
     child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         AxiListButton(
           leading: Icon(
@@ -1186,7 +1168,7 @@ class _TasksTabIcon extends StatelessWidget {
     return AnimatedBuilder(
       animation: animation,
       child: icon,
-      builder: (context, child) => IconTheme.merge(
+      builder: (_, child) => IconTheme.merge(
         data: IconThemeData(
           color: Color.lerp(colors.foreground, colors.primary, animation.value),
         ),

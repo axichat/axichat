@@ -73,7 +73,6 @@ class RoomMembersSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AxiModalSurface(
-      padding: EdgeInsets.zero,
       borderColor: Colors.transparent,
       shadows: const <BoxShadow>[],
       child: content,
@@ -141,7 +140,7 @@ class RoomMembersContent extends StatelessWidget {
         memberSections.isEmpty && !showMembersLoading && roomState.hasJoinError;
     final roomJoinFailureDetail = roomState.joinErrorText?.trim();
     final Widget content = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         AxiSheetHeader(
           title: Text(l10n.mucMembersTitle),
@@ -176,11 +175,11 @@ class RoomMembersContent extends StatelessWidget {
         SizedBox(height: spacing.s),
         Expanded(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(spacing.m, 0, spacing.m, spacing.m),
+            padding: .fromLTRB(spacing.m, 0, spacing.m, spacing.m),
             child: showMembersLoading
                 ? Center(
                     child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisSize: .min,
                       children: [
                         AxiProgressIndicator(
                           color: colors.foreground,
@@ -199,7 +198,7 @@ class RoomMembersContent extends StatelessWidget {
                 : roomJoinFailed
                 ? Center(
                     child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisSize: .min,
                       children: [
                         Icon(
                           LucideIcons.triangleAlert,
@@ -212,7 +211,7 @@ class RoomMembersContent extends StatelessWidget {
                           style: theme.muted.copyWith(
                             color: colors.destructive,
                           ),
-                          textAlign: TextAlign.center,
+                          textAlign: .center,
                         ),
                         if (roomJoinFailureDetail?.isNotEmpty == true) ...[
                           SizedBox(height: spacing.xs),
@@ -221,7 +220,7 @@ class RoomMembersContent extends StatelessWidget {
                             style: theme.muted.copyWith(
                               color: colors.mutedForeground,
                             ),
-                            textAlign: TextAlign.center,
+                            textAlign: .center,
                           ),
                         ],
                       ],
@@ -241,7 +240,7 @@ class RoomMembersContent extends StatelessWidget {
             onLeaveRoom != null ||
             onDestroyRoom != null)
           Padding(
-            padding: EdgeInsets.fromLTRB(spacing.m, 0, spacing.m, spacing.s),
+            padding: .fromLTRB(spacing.m, 0, spacing.m, spacing.s),
             child: _RoomManagementActions(
               onPromptNickname: onChangeNickname == null
                   ? null
@@ -270,7 +269,7 @@ class RoomMembersContent extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       preferDialogOnMobile: true,
-      surfacePadding: EdgeInsets.zero,
+      surfacePadding: .zero,
       semanticsLabel: context.l10n.mucInviteUsers,
       builder: (sheetContext) => MultiBlocProvider(
         providers: providers,
@@ -290,7 +289,7 @@ class RoomMembersContent extends StatelessWidget {
       preferDialogOnMobile: true,
       showCloseButton: false,
       dialogMaxWidth: dialogMaxWidth,
-      surfacePadding: EdgeInsets.zero,
+      surfacePadding: .zero,
       builder: (sheetContext) {
         final pop = Navigator.of(sheetContext).pop;
         return _NicknameSheet(
@@ -409,13 +408,13 @@ class _RoomAvatarSection extends StatelessWidget {
           )
         : null;
     final identity = Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         avatar,
         SizedBox(width: avatarSpacing),
         Flexible(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
               Text(
                 _displayTitle(),
@@ -532,7 +531,7 @@ class _RoomManagementActionsState extends State<_RoomManagementActions> {
     final sizing = context.sizing;
     final spacing = context.spacing;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Wrap(
           alignment: WrapAlignment.spaceBetween,
@@ -653,22 +652,22 @@ class _MembersList extends StatelessWidget {
       itemKeys: [for (final row in rows) row.member.occupant.occupantId],
       emptyLabel: l10n.mucNoMembers,
       header: Padding(
-        padding: EdgeInsets.only(bottom: spacing.s),
+        padding: .only(bottom: spacing.s),
         child: Text(l10n.mucMemberListMayBeIncomplete, style: textTheme.muted),
       ),
       empty: ExcludeSemantics(
         child: Center(child: Text(l10n.mucNoMembers, style: textTheme.muted)),
       ),
-      padding: EdgeInsets.zero,
-      itemBuilder: (context, index, focusNode) {
+      padding: .zero,
+      itemBuilder: (_, index, focusNode) {
         final row = rows[index];
         final member = row.member;
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             if (row.heading case final kind?)
               Padding(
-                padding: EdgeInsets.only(
+                padding: .only(
                   top: index == 0 ? spacing.xs : spacing.m,
                   bottom: spacing.xs,
                 ),
@@ -683,7 +682,7 @@ class _MembersList extends StatelessWidget {
               ),
             Padding(
               key: ValueKey(member.occupant.occupantId),
-              padding: EdgeInsets.symmetric(vertical: spacing.xs),
+              padding: .symmetric(vertical: spacing.xs),
               child: _MemberTile(
                 focusNode: focusNode,
                 occupant: member.occupant,
@@ -916,10 +915,10 @@ class _MemberTileState extends State<_MemberTile>
             controller: _popoverController,
             semanticsLabel: menuLabel,
             closeOnTapOutside: true,
-            padding: EdgeInsets.zero,
+            padding: .zero,
             decoration: ShadDecoration.none,
             shadows: const <BoxShadow>[],
-            popover: (context) => AxiMenu(
+            popover: (_) => AxiMenu(
               actions: menuActions,
               footer: _error == null
                   ? null
@@ -989,8 +988,8 @@ class _MemberTileState extends State<_MemberTile>
       );
     }
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         row,
         AnimatedBuilder(
@@ -998,7 +997,7 @@ class _MemberTileState extends State<_MemberTile>
             _popoverController,
             _contextMenuController,
           ]),
-          builder: (context, child) =>
+          builder: (_, _) =>
               _error != null &&
                   !_popoverController.isOpen &&
                   !_contextMenuController.isOpen
@@ -1034,7 +1033,7 @@ class _MemberActionError extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.all(context.spacing.s),
+      padding: .all(context.spacing.s),
       child: Semantics(
         liveRegion: true,
         child: AxiErrorText(error.label(context.l10n)),
@@ -1132,7 +1131,7 @@ class RoomAvatarEditorSheet extends StatefulWidget {
       preferDialogOnMobile: true,
       showCloseButton: false,
       dialogMaxWidth: dialogMaxWidth,
-      surfacePadding: EdgeInsets.zero,
+      surfacePadding: .zero,
       builder: (sheetContext) {
         final pop = Navigator.of(sheetContext).pop;
         final colors = sheetContext.colorScheme;
@@ -1235,7 +1234,7 @@ class _RoomAvatarEditorSheetState extends State<RoomAvatarEditorSheet> {
             sections: [
               AxiModalSection(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   children: [
                     SignupAvatarEditorPanel(
                       processing: avatarState.isBusy || _saveOperation != null,

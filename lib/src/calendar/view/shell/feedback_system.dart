@@ -22,9 +22,9 @@ class FeedbackMessage {
   final Widget? action;
 
   const FeedbackMessage({
-    this.title,
     required this.message,
     required this.tone,
+    this.title,
     this.duration,
     this.onTap,
     this.actionLabel,
@@ -44,7 +44,7 @@ class FeedbackSystem {
       <Object, OverlayEntry>{};
 
   static void showTaskCopiedForPaste(BuildContext context) {
-    final String message = switch (defaultTargetPlatform) {
+    final message = switch (defaultTargetPlatform) {
       TargetPlatform.android || TargetPlatform.iOS =>
         context.l10n.calendarTaskCopiedPasteInstructionTouch,
       TargetPlatform.fuchsia ||
@@ -180,7 +180,7 @@ class FeedbackSystem {
   }
 
   static void dismissPersistent(Object id) {
-    final OverlayEntry? entry = _persistentFeedbackEntries.remove(id);
+    final entry = _persistentFeedbackEntries.remove(id);
     if (entry?.mounted == true) {
       entry!.remove();
     }
@@ -298,7 +298,7 @@ class FeedbackSystem {
     }
 
     entry = OverlayEntry(
-      builder: (context) =>
+      builder: (_) =>
           PersistentFeedback(feedback: feedback, onDismiss: dismiss),
     );
     _persistentFeedbackEntries[id] = entry;
@@ -321,7 +321,7 @@ class FeedbackSystem {
       AxiSnackBar(
         showDismiss: false,
         content: Builder(
-          builder: (context) => CalendarFeedbackSurface(
+          builder: (_) => CalendarFeedbackSurface(
             feedback: feedback,
             showIcon: showIcon,
             onDismiss: () => messenger.hideCurrentSnackBar(),
@@ -342,7 +342,6 @@ class FeedbackSystem {
           right: spacing.m,
           bottom: MediaQuery.viewPaddingOf(context).bottom + spacing.s,
         ),
-        padding: EdgeInsets.zero,
       ),
     );
   }
@@ -391,8 +390,8 @@ class CalendarFeedbackSurface extends StatelessWidget {
   const CalendarFeedbackSurface({
     super.key,
     required this.feedback,
-    this.showIcon = true,
     required this.onDismiss,
+    this.showIcon = true,
   });
 
   final FeedbackMessage feedback;
@@ -411,7 +410,7 @@ class CalendarFeedbackSurface extends StatelessWidget {
       child: AxiAdaptiveRow(
         allowLeadingWrap: true,
         leading: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             if (showIcon) ...[
               Icon(
@@ -425,7 +424,7 @@ class CalendarFeedbackSurface extends StatelessWidget {
               child: feedback.onTap == null
                   ? Text(
                       feedback.message,
-                      textAlign: TextAlign.start,
+                      textAlign: .start,
                       style: context.textTheme.toastBody.copyWith(
                         color: context.colorScheme.foreground,
                       ),
@@ -433,13 +432,13 @@ class CalendarFeedbackSurface extends StatelessWidget {
                   : AxiButton.ghost(
                       size: AxiButtonSize.toolbar,
                       onPressed: feedback.onTap,
-                      child: Text(feedback.message, textAlign: TextAlign.start),
+                      child: Text(feedback.message, textAlign: .start),
                     ),
             ),
           ],
         ),
         trailing: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             if (feedback.action case final action?)
               Flexible(child: action)
@@ -484,16 +483,14 @@ class PersistentFeedback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool compactWidth = MediaQuery.sizeOf(context).width < smallScreen;
-    final Alignment alignment = compactWidth
-        ? Alignment.topCenter
-        : Alignment.topRight;
+    final compactWidth = MediaQuery.sizeOf(context).width < smallScreen;
+    final alignment = compactWidth ? Alignment.topCenter : Alignment.topRight;
     return Positioned.fill(
       child: SafeArea(
         child: Align(
           alignment: alignment,
           child: Padding(
-            padding: EdgeInsets.all(context.spacing.m),
+            padding: .all(context.spacing.m),
             child: FeedbackToast(
               tone: feedback.tone,
               title: feedback.title,
@@ -533,7 +530,7 @@ class InlineFeedback extends StatelessWidget {
     final colors = FeedbackSystem._getColorsForTone(context, tone);
 
     return Container(
-      padding: EdgeInsets.all(spacing.m),
+      padding: .all(spacing.m),
       margin: EdgeInsets.symmetric(vertical: spacing.s),
       decoration: BoxDecoration(
         color: colors.background.withValues(alpha: 0.1),
@@ -589,11 +586,11 @@ class ProgressIndicator extends StatelessWidget {
     final colors = context.colorScheme;
     final textTheme = context.textTheme;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: .start,
+      mainAxisSize: .min,
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          mainAxisAlignment: .spaceBetween,
           children: [
             Text(label, style: textTheme.small),
             if (showPercentage && progress != null)

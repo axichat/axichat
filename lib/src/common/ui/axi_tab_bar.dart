@@ -62,11 +62,11 @@ class AxiTabBar extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final double width = constraints.maxWidth;
-        final bool useScrollable =
+        final width = constraints.maxWidth;
+        final useScrollable =
             isScrollableOverride ??
             (width.isFinite && width < tabs.length * _minTabWidth);
-        final TabAlignment alignment =
+        final alignment =
             tabAlignmentOverride ??
             (useScrollable ? TabAlignment.center : TabAlignment.fill);
 
@@ -108,14 +108,14 @@ class AxiContentTabBar extends StatefulWidget {
   const AxiContentTabBar({
     super.key,
     required this.labels,
+    required this.badgeCounts,
+    required this.selectedIndex,
     this.controller,
     this.onTap,
     this.surfaceKey,
     this.selectedTabKey,
     this.maxLabelWidth,
     this.badgeKeys = const <Key>[],
-    required this.badgeCounts,
-    required this.selectedIndex,
     this.alignment = TabAlignment.fill,
   });
 
@@ -159,7 +159,7 @@ class _AxiContentTabBarState extends State<AxiContentTabBar> {
     final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     final inline = alignment == TabAlignment.start;
     final fitLabels = alignment != TabAlignment.fill;
-    final int safeSelectedIndex = widget.selectedIndex
+    final safeSelectedIndex = widget.selectedIndex
         .clamp(0, labels.length - 1)
         .toInt();
     return DecoratedBox(
@@ -217,7 +217,7 @@ class _AxiContentTabBarState extends State<AxiContentTabBar> {
           return TabBarTheme(
             data: TabBarThemeData(
               indicator: const BoxDecoration(),
-              labelPadding: EdgeInsets.zero,
+              labelPadding: .zero,
               textScaler: MediaQuery.textScalerOf(context),
               splashBorderRadius: context.radius,
               splashFactory: NoSplash.splashFactory,
@@ -242,7 +242,7 @@ class _AxiContentTabBarState extends State<AxiContentTabBar> {
                   : alignment,
               indicatorSize: TabBarIndicatorSize.tab,
               indicatorWeight: inline && desktop ? 0 : context.borderSide.width,
-              indicatorPadding: EdgeInsets.symmetric(horizontal: spacing.m),
+              indicatorPadding: .symmetric(horizontal: spacing.m),
               labelColor: colors.foreground,
               unselectedLabelColor: colors.foreground,
               tabs: List<Widget>.generate(labels.length, (index) {
@@ -284,13 +284,13 @@ class _AxiContentTabBarState extends State<AxiContentTabBar> {
 
 class _ContentTabItem extends StatelessWidget {
   const _ContentTabItem({
-    this.badgeKey,
     required this.label,
     required this.badge,
     required this.labelStyle,
     required this.width,
     required this.labelWidth,
     required this.maxLabelWidth,
+    this.badgeKey,
   });
 
   final Key? badgeKey;
@@ -308,11 +308,11 @@ class _ContentTabItem extends StatelessWidget {
     final width = this.width;
     if (width == null) {
       return Padding(
-        padding: EdgeInsets.symmetric(
+        padding: .symmetric(
           horizontal: labelWidth == null ? spacing.m : spacing.pageInset,
         ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             ConstrainedBox(
               constraints: BoxConstraints(
@@ -360,7 +360,7 @@ class _ContentTabItem extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
+                  textAlign: .center,
                   style: labelStyle,
                 ),
               ),
@@ -374,7 +374,7 @@ class _ContentTabItem extends StatelessWidget {
                   0,
                 ),
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: .min,
                   children: [
                     ConstrainedBox(
                       constraints: BoxConstraints(
@@ -389,7 +389,7 @@ class _ContentTabItem extends StatelessWidget {
                         label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
+                        textAlign: .center,
                         style: labelStyle,
                       ),
                     ),

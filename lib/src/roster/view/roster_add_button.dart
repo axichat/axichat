@@ -24,7 +24,7 @@ class RosterAddButton extends StatelessWidget {
       iconData: LucideIcons.userPlus,
       label: l10n.rosterAddLabel,
       dialogBuilder: () {
-        String jid = '';
+        var jid = '';
         String? title;
         return MultiBlocProvider(
           providers: [
@@ -40,7 +40,7 @@ class RosterAddButton extends StatelessWidget {
                 title: Text(l10n.rosterAddTitle),
                 callbackText: l10n.rosterAddLabel,
                 content: Column(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: .min,
                   children: [
                     BlocConsumer<RosterCubit, RosterState>(
                       listenWhen: (previous, current) =>
@@ -78,7 +78,7 @@ class RosterAddButton extends StatelessWidget {
                           String
                         >(
                           selector: (authState) => authState.server,
-                          builder: (context, server) {
+                          builder: (_, server) {
                             return JidInput(
                               enabled: !isLoading,
                               error: errorMessage,

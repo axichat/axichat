@@ -9,8 +9,6 @@ const authProgressRampDuration = Duration(seconds: 3);
 
 class AxiMotion extends ThemeExtension<AxiMotion> {
   const AxiMotion({
-    this.hiddenOpacity = 0,
-    this.attachmentVignetteOpacity = 0.88,
     required this.buttonBounceScale,
     required this.buttonCompactBounceScale,
     required this.buttonPressDurationFactor,
@@ -25,13 +23,11 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
     required this.tapSplashAlpha,
     required this.tapHoverAlpha,
     required this.tapFocusAlpha,
-    this.messageArrivalSlideOffset = const Offset(0.22, 0),
     required this.composerBannerSlideOffset,
     required this.composerBannerTransitionDuration,
     required this.composerBannerMinVisibilityDuration,
     required this.statusBannerSlideOffset,
     required this.statusBannerSuccessDuration,
-    this.shortSnackBarDuration = const Duration(seconds: 4),
     required this.longSnackBarDuration,
     required this.endpointBorderShineDuration,
     required this.endpointBorderShinePauseDuration,
@@ -43,6 +39,10 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
     required this.statusPulseMaxScale,
     required this.pageHorizontalSlideOffset,
     required this.pageVerticalSlideOffset,
+    this.hiddenOpacity = 0,
+    this.attachmentVignetteOpacity = 0.88,
+    this.messageArrivalSlideOffset = const Offset(0.22, 0),
+    this.shortSnackBarDuration = const Duration(seconds: 4),
   });
 
   final double buttonBounceScale;

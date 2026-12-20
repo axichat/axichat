@@ -87,7 +87,7 @@ class CalendarSurfaceController {
   void repaintClock() => _activeSurface?.markNeedsPaint();
 
   void updateDragPreview(DragPreview? preview) {
-    final RenderCalendarSurface? surface = _activeSurface;
+    final surface = _activeSurface;
     if (surface == null) {
       return;
     }
@@ -106,7 +106,7 @@ class CalendarSurfaceController {
       _renderObject?.columnWidthForOffset(localOffset);
 
   RenderCalendarSurface? get _activeSurface {
-    final RenderCalendarSurface? surface = _renderObject;
+    final surface = _renderObject;
     if (surface == null || !surface.attached) {
       return null;
     }
@@ -117,7 +117,7 @@ class CalendarSurfaceController {
     CalendarDragPayload payload,
     Offset globalPosition,
   ) {
-    final RenderCalendarSurface? surface = _activeSurface;
+    final surface = _activeSurface;
     if (surface == null) {
       return false;
     }
@@ -129,7 +129,7 @@ class CalendarSurfaceController {
     CalendarDragPayload payload,
     Offset globalPosition,
   ) {
-    final RenderCalendarSurface? surface = _activeSurface;
+    final surface = _activeSurface;
     if (surface == null) {
       return false;
     }
@@ -138,7 +138,7 @@ class CalendarSurfaceController {
   }
 
   bool dispatchDragPayloadExit(CalendarDragPayload payload) {
-    final RenderCalendarSurface? surface = _activeSurface;
+    final surface = _activeSurface;
     if (surface == null) {
       return false;
     }
@@ -150,7 +150,7 @@ class CalendarSurfaceController {
     Offset globalPosition, {
     bool markDragMoved = true,
   }) {
-    final RenderCalendarSurface? surface = _activeSurface;
+    final surface = _activeSurface;
     if (surface == null) {
       return false;
     }
@@ -227,11 +227,11 @@ class CalendarRenderSurface extends MultiChildRenderObjectWidget {
     required this.verticalScrollController,
     required this.minutesPerStep,
     required this.timeLabelInset,
-    this.displayTimeZone = const DisplayTimeZone.device(),
-    this.collection,
     required this.interactionController,
     required this.availabilityWindows,
     required this.availabilityOverlays,
+    this.displayTimeZone = const DisplayTimeZone.device(),
+    this.collection,
     this.hoveredSlot,
     this.dragPreview,
     this.onDragUpdate,
@@ -365,7 +365,7 @@ class CalendarSurfaceTaskEntry
   @override
   void applyParentData(RenderObject renderObject) {
     final parentData = renderObject.parentData as CalendarSurfaceParentData;
-    bool needsLayout = false;
+    var needsLayout = false;
     final previous = parentData.task;
     if (previous != task ||
         (!identical(previous, task) &&
@@ -412,8 +412,7 @@ class CalendarSurfaceMeetingEntry
 
   @override
   void applyParentData(RenderObject renderObject) {
-    final CalendarSurfaceParentData parentData =
-        renderObject.parentData! as CalendarSurfaceParentData;
+    final parentData = renderObject.parentData! as CalendarSurfaceParentData;
     if (parentData.meeting == meeting &&
         parentData.meetingDate == date &&
         parentData.task == null &&
@@ -425,7 +424,7 @@ class CalendarSurfaceMeetingEntry
       ..meetingDate = date
       ..task = null
       ..bindings = null;
-    final RenderObject? parent = renderObject.parent;
+    final parent = renderObject.parent;
     parent?.markNeedsLayout();
   }
 
@@ -499,17 +498,17 @@ class RenderCalendarSurface extends RenderBox
     required ScrollController verticalScrollController,
     required int minutesPerStep,
     required double timeLabelInset,
-    DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
     required TaskInteractionController interactionController,
-    CalendarCollection? collection,
     required List<CalendarAvailabilityWindow> availabilityWindows,
     required List<CalendarAvailabilityOverlay> availabilityOverlays,
-    DateTime? hoveredSlot,
     required double devicePixelRatio,
     required TextScaler textScaler,
     required List<String> hourLabels,
     required TextStyle hourLabelStyle,
     required TextStyle minuteLabelStyle,
+    DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
+    CalendarCollection? collection,
+    DateTime? hoveredSlot,
     DragPreview? dragPreview,
     this.onDragUpdate,
     this.onDragEnd,
@@ -800,11 +799,11 @@ class RenderCalendarSurface extends RenderBox
   }
 
   _TaskHit? _taskHitTest(Offset localPosition) {
-    RenderBox? child = firstChild;
+    var child = firstChild;
     while (child != null) {
       final parentData = child.parentData as CalendarSurfaceParentData;
-      final CalendarTask? task = parentData.task;
-      final CalendarTaskGeometry geometry = parentData.geometry;
+      final task = parentData.task;
+      final geometry = parentData.geometry;
       if (task != null &&
           geometry.rect.width > 0 &&
           geometry.rect.height > 0 &&
@@ -819,24 +818,24 @@ class RenderCalendarSurface extends RenderBox
   _DragLayoutOverride? _resolveActiveDragLayoutOverride(
     CalendarLayoutMetrics metrics,
   ) {
-    final TaskInteractionController? controller = _interactionController;
-    final DragPreview? preview = _dragPreview;
+    final controller = _interactionController;
+    final preview = _dragPreview;
     if (controller == null || preview == null) {
       return null;
     }
 
-    final _DayColumnGeometry? columnGeometry = _geometryForDate(preview.start);
+    final columnGeometry = _geometryForDate(preview.start);
     if (columnGeometry == null) {
       return null;
     }
 
-    final double top = _verticalOffsetForTime(preview.start, metrics);
-    final double height = math.max(
+    final top = _verticalOffsetForTime(preview.start, metrics);
+    final height = math.max(
       metrics.heightForDuration(preview.duration),
       metrics.slotHeight,
     );
-    final double columnTop = columnGeometry.bounds.top;
-    final double columnBottom = columnGeometry.bounds.bottom;
+    final columnTop = columnGeometry.bounds.top;
+    final columnBottom = columnGeometry.bounds.bottom;
     final double clampedTop = top.clamp(
       columnTop,
       math.max(columnTop, columnBottom - height),
@@ -848,7 +847,7 @@ class RenderCalendarSurface extends RenderBox
       return null;
     }
 
-    double width =
+    var width =
         controller.activeDragWidth ??
         controller.draggingTaskWidth ??
         columnGeometry.bounds.width;
@@ -860,14 +859,16 @@ class RenderCalendarSurface extends RenderBox
       return null;
     }
 
-    final double normalized = controller.dragPointerNormalized.clamp(0.0, 1.0);
-    final double anchorDx = (controller.dragAnchorDx ?? (width * normalized))
-        .clamp(0.0, width);
-    final double columnCenter =
+    final normalized = controller.dragPointerNormalized.clamp(0.0, 1.0);
+    final anchorDx = (controller.dragAnchorDx ?? (width * normalized)).clamp(
+      0.0,
+      width,
+    );
+    final columnCenter =
         columnGeometry.bounds.left + (columnGeometry.bounds.width / 2);
-    double left = columnCenter - anchorDx;
-    final double minLeft = columnGeometry.bounds.left;
-    final double maxLeft = columnGeometry.bounds.right - width;
+    var left = columnCenter - anchorDx;
+    final minLeft = columnGeometry.bounds.left;
+    final maxLeft = columnGeometry.bounds.right - width;
     if (left < minLeft || left > maxLeft) {
       left = left.clamp(minLeft, maxLeft);
     }
@@ -878,7 +879,7 @@ class RenderCalendarSurface extends RenderBox
       width,
       clampedBottom - clampedTop,
     );
-    final DateTime normalizedColumnDate = DateTime(
+    final normalizedColumnDate = DateTime(
       columnGeometry.date.year,
       columnGeometry.date.month,
       columnGeometry.date.day,
@@ -894,61 +895,56 @@ class RenderCalendarSurface extends RenderBox
     required CalendarTask draggingTask,
     required _DayColumnGeometry columnGeometry,
   }) {
-    final double slotHeight = metrics.slotHeight;
+    final slotHeight = metrics.slotHeight;
     if (slotHeight <= 0) {
       return null;
     }
 
-    final Duration baseDuration = _resolvePreviewDuration(
-      controller,
-      draggingTask,
-    );
-    final int minutesPerSlot = metrics.minutesPerSlot;
-    final double previewSlotSpan =
+    final baseDuration = _resolvePreviewDuration(controller, draggingTask);
+    final minutesPerSlot = metrics.minutesPerSlot;
+    final previewSlotSpan =
         baseDuration.inMinutes / math.max(1, minutesPerSlot);
     if (!previewSlotSpan.isFinite || previewSlotSpan <= 0) {
       return null;
     }
 
-    final double previewHeight = previewSlotSpan * slotHeight;
-    double pointerOffset =
+    final previewHeight = previewSlotSpan * slotHeight;
+    var pointerOffset =
         controller.dragPointerOffsetFromTop ??
         _pointerOffsetForDrag(controller);
     if (!pointerOffset.isFinite || pointerOffset < 0) {
       pointerOffset = 0;
     }
-    final DateTime columnDate = DateTime(
+    final columnDate = DateTime(
       columnGeometry.date.year,
       columnGeometry.date.month,
       columnGeometry.date.day,
     );
 
-    final double columnTop = columnGeometry.bounds.top;
-    final double columnBottom = columnGeometry.bounds.bottom;
-    final double columnHeight = columnBottom - columnTop;
+    final columnTop = columnGeometry.bounds.top;
+    final columnBottom = columnGeometry.bounds.bottom;
+    final columnHeight = columnBottom - columnTop;
     if (!columnHeight.isFinite || columnHeight <= 0) {
       return null;
     }
 
-    final double pointerClampHeight = columnHeight.isFinite && columnHeight > 0
+    final pointerClampHeight = columnHeight.isFinite && columnHeight > 0
         ? columnHeight
         : double.infinity;
     pointerOffset = pointerOffset.clamp(0.0, pointerClampHeight);
 
-    final double pointerCurrentGlobalY =
+    final pointerCurrentGlobalY =
         controller.dragPointerGlobalY ?? globalPosition.dy;
-    final double pointerCurrentGlobalX =
+    final pointerCurrentGlobalX =
         controller.dragPointerGlobalX ?? globalPosition.dx;
-    final double? pointerStartGlobalY = controller.dragPointerStartGlobalY;
-    final double? dragStartGlobalTop = controller.dragStartGlobalTop;
-    final double pointerLocalDy = localPosition.dy;
+    final pointerStartGlobalY = controller.dragPointerStartGlobalY;
+    final dragStartGlobalTop = controller.dragStartGlobalTop;
+    final pointerLocalDy = localPosition.dy;
     double pointerTopLocal;
     if (pointerStartGlobalY != null && dragStartGlobalTop != null) {
-      final double initialPointerOffset =
-          pointerStartGlobalY - dragStartGlobalTop;
-      final double pointerTopGlobal =
-          pointerCurrentGlobalY - initialPointerOffset;
-      final Offset? pointerTopLocalOffset = _globalToLocalIfAttached(
+      final initialPointerOffset = pointerStartGlobalY - dragStartGlobalTop;
+      final pointerTopGlobal = pointerCurrentGlobalY - initialPointerOffset;
+      final pointerTopLocalOffset = _globalToLocalIfAttached(
         Offset(pointerCurrentGlobalX, pointerTopGlobal),
       );
       if (pointerTopLocalOffset == null) {
@@ -958,38 +954,36 @@ class RenderCalendarSurface extends RenderBox
     } else {
       pointerTopLocal = pointerLocalDy - pointerOffset;
     }
-    final double maxTop = previewHeight.isFinite && previewHeight > 0
+    final maxTop = previewHeight.isFinite && previewHeight > 0
         ? math.max(columnTop, columnBottom - previewHeight)
         : columnBottom;
     pointerTopLocal = pointerTopLocal.clamp(columnTop, maxTop);
 
-    final double minutesPerPixel = slotHeight == 0
-        ? 0.0
-        : minutesPerSlot / slotHeight;
-    final double pointerTopMinutes = minutesPerPixel == 0
+    final minutesPerPixel = slotHeight == 0 ? 0.0 : minutesPerSlot / slotHeight;
+    final pointerTopMinutes = minutesPerPixel == 0
         ? 0.0
         : (pointerTopLocal - columnTop) * minutesPerPixel;
-    final double pointerLocalMinutes = minutesPerPixel == 0
+    final pointerLocalMinutes = minutesPerPixel == 0
         ? 0.0
         : (pointerLocalDy - columnTop) * minutesPerPixel;
 
-    final int rawStepMinutes = minutesPerStep;
-    final int stepMinutes = rawStepMinutes > 0
+    final rawStepMinutes = minutesPerStep;
+    final stepMinutes = rawStepMinutes > 0
         ? rawStepMinutes
         : (minutesPerSlot > 0 ? minutesPerSlot : 15);
-    final double dayMinutes = (endHour - startHour) * 60.0;
-    final double previewMinutes = baseDuration.inMinutes.toDouble();
-    final double maxStartMinutes = math.max(0.0, dayMinutes - previewMinutes);
-    final int maxStepIndex = stepMinutes > 0
+    final dayMinutes = (endHour - startHour) * 60.0;
+    final previewMinutes = baseDuration.inMinutes.toDouble();
+    final maxStartMinutes = math.max(0.0, dayMinutes - previewMinutes);
+    final maxStepIndex = stepMinutes > 0
         ? math.max(0, (maxStartMinutes / stepMinutes).floor())
         : 0;
 
-    int stepIndex = stepMinutes > 0
+    var stepIndex = stepMinutes > 0
         ? ((pointerTopMinutes / stepMinutes).round()).clamp(0, maxStepIndex)
         : 0;
-    double topMinutes = stepIndex * stepMinutes.toDouble();
-    double bottomMinutes = topMinutes + previewMinutes;
-    const double epsilon = 1e-6;
+    var topMinutes = stepIndex * stepMinutes.toDouble();
+    var bottomMinutes = topMinutes + previewMinutes;
+    const epsilon = 1e-6;
 
     while (pointerLocalMinutes + epsilon < topMinutes && stepIndex > 0) {
       stepIndex -= 1;
@@ -1003,9 +997,9 @@ class RenderCalendarSurface extends RenderBox
       bottomMinutes = topMinutes + previewMinutes;
     }
 
-    double finalStartMinutes = topMinutes;
+    var finalStartMinutes = topMinutes;
     if (finalStartMinutes > maxStartMinutes && stepMinutes > 0) {
-      final int boundedIndex = math.min(
+      final boundedIndex = math.min(
         maxStepIndex,
         (maxStartMinutes / stepMinutes).floor(),
       );
@@ -1014,14 +1008,14 @@ class RenderCalendarSurface extends RenderBox
     }
     finalStartMinutes = finalStartMinutes.clamp(0.0, maxStartMinutes);
 
-    final double finalTopLocal =
+    final finalTopLocal =
         columnTop + metrics.verticalOffsetForMinutes(finalStartMinutes);
     final double clampedTopLocal = finalTopLocal.clamp(
       columnTop,
       math.max(columnTop, columnBottom - previewHeight),
     );
 
-    final DateTime dayStart = DateTime.utc(
+    final dayStart = DateTime.utc(
       columnGeometry.date.year,
       columnGeometry.date.month,
       columnGeometry.date.day,
@@ -1036,9 +1030,7 @@ class RenderCalendarSurface extends RenderBox
           : (clampedTopLocal - columnTop) * minutesPerPixel;
       effectiveMinutes = fallbackMinutes.round();
     }
-    final DateTime candidateStart = dayStart.add(
-      Duration(minutes: effectiveMinutes),
-    );
+    final candidateStart = dayStart.add(Duration(minutes: effectiveMinutes));
     final clock = _clampPreviewStart(
       candidateStart,
       columnDate,
@@ -1062,13 +1054,13 @@ class RenderCalendarSurface extends RenderBox
     if (payload.source == CalendarDragPayloadSource.sidebar) {
       return dragTargetOffset;
     }
-    final double width =
+    final width =
         controller.draggingTaskWidth ??
         controller.activeDragWidth ??
         controller.dragInitialWidth ??
         payload.sourceBounds?.width ??
         0.0;
-    final double height =
+    final height =
         controller.draggingTaskHeight ?? payload.sourceBounds?.height ?? 0.0;
 
     double anchorDx;
@@ -1083,7 +1075,7 @@ class RenderCalendarSurface extends RenderBox
         width,
       );
     } else if (width > 0) {
-      final double normalized =
+      final normalized =
           (controller.dragPointerNormalized.clamp(0.0, 1.0) as num).toDouble();
       anchorDx = width * normalized;
     } else {
@@ -1113,14 +1105,14 @@ class RenderCalendarSurface extends RenderBox
   }
 
   void _handlePointerDragUpdate(Offset localPosition, Offset globalPosition) {
-    final TaskInteractionController? controller = _interactionController;
+    final controller = _interactionController;
     if (controller == null) {
       onDragAutoScroll?.call(globalPosition);
       return;
     }
     onDragAutoScroll?.call(globalPosition);
     controller.updateDragPointerGlobalPosition(globalPosition);
-    final CalendarTask? draggingTask = controller.draggingTaskSnapshot;
+    final draggingTask = controller.draggingTaskSnapshot;
     if (draggingTask == null) {
       return;
     }
@@ -1136,15 +1128,15 @@ class RenderCalendarSurface extends RenderBox
     Offset globalPosition, {
     bool markDragMoved = true,
   }) {
-    final TaskInteractionController? controller = _interactionController;
-    final CalendarTask? draggingTask = controller?.draggingTaskSnapshot;
+    final controller = _interactionController;
+    final draggingTask = controller?.draggingTaskSnapshot;
     if (controller == null || draggingTask == null) {
       _updateHoverTask(null);
       return false;
     }
     onDragAutoScroll?.call(globalPosition);
     controller.updateDragPointerGlobalPosition(globalPosition);
-    final Offset? localPosition = _globalToLocalIfAttached(globalPosition);
+    final localPosition = _globalToLocalIfAttached(globalPosition);
     if (localPosition == null) {
       _updateHoverTask(null);
       return false;
@@ -1165,16 +1157,16 @@ class RenderCalendarSurface extends RenderBox
     required CalendarTask draggingTask,
     bool markDragMoved = true,
   }) {
-    final Offset clampedLocal = _contentClampedDragLocalOffset(localPosition);
+    final clampedLocal = _contentClampedDragLocalOffset(localPosition);
 
-    final CalendarLayoutMetrics? metrics = _metrics;
+    final metrics = _metrics;
     if (metrics == null) {
       _updateHoverTask(null);
       onDragExit?.call();
       return false;
     }
 
-    _DayColumnGeometry? columnGeometry = _geometryForOffset(clampedLocal);
+    var columnGeometry = _geometryForOffset(clampedLocal);
     columnGeometry ??= _geometryForHorizontal(clampedLocal.dx);
     if (columnGeometry == null) {
       _updateHoverTask(null);
@@ -1182,7 +1174,7 @@ class RenderCalendarSurface extends RenderBox
       return false;
     }
 
-    final _PreviewMetrics? previewMetrics = _computePreviewMetricsForPointer(
+    final previewMetrics = _computePreviewMetricsForPointer(
       localPosition: clampedLocal,
       globalPosition: globalPosition,
       metrics: metrics,
@@ -1196,12 +1188,11 @@ class RenderCalendarSurface extends RenderBox
       return false;
     }
 
-    DateTime previewStart = previewMetrics.start;
-    final Duration previewDuration = previewMetrics.duration;
+    var previewStart = previewMetrics.start;
+    final previewDuration = previewMetrics.duration;
 
-    final _TaskHit? hit = _taskHitTest(clampedLocal);
-    final String? hoverTaskId =
-        hit != null && controller.draggingTaskId != hit.task.id
+    final hit = _taskHitTest(clampedLocal);
+    final hoverTaskId = hit != null && controller.draggingTaskId != hit.task.id
         ? hit.task.id
         : null;
     _updateHoverTask(hoverTaskId);
@@ -1210,12 +1201,12 @@ class RenderCalendarSurface extends RenderBox
       controller.markDragMoved();
     }
 
-    final bool overlapsScheduled = _previewOverlapsScheduled(
+    final overlapsScheduled = _previewOverlapsScheduled(
       previewStart,
       previewDuration,
     );
 
-    final double? columnWidth = columnWidthForOffset(clampedLocal);
+    final columnWidth = columnWidthForOffset(clampedLocal);
 
     onDragUpdate?.call(
       CalendarSurfaceDragUpdateDetails(
@@ -1240,16 +1231,16 @@ class RenderCalendarSurface extends RenderBox
     required TaskInteractionController controller,
     required CalendarTask draggingTask,
   }) {
-    final CalendarLayoutMetrics? metrics = _metrics;
+    final metrics = _metrics;
     if (metrics == null) {
       return null;
     }
 
-    final Offset? localPosition = _globalToLocalIfAttached(globalPosition);
+    final localPosition = _globalToLocalIfAttached(globalPosition);
     if (localPosition == null) {
       return null;
     }
-    final Offset clampedLocal = _clampLocalOffset(localPosition);
+    final clampedLocal = _clampLocalOffset(localPosition);
     _DayColumnGeometry? columnGeometry;
     if (!_isInTimeColumn(clampedLocal)) {
       columnGeometry = _geometryForOffset(clampedLocal);
@@ -1259,7 +1250,7 @@ class RenderCalendarSurface extends RenderBox
       return null;
     }
 
-    final _PreviewMetrics? previewMetrics = _computePreviewMetricsForPointer(
+    final previewMetrics = _computePreviewMetricsForPointer(
       localPosition: clampedLocal,
       globalPosition: globalPosition,
       metrics: metrics,
@@ -1305,12 +1296,12 @@ class RenderCalendarSurface extends RenderBox
 
   @override
   void performLayout() {
-    final bool isDayView = columns.length <= 1;
-    final double availableHeight =
+    final isDayView = columns.length <= 1;
+    final availableHeight =
         constraints.hasBoundedHeight && constraints.maxHeight.isFinite
         ? constraints.maxHeight
         : double.infinity;
-    final CalendarLayoutMetrics resolvedMetrics = resolveCalendarLayoutMetrics(
+    final resolvedMetrics = resolveCalendarLayoutMetrics(
       theme: layoutTheme,
       zoomLevels: zoomLevels,
       zoomIndex: zoomIndex,
@@ -1318,14 +1309,14 @@ class RenderCalendarSurface extends RenderBox
       availableHeight: availableHeight,
       allowDayViewZoom: allowDayViewZoom,
     );
-    final double contentHeight =
+    final contentHeight =
         resolvedMetrics.slotHeight *
         layoutTheme.visibleHourRows *
         resolvedMetrics.slotsPerHour;
-    final double widthFallback =
+    final widthFallback =
         _timeColumnWidth +
         math.max(1, columns.length) * layoutTheme.eventMinWidth;
-    final double resolvedWidth =
+    final resolvedWidth =
         constraints.hasBoundedWidth && constraints.maxWidth.isFinite
         ? math.max(constraints.maxWidth, widthFallback)
         : widthFallback;
@@ -1337,27 +1328,26 @@ class RenderCalendarSurface extends RenderBox
       ..clear()
       ..addAll(_resolveDayGeometries());
 
-    final Map<String, OverlapInfo> overlapMap = _computeOverlapMap();
-    final Map<String, CalendarTaskGeometry> nextGeometries =
-        <String, CalendarTaskGeometry>{};
+    final overlapMap = _computeOverlapMap();
+    final nextGeometries = <String, CalendarTaskGeometry>{};
 
-    RenderBox? child = firstChild;
+    var child = firstChild;
     while (child != null) {
       final parentData = child.parentData as CalendarSurfaceParentData;
-      final CalendarTask? task = parentData.task;
-      final MeetingOccurrence? meeting = parentData.meeting;
-      final DateTime? meetingDate = parentData.meetingDate;
+      final task = parentData.task;
+      final meeting = parentData.meeting;
+      final meetingDate = parentData.meetingDate;
 
-      CalendarTaskGeometry geometry = CalendarTaskGeometry.empty;
+      var geometry = CalendarTaskGeometry.empty;
       if (task != null && task.scheduledTime != null) {
-        final DateTime scheduled = task.scheduledTime!;
-        final _DayColumnGeometry? columnGeometry = _geometryForDate(scheduled);
+        final scheduled = task.scheduledTime!;
+        final columnGeometry = _geometryForDate(scheduled);
         if (columnGeometry != null) {
-          final OverlapInfo overlap =
+          final overlap =
               overlapMap['task:${task.id}'] ??
               const OverlapInfo(columnIndex: 0, totalColumns: 1);
 
-          final CalendarTaskLayout? layout = resolveCalendarTaskLayout(
+          final layout = resolveCalendarTaskLayout(
             theme: layoutTheme,
             task: task,
             dayDate: columnGeometry.date,
@@ -1372,18 +1362,18 @@ class RenderCalendarSurface extends RenderBox
           );
 
           if (layout != null && layout.width > 0 && layout.height > 0) {
-            final Rect rect = Rect.fromLTWH(
+            final rect = Rect.fromLTWH(
               columnGeometry.bounds.left + layout.left,
               layout.top,
               math.min(layout.width, columnGeometry.bounds.width),
               layout.height,
             );
-            final double narrowedWidth = calendarComputeNarrowedWidth(
+            final narrowedWidth = calendarComputeNarrowedWidth(
               theme: layoutTheme,
               slotWidth: columnGeometry.bounds.width,
               baselineWidth: rect.width,
             );
-            final double splitWidthFactor = rect.width == 0
+            final splitWidthFactor = rect.width == 0
                 ? 1.0
                 : (narrowedWidth / rect.width).clamp(0.0, 1.0);
             geometry = CalendarTaskGeometry(
@@ -1400,44 +1390,42 @@ class RenderCalendarSurface extends RenderBox
           }
         }
       } else if (meeting != null && meetingDate != null && !meeting.isAllDay) {
-        final _DayColumnGeometry? columnGeometry = _geometryForDate(
-          meetingDate,
-        );
+        final columnGeometry = _geometryForDate(meetingDate);
         if (columnGeometry != null) {
-          final DateTime visibleStart = DateTime.utc(
+          final visibleStart = DateTime.utc(
             meetingDate.year,
             meetingDate.month,
             meetingDate.day,
             startHour,
           );
-          final DateTime visibleEnd = DateTime.utc(
+          final visibleEnd = DateTime.utc(
             meetingDate.year,
             meetingDate.month,
             meetingDate.day,
             endHour,
           );
-          final DateTime clippedStart = _maxDateTime(
+          final clippedStart = _maxDateTime(
             meeting.start.copyWith(isUtc: true),
             visibleStart,
           );
-          final DateTime clippedEnd = _minDateTime(
+          final clippedEnd = _minDateTime(
             meeting.end.copyWith(isUtc: true),
             visibleEnd,
           );
           if (clippedEnd.isAfter(clippedStart)) {
-            final OverlapInfo overlap =
+            final overlap =
                 overlapMap['meeting:${meeting.id}:${meetingDate.microsecondsSinceEpoch}'] ??
                 const OverlapInfo(columnIndex: 0, totalColumns: 1);
-            final double top = resolvedMetrics.verticalOffsetForMinutes(
+            final top = resolvedMetrics.verticalOffsetForMinutes(
               clippedStart.difference(visibleStart).inMinutes.toDouble(),
             );
-            final double height = math.max(
+            final height = math.max(
               layoutTheme.eventMinHeight,
               resolvedMetrics.heightForDuration(
                 clippedEnd.difference(clippedStart),
               ),
             );
-            final Rect rect = Rect.fromLTWH(
+            final rect = Rect.fromLTWH(
               columnGeometry.bounds.left +
                   calendarEventLeftOffset(
                     theme: layoutTheme,
@@ -1500,13 +1488,13 @@ class RenderCalendarSurface extends RenderBox
       return const Iterable<_DayColumnGeometry>.empty();
     }
 
-    final int dayCount = columns.length;
-    final double availableWidth = size.width - _timeColumnWidth;
+    final dayCount = columns.length;
+    final availableWidth = size.width - _timeColumnWidth;
     final double columnWidth = dayCount == 0 ? 0 : availableWidth / dayCount;
-    final List<_DayColumnGeometry> resolved = <_DayColumnGeometry>[];
+    final resolved = <_DayColumnGeometry>[];
 
-    for (int i = 0; i < columns.length; i++) {
-      final CalendarDayColumn column = columns[i];
+    for (var i = 0; i < columns.length; i++) {
+      final column = columns[i];
       final double left = _timeColumnWidth + (i * columnWidth);
       resolved.add(
         _DayColumnGeometry(
@@ -1519,7 +1507,7 @@ class RenderCalendarSurface extends RenderBox
   }
 
   _DayColumnGeometry? _geometryForDate(DateTime date) {
-    final DateTime normalized = DateTime(date.year, date.month, date.day);
+    final normalized = DateTime(date.year, date.month, date.day);
     for (final geometry in _dayGeometries) {
       if (geometry.date == normalized) {
         return geometry;
@@ -1547,19 +1535,15 @@ class RenderCalendarSurface extends RenderBox
   }
 
   Map<String, OverlapInfo> _computeOverlapMap() {
-    final Map<DateTime, List<({String id, DateTime start, DateTime end})>>
-    grouped = <DateTime, List<({String id, DateTime start, DateTime end})>>{};
-    RenderBox? child = firstChild;
+    final grouped =
+        <DateTime, List<({String id, DateTime start, DateTime end})>>{};
+    var child = firstChild;
     while (child != null) {
       final parentData = child.parentData as CalendarSurfaceParentData;
-      final CalendarTask? task = parentData.task;
+      final task = parentData.task;
       if (task != null && task.scheduledTime != null) {
-        final DateTime start = task.scheduledTime!;
-        final DateTime normalized = DateTime(
-          start.year,
-          start.month,
-          start.day,
-        );
+        final start = task.scheduledTime!;
+        final normalized = DateTime(start.year, start.month, start.day);
         grouped.putIfAbsent(normalized, () => []).add((
           id: 'task:${task.id}',
           start: start,
@@ -1568,15 +1552,15 @@ class RenderCalendarSurface extends RenderBox
               start.add(task.duration ?? const Duration(hours: 1)),
         ));
       }
-      final MeetingOccurrence? meeting = parentData.meeting;
-      final DateTime? meetingDate = parentData.meetingDate;
+      final meeting = parentData.meeting;
+      final meetingDate = parentData.meetingDate;
       if (meeting != null && meetingDate != null && !meeting.isAllDay) {
-        final DateTime normalized = DateTime(
+        final normalized = DateTime(
           meetingDate.year,
           meetingDate.month,
           meetingDate.day,
         );
-        final DateTime dayEnd = normalized.add(const Duration(days: 1));
+        final dayEnd = normalized.add(const Duration(days: 1));
         grouped.putIfAbsent(normalized, () => []).add((
           id: 'meeting:${meeting.id}:${normalized.microsecondsSinceEpoch}',
           start: meeting.start.isBefore(normalized)
@@ -1588,7 +1572,7 @@ class RenderCalendarSurface extends RenderBox
       child = childAfter(child);
     }
 
-    final Map<String, OverlapInfo> overlaps = <String, OverlapInfo>{};
+    final overlaps = <String, OverlapInfo>{};
     grouped.forEach((_, entries) {
       overlaps.addAll(calculateTimedOverlapColumns(entries));
     });
@@ -1617,25 +1601,24 @@ class RenderCalendarSurface extends RenderBox
   bool hitTestSelf(Offset position) => true;
 
   void _paintBackground(Canvas canvas, Offset offset) {
-    final Rect bounds = offset & size;
-    final Paint basePaint = Paint()..color = calendarBackgroundColor;
+    final bounds = offset & size;
+    final basePaint = Paint()..color = calendarBackgroundColor;
     canvas.drawRect(bounds, basePaint);
 
-    final Rect timeColumnRect = Rect.fromLTWH(
+    final timeColumnRect = Rect.fromLTWH(
       bounds.left,
       bounds.top,
       _timeColumnWidth,
       bounds.height,
     );
-    final Paint timeColumnPaint = Paint()
-      ..color = calendarSidebarBackgroundColor;
+    final timeColumnPaint = Paint()..color = calendarSidebarBackgroundColor;
     canvas.drawRect(timeColumnRect, timeColumnPaint);
 
     if (_dayGeometries.isEmpty || _metrics == null) {
       return;
     }
 
-    final CalendarLayoutMetrics resolvedMetrics = _metrics!;
+    final resolvedMetrics = _metrics!;
     _paintDayColumns(canvas, offset, resolvedMetrics);
     _paintAvailabilityWindows(canvas, offset, resolvedMetrics);
     _paintAvailabilityOverlays(canvas, offset, resolvedMetrics);
@@ -1651,33 +1634,32 @@ class RenderCalendarSurface extends RenderBox
     Offset offset,
     CalendarLayoutMetrics metrics,
   ) {
-    final DateTime today = _displayTimeZone.display(demoNow());
-    final double slotHeight = metrics.slotHeight;
-    final int totalSlots = layoutTheme.visibleHourRows * metrics.slotsPerHour;
-    final int inertSlotStart = math.max(
+    final today = _displayTimeZone.display(demoNow());
+    final slotHeight = metrics.slotHeight;
+    final totalSlots = layoutTheme.visibleHourRows * metrics.slotsPerHour;
+    final inertSlotStart = math.max(
       0,
       (endHour - startHour) * metrics.slotsPerHour,
     );
-    final double maxHeight = size.height;
+    final maxHeight = size.height;
 
-    final Paint paint = Paint();
+    final paint = Paint();
     for (final _DayColumnGeometry column in _dayGeometries) {
-      final bool isToday = _isSameDay(column.date, today);
-      for (int slot = 0; slot < totalSlots; slot++) {
-        final double top = slot * slotHeight;
+      final isToday = _isSameDay(column.date, today);
+      for (var slot = 0; slot < totalSlots; slot++) {
+        final top = slot * slotHeight;
         if (top >= maxHeight) {
           break;
         }
-        final int totalMinutes =
-            (startHour * 60) + (slot * metrics.minutesPerSlot);
-        final int hour = (totalMinutes ~/ 60) % 24;
+        final totalMinutes = (startHour * 60) + (slot * metrics.minutesPerSlot);
+        final hour = (totalMinutes ~/ 60) % 24;
         paint.color = _slotBackgroundColor(
           isInert: slot >= inertSlotStart,
           isToday: isToday,
           hour: hour,
           isEvenSlot: slot.isEven,
         );
-        final Rect slotRect = Rect.fromLTWH(
+        final slotRect = Rect.fromLTWH(
           offset.dx + column.bounds.left,
           offset.dy + top,
           column.bounds.width,
@@ -1696,7 +1678,7 @@ class RenderCalendarSurface extends RenderBox
     if (_availabilityWindows.isEmpty || _dayGeometries.isEmpty) {
       return;
     }
-    final Paint paint = Paint()
+    final paint = Paint()
       ..color = calendarPrimaryColor.withValues(
         alpha: _availabilityWindowAlpha,
       );
@@ -1725,7 +1707,7 @@ class RenderCalendarSurface extends RenderBox
     }
     for (final CalendarAvailabilityOverlay overlay in _availabilityOverlays) {
       for (final CalendarFreeBusyInterval interval in overlay.intervals) {
-        final Paint paint = Paint()
+        final paint = Paint()
           ..color = interval.type.baseColor.withValues(
             alpha: _availabilityOverlayAlpha,
           );
@@ -1769,41 +1751,41 @@ class RenderCalendarSurface extends RenderBox
     final startClock = clock(start);
     final endClock = clock(end);
     if (startClock == null || endClock == null) return;
-    final DateTime dayStart = DateTime.utc(
+    final dayStart = DateTime.utc(
       column.date.year,
       column.date.month,
       column.date.day,
       startHour,
     );
-    final DateTime dayEnd = DateTime.utc(
+    final dayEnd = DateTime.utc(
       column.date.year,
       column.date.month,
       column.date.day,
       endHour,
     );
-    final DateTime clippedStart = _maxDateTime(startClock, dayStart);
-    final DateTime clippedEnd = _minDateTime(endClock, dayEnd);
-    final DateTime resolvedEnd = _normalizeOverlayEnd(clippedStart, clippedEnd);
+    final clippedStart = _maxDateTime(startClock, dayStart);
+    final clippedEnd = _minDateTime(endClock, dayEnd);
+    final resolvedEnd = _normalizeOverlayEnd(clippedStart, clippedEnd);
     if (!resolvedEnd.isAfter(clippedStart)) {
       return;
     }
-    final double startMinutes =
+    final startMinutes =
         clippedStart.difference(dayStart).inMicroseconds /
         Duration.microsecondsPerMinute;
-    final double endMinutes =
+    final endMinutes =
         resolvedEnd.difference(dayStart).inMicroseconds /
         Duration.microsecondsPerMinute;
-    final double top = metrics.verticalOffsetForMinutes(startMinutes);
-    final double height = math.max(
+    final top = metrics.verticalOffsetForMinutes(startMinutes);
+    final height = math.max(
       _availabilityOverlayMinHeight,
       metrics.verticalOffsetForMinutes(endMinutes) - top,
     );
-    const double inset = _availabilityOverlayInset;
-    final double width = math.max(
+    const inset = _availabilityOverlayInset;
+    final width = math.max(
       _availabilityOverlayMinWidth,
       column.bounds.width - (inset * 2),
     );
-    final Rect rect = Rect.fromLTWH(
+    final rect = Rect.fromLTWH(
       offset.dx + column.bounds.left + inset,
       offset.dy + top,
       width,
@@ -1835,10 +1817,10 @@ class RenderCalendarSurface extends RenderBox
     Offset offset,
     CalendarLayoutMetrics metrics,
   ) {
-    final double slotHeight = metrics.slotHeight;
-    final int totalSlots = layoutTheme.visibleHourRows * metrics.slotsPerHour;
-    final double startX = offset.dx + _timeColumnWidth;
-    final double endX = offset.dx + size.width;
+    final slotHeight = metrics.slotHeight;
+    final totalSlots = layoutTheme.visibleHourRows * metrics.slotsPerHour;
+    final startX = offset.dx + _timeColumnWidth;
+    final endX = offset.dx + size.width;
 
     final hourLine = Paint()
       ..color = calendarBorderDarkColor
@@ -1847,7 +1829,7 @@ class RenderCalendarSurface extends RenderBox
       ..color = calendarBorderLightColor
       ..strokeWidth = _physicalStroke(layoutTheme.ruleWidth / 2);
 
-    for (int slot = 0; slot <= totalSlots; slot++) {
+    for (var slot = 0; slot <= totalSlots; slot++) {
       final paint = slot % metrics.slotsPerHour == 0 ? hourLine : subSlot;
       final dy = _ruleCenter(
         offset.dy + slot * slotHeight,
@@ -1898,13 +1880,13 @@ class RenderCalendarSurface extends RenderBox
     Offset offset,
     CalendarLayoutMetrics metrics,
   ) {
-    final TextPainter painter = TextPainter(
-      textDirection: TextDirection.ltr,
-      textAlign: TextAlign.right,
+    final painter = TextPainter(
+      textDirection: .ltr,
+      textAlign: .right,
       textScaler: textScaler,
     );
-    final double labelRight = offset.dx + _timeColumnWidth - _timeLabelInset;
-    final int totalSlots = layoutTheme.visibleHourRows * metrics.slotsPerHour;
+    final labelRight = offset.dx + _timeColumnWidth - _timeLabelInset;
+    final totalSlots = layoutTheme.visibleHourRows * metrics.slotsPerHour;
     painter.text = TextSpan(text: _hourLabels.first, style: hourLabelStyle);
     painter.layout();
     final hourHeight = painter.height;
@@ -1913,15 +1895,15 @@ class RenderCalendarSurface extends RenderBox
         metrics.slotHeight >= hourHeight * 2 + _timeLabelInset;
     var paintedBottom = offset.dy;
 
-    for (int slot = 0; slot < totalSlots; slot++) {
-      final int minutesFromStart = slot * metrics.minutesPerSlot;
-      final int absoluteMinutes = (startHour * 60) + minutesFromStart;
-      final int hour = absoluteMinutes ~/ 60;
-      final int minute = absoluteMinutes % 60;
-      final bool isHourMark = minute == 0;
+    for (var slot = 0; slot < totalSlots; slot++) {
+      final minutesFromStart = slot * metrics.minutesPerSlot;
+      final absoluteMinutes = (startHour * 60) + minutesFromStart;
+      final hour = absoluteMinutes ~/ 60;
+      final minute = absoluteMinutes % 60;
+      final isHourMark = minute == 0;
       if (!isHourMark && !showMinutes) continue;
 
-      final double slotTop = offset.dy + (slot * metrics.slotHeight);
+      final slotTop = offset.dy + (slot * metrics.slotHeight);
       painter.text = TextSpan(
         text: isHourMark
             ? _hourLabels[hour % Duration.hoursPerDay]
@@ -1964,18 +1946,17 @@ class RenderCalendarSurface extends RenderBox
     Offset offset,
     CalendarLayoutMetrics metrics,
   ) {
-    final DateTime now = _displayTimeZone.display(demoNow());
-    final _DayColumnGeometry? geometry = _geometryForDate(now);
+    final now = _displayTimeZone.display(demoNow());
+    final geometry = _geometryForDate(now);
     if (geometry == null) {
       return;
     }
-    final int minutesFromStart =
-        (now.hour * 60 + now.minute) - (startHour * 60);
+    final minutesFromStart = (now.hour * 60 + now.minute) - (startHour * 60);
     if (minutesFromStart < 0 || minutesFromStart > (endHour - startHour) * 60) {
       return;
     }
 
-    final double pixelsPerMinute = metrics.slotHeight / metrics.minutesPerSlot;
+    final pixelsPerMinute = metrics.slotHeight / metrics.minutesPerSlot;
     final indicator = Paint()
       ..color = calendarPrimaryColor
       ..strokeWidth = _physicalStroke(layoutTheme.ruleWidth * 2);
@@ -1998,38 +1979,36 @@ class RenderCalendarSurface extends RenderBox
     Offset offset,
     CalendarLayoutMetrics metrics,
   ) {
-    final DragPreview? preview = _dragPreview;
+    final preview = _dragPreview;
     if (preview == null || preview.duration <= Duration.zero) {
       return;
     }
-    final _DragLayoutOverride? override = _resolveActiveDragLayoutOverride(
-      metrics,
-    );
+    final override = _resolveActiveDragLayoutOverride(metrics);
     if (override == null) {
       return;
     }
 
-    final Rect previewRect = override.rect.shift(offset);
+    final previewRect = override.rect.shift(offset);
     if (previewRect.width <= 0 || previewRect.height <= 0) {
       return;
     }
 
-    final RRect fillRect = RRect.fromRectAndRadius(
+    final fillRect = RRect.fromRectAndRadius(
       previewRect.deflate(0.5),
       const Radius.circular(calendarBorderRadius),
     );
-    final Paint fillPaint = Paint()
+    final fillPaint = Paint()
       ..style = PaintingStyle.fill
       ..color = calendarPrimaryColor.withValues(
         alpha: calendarSlotPreviewOpacity,
       );
     canvas.drawRRect(fillRect, fillPaint);
 
-    final RRect outlineRect = RRect.fromRectAndRadius(
+    final outlineRect = RRect.fromRectAndRadius(
       previewRect.deflate(0.5),
       const Radius.circular(calendarBorderRadius),
     );
-    final Paint outlinePaint = Paint()
+    final outlinePaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2
       ..color = calendarPrimaryColor.withValues(
@@ -2037,22 +2016,19 @@ class RenderCalendarSurface extends RenderBox
       );
     canvas.drawRRect(outlineRect, outlinePaint);
 
-    final double anchorHeight = math.min(
-      metrics.slotHeight,
-      previewRect.height,
-    );
-    final Rect anchorBounds = Rect.fromLTWH(
+    final anchorHeight = math.min(metrics.slotHeight, previewRect.height);
+    final anchorBounds = Rect.fromLTWH(
       previewRect.left + 1,
       previewRect.top + 1,
       math.max(0.0, previewRect.width - 2),
       anchorHeight,
     );
-    final Paint anchorPaint = Paint()
+    final anchorPaint = Paint()
       ..style = PaintingStyle.fill
       ..color = calendarPrimaryColor.withValues(
         alpha: calendarSlotPreviewAnchorOpacity,
       );
-    final RRect anchorRect = RRect.fromRectAndCorners(
+    final anchorRect = RRect.fromRectAndCorners(
       anchorBounds,
       topLeft: const Radius.circular(calendarBorderRadius - 1),
       topRight: const Radius.circular(calendarBorderRadius - 1),
@@ -2067,7 +2043,7 @@ class RenderCalendarSurface extends RenderBox
     Offset offset,
     CalendarLayoutMetrics metrics,
   ) {
-    final DateTime? slot = _hoveredSlot;
+    final slot = _hoveredSlot;
     if (slot == null) {
       return;
     }
@@ -2076,15 +2052,15 @@ class RenderCalendarSurface extends RenderBox
         _isDragInProgress) {
       return;
     }
-    final _DayColumnGeometry? geometry = _geometryForDate(slot);
+    final geometry = _geometryForDate(slot);
     if (geometry == null) {
       return;
     }
-    final double slotHeight = metrics.slotHeight;
+    final slotHeight = metrics.slotHeight;
     if (slotHeight <= 0) {
       return;
     }
-    final double top = _verticalOffsetForTime(slot, metrics);
+    final top = _verticalOffsetForTime(slot, metrics);
     final double clampedTop = top.clamp(
       0.0,
       math.max(0.0, size.height - slotHeight),
@@ -2095,9 +2071,9 @@ class RenderCalendarSurface extends RenderBox
       geometry.bounds.width,
       slotHeight,
     );
-    final Paint hoverPaint = Paint()
+    final hoverPaint = Paint()
       ..color = calendarSlotHoverColor.withValues(alpha: 0.6);
-    final RRect rrect = RRect.fromRectAndRadius(
+    final rrect = RRect.fromRectAndRadius(
       rect.deflate(1.0),
       const Radius.circular(4),
     );
@@ -2114,7 +2090,7 @@ class RenderCalendarSurface extends RenderBox
     if (!size.contains(position)) {
       return false;
     }
-    final bool hitChild = hitTestChildren(result, position: position);
+    final hitChild = hitTestChildren(result, position: position);
     result.add(BoxHitTestEntry(this, position));
     return hitChild || hitTestSelf(position);
   }
@@ -2175,17 +2151,17 @@ class RenderCalendarSurface extends RenderBox
   Rect? localRectForTask(String taskId) => _taskGeometries[taskId]?.rect;
 
   Rect? globalRectForTask(String taskId) {
-    final Rect? rect = localRectForTask(taskId);
+    final rect = localRectForTask(taskId);
     if (rect == null || !attached) {
       return null;
     }
-    final Matrix4 transform = getTransformTo(null);
-    final Float64List storage = Float64List.fromList(transform.storage);
-    final double perspective = storage[15];
+    final transform = getTransformTo(null);
+    final storage = Float64List.fromList(transform.storage);
+    final perspective = storage[15];
     if (perspective == 0 && storage[14] == 0) {
       return MatrixUtils.transformRect(transform, rect);
     }
-    final Matrix4 copy = Matrix4.fromList(storage);
+    final copy = Matrix4.fromList(storage);
     copy
       ..setEntry(2, 0, 0.0)
       ..setEntry(2, 1, 0.0)
@@ -2198,10 +2174,9 @@ class RenderCalendarSurface extends RenderBox
   }
 
   bool containsCalendarItemAt(Offset localPosition) {
-    RenderBox? child = firstChild;
+    var child = firstChild;
     while (child != null) {
-      final CalendarSurfaceParentData parentData =
-          child.parentData! as CalendarSurfaceParentData;
+      final parentData = child.parentData! as CalendarSurfaceParentData;
       if (parentData.geometry.rect.contains(localPosition)) {
         return true;
       }
@@ -2211,22 +2186,22 @@ class RenderCalendarSurface extends RenderBox
   }
 
   bool _previewOverlapsScheduled(DateTime previewStart, Duration duration) {
-    final DateTime previewEnd = previewStart.add(duration);
-    final String? draggingId = _interactionController?.draggingTaskId;
-    RenderBox? child = firstChild;
+    final previewEnd = previewStart.add(duration);
+    final draggingId = _interactionController?.draggingTaskId;
+    var child = firstChild;
     while (child != null) {
       final parentData = child.parentData as CalendarSurfaceParentData;
-      final CalendarTask? task = parentData.task;
+      final task = parentData.task;
       if (task != null && task.scheduledTime != null && task.id != draggingId) {
-        final DateTime taskStart = task.scheduledTime!;
-        final DateTime taskEnd =
+        final taskStart = task.scheduledTime!;
+        final taskEnd =
             task.effectiveEndDate ??
             taskStart.add(task.duration ?? const Duration(hours: 1));
         if (previewStart.isBefore(taskEnd) && previewEnd.isAfter(taskStart)) {
           return true;
         }
       }
-      final MeetingOccurrence? meeting = parentData.meeting;
+      final meeting = parentData.meeting;
       if (meeting != null &&
           !meeting.isAllDay &&
           previewStart.isBefore(meeting.end) &&
@@ -2254,17 +2229,14 @@ class RenderCalendarSurface extends RenderBox
   }
 
   Offset _contentClampedDragLocalOffset(Offset localPosition) {
-    final Offset clamped = _clampLocalOffset(localPosition);
-    final double effectiveWidth = size.width.isFinite && size.width > 0
+    final clamped = _clampLocalOffset(localPosition);
+    final effectiveWidth = size.width.isFinite && size.width > 0
         ? size.width
         : clamped.dx;
     if (effectiveWidth <= _timeColumnWidth) {
       return clamped;
     }
-    final double minimumContentDx = (_timeColumnWidth + 1).clamp(
-      0.0,
-      effectiveWidth,
-    );
+    final minimumContentDx = (_timeColumnWidth + 1).clamp(0.0, effectiveWidth);
     if (clamped.dx < minimumContentDx) {
       return Offset(minimumContentDx, clamped.dy);
     }
@@ -2272,18 +2244,18 @@ class RenderCalendarSurface extends RenderBox
   }
 
   Offset _clampLocalOffset(Offset localPosition) {
-    final double effectiveWidth = size.width.isFinite && size.width > 0
+    final effectiveWidth = size.width.isFinite && size.width > 0
         ? size.width
         : (_dayGeometries.isNotEmpty
               ? _dayGeometries.last.bounds.right
               : localPosition.dx);
-    final double effectiveHeight = size.height.isFinite && size.height > 0
+    final effectiveHeight = size.height.isFinite && size.height > 0
         ? size.height
         : (_dayGeometries.isNotEmpty
               ? _dayGeometries.last.bounds.bottom
               : localPosition.dy);
-    final double dx = localPosition.dx.clamp(0.0, effectiveWidth);
-    final double dy = localPosition.dy.clamp(0.0, effectiveHeight);
+    final dx = localPosition.dx.clamp(0.0, effectiveWidth);
+    final dy = localPosition.dy.clamp(0.0, effectiveHeight);
     return Offset(dx, dy);
   }
 
@@ -2291,19 +2263,19 @@ class RenderCalendarSurface extends RenderBox
     if (_metrics == null || _dayGeometries.isEmpty) {
       return null;
     }
-    final CalendarLayoutMetrics resolvedMetrics = _metrics!;
-    final double slotHeight = resolvedMetrics.slotHeight;
+    final resolvedMetrics = _metrics!;
+    final slotHeight = resolvedMetrics.slotHeight;
     if (slotHeight <= 0) {
       return null;
     }
-    final double rawSlotsFromStart = localOffset.dy / slotHeight;
-    final int slotIndex = rawSlotsFromStart.floor();
-    final int minutesFromStart = slotIndex * resolvedMetrics.minutesPerSlot;
-    final int maxMinutes = (endHour - startHour) * 60;
-    final int clampedMinutes = minutesFromStart.clamp(0, maxMinutes);
-    final int totalMinutes = startHour * 60 + clampedMinutes;
-    final int hour = totalMinutes ~/ 60;
-    final int minute = totalMinutes % 60;
+    final rawSlotsFromStart = localOffset.dy / slotHeight;
+    final slotIndex = rawSlotsFromStart.floor();
+    final minutesFromStart = slotIndex * resolvedMetrics.minutesPerSlot;
+    final maxMinutes = (endHour - startHour) * 60;
+    final clampedMinutes = minutesFromStart.clamp(0, maxMinutes);
+    final totalMinutes = startHour * 60 + clampedMinutes;
+    final hour = totalMinutes ~/ 60;
+    final minute = totalMinutes % 60;
 
     _DayColumnGeometry? geometry;
     for (final _DayColumnGeometry candidate in _dayGeometries) {
@@ -2329,29 +2301,25 @@ class RenderCalendarSurface extends RenderBox
   }
 
   DragPreview? previewForGlobalPosition(Offset globalPosition) {
-    final TaskInteractionController? controller = _interactionController;
-    final CalendarTask? draggingTask = controller?.draggingTaskSnapshot;
-    final CalendarLayoutMetrics? metrics = _metrics;
+    final controller = _interactionController;
+    final draggingTask = controller?.draggingTaskSnapshot;
+    final metrics = _metrics;
     if (controller == null || draggingTask == null || metrics == null) {
       return null;
     }
 
-    final Offset? rawLocalPosition = _globalToLocalIfAttached(globalPosition);
+    final rawLocalPosition = _globalToLocalIfAttached(globalPosition);
     if (rawLocalPosition == null) {
       return null;
     }
-    final Offset localPosition = _contentClampedDragLocalOffset(
-      rawLocalPosition,
-    );
+    final localPosition = _contentClampedDragLocalOffset(rawLocalPosition);
 
-    final _DayColumnGeometry? columnGeometry = _geometryForOffset(
-      localPosition,
-    );
+    final columnGeometry = _geometryForOffset(localPosition);
     if (columnGeometry == null) {
       return null;
     }
 
-    final _PreviewMetrics? previewMetrics = _computePreviewMetricsForPointer(
+    final previewMetrics = _computePreviewMetricsForPointer(
       localPosition: localPosition,
       globalPosition: globalPosition,
       metrics: metrics,
@@ -2373,27 +2341,27 @@ class RenderCalendarSurface extends RenderBox
     TaskInteractionController controller,
     CalendarTask task,
   ) {
-    final Duration? explicitDuration =
+    final explicitDuration =
         controller.draggingTaskSnapshot?.effectiveDuration ??
         task.effectiveDuration;
     if (explicitDuration != null && explicitDuration.inMinutes > 0) {
       return explicitDuration;
     }
 
-    final bool scheduledDrag =
+    final scheduledDrag =
         controller.dragOriginSlot != null ||
         controller.dragStartScheduledTime != null ||
         controller.draggingTaskSnapshot?.scheduledTime != null;
     if (scheduledDrag) {
-      final CalendarLayoutMetrics? metrics = _metrics;
-      final double? height = controller.draggingTaskHeight;
+      final metrics = _metrics;
+      final height = controller.draggingTaskHeight;
       if (metrics != null &&
           height != null &&
           height.isFinite &&
           height > 0 &&
           metrics.slotHeight > 0) {
-        final double slots = height / metrics.slotHeight;
-        final int minutes = math.max<int>(
+        final slots = height / metrics.slotHeight;
+        final minutes = math.max<int>(
           metrics.minutesPerSlot,
           (slots * metrics.minutesPerSlot).round(),
         );
@@ -2409,15 +2377,15 @@ class RenderCalendarSurface extends RenderBox
   }
 
   double _pointerOffsetForDrag(TaskInteractionController controller) {
-    final double? stored = controller.dragPointerOffsetFromTop;
+    final stored = controller.dragPointerOffsetFromTop;
     if (stored != null && stored.isFinite && stored >= 0) {
       return stored;
     }
-    final double? height = controller.draggingTaskHeight;
+    final height = controller.draggingTaskHeight;
     if (height != null && height.isFinite && height > 0) {
       return height / 2;
     }
-    final CalendarLayoutMetrics? metrics = _metrics;
+    final metrics = _metrics;
     if (metrics != null && metrics.slotHeight > 0) {
       return metrics.slotHeight / 2;
     }
@@ -2430,13 +2398,13 @@ class RenderCalendarSurface extends RenderBox
     Duration previewDuration, {
     required bool snapToStep,
   }) {
-    final DateTime dayStart = DateTime.utc(
+    final dayStart = DateTime.utc(
       targetDate.year,
       targetDate.month,
       targetDate.day,
       startHour,
     );
-    final DateTime dayEnd = DateTime.utc(
+    final dayEnd = DateTime.utc(
       targetDate.year,
       targetDate.month,
       targetDate.day,
@@ -2449,7 +2417,7 @@ class RenderCalendarSurface extends RenderBox
 
     DateTime latestStart;
     if (snapToStep) {
-      final int stepMinutes = minutesPerStep <= 0 ? 15 : minutesPerStep;
+      final stepMinutes = minutesPerStep <= 0 ? 15 : minutesPerStep;
       latestStart = dayEnd.subtract(Duration(minutes: stepMinutes));
     } else {
       latestStart = dayEnd.subtract(previewDuration);
@@ -2553,19 +2521,19 @@ class RenderCalendarSurface extends RenderBox
     required bool isEvenSlot,
   }) {
     if (isInert) {
-      final Color inactiveBase =
+      final inactiveBase =
           Color.lerp(
             calendarSidebarBackgroundColor,
             calendarTitleColor,
             0.18,
           ) ??
           calendarSidebarBackgroundColor;
-      final Color inactiveAlt =
+      final inactiveAlt =
           Color.lerp(inactiveBase, calendarTitleColor, 0.08) ?? inactiveBase;
       return isEvenSlot ? inactiveBase : inactiveAlt;
     }
     if (isToday) {
-      final double targetAlpha = isEvenSlot
+      final targetAlpha = isEvenSlot
           ? calendarTodaySlotLightOpacity
           : calendarTodaySlotDarkOpacity;
       return calendarPrimaryColor.withValues(alpha: targetAlpha);
@@ -2594,13 +2562,13 @@ class RenderCalendarSurface extends RenderBox
     DateTime timestamp,
     CalendarLayoutMetrics metrics,
   ) {
-    final double totalMinutes =
+    final totalMinutes =
         (timestamp.hour * 60 + timestamp.minute) +
         (timestamp.second / 60.0) +
         (timestamp.millisecond / 60000.0) +
         (timestamp.microsecond / 60000000.0);
-    final double minutesFromStart = totalMinutes - (startHour * 60).toDouble();
-    final double clamped = minutesFromStart.clamp(0.0, 24.0 * 60.0);
+    final minutesFromStart = totalMinutes - (startHour * 60).toDouble();
+    final clamped = minutesFromStart.clamp(0.0, 24.0 * 60.0);
     return metrics.verticalOffsetForMinutes(clamped);
   }
 }

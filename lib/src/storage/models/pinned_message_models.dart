@@ -63,12 +63,12 @@ final class PinnedMessageAggregate extends Equatable {
   const PinnedMessageAggregate({
     required this.chatId,
     required this.messageReferenceId,
-    this.messageStanzaId,
-    this.messageOriginId,
-    this.messageMucStanzaId,
     required this.pinnedAt,
     required this.pinCount,
     required this.pinnedBySelf,
+    this.messageStanzaId,
+    this.messageOriginId,
+    this.messageMucStanzaId,
   });
 
   final String chatId;

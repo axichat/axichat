@@ -87,7 +87,7 @@ class _LinkedXmppAccountsPageState extends State<LinkedXmppAccountsPage> {
         if (_mode == _LinkedXmppAccountsPageMode.list ||
             (selectedAccountJid != null && selectedAccount == null)) {
           final list = Padding(
-            padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+            padding: .symmetric(horizontal: context.spacing.m),
             child: _LinkedXmppAccountList(
               showTitle: widget.pageBuilder == null,
               state: state,
@@ -139,7 +139,7 @@ class _LinkedXmppAccountList extends StatelessWidget {
     final spacing = context.spacing;
     final sizing = context.sizing;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: spacing.m,
       children: [
         if (showTitle)
@@ -156,10 +156,10 @@ class _LinkedXmppAccountList extends StatelessWidget {
           ),
         if (state.hasCredentialStorageFailure)
           AxiModalSurface(
-            padding: EdgeInsets.all(spacing.m),
+            padding: .all(spacing.m),
             backgroundColor: context.colorScheme.muted,
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 Icon(
                   LucideIcons.triangleAlert,
@@ -178,7 +178,7 @@ class _LinkedXmppAccountList extends StatelessWidget {
           ),
         if (state.accounts.isNotEmpty)
           Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             spacing: spacing.xs,
             children: [
               for (final account in state.accounts)
@@ -215,7 +215,7 @@ class _LinkedXmppAccountList extends StatelessWidget {
         ),
         AxiSelectionArea(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             spacing: spacing.xs,
             children: [
               Text(
@@ -244,7 +244,7 @@ class _LinkedXmppStatusChip extends StatelessWidget {
     if ((status == LinkedXmppAccountStatus.connecting ||
         status == LinkedXmppAccountStatus.syncing)) {
       return Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           SizedBox.square(
             dimension: context.sizing.menuItemIconSize,
@@ -273,12 +273,12 @@ class _LinkedXmppAccountForm extends StatefulWidget {
   final bool showTitle;
   const _LinkedXmppAccountForm({
     required this.showTitle,
-    super.key,
     required this.account,
     required this.status,
     required this.state,
     required this.onDone,
     required this.onCancel,
+    super.key,
   });
 
   final LinkedXmppAccount? account;
@@ -506,12 +506,12 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
     return Form(
       key: _formKey,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: spacing.m),
+            padding: .symmetric(horizontal: spacing.m),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               spacing: spacing.m,
               children: [
                 if (widget.showTitle)
@@ -529,7 +529,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                     focusNode: _jidFocusNode,
                     semanticsLabel: context.l10n.linkedXmppAccountJidLabel,
                     readOnly: !_creatingAccount || widget.state.busy,
-                    textInputAction: TextInputAction.next,
+                    textInputAction: .next,
                     onSubmitted: (_) => FocusScope.of(context).nextFocus(),
                     validator: _validateJid,
                     autofillHints: const [AutofillHints.username],
@@ -560,7 +560,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                     autofocus: false,
                     enabled: true,
                     readOnly: widget.state.busy,
-                    textInputAction: TextInputAction.done,
+                    textInputAction: .done,
                     semanticsLabel: context.l10n.authPassword,
                     placeholder: _requiresPassword
                         ? context.l10n.authPassword
@@ -608,7 +608,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                       semanticsLabel: context.l10n.linkedXmppHostPlaceholder,
                       readOnly: widget.state.busy,
                       autocorrect: false,
-                      textInputAction: TextInputAction.next,
+                      textInputAction: .next,
                     ),
                   ),
                   _LinkedXmppFieldLabel(
@@ -618,7 +618,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                       semanticsLabel: context.l10n.authEndpointPortPlaceholder,
                       readOnly: widget.state.busy,
                       keyboardType: TextInputType.number,
-                      textInputAction: TextInputAction.done,
+                      textInputAction: .done,
                       inputFormatters: <TextInputFormatter>[
                         FilteringTextInputFormatter.digitsOnly,
                       ],
@@ -701,12 +701,9 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
               color: context.borderSide.color,
             ),
             Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: spacing.m,
-                vertical: spacing.s,
-              ),
+              padding: .symmetric(horizontal: spacing.m, vertical: spacing.s),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 spacing: spacing.s,
                 children: [
                   if (widget.state.olderConversationsExhausted(
@@ -739,10 +736,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
               color: context.borderSide.color,
             ),
             Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: spacing.m,
-                vertical: spacing.s,
-              ),
+              padding: .symmetric(horizontal: spacing.m, vertical: spacing.s),
               child: OverflowBar(
                 alignment: MainAxisAlignment.spaceBetween,
                 overflowAlignment: OverflowBarAlignment.start,
@@ -789,7 +783,7 @@ class _LinkedXmppEnableControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MergeSemantics(
     child: Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       spacing: context.spacing.s,
       children: [
         Text(
@@ -824,7 +818,7 @@ class _LinkedXmppFieldLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: context.spacing.xs,
       children: [
         Text(label, style: context.textTheme.fieldLabel),

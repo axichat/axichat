@@ -96,7 +96,7 @@ class _CalendarKeyboardScopeState extends State<CalendarKeyboardScope> {
     if (route != null && !route.isCurrent) {
       return false;
     }
-    final FocusNode? focusNode = FocusManager.instance.primaryFocus;
+    final focusNode = FocusManager.instance.primaryFocus;
     if (focusNode == null) {
       return false;
     }

@@ -49,7 +49,7 @@ class LanguageSelector extends StatelessWidget {
                   ),
                 )
                 .toList(),
-            selectedBuilder: (context, value) => _LanguageLabel(
+            selectedBuilder: (_, value) => _LanguageLabel(
               language: value,
               style: labelStyle,
               resolveSystemLanguage: true,
@@ -113,7 +113,7 @@ class _LanguageLabel extends StatelessWidget {
     final textStyle = context.textTheme.small.copyWith(
       color: context.colorScheme.foreground,
     );
-    final bool showCompactAbbreviation =
+    final showCompactAbbreviation =
         style == LanguageLabelStyle.compact &&
         !(resolveSystemLanguage && language == AppLanguage.system);
     final text = showCompactAbbreviation
@@ -122,7 +122,7 @@ class _LanguageLabel extends StatelessWidget {
     return DefaultTextStyle.merge(
       style: textStyle,
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           Text(resolvedLanguage.flag(l10n)),
           SizedBox(width: context.spacing.xs),

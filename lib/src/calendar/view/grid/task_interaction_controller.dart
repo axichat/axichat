@@ -286,7 +286,7 @@ class TaskInteractionController extends ChangeNotifier {
   }
 
   void clearClipboard() {
-    final TaskClipboardState current = clipboard.value;
+    final current = clipboard.value;
     clipboard.clear();
     if (clipboard.value != current) {
       notifyListeners();
@@ -320,20 +320,17 @@ class TaskInteractionController extends ChangeNotifier {
     required String handle,
     required Offset globalPosition,
   }) {
-    final TaskResizeInteraction next = TaskResizeInteraction(
-      taskId: taskId,
-      handle: handle,
-    );
-    final CalendarInteractionKind kind = handle == 'top'
+    final next = TaskResizeInteraction(taskId: taskId, handle: handle);
+    final kind = handle == 'top'
         ? CalendarInteractionKind.resizeTop
         : CalendarInteractionKind.resizeBottom;
-    final CalendarInteractionSession session = CalendarInteractionSession(
+    final session = CalendarInteractionSession(
       kind: kind,
       taskId: taskId,
       globalPosition: globalPosition,
       source: CalendarInteractionSource.unknown,
     );
-    final bool unchanged =
+    final unchanged =
         resizeInteraction.value == next && interactionSession.value == session;
     if (unchanged) {
       return;
@@ -348,8 +345,7 @@ class TaskInteractionController extends ChangeNotifier {
     required int pointerId,
     required CalendarTaskPointerTarget target,
   }) {
-    final (String taskId, CalendarTaskPointerTarget target)? existing =
-        _pendingTaskPointerTargets[pointerId];
+    final existing = _pendingTaskPointerTargets[pointerId];
     if (existing != null && existing.$1 == taskId && existing.$2 == target) {
       return;
     }
@@ -360,8 +356,7 @@ class TaskInteractionController extends ChangeNotifier {
     required String taskId,
     required int pointerId,
   }) {
-    final (String taskId, CalendarTaskPointerTarget target)? existing =
-        _pendingTaskPointerTargets[pointerId];
+    final existing = _pendingTaskPointerTargets[pointerId];
     if (existing == null || existing.$1 != taskId) {
       return null;
     }
@@ -372,8 +367,7 @@ class TaskInteractionController extends ChangeNotifier {
     required String taskId,
     required int pointerId,
   }) {
-    final (String taskId, CalendarTaskPointerTarget target)? existing =
-        _pendingTaskPointerTargets[pointerId];
+    final existing = _pendingTaskPointerTargets[pointerId];
     if (existing == null || existing.$1 != taskId) {
       return;
     }
@@ -394,7 +388,7 @@ class TaskInteractionController extends ChangeNotifier {
   }
 
   void updatePreview(DateTime start, Duration duration) {
-    final DragPreview next = DragPreview(start: start, duration: duration);
+    final next = DragPreview(start: start, duration: duration);
     preview.value = next;
   }
 
@@ -416,16 +410,16 @@ class TaskInteractionController extends ChangeNotifier {
   }) {
     clearPreview();
     setDropHoverTaskId(null);
-    final double normalizedPointer = pointerNormalized.clamp(0.0, 1.0);
+    final normalizedPointer = pointerNormalized.clamp(0.0, 1.0);
     _draggingTaskId = task.id;
     draggingTaskIdNotifier.value = task.id;
     _draggingTaskBaseId = task.baseId;
     _draggingTaskSnapshot = snapshot;
     _dragStartScheduledTime = task.scheduledTime;
-    final double resolvedHeight = bounds.height.isFinite && bounds.height > 0
+    final resolvedHeight = bounds.height.isFinite && bounds.height > 0
         ? bounds.height
         : 0.0;
-    final double? pointerOffsetFraction = consumePendingPointerOffsetFraction(
+    final pointerOffsetFraction = consumePendingPointerOffsetFraction(
       taskId: task.id,
     );
     double pointerOffset;
@@ -450,17 +444,15 @@ class TaskInteractionController extends ChangeNotifier {
     dragStartGlobalTop = bounds.top;
     draggingTaskHeight = bounds.height;
     setDragPointerOffsetFromTop(pointerOffset, notify: false);
-    final double width = bounds.width.isFinite ? bounds.width : 0.0;
-    final double pointerLeftOffset = width > 0
-        ? width * normalizedPointer
-        : 0.0;
+    final width = bounds.width.isFinite ? bounds.width : 0.0;
+    final pointerLeftOffset = width > 0 ? width * normalizedPointer : 0.0;
     dragStartGlobalLeft = pointerGlobalX - pointerLeftOffset;
     draggingTaskWidth = bounds.width;
     activeDragWidth = bounds.width;
     dragInitialWidth = bounds.width;
     dragAnchorDx = bounds.width * normalizedPointer;
     dragPointerNormalized = normalizedPointer;
-    final double pointerGlobalY = bounds.top + pointerOffset;
+    final pointerGlobalY = bounds.top + pointerOffset;
     updateDragPointerGlobalPosition(
       Offset(pointerGlobalX, pointerGlobalY),
       notify: false,
@@ -515,7 +507,7 @@ class TaskInteractionController extends ChangeNotifier {
   }
 
   void setResizePreview(String id, CalendarTask task) {
-    final CalendarTask? current = _resizePreviews[id];
+    final current = _resizePreviews[id];
     if (current == task) {
       return;
     }
@@ -524,7 +516,7 @@ class TaskInteractionController extends ChangeNotifier {
   }
 
   void clearResizePreview(String id) {
-    final CalendarTask? removed = _resizePreviews.remove(id);
+    final removed = _resizePreviews.remove(id);
     if (removed != null) {
       resizePreviewRevision.value += 1;
     }
@@ -555,8 +547,8 @@ class TaskInteractionController extends ChangeNotifier {
   }
 
   void setDragPointerOffsetFromTop(double? value, {bool notify = true}) {
-    final double? previous = dragPointerOffsetFromTop;
-    final bool changed = previous != value;
+    final previous = dragPointerOffsetFromTop;
+    final changed = previous != value;
     dragPointerOffsetFromTop = value;
     if (_draggingTaskId == null) {
       dragPointerStartGlobalY = null;
@@ -591,7 +583,7 @@ class TaskInteractionController extends ChangeNotifier {
         _pendingPointerTaskId != taskId) {
       return null;
     }
-    final double? fraction = _pendingPointerOffsetFraction;
+    final fraction = _pendingPointerOffsetFraction;
     _pendingPointerOffsetFraction = null;
     if (taskId != null && _pendingPointerTaskId == taskId) {
       _pendingPointerTaskId = null;
@@ -612,12 +604,12 @@ class TaskInteractionController extends ChangeNotifier {
         !height.isFinite) {
       return;
     }
-    final double? fraction = _pendingPointerOffsetFraction;
+    final fraction = _pendingPointerOffsetFraction;
     if (fraction == null || fraction.isNaN) {
       return;
     }
-    final double bounded = (fraction.clamp(0.0, 1.0) as num).toDouble();
-    final double offset = bounded * height;
+    final bounded = (fraction.clamp(0.0, 1.0) as num).toDouble();
+    final offset = bounded * height;
     setDragPointerOffsetFromTop(offset, notify: false);
   }
 
@@ -625,12 +617,12 @@ class TaskInteractionController extends ChangeNotifier {
     Offset globalPosition, {
     bool notify = false,
   }) {
-    final double dx = globalPosition.dx;
-    final double dy = globalPosition.dy;
-    final bool changed = dragPointerGlobalX != dx || dragPointerGlobalY != dy;
+    final dx = globalPosition.dx;
+    final dy = globalPosition.dy;
+    final changed = dragPointerGlobalX != dx || dragPointerGlobalY != dy;
     dragPointerGlobalX = dx;
     dragPointerGlobalY = dy;
-    final CalendarInteractionSession? session = interactionSession.value;
+    final session = interactionSession.value;
     if (session != null && session.isDrag) {
       interactionSession.value = session.copyWith(
         globalPosition: globalPosition,
@@ -642,7 +634,7 @@ class TaskInteractionController extends ChangeNotifier {
   }
 
   void updateResizePointerGlobalPosition(Offset globalPosition) {
-    final CalendarInteractionSession? session = interactionSession.value;
+    final session = interactionSession.value;
     if (session == null || !session.isResize) {
       return;
     }
@@ -656,7 +648,7 @@ class TaskInteractionController extends ChangeNotifier {
     required CalendarInteractionVerticalIntent verticalIntent,
     required CalendarInteractionHorizontalIntent horizontalIntent,
   }) {
-    final CalendarInteractionSession? session = interactionSession.value;
+    final session = interactionSession.value;
     if (session == null) {
       return;
     }
@@ -687,9 +679,9 @@ class TaskInteractionController extends ChangeNotifier {
     _draggingTaskBaseId = task.baseId;
     _draggingTaskSnapshot = snapshot;
     _dragStartScheduledTime = task.scheduledTime;
-    final double width = feedbackSize?.width ?? draggingTaskWidth ?? 0;
-    final double height = feedbackSize?.height ?? draggingTaskHeight ?? 0;
-    double pointerOffsetY = pointerOffset.dy;
+    final width = feedbackSize?.width ?? draggingTaskWidth ?? 0;
+    final height = feedbackSize?.height ?? draggingTaskHeight ?? 0;
+    var pointerOffsetY = pointerOffset.dy;
     if (!pointerOffsetY.isFinite) {
       pointerOffsetY = 0.0;
     }
@@ -701,7 +693,7 @@ class TaskInteractionController extends ChangeNotifier {
     dragStartGlobalTop = globalPosition.dy;
     setDragPointerOffsetFromTop(pointerOffsetY, notify: false);
     draggingTaskHeight = feedbackSize?.height;
-    final double clampedPointerDx = (!width.isFinite || width <= 0)
+    final clampedPointerDx = (!width.isFinite || width <= 0)
         ? pointerOffset.dx
         : pointerOffset.dx.clamp(0.0, width);
     dragStartGlobalLeft = globalPosition.dx;
@@ -712,7 +704,7 @@ class TaskInteractionController extends ChangeNotifier {
     dragPointerNormalized = (!width.isFinite || width <= 0)
         ? 0.5
         : (clampedPointerDx / width).clamp(0.0, 1.0);
-    final Offset pointerPosition = Offset(
+    final pointerPosition = Offset(
       globalPosition.dx + clampedPointerDx,
       globalPosition.dy + pointerOffsetY,
     );

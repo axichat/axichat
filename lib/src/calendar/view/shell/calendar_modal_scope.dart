@@ -40,7 +40,7 @@ class CalendarModalScope extends InheritedWidget {
 extension CalendarModalContext on BuildContext {
   BuildContext get calendarModalContext {
     final scope = CalendarModalScope.maybeOf(this);
-    final BuildContext? navigatorContext = scope?.navigatorContext;
+    final navigatorContext = scope?.navigatorContext;
     return navigatorContext ?? this;
   }
 

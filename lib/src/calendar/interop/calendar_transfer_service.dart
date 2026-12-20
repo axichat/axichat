@@ -74,15 +74,15 @@ class CalendarTransferService {
     CalendarCollection? sourceCollection,
     String? fileNamePrefix,
   }) async {
-    final Directory directory = await _tempDirectoryProvider();
-    final String prefix = fileNamePrefix ?? 'axichat_calendar';
-    final String timestamp = DateTime.now()
+    final directory = await _tempDirectoryProvider();
+    final prefix = fileNamePrefix ?? 'axichat_calendar';
+    final timestamp = DateTime.now()
         .toUtc()
         .toIso8601String()
         .replaceAll(':', '')
         .replaceAll('-', '');
-    final String path = p.join(directory.path, '$prefix-$timestamp.ics');
-    final String contents = _icsCodec.encode(
+    final path = p.join(directory.path, '$prefix-$timestamp.ics');
+    final contents = _icsCodec.encode(
       _modelFromTasks(tasks, sourceCollection: sourceCollection),
     );
     return _writeExport(path, contents);
@@ -121,7 +121,7 @@ class CalendarTransferService {
     required DayEvent event,
     String? fileNamePrefix,
   }) async {
-    final CalendarModel model = _modelFromDayEvents(<DayEvent>[event]);
+    final model = _modelFromDayEvents(<DayEvent>[event]);
     return exportIcs(
       model: model,
       fileNamePrefix: fileNamePrefix ?? _dayEventIcsExportPrefix,
@@ -133,8 +133,8 @@ class CalendarTransferService {
     List<CalendarTimeZoneDefinition> timeZones = const [],
     String? fileNamePrefix,
   }) {
-    final DateTime now = DateTime.now();
-    final Set<String> referencedTimeZones = <String>{
+    final now = DateTime.now();
+    final referencedTimeZones = <String>{
       ?overlay.rangeStart.tzid?.trim(),
       ?overlay.rangeEnd.tzid?.trim(),
       for (final interval in overlay.intervals) ...<String>{
@@ -142,10 +142,10 @@ class CalendarTransferService {
         ?interval.end.tzid?.trim(),
       },
     }..removeWhere((timeZone) => timeZone.isEmpty);
-    final List<CalendarTimeZoneDefinition> requiredTimeZones = timeZones
+    final requiredTimeZones = timeZones
         .where((definition) => referencedTimeZones.contains(definition.tzid))
         .toList(growable: false);
-    final CalendarModel model = CalendarModel(
+    final model = CalendarModel(
       availabilityOverlays: <String, CalendarAvailabilityOverlay>{
         'freebusy-${now.toUtc().microsecondsSinceEpoch}': overlay,
       },
@@ -170,15 +170,15 @@ class CalendarTransferService {
     required CalendarModel model,
     String? fileNamePrefix,
   }) async {
-    final Directory directory = await _tempDirectoryProvider();
-    final String prefix = fileNamePrefix ?? 'axichat_calendar';
-    final String timestamp = DateTime.now()
+    final directory = await _tempDirectoryProvider();
+    final prefix = fileNamePrefix ?? 'axichat_calendar';
+    final timestamp = DateTime.now()
         .toUtc()
         .toIso8601String()
         .replaceAll(':', '')
         .replaceAll('-', '');
-    final String path = p.join(directory.path, '$prefix-$timestamp.ics');
-    final String contents = _icsCodec.encode(model);
+    final path = p.join(directory.path, '$prefix-$timestamp.ics');
+    final contents = _icsCodec.encode(model);
     return _writeExport(path, contents);
   }
 
@@ -186,18 +186,16 @@ class CalendarTransferService {
     required CalendarModel model,
     String? fileNamePrefix,
   }) async {
-    final CalendarModel backupModel = model.copyWith(
-      checksum: model.calculateChecksum(),
-    );
-    final Directory directory = await _tempDirectoryProvider();
-    final String prefix = fileNamePrefix ?? 'axichat_calendar_full';
-    final String timestamp = DateTime.now()
+    final backupModel = model.copyWith(checksum: model.calculateChecksum());
+    final directory = await _tempDirectoryProvider();
+    final prefix = fileNamePrefix ?? 'axichat_calendar_full';
+    final timestamp = DateTime.now()
         .toUtc()
         .toIso8601String()
         .replaceAll(':', '')
         .replaceAll('-', '');
-    final String path = p.join(directory.path, '$prefix-$timestamp.json');
-    final String contents = jsonEncode(<String, Object>{
+    final path = p.join(directory.path, '$prefix-$timestamp.json');
+    final contents = jsonEncode(<String, Object>{
       'version': 2,
       'generatedAt': DateTime.now().toUtc().toIso8601String(),
       'checksum': backupModel.checksum,
@@ -226,17 +224,16 @@ class CalendarTransferService {
     CalendarCriticalPath? criticalPath,
     CalendarCollection? sourceCollection,
   }) {
-    final List<CalendarTask> exportedTasks = criticalPath == null
+    final exportedTasks = criticalPath == null
         ? tasks.toList(growable: false)
         : criticalPath.orderedAvailableTasks(tasks);
     if (criticalPath != null && exportedTasks.length < 2) {
       throw CalendarIcsExportFailure.criticalPathRequiresTwoTasks;
     }
-    final Map<String, CalendarTask> mapped =
-        Map<String, CalendarTask>.fromEntries(
-          exportedTasks.map((task) => MapEntry(task.id, task)),
-        );
-    final CalendarCriticalPath? exportedPath = criticalPath == null
+    final mapped = Map<String, CalendarTask>.fromEntries(
+      exportedTasks.map((task) => MapEntry(task.id, task)),
+    );
+    final exportedPath = criticalPath == null
         ? null
         : criticalPath.copyWith(
             taskIds: exportedTasks
@@ -247,8 +244,8 @@ class CalendarTransferService {
       exportedTasks,
       sourceCollection,
     );
-    final DateTime now = DateTime.now();
-    final CalendarModel model = CalendarModel(
+    final now = DateTime.now();
+    final model = CalendarModel(
       tasks: mapped,
       criticalPaths: exportedPath == null
           ? const <String, CalendarCriticalPath>{}
@@ -268,11 +265,11 @@ class CalendarTransferService {
   }
 
   CalendarModel _modelFromDayEvents(Iterable<DayEvent> events) {
-    final Map<String, DayEvent> mapped = Map<String, DayEvent>.fromEntries(
+    final mapped = Map<String, DayEvent>.fromEntries(
       events.map((event) => MapEntry(event.id, event)),
     );
-    final DateTime now = DateTime.now();
-    final CalendarModel model = CalendarModel(
+    final now = DateTime.now();
+    final model = CalendarModel(
       dayEvents: mapped,
       lastModified: now,
       checksum: '',
@@ -285,16 +282,16 @@ class CalendarTransferService {
     void Function(ExportStage)? onStage,
   }) async {
     onStage?.call(ExportStage.reading);
-    final String extension = p.extension(file.path).toLowerCase();
-    final int sizeBytes = await file.length();
+    final extension = p.extension(file.path).toLowerCase();
+    final sizeBytes = await file.length();
     if (sizeBytes > _calendarImportMaxBytes) {
       throw const FormatException(_calendarImportTooLargeError);
     }
-    final String data = await file.readAsString();
+    final data = await file.readAsString();
     onStage?.call(ExportStage.decoding);
 
     if (extension == '.ics') {
-      final CalendarModel model = _icsCodec.decode(
+      final model = _icsCodec.decode(
         data,
         validateInput: true,
         preserveImportedDates: true,
@@ -378,7 +375,7 @@ class CalendarTransferService {
       }
 
       if (decoded['tasks'] is List) {
-        final List<dynamic> tasks = decoded['tasks'] as List<dynamic>;
+        final tasks = decoded['tasks'] as List<dynamic>;
         return CalendarImportResult(
           tasks: tasks.whereType<Map<String, dynamic>>().map((value) {
             _validateItemJson(value);

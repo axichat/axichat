@@ -15,20 +15,20 @@ class DemoCalendar {
   DemoCalendar._();
 
   static CalendarModel franklin({required DateTime anchor}) {
-    final DateTime weekStart = _startOfWeek(anchor);
+    final weekStart = _startOfWeek(anchor);
 
-    final List<CalendarTask> tasks = <CalendarTask>[
+    final tasks = <CalendarTask>[
       ..._scheduledWeekTasks(weekStart),
       ..._unscheduledTasks(),
       ..._reminderTasks(weekStart),
     ];
 
-    CalendarModel model = CalendarModel.empty();
+    var model = CalendarModel.empty();
     for (final CalendarTask task in tasks) {
       model = model.addTask(task);
     }
 
-    final List<DayEvent> dayEvents = _dayEvents(weekStart);
+    final dayEvents = _dayEvents(weekStart);
     for (final DayEvent event in dayEvents) {
       model = model.addDayEvent(event);
     }
@@ -49,7 +49,7 @@ CalendarTask _scheduledTask({
   ReminderPreferences? reminders,
   List<TaskChecklistItem> checklist = const <TaskChecklistItem>[],
 }) {
-  final CalendarTask base = CalendarTask.create(
+  final base = CalendarTask.create(
     title: title,
     description: description,
     scheduledTime: scheduledTime,
@@ -95,8 +95,8 @@ CalendarTask _unscheduledTask({
 );
 
 DateTime _startOfWeek(DateTime date) {
-  final DateTime midnight = DateTime(date.year, date.month, date.day);
-  final int daysFromMonday = midnight.weekday - DateTime.monday;
+  final midnight = DateTime(date.year, date.month, date.day);
+  final daysFromMonday = midnight.weekday - DateTime.monday;
   return midnight.subtract(Duration(days: daysFromMonday));
 }
 
@@ -106,24 +106,24 @@ DateTime _atWeekdayTime(
   required int hour,
   required int minute,
 }) {
-  final DateTime day = weekStart.add(Duration(days: weekdayOffset));
+  final day = weekStart.add(Duration(days: weekdayOffset));
   return DateTime(day.year, day.month, day.day, hour, minute);
 }
 
 List<CalendarTask> _scheduledWeekTasks(DateTime weekStart) {
-  const String printingHouse = 'Market Street Studio Hub';
-  const String postOffice = 'Philadelphia Shipping Office';
-  const String workshop = 'Workshop';
-  const int tuesdayOffset = 1;
-  const int saturdayOffset = 5;
-  const int sundayOffset = 6;
+  const printingHouse = 'Market Street Studio Hub';
+  const postOffice = 'Philadelphia Shipping Office';
+  const workshop = 'Workshop';
+  const tuesdayOffset = 1;
+  const saturdayOffset = 5;
+  const sundayOffset = 6;
 
-  const ReminderPreferences startReminder = ReminderPreferences(
+  const startReminder = ReminderPreferences(
     enabled: true,
     startOffsets: <Duration>[_demoReminderLeadShort, _demoReminderLeadMedium],
   );
 
-  final List<CalendarTask> tasks = <CalendarTask>[];
+  final tasks = <CalendarTask>[];
 
   tasks
     ..add(
@@ -551,7 +551,7 @@ List<CalendarTask> _scheduledWeekTasks(DateTime weekStart) {
 }
 
 List<CalendarTask> _unscheduledTasks() {
-  const String printingHouse = 'Market Street Studio Hub';
+  const printingHouse = 'Market Street Studio Hub';
   return <CalendarTask>[
     _unscheduledTask(
       title: 'Order fresh templates (landing page)',
@@ -597,10 +597,10 @@ List<CalendarTask> _unscheduledTasks() {
 }
 
 List<CalendarTask> _reminderTasks(DateTime weekStart) {
-  const String postOffice = 'Philadelphia Shipping Office';
-  const String printingHouse = 'Market Street Studio Hub';
+  const postOffice = 'Philadelphia Shipping Office';
+  const printingHouse = 'Market Street Studio Hub';
 
-  const ReminderPreferences deadlineReminder = ReminderPreferences(
+  const deadlineReminder = ReminderPreferences(
     enabled: true,
     deadlineOffsets: <Duration>[
       _demoReminderLeadMedium,
@@ -668,9 +668,7 @@ List<DayEvent> _dayEvents(DateTime weekStart) {
 }
 
 CalendarModel _attachCriticalPaths(CalendarModel model) {
-  final List<CalendarTask> candidates = model.tasks.values.toList(
-    growable: false,
-  );
+  final candidates = model.tasks.values.toList(growable: false);
 
   CalendarTask? findByTitle(String title) {
     for (final CalendarTask task in candidates) {
@@ -681,15 +679,11 @@ CalendarModel _attachCriticalPaths(CalendarModel model) {
     return null;
   }
 
-  final CalendarTask? correspondence = findByTitle('Morning inbox & followups');
-  final CalendarTask? proofs = findByTitle(
-    'Publishing block: newsletter edits & revisions',
-  );
-  final CalendarTask? dispatches = findByTitle(
-    'Weekly shipment dispatch (pack & log)',
-  );
+  final correspondence = findByTitle('Morning inbox & followups');
+  final proofs = findByTitle('Publishing block: newsletter edits & revisions');
+  final dispatches = findByTitle('Weekly shipment dispatch (pack & log)');
 
-  final List<String> pathTaskIds = <String>[
+  final pathTaskIds = <String>[
     if (correspondence != null) correspondence.id,
     if (proofs != null) proofs.id,
     if (dispatches != null) dispatches.id,
@@ -699,10 +693,8 @@ CalendarModel _attachCriticalPaths(CalendarModel model) {
     return model;
   }
 
-  final CalendarCriticalPath path = CalendarCriticalPath.create(
-    name: 'Publishing & Shipping',
-  );
-  CalendarModel updated = model.addCriticalPath(path);
+  final path = CalendarCriticalPath.create(name: 'Publishing & Shipping');
+  var updated = model.addCriticalPath(path);
   for (final String taskId in pathTaskIds) {
     updated = updated.addTaskToCriticalPath(pathId: path.id, taskId: taskId);
   }

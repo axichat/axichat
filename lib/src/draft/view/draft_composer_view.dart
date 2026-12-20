@@ -45,7 +45,6 @@ class DraftComposerView extends StatelessWidget {
     required this.availableChats,
     required this.rosterItems,
     required this.databaseSuggestionAddresses,
-    this.selfJid,
     required this.selfIdentity,
     required this.latestStatuses,
     required this.collapsedRecipientsByDefault,
@@ -53,24 +52,13 @@ class DraftComposerView extends StatelessWidget {
     required this.suggestionDomains,
     required this.recipientAddError,
     required this.onRecipientAdded,
-    this.deliveryModes = const {},
-    this.deliveryMode,
-    this.onDeliveryModeChanged,
-    this.onRecipientMoved,
     required this.onRecipientRemoved,
-    this.recipientInputController,
-    this.recipientInputFocusNode,
-    this.xmppRecipientInputController,
-    this.xmppRecipientInputFocusNode,
     required this.subjectController,
     required this.subjectFocusNode,
     required this.bodyController,
     required this.bodyFocusNode,
-    this.bodyUndoController,
     required this.onSubjectSubmitted,
-    this.forwardedPreview,
     required this.loadingAttachments,
-    this.loadingAttachmentCount = 0,
     required this.attachments,
     required this.addingAttachment,
     required this.onAddAttachment,
@@ -85,17 +73,29 @@ class DraftComposerView extends StatelessWidget {
     required this.sendBlockerMessage,
     required this.sendErrorMessage,
     required this.showAutosaveHint,
+    required this.canDiscard,
+    required this.canSave,
+    required this.onDiscardPressed,
+    required this.onSavePressed,
+    this.selfJid,
+    this.deliveryModes = const {},
+    this.deliveryMode,
+    this.onDeliveryModeChanged,
+    this.onRecipientMoved,
+    this.recipientInputController,
+    this.recipientInputFocusNode,
+    this.xmppRecipientInputController,
+    this.xmppRecipientInputFocusNode,
+    this.bodyUndoController,
+    this.forwardedPreview,
+    this.loadingAttachmentCount = 0,
     this.autosaveEnabled = false,
     this.autosaveSaving = false,
     this.autosaveError,
     this.autosaveUpdating = false,
     this.onAutosaveChanged,
-    required this.canDiscard,
-    required this.canSave,
     this.saving = false,
     this.canDuplicate = false,
-    required this.onDiscardPressed,
-    required this.onSavePressed,
     this.onDuplicatePressed,
     this.tapRegionGroup,
     this.banner,
@@ -207,8 +207,8 @@ class DraftComposerView extends StatelessWidget {
       onPressed: sending ? null : onSendPressed,
     );
     final prefix = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         FormField<void>(
           validator: (_) => recipients.includedRecipients.isNotEmpty
@@ -216,7 +216,7 @@ class DraftComposerView extends StatelessWidget {
               : l10n.draftNoRecipients,
           builder: (field) {
             return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               children: [
                 RecipientChipsBar(
                   presentation: RecipientChipsBarPresentation.form,
@@ -262,7 +262,7 @@ class DraftComposerView extends StatelessWidget {
                 ),
                 if (showValidationMessages && field.hasError)
                   Padding(
-                    padding: EdgeInsets.only(top: spacing.s),
+                    padding: .only(top: spacing.s),
                     child: Text(
                       field.errorText ?? '',
                       style: textTheme.small.copyWith(
@@ -279,10 +279,9 @@ class DraftComposerView extends StatelessWidget {
         Padding(
           padding: horizontalPadding,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
                     child: ConstrainedBox(
@@ -293,18 +292,16 @@ class DraftComposerView extends StatelessWidget {
                         label: l10n.draftSubjectSemantics,
                         textField: true,
                         child: LayoutBuilder(
-                          builder: (context, constraints) => AxiInput(
+                          builder: (_, constraints) => AxiInput(
                             controller: subjectController,
                             focusNode: subjectFocusNode,
                             style: textTheme.fieldInput,
-                            crossAxisAlignment: CrossAxisAlignment.center,
+                            crossAxisAlignment: .center,
                             readOnly: !enabled,
                             retainInputConnectionOnReadOnly: true,
                             maxLines: 1,
-                            padding: EdgeInsets.symmetric(
-                              horizontal: fieldPadding.left,
-                            ),
-                            textInputAction: TextInputAction.next,
+                            padding: .symmetric(horizontal: fieldPadding.left),
+                            textInputAction: .next,
                             onSubmitted: enabled
                                 ? (_) => onSubjectSubmitted()
                                 : null,
@@ -331,7 +328,7 @@ class DraftComposerView extends StatelessWidget {
               ),
               if (showSendBlockerMessage && sendBlockerMessage != null)
                 Padding(
-                  padding: EdgeInsets.only(top: spacing.s),
+                  padding: .only(top: spacing.s),
                   child: Text(
                     sendBlockerMessage!,
                     style: textTheme.small.copyWith(color: colors.destructive),
@@ -339,7 +336,7 @@ class DraftComposerView extends StatelessWidget {
                 ),
               if (sendErrorMessage case final String message)
                 Padding(
-                  padding: EdgeInsets.only(top: spacing.s),
+                  padding: .only(top: spacing.s),
                   child: Text(
                     message,
                     style: textTheme.small.copyWith(color: colors.destructive),
@@ -374,7 +371,7 @@ class DraftComposerView extends StatelessWidget {
         label: l10n.draftMessageSemantics,
         textField: true,
         child: LayoutBuilder(
-          builder: (context, bounds) => AxiTextFormField(
+          builder: (_, bounds) => AxiTextFormField(
             variant: AxiInputVariant.ghost,
             constraints: panel
                 ? BoxConstraints.tightFor(
@@ -393,7 +390,7 @@ class DraftComposerView extends StatelessWidget {
             scrollPhysics: presentation.fillsViewport
                 ? const NeverScrollableScrollPhysics()
                 : null,
-            textInputAction: TextInputAction.newline,
+            textInputAction: .newline,
             placeholder: Text(l10n.draftMessageHint),
             groupId: tapRegionGroup,
           ),
@@ -414,8 +411,8 @@ class DraftComposerView extends StatelessWidget {
       null => const SizedBox.shrink(),
     };
     final forwarded = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         if (forwardedPreview case final Widget preview) ...[
           SizedBox(height: sectionSpacing),
@@ -424,8 +421,8 @@ class DraftComposerView extends StatelessWidget {
       ],
     );
     final suffix = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         SizedBox(height: sectionSpacing),
         ShadSeparator.horizontal(
@@ -437,7 +434,7 @@ class DraftComposerView extends StatelessWidget {
         Padding(
           padding: horizontalPadding,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               AxiSeparatedActions(
                 leading: [
@@ -491,7 +488,7 @@ class DraftComposerView extends StatelessWidget {
               if (onAutosaveChanged != null &&
                   presentation != DraftComposerPresentation.standalone)
                 Padding(
-                  padding: EdgeInsets.only(top: spacing.xs),
+                  padding: .only(top: spacing.xs),
                   child: DraftSaveErrorStatus(message: autosaveError),
                 ),
               SizedBox(height: spacing.s),
@@ -501,8 +498,8 @@ class DraftComposerView extends StatelessWidget {
       ],
     );
     final Widget editor = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [prefix, body, bodyTools, forwarded],
     );
     final Widget composer;
@@ -551,8 +548,8 @@ class DraftComposerView extends StatelessWidget {
       );
     } else {
       composer = Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         children: [editor, suffix],
       );
     }
@@ -660,7 +657,7 @@ class _DraftOperationViewport extends StatelessWidget {
     }
     return ValueListenableBuilder<bool>(
       valueListenable: surfaces.canPopNotifier,
-      builder: (context, unobstructed, _) => Align(
+      builder: (_, unobstructed, _) => Align(
         alignment: Alignment.bottomLeft,
         child: MessageOperationOverlayAnchor.page(
           child: unobstructed
@@ -690,7 +687,7 @@ class _DraftBodyUndoButtons extends StatelessWidget {
     return ValueListenableBuilder<UndoHistoryValue>(
       valueListenable: controller,
       builder: (context, value, _) => Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           AxiIconButton.raw(
             variant: variant,
@@ -746,8 +743,7 @@ class _DraftTaskDropRegionState extends State<_DraftTaskDropRegion> {
   RenderBox? get _box => context.findRenderObject() as RenderBox?;
 
   void _setComposeTaskDragHover(bool isHovering) {
-    final CalendarTaskOffGridDragController? offGridDragController =
-        _offGridDragController;
+    final offGridDragController = _offGridDragController;
     if (offGridDragController == null) {
       return;
     }
@@ -763,14 +759,14 @@ class _DraftTaskDropRegionState extends State<_DraftTaskDropRegion> {
       _handleLeave(details.data);
       return;
     }
-    final CalendarTaskOffGridDragController offGridDragController = context
+    final offGridDragController = context
         .read<CalendarTaskOffGridDragController>();
     if (_offGridDragController != offGridDragController) {
       _setComposeTaskDragHover(false);
       _offGridDragController = offGridDragController;
     }
-    final RenderBox? box = _box;
-    final Offset local = box != null
+    final box = _box;
+    final local = box != null
         ? box.globalToLocal(details.offset)
         : details.offset;
     _setComposeTaskDragHover(true);
@@ -813,7 +809,6 @@ class _DraftTaskDropRegionState extends State<_DraftTaskDropRegion> {
         : baseAnimationDuration;
     final active = AxiRouteVisibility.isInteractiveOf(context);
     return DragTarget<CalendarDragPayload>(
-      hitTestBehavior: HitTestBehavior.translucent,
       onWillAcceptWithDetails: (details) {
         if (!active || widget.onTaskDropped == null) {
           return false;
@@ -826,14 +821,14 @@ class _DraftTaskDropRegionState extends State<_DraftTaskDropRegion> {
           ? _handleDrop
           : (details) => _handleLeave(details.data),
       onLeave: _handleLeave,
-      builder: (context, candidates, _) {
+      builder: (_, candidates, _) {
         final hovering =
             widget.onTaskDropped != null &&
             (candidates.isNotEmpty || _hoverPayload != null);
         final payload = widget.onTaskDropped == null ? null : _hoverPayload;
-        final Offset? anchor = _localPosition;
-        final RenderBox? box = _box;
-        final Size? regionSize = box?.size;
+        final anchor = _localPosition;
+        final box = _box;
+        final regionSize = box?.size;
         final Widget highlight = AnimatedContainer(
           duration: animationDuration,
           curve: Curves.easeOutCubic,
@@ -884,14 +879,14 @@ class _TaskDragGhostOverlay extends StatelessWidget {
   Size _ghostSize(BuildContext context) {
     final sizing = context.sizing;
     final spacing = context.spacing;
-    final double defaultGhostWidth = sizing.menuMaxWidth;
-    final double defaultGhostHeight = sizing.listButtonHeight + spacing.s;
-    final double minGhostWidth = sizing.menuMaxWidth - spacing.l;
-    final double maxGhostWidth = sizing.dialogMaxWidth;
-    final double minGhostHeight = sizing.listButtonHeight + spacing.xs;
-    final double maxGhostHeight = sizing.listButtonHeight * 4;
-    final double width = payload.sourceBounds?.width ?? defaultGhostWidth;
-    final double height = payload.sourceBounds?.height ?? defaultGhostHeight;
+    final defaultGhostWidth = sizing.menuMaxWidth;
+    final defaultGhostHeight = sizing.listButtonHeight + spacing.s;
+    final minGhostWidth = sizing.menuMaxWidth - spacing.l;
+    final maxGhostWidth = sizing.dialogMaxWidth;
+    final minGhostHeight = sizing.listButtonHeight + spacing.xs;
+    final maxGhostHeight = sizing.listButtonHeight * 4;
+    final width = payload.sourceBounds?.width ?? defaultGhostWidth;
+    final height = payload.sourceBounds?.height ?? defaultGhostHeight;
     return Size(
       width.clamp(minGhostWidth, maxGhostWidth),
       height.clamp(minGhostHeight, maxGhostHeight),
@@ -899,24 +894,21 @@ class _TaskDragGhostOverlay extends StatelessWidget {
   }
 
   Offset _ghostOffset(BuildContext context, Size ghostSize) {
-    const double pointerClampPadding = 0.125;
-    const double centerFraction = 0.5;
-    final double pointerFraction =
-        (payload.pointerNormalizedX ?? centerFraction)
-            .clamp(0.0, 1.0)
-            .toDouble();
-    final double pointerOffsetY =
-        (payload.pointerOffsetY ?? (ghostSize.height / 2))
-            .clamp(0.0, ghostSize.height)
-            .toDouble();
-    double left = anchor.dx - (ghostSize.width * pointerFraction);
-    double top = anchor.dy - pointerOffsetY;
-    final double minLeft = -ghostSize.width * pointerClampPadding;
-    final double maxLeft =
+    const pointerClampPadding = 0.125;
+    const centerFraction = 0.5;
+    final pointerFraction = (payload.pointerNormalizedX ?? centerFraction)
+        .clamp(0.0, 1.0)
+        .toDouble();
+    final pointerOffsetY = (payload.pointerOffsetY ?? (ghostSize.height / 2))
+        .clamp(0.0, ghostSize.height)
+        .toDouble();
+    var left = anchor.dx - (ghostSize.width * pointerFraction);
+    var top = anchor.dy - pointerOffsetY;
+    final minLeft = -ghostSize.width * pointerClampPadding;
+    final maxLeft =
         regionSize.width - (ghostSize.width * (1 - pointerClampPadding));
-    final double minTop = -ghostSize.height * pointerClampPadding;
-    final double maxTop =
-        regionSize.height - (ghostSize.height * pointerClampPadding);
+    final minTop = -ghostSize.height * pointerClampPadding;
+    final maxTop = regionSize.height - (ghostSize.height * pointerClampPadding);
     left = left.clamp(minLeft, maxLeft);
     top = top.clamp(minTop, maxTop);
     return Offset(left, top);
@@ -924,8 +916,8 @@ class _TaskDragGhostOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Size ghostSize = _ghostSize(context);
-    final Offset offset = _ghostOffset(context, ghostSize);
+    final ghostSize = _ghostSize(context);
+    final offset = _ghostOffset(context, ghostSize);
     return Positioned(
       left: offset.dx,
       top: offset.dy,
@@ -943,11 +935,9 @@ class _DraftTaskDragGhost extends StatelessWidget {
   final Size size;
 
   String _timingLabel(BuildContext context) {
-    final CalendarTask task = payload.snapshot.inDisplayTimeZone(
-      context.displayTimeZone,
-    );
-    final DateTime? start = task.scheduledTime;
-    final DateTime? deadline = task.deadline;
+    final task = payload.snapshot.inDisplayTimeZone(context.displayTimeZone);
+    final start = task.scheduledTime;
+    final deadline = task.deadline;
     if (start != null) {
       return TimeFormatter.formatFriendlyDateTime(context.l10n, start);
     }
@@ -961,15 +951,15 @@ class _DraftTaskDragGhost extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final CalendarTask task = payload.snapshot;
+    final task = payload.snapshot;
     final colors = context.colorScheme;
     final textTheme = context.textTheme;
     final spacing = context.spacing;
     final l10n = context.l10n;
-    final String title = task.title.trim().isEmpty
+    final title = task.title.trim().isEmpty
         ? l10n.draftTaskUntitled
         : task.title.trim();
-    final String? description = task.description?.trim().isNotEmpty == true
+    final description = task.description?.trim().isNotEmpty == true
         ? task.description!.trim()
         : null;
     final borderRadius = context.radius;
@@ -983,7 +973,7 @@ class _DraftTaskDragGhost extends StatelessWidget {
       child: Container(
         width: size.width,
         constraints: BoxConstraints(minHeight: size.height),
-        padding: EdgeInsets.all(spacing.m),
+        padding: .all(spacing.m),
         decoration: BoxDecoration(
           color: colors.card,
           borderRadius: borderRadius,
@@ -1000,8 +990,8 @@ class _DraftTaskDragGhost extends StatelessWidget {
           ],
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: .start,
+          mainAxisSize: .min,
           children: [
             Text(
               title,
@@ -1011,7 +1001,7 @@ class _DraftTaskDragGhost extends StatelessWidget {
             ),
             SizedBox(height: spacing.s),
             Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               children: [
                 Icon(
                   LucideIcons.calendarClock,
@@ -1051,8 +1041,8 @@ class _DraftSendButton extends StatelessWidget {
   const _DraftSendButton({
     required this.readyToSend,
     required this.sending,
-    this.disabledReason,
     required this.onPressed,
+    this.disabledReason,
   });
 
   final bool readyToSend;
@@ -1169,7 +1159,7 @@ class _DraftAttachmentsSection extends StatelessWidget {
     }
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Row(
           children: [

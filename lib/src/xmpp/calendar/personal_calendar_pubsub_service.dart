@@ -232,8 +232,7 @@ mixin PersonalCalendarPubSubService
     required PersonalCalendarSnapshotStatusHandler?
     onSnapshotPublishStatusChanged,
   }) {
-    final CalendarSnapshotSyncOrigin? queuedOrigin =
-        _personalCalendarSnapshotRequest?.origin;
+    final queuedOrigin = _personalCalendarSnapshotRequest?.origin;
     _personalCalendarSnapshotRequest = _PersonalCalendarSnapshotSyncRequest(
       readModel: readModel,
       applyModel: applyModel,

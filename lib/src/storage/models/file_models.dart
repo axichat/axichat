@@ -700,10 +700,10 @@ class DraftRecipientListConverter
 
   @override
   List<DraftRecipientData> fromSql(String fromDb) {
-    final List<Map<String, dynamic>> decoded = _listConverter.fromSql(fromDb);
+    final decoded = _listConverter.fromSql(fromDb);
     final recipients = <DraftRecipientData>[];
     for (final entry in decoded) {
-      final DraftRecipientData? recipient = DraftRecipientData.fromJson(entry);
+      final recipient = DraftRecipientData.fromJson(entry);
       if (recipient == null) {
         throw const FormatException('Invalid stored draft recipient.');
       }
@@ -714,7 +714,7 @@ class DraftRecipientListConverter
 
   @override
   String toSql(List<DraftRecipientData> value) {
-    final List<Map<String, dynamic>> encoded = value
+    final encoded = value
         .map((recipient) => recipient.toJson())
         .toList(growable: false);
     return _listConverter.toSql(encoded);
@@ -1726,7 +1726,7 @@ class DraftForwardedBlockListConverter
 
   @override
   List<DraftForwardedBlock> fromSql(String fromDb) {
-    final List<Map<String, dynamic>> decoded = _listConverter.fromSql(fromDb);
+    final decoded = _listConverter.fromSql(fromDb);
     final blocks = <DraftForwardedBlock>[];
     for (final entry in decoded) {
       final block = DraftForwardedBlock.fromJson(entry);
@@ -1748,10 +1748,10 @@ class DraftForwardedBlockListConverter
 
 final class DraftDocument {
   const DraftDocument({
-    List<String> jids = const <String>[],
     required this.recipients,
     required this.attachmentMetadataIds,
     required this.forwardedBlocks,
+    List<String> jids = const <String>[],
     this.body,
     this.subject,
     this.quotingStanzaId,

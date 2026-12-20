@@ -31,7 +31,7 @@ class InBoundsFadeScaleChild extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Widget resolvedChild = child ?? const SizedBox.shrink();
+    final resolvedChild = child ?? const SizedBox.shrink();
     return InBoundsFadeScale(duration: duration, child: resolvedChild);
   }
 }

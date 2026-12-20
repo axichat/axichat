@@ -6,21 +6,20 @@ import 'package:axichat/src/storage/models/file_models.dart';
 
 extension CalendarSnapshotMetadata on FileMetadataData {
   bool get isCalendarSnapshot {
-    final String? normalizedMimeType = mimeType?.trim().toLowerCase();
+    final normalizedMimeType = mimeType?.trim().toLowerCase();
     if (normalizedMimeType == CalendarSnapshotCodec.mimeType) {
       return true;
     }
-    final String snapshotExtension = CalendarSnapshotCodec.fileExtension
-        .toLowerCase();
+    final snapshotExtension = CalendarSnapshotCodec.fileExtension.toLowerCase();
     if (_matchesSnapshotExtension(filename, snapshotExtension)) {
       return true;
     }
-    final List<String>? sources = sourceUrls;
+    final sources = sourceUrls;
     if (sources == null || sources.isEmpty) {
       return false;
     }
     for (final String source in sources) {
-      final String sourcePath = _snapshotSourcePath(source);
+      final sourcePath = _snapshotSourcePath(source);
       if (_matchesSnapshotExtension(sourcePath, snapshotExtension)) {
         return true;
       }
@@ -30,7 +29,7 @@ extension CalendarSnapshotMetadata on FileMetadataData {
 }
 
 bool _matchesSnapshotExtension(String value, String snapshotExtension) {
-  final String trimmed = value.trim();
+  final trimmed = value.trim();
   if (trimmed.isEmpty) {
     return false;
   }
@@ -38,10 +37,10 @@ bool _matchesSnapshotExtension(String value, String snapshotExtension) {
 }
 
 String _snapshotSourcePath(String source) {
-  final String trimmed = source.trim();
+  final trimmed = source.trim();
   if (trimmed.isEmpty) {
     return trimmed;
   }
-  final Uri? uri = Uri.tryParse(trimmed);
+  final uri = Uri.tryParse(trimmed);
   return (uri?.path ?? trimmed);
 }

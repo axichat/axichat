@@ -37,7 +37,7 @@ class ChatCalendarStorage {
   final String _storagePrefix;
 
   CalendarModel readModel(String chatId) {
-    final CalendarState? state = readState(chatId);
+    final state = readState(chatId);
     return state?.model ?? CalendarModel.empty();
   }
 
@@ -50,8 +50,8 @@ class ChatCalendarStorage {
   }
 
   Future<void> writeModel(String chatId, CalendarModel model) async {
-    final CalendarState base = readState(chatId) ?? CalendarState.initial();
-    final CalendarState updated = base.copyWith(model: model);
+    final base = readState(chatId) ?? CalendarState.initial();
+    final updated = base.copyWith(model: model);
     await writeState(chatId, updated);
   }
 

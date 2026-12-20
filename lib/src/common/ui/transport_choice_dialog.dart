@@ -334,7 +334,7 @@ Future<Contact?> selectConversationRecipient(
         (transport.isXmpp && !endpoint.xmppEnabled)) {
       throw XmppMessageException();
     }
-    String? account = accountAddress;
+    var account = accountAddress;
     if (account == null) {
       final chat = candidate.chat;
       if (chat != null && !chooseAccount) {
@@ -546,8 +546,8 @@ Future<MessageTransport?> showTransportChoiceDialog(
           if (context.isMobilePlatform) cancel,
         ],
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: .min,
+          crossAxisAlignment: .start,
           children: [
             Text(
               message ?? l10n.chatTransportChoiceMessage(address),
@@ -631,11 +631,11 @@ Future<({String account, EmailSendConfirmationDecision? emailConfirmation})?>
 _showConversationAccountDialog(
   BuildContext context, {
   required List<ConversationAccountChoice> accounts,
+  required bool confirmSend,
+  required bool preselectSingleAvailableAccount,
   String? selectedAccount,
   MessageTransport? transport,
   String? title,
-  required bool confirmSend,
-  required bool preselectSingleAvailableAccount,
   ({List<String> recipients, String body, List<String> attachmentNames})?
   review,
 }) {
@@ -648,7 +648,7 @@ _showConversationAccountDialog(
       emailConfirmation: null,
     ));
   }
-  String? selected = available
+  var selected = available
       .where(
         (account) =>
             sameNormalizedAddressValue(account.address, selectedAccount),
@@ -668,8 +668,8 @@ _showConversationAccountDialog(
       builder: (context, setSelection) {
         final l10n = context.l10n;
         final options = Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
           children: [
             for (final account in accounts)
               _ConversationAccountDialogOption(
@@ -705,7 +705,7 @@ _showConversationAccountDialog(
                 ? context.sizing.dialogMaxWidth
                 : context.sizing.accountMenuMaxWidth,
           ),
-          insetPadding: EdgeInsets.symmetric(
+          insetPadding: .symmetric(
             horizontal: context.spacing.m,
             vertical: context.spacing.l,
           ),
@@ -744,8 +744,8 @@ _showConversationAccountDialog(
           ],
           child: showReview
               ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .stretch,
                   spacing: context.spacing.s,
                   children: [
                     Text(
@@ -766,7 +766,7 @@ _showConversationAccountDialog(
                     ? const SizedBox.shrink()
                     : AxiErrorText(l10n.conversationAccountUnavailable))
               : Padding(
-                  padding: EdgeInsets.symmetric(
+                  padding: .symmetric(
                     horizontal: context.spacing.xs,
                     vertical: context.spacing.s,
                   ),
@@ -878,7 +878,7 @@ class _ConversationAccountDialogOptionState
       null => null,
     };
     return AxiListButton(
-      padding: EdgeInsets.all(context.spacing.s),
+      padding: .all(context.spacing.s),
       textStyle: context.textTheme.menuLabel,
       onPressed: enabled
           ? group == null
@@ -895,8 +895,8 @@ class _ConversationAccountDialogOptionState
       leading: ConversationAccountChoiceAvatar(account: account),
       trailing: indicator,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: .start,
+        mainAxisSize: .min,
         spacing: context.spacing.xxs,
         children: [
           ConversationAccountChoiceAddress(account: account),

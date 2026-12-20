@@ -254,7 +254,7 @@ ChatType _chatTypeFromString(String? value) {
 }
 
 Map<String, dynamic> _normalizeJsonMap(Map raw) {
-  final Map<String, dynamic> normalized = <String, dynamic>{};
+  final normalized = <String, dynamic>{};
   for (final entry in raw.entries) {
     final Object? key = entry.key;
     if (key == null) {

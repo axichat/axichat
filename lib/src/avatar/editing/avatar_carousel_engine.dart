@@ -192,7 +192,7 @@ class AvatarCarouselEngine {
       final useAbstractOnly =
           (warmupActive || (preferAbstract && !nonAbstractReady)) &&
           _abstractTemplates.isNotEmpty;
-      AvatarTemplate? template = useAbstractOnly
+      var template = useAbstractOnly
           ? _pickFromPool(_abstractTemplates, bag: _abstractBag)
           : null;
       template ??= pickTemplate(preferAbstract: false);

@@ -23,7 +23,7 @@ extension _MeetingSchedulingSend on MeetingSchedulingService {
   }) async {
     _validateSchedulingPayload(ics);
     _validateSchedulingSubject(subject);
-    final String temporaryDirectoryId = const Uuid().v4();
+    final temporaryDirectoryId = const Uuid().v4();
     visibleRecipients = List.unmodifiable(visibleRecipients);
     var recipients = visibleRecipients;
     Directory? directory;
@@ -37,23 +37,22 @@ extension _MeetingSchedulingSend on MeetingSchedulingService {
       file = File(p.join(directory.path, method.meetingAttachmentName));
       await directory.create(recursive: true);
       await file.writeAsString(ics, flush: true);
-      final FanOutSendReport report = await _emailService
-          .sendCalendarSchedulingMessage(
-            accountAddress: _requiredLocalAddress(meetingKey.deltaAccountId),
-            targets: recipients,
-            attachment: Attachment(
-              path: file.path,
-              fileName: p.basename(file.path),
-              sizeBytes: await file.length(),
-              mimeType: 'text/calendar',
-            ),
-            method: method,
-            subject: subject,
-            body: body,
-            htmlBody: htmlBody,
-            quotedStanzaId: quotedStanzaId,
-            quotedDeltaMsgId: quotedDeltaMsgId,
-          );
+      final report = await _emailService.sendCalendarSchedulingMessage(
+        accountAddress: _requiredLocalAddress(meetingKey.deltaAccountId),
+        targets: recipients,
+        attachment: Attachment(
+          path: file.path,
+          fileName: p.basename(file.path),
+          sizeBytes: await file.length(),
+          mimeType: 'text/calendar',
+        ),
+        method: method,
+        subject: subject,
+        body: body,
+        htmlBody: htmlBody,
+        quotedStanzaId: quotedStanzaId,
+        quotedDeltaMsgId: quotedDeltaMsgId,
+      );
       return (
         localPersistenceFailed: report.hasLocalPersistenceFailures,
         outcomes: Map<ComposerRecipientKey, SendRecipientOutcome>.unmodifiable({

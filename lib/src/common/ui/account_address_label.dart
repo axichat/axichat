@@ -44,8 +44,8 @@ class AccountTileHeading extends StatelessWidget {
     );
     if (EnvScope.maybeOf(context)?.isDesktopPlatform == true) {
       return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: .min,
+        crossAxisAlignment: .start,
         children: [title, label],
       );
     }
@@ -144,8 +144,8 @@ class ConversationAccountChoiceDetails extends StatelessWidget {
         ? transportLabel
         : null;
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
       spacing: context.spacing.xxs,
       children: [
         if (detail != null) Text(detail, style: context.textTheme.metadata),
@@ -238,7 +238,7 @@ class _ConversationAccountButtonState extends State<ConversationAccountButton>
     final locate = context.read;
     return AxiPopover(
       controller: _controller,
-      padding: EdgeInsets.zero,
+      padding: .zero,
       decoration: const ShadDecoration(),
       shadows: const [],
       preserveTextInputFocus: true,
@@ -326,7 +326,7 @@ class _ConversationAccountButtonState extends State<ConversationAccountButton>
       ),
       child: AxiButton.ghost(
         size: AxiButtonSize.toolbar,
-        padding: EdgeInsets.symmetric(
+        padding: .symmetric(
           horizontal: context.spacing.s,
           vertical: context.spacing.xs,
         ),

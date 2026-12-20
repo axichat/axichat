@@ -92,7 +92,7 @@ class _ComposeDraftContentState extends State<ComposeDraftContent> {
   Widget build(BuildContext context) {
     final profileState = context.watch<ProfileCubit>().state;
     final profileJid = profileState.jid.trim();
-    final String? myJid = profileJid.isEmpty ? null : profileJid;
+    final myJid = profileJid.isEmpty ? null : profileJid;
     final suggestionAddresses = <String>{if (myJid?.isNotEmpty == true) myJid!};
     final suggestionDomains = <String>{
       EndpointConfig.defaultDomain,

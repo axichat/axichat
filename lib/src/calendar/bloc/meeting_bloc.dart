@@ -183,10 +183,10 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
 
     for (final meeting in meetingPage) {
       if (meeting.lifecycle == MeetingLifecycle.invalid) continue;
-      final DateTime? boundary = meeting.historyBoundaryIn(_displayTimeZone);
-      final bool hasEnded = boundary != null && !boundary.isAfter(now);
+      final boundary = meeting.historyBoundaryIn(_displayTimeZone);
+      final hasEnded = boundary != null && !boundary.isAfter(now);
       if (hasEnded) endedMeetingKeys.add(meeting.key.value);
-      final bool isHistory =
+      final isHistory =
           hasEnded ||
           meeting.lifecycle == MeetingLifecycle.cancelled ||
           meeting.lifecycle == MeetingLifecycle.declined;
@@ -200,7 +200,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
       } else {
         upcoming.add(meeting);
       }
-      final MeetingOccurrence? occurrence = isHistory
+      final occurrence = isHistory
           ? null
           : meeting.nextOccurrenceAtOrAfter(
               meeting.isAllDay ? _displayTimeZone.display(now) : now,
@@ -227,7 +227,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
         }
         considerBoundary(end);
       }
-      final DateTime? occurrenceBoundary = occurrence == null
+      final occurrenceBoundary = occurrence == null
           ? null
           : occurrence.isAllDay
           ? _displayTimeZone.dayStart(occurrence.end, daysLater: 1)
@@ -351,12 +351,12 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
         return;
       }
     }
-    final int? deltaAccountId = _deltaAccountIdForSend(event);
+    final deltaAccountId = _deltaAccountIdForSend(event);
     if (deltaAccountId != null && !state.canSendFromAccount(deltaAccountId)) {
       _emitFailure(emit, event, MeetingFailure.sendFailed, recipientOutcomes);
       return;
     }
-    final ReminderPreferences? initialReminders = switch (event) {
+    final initialReminders = switch (event) {
       MeetingInvitationSendRequested(:final draft, :final existingMeetingKey)
           when existingMeetingKey == null ||
               state.meetingForKey(existingMeetingKey) == null =>
@@ -417,7 +417,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     if (event case MeetingInvitationSendRequested(:final draft)) {
       return draft.deltaAccountId;
     }
-    final String? meetingKey = event.targetMeetingKey;
+    final meetingKey = event.targetMeetingKey;
     if (meetingKey == null) {
       return null;
     }
@@ -490,7 +490,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
   }
 
   MeetingDetails _meetingForSend(String meetingKey) {
-    final MeetingDetails? meeting = state.meetingForKey(meetingKey);
+    final meeting = state.meetingForKey(meetingKey);
     if (meeting == null) {
       throw const MeetingSchedulingNotFoundException();
     }
@@ -510,7 +510,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     required Map<ComposerRecipientKey, SendRecipientOutcome>
     retainedRecipientOutcomes,
   }) {
-    final ComposerSendProgress sendProgress = ComposerSendProgress(
+    final sendProgress = ComposerSendProgress(
       event.selectedRecipients.map((recipient) => recipient.recipientKey),
     );
     sendProgress
@@ -519,12 +519,11 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
         event.selectedRecipients.map((recipient) => recipient.recipientKey),
         SendRecipientOutcome.failed,
       );
-    final Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes =
-        <ComposerRecipientKey, SendRecipientOutcome>{
-          ...retainedRecipientOutcomes,
-          ...sendProgress.outcomes,
-        };
-    final bool hasFailures = !sendProgress.allCompleted;
+    final recipientOutcomes = <ComposerRecipientKey, SendRecipientOutcome>{
+      ...retainedRecipientOutcomes,
+      ...sendProgress.outcomes,
+    };
+    final hasFailures = !sendProgress.allCompleted;
     if (initialReminders != null &&
         (state.meetingForKey(result.meetingKey) != null ||
             sendProgress.outcomes.values.any(
@@ -539,7 +538,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
         ),
       );
     }
-    final MeetingActionState action = MeetingActionState(
+    final action = MeetingActionState(
       kind: event.actionKind,
       status: hasFailures
           ? MeetingActionStatus.failure
@@ -569,7 +568,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
       _ => throw ArgumentError('Only organizer edits require this review'),
     };
     try {
-      final String? meetingKey = submission.targetMeetingKey;
+      final meetingKey = submission.targetMeetingKey;
       final outcomes = _retainedRecipientOutcomes(submission);
       final review = _schedulingService.reviewOrganizerRequest(
         draft: draft,
@@ -751,10 +750,9 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
   Map<ComposerRecipientKey, SendRecipientOutcome> _recipientOutcomesForSending(
     MeetingSendRequested event,
   ) {
-    final Map<ComposerRecipientKey, SendRecipientOutcome> outcomes =
-        <ComposerRecipientKey, SendRecipientOutcome>{
-          ..._retainedRecipientOutcomes(event),
-        };
+    final outcomes = <ComposerRecipientKey, SendRecipientOutcome>{
+      ..._retainedRecipientOutcomes(event),
+    };
     for (final EmailRecipientIntent recipient in event.selectedRecipients) {
       outcomes.putIfAbsent(
         recipient.recipientKey,
@@ -769,7 +767,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
   Map<ComposerRecipientKey, SendRecipientOutcome> _retainedRecipientOutcomes(
     MeetingSendRequested event,
   ) {
-    final MeetingActionState? previous = state.actionFor(event.actionKey);
+    final previous = state.actionFor(event.actionKey);
     if (previous == null ||
         previous.kind != event.actionKind ||
         previous.responseStatus != event.attendeeResponse) {

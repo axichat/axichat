@@ -88,7 +88,7 @@ abstract class TaskOccurrenceOverride with _$TaskOccurrenceOverride {
 
 extension TaskOccurrenceOverrideValues on TaskOccurrenceOverride {
   bool get isEmpty {
-    final bool isCancelled = this.isCancelled ?? false;
+    final isCancelled = this.isCancelled ?? false;
     return !isCancelled &&
         scheduledTime == null &&
         duration == null &&
@@ -645,12 +645,12 @@ extension CalendarTaskExtensions on CalendarTask {
     if (duration != null) {
       return duration;
     }
-    final DateTime? start = scheduledTime;
-    final DateTime? end = endDate;
+    final start = scheduledTime;
+    final end = endDate;
     if (start == null || end == null) {
       return null;
     }
-    final Duration span = end.difference(start);
+    final span = end.difference(start);
     if (span.inMinutes <= 0) {
       return null;
     }
@@ -660,12 +660,12 @@ extension CalendarTaskExtensions on CalendarTask {
   bool get hasExplicitDuration => duration != null;
 
   DateTime? get displayEnd {
-    final DateTime? effective = effectiveEndDate;
+    final effective = effectiveEndDate;
     if (effective != null) {
       return effective;
     }
-    final DateTime? start = scheduledTime;
-    final Duration? span = effectiveDuration;
+    final start = scheduledTime;
+    final span = effectiveDuration;
     if (start != null && span != null) {
       return start.add(span);
     }
@@ -677,7 +677,7 @@ extension CalendarTaskExtensions on CalendarTask {
     Duration? duration,
     DateTime? endDate,
   }) {
-    final Duration? resolvedDuration =
+    final resolvedDuration =
         duration ??
         (endDate != null
             ? endDate.difference(scheduledTime)
@@ -688,8 +688,7 @@ extension CalendarTaskExtensions on CalendarTask {
     } else {
       normalizedDuration = resolvedDuration;
     }
-    final DateTime resolvedEnd =
-        endDate ?? scheduledTime.add(normalizedDuration);
+    final resolvedEnd = endDate ?? scheduledTime.add(normalizedDuration);
 
     return copyWith(
       scheduledTime: scheduledTime,
@@ -783,35 +782,35 @@ extension CalendarTaskExtensions on CalendarTask {
     required double fraction,
     required int minutesPerStep,
   }) {
-    final DateTime? start = scheduledTime;
+    final start = scheduledTime;
     if (start == null) {
       return null;
     }
 
-    DateTime? end = effectiveEndDate;
+    var end = effectiveEndDate;
     if (end == null || !end.isAfter(start)) {
-      final Duration fallback = duration ?? const Duration(hours: 1);
-      final Duration normalized = fallback.inMinutes <= 0
+      final fallback = duration ?? const Duration(hours: 1);
+      final normalized = fallback.inMinutes <= 0
           ? const Duration(minutes: 15)
           : fallback;
       end = start.add(normalized);
     }
 
-    final int totalMinutes = end.difference(start).inMinutes;
+    final totalMinutes = end.difference(start).inMinutes;
     if (totalMinutes <= 0) {
       return null;
     }
 
-    final double normalized = fraction.clamp(0.0, 1.0);
-    final int minimumStep = math.max(0, minutesPerStep);
+    final normalized = fraction.clamp(0.0, 1.0);
+    final minimumStep = math.max(0, minutesPerStep);
     if (minimumStep > 0 && totalMinutes < minimumStep * 2) {
       return null;
     }
 
-    int splitMinutes = (totalMinutes * normalized).round();
+    var splitMinutes = (totalMinutes * normalized).round();
     if (minimumStep > 0) {
       splitMinutes = (splitMinutes / minimumStep).round() * minimumStep;
-      final int maxSplit = totalMinutes - minimumStep;
+      final maxSplit = totalMinutes - minimumStep;
       if (maxSplit <= 0) {
         return null;
       }
@@ -865,9 +864,9 @@ extension CalendarTaskCopying on CalendarTask {
     if (style.isLinked) {
       return this;
     }
-    final DateTime now = DateTime.now();
-    final String copyId = _calendarTaskCopyIdGenerator.v4();
-    final CalendarIcsMeta? clonedMeta = _cloneIcsMeta(now, icsMeta);
+    final now = DateTime.now();
+    final copyId = _calendarTaskCopyIdGenerator.v4();
+    final clonedMeta = _cloneIcsMeta(now, icsMeta);
     return copyWith(
       id: copyId,
       createdAt: now,
@@ -881,7 +880,7 @@ CalendarIcsMeta? _cloneIcsMeta(DateTime now, CalendarIcsMeta? meta) {
   if (meta == null) {
     return null;
   }
-  final String copyUid = _calendarTaskCopyIdGenerator.v4();
+  final copyUid = _calendarTaskCopyIdGenerator.v4();
   return meta.copyWith(
     uid: copyUid,
     dtStamp: now,

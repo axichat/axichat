@@ -18,9 +18,9 @@ class SignupAvatarSelector extends StatefulWidget {
     required this.username,
     required this.processing,
     required this.showRotationTimer,
-    this.rotationStartedAt,
     required this.rotationDuration,
     required this.onTap,
+    this.rotationStartedAt,
     this.focusNode,
   });
 

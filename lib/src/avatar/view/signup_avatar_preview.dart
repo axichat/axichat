@@ -7,7 +7,6 @@ import 'package:animations/animations.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:axichat/src/storage/models.dart';
 import 'package:material_ui/material_ui.dart';
 
 const String fallbackSignupAvatarAssetPath =
@@ -109,7 +108,7 @@ class _SignupAvatarPreviewState extends State<SignupAvatarPreview>
               )
             : null,
         child: Padding(
-          padding: EdgeInsets.all(previewInset),
+          padding: .all(previewInset),
           child: PageTransitionSwitcher(
             duration: transitionDuration,
             transitionBuilder: (child, primaryAnimation, secondaryAnimation) =>
@@ -130,7 +129,7 @@ class _SignupAvatarPreviewState extends State<SignupAvatarPreview>
                     ),
                     size: previewSize,
                     shape: AxiAvatarShape.squircle,
-                    subscription: Subscription.none,
+
                     presence: null,
                     avatarBytes: resolvedBytes,
                   )

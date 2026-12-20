@@ -118,22 +118,17 @@ class _BlocklistListBody extends StatelessWidget {
     return ColoredBox(
       color: context.colorScheme.background,
       child: ListView.builder(
-        padding: EdgeInsets.only(
+        padding: .only(
           top: spacing.m,
           bottom: EnvScope.of(context).navPlacement == NavPlacement.rail
               ? spacing.m
               : spacing.xxl + sizing.buttonHeightRegular,
         ),
         itemCount: items.length,
-        itemBuilder: (context, index) {
+        itemBuilder: (_, index) {
           final item = items[index];
           return ListItemPadding(
-            padding: EdgeInsets.fromLTRB(
-              spacing.m,
-              spacing.xs,
-              spacing.m,
-              spacing.xs,
-            ),
+            padding: .fromLTRB(spacing.m, spacing.xs, spacing.m, spacing.xs),
             child: BlocklistTile(
               entry: item,
               avatarPathsByJid: avatarPathsByJid,

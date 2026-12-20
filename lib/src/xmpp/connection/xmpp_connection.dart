@@ -950,7 +950,7 @@ class XmppReconnectionPolicy implements mox.ReconnectionPolicy {
 
   void _scheduleReconnectBackoff() {
     _cancelBackoff();
-    final Duration delay = strategy.delay(_reconnectionAttempts);
+    final delay = strategy.delay(_reconnectionAttempts);
     _log.info(
       'Scheduling reconnect backoff: cycleId=$_activeCycleId '
       'delay=${delay.inMilliseconds}ms ${_stateSummary()}',
@@ -1108,7 +1108,7 @@ class XmppReconnectionPolicy implements mox.ReconnectionPolicy {
         },
         zoneValues: {_reconnectDispatchZoneKey: dispatch},
         zoneSpecification: ZoneSpecification(
-          handleUncaughtError: (self, parent, zone, error, stackTrace) {
+          handleUncaughtError: (_, parent, zone, error, stackTrace) {
             dispatch.complete();
             parent.handleUncaughtError(zone, error, stackTrace);
           },

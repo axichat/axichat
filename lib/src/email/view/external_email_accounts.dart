@@ -74,7 +74,7 @@ class _ExternalEmailAccountsPageState extends State<ExternalEmailAccountsPage> {
         if (_mode == _ExternalEmailAccountsPageMode.list ||
             (selectedAddress != null && selectedAccount == null)) {
           final list = Padding(
-            padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+            padding: .symmetric(horizontal: context.spacing.m),
             child: _ExternalEmailAccountList(
               showTitle: widget.pageBuilder == null,
               management: management,
@@ -119,7 +119,7 @@ class _ExternalEmailAccountList extends StatelessWidget {
     final spacing = context.spacing;
     final sizing = context.sizing;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: spacing.m,
       children: [
         if (showTitle)
@@ -136,7 +136,7 @@ class _ExternalEmailAccountList extends StatelessWidget {
           )
         else
           Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             spacing: spacing.xs,
             children: [
               for (final account in management.accounts.accounts)
@@ -185,7 +185,7 @@ class _ExternalEmailAccountList extends StatelessWidget {
         ),
         AxiSelectionArea(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             spacing: spacing.xs,
             children: [
               Text(
@@ -229,12 +229,12 @@ class _ExternalEmailAccountStatusChip extends StatelessWidget {
 
 class _ExternalEmailAccountForm extends StatefulWidget {
   const _ExternalEmailAccountForm({
-    this.pageBuilder,
-    super.key,
     required this.account,
     required this.management,
     required this.onCancel,
     required this.onDone,
+    this.pageBuilder,
+    super.key,
   });
 
   final Widget Function(String title, Widget body)? pageBuilder;
@@ -546,14 +546,14 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
     final provider = _provider;
     if (provider == null) {
       final list = Padding(
-        padding: EdgeInsets.symmetric(horizontal: spacing.m),
+        padding: .symmetric(horizontal: spacing.m),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           spacing: spacing.xs,
           children: [
             if (widget.pageBuilder == null)
               Padding(
-                padding: EdgeInsets.only(bottom: spacing.m),
+                padding: .only(bottom: spacing.m),
                 child: Text(
                   context.l10n.emailChooseProvider,
                   style: context.textTheme.pageTitle,
@@ -598,15 +598,15 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
         ? context.l10n.externalEmailAccountAppPasswordLabel
         : context.l10n.authPassword;
     final form = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: spacing.m,
       children: [
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: spacing.m),
+          padding: .symmetric(horizontal: spacing.m),
           child: Form(
             key: _formKey,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               spacing: spacing.m,
               children: [
                 if (widget.pageBuilder == null)
@@ -650,7 +650,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                       semanticsLabel:
                           context.l10n.externalEmailAccountAddressLabel,
                       readOnly: !_canCorrectAddress || _busy,
-                      textInputAction: TextInputAction.next,
+                      textInputAction: .next,
                       onSubmitted: _busy
                           ? null
                           : (_) => _passwordFocusNode.requestFocus(),
@@ -697,7 +697,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
 
                         autofocus: false,
                         readOnly: _busy,
-                        textInputAction: TextInputAction.done,
+                        textInputAction: .done,
                         confirmValidator: _validatePassword,
                         autofillHints: const <String>[AutofillHints.password],
                         onSubmitted: _busy ? null : (_) => _save(),
@@ -883,7 +883,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
             color: context.borderSide.color,
           ),
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: spacing.m),
+            padding: .symmetric(horizontal: spacing.m),
             child: Align(
               alignment: Alignment.centerRight,
               child: AxiButton.destructiveGhost(
@@ -1078,8 +1078,8 @@ class _LinkedEmailSenderNameDialogState
           child: Form(
             key: _formKey,
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: .min,
+              crossAxisAlignment: .stretch,
               spacing: context.spacing.s,
               children: [
                 if (controller != null)
@@ -1093,7 +1093,7 @@ class _LinkedEmailSenderNameDialogState
                       style: context.textTheme.supporting,
                     ),
                     keyboardType: TextInputType.name,
-                    textInputAction: TextInputAction.done,
+                    textInputAction: .done,
                     readOnly: !canEdit,
                     maxLines: 1,
                     validator: _validateName,
@@ -1177,7 +1177,7 @@ class _EmailProviderInstructions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     spacing: context.spacing.xs,
     children: [
       AxiSelectionArea(
@@ -1212,7 +1212,7 @@ class _ExternalEmailAccountFieldLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: context.spacing.xs,
       children: [
         Text(label, style: context.textTheme.fieldLabel),
@@ -1244,7 +1244,7 @@ class _EmailServerFields extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: context.spacing.m,
       children: [
         Text(title, style: context.textTheme.sectionTitle),

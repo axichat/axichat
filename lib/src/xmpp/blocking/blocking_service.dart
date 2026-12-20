@@ -817,7 +817,7 @@ mixin BlockingService on XmppBase, BaseStreamService {
         for (final jid in newlyBlocked) {
           await db.updatePresence(
             jid: jid,
-            presence: Presence.unavailable,
+            presence: .unavailable,
             status: null,
           );
         }

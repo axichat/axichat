@@ -86,33 +86,30 @@ abstract class BaseTaskTileState<
         duration: calendarSlotHoverAnimationDuration,
         child: Builder(
           builder: (context) {
-            final CalendarResponsiveSpec spec = widget.compact
+            final spec = widget.compact
                 ? ResponsiveHelper.specForSizeClass(
                     context,
                     CalendarSizeClass.compact,
                   )
                 : ResponsiveHelper.spec(context);
-            final EdgeInsets margin =
-                widget.marginOverride ?? _tileMargin(spec);
+            final margin = widget.marginOverride ?? _tileMargin(spec);
             final task = context.watch<T>().state.displayTask(
               widget.task,
               zone: context.displayTimeZone,
             );
-            final bool isReadOnly = widget.isReadOnly;
-            final Color taskColor = _getTaskColor(task);
-            final Color statusColor = _getStatusColor(context);
-            final String statusText = _getStatusText(l10n);
-            final DateTime? scheduledTime = task.scheduledTime;
-            final String? timeLabel = scheduledTime != null
+            final isReadOnly = widget.isReadOnly;
+            final taskColor = _getTaskColor(task);
+            final statusColor = _getStatusColor(context);
+            final statusText = _getStatusText(l10n);
+            final scheduledTime = task.scheduledTime;
+            final timeLabel = scheduledTime != null
                 ? TimeFormatter.formatDateTime(scheduledTime)
                 : null;
-            final String? durationLabel = task.duration != null
+            final durationLabel = task.duration != null
                 ? _formatDuration(context, task.duration!)
                 : null;
-            final Color timeColor = _getTimeColor(context);
-            final FontWeight? timeFontWeight = _isOverdue()
-                ? FontWeight.bold
-                : null;
+            final timeColor = _getTimeColor(context);
+            final timeFontWeight = _isOverdue() ? FontWeight.bold : null;
             void handleEdit() {
               showEditTaskInput(context, widget.task);
             }
@@ -125,7 +122,7 @@ abstract class BaseTaskTileState<
               unawaited(_toggleTaskCompletion(context, completed));
             }
 
-            final bool hideActions = widget.hideActionMenu;
+            final hideActions = widget.hideActionMenu;
             final VoidCallback? editAction = (isReadOnly || hideActions)
                 ? null
                 : handleEdit;
@@ -194,8 +191,8 @@ abstract class BaseTaskTileState<
   }
 
   EdgeInsets _tileMargin(CalendarResponsiveSpec spec) {
-    final double horizontal = spec.contentPadding.left;
-    final double vertical = spec.contentPadding.vertical / 2;
+    final horizontal = spec.contentPadding.left;
+    final vertical = spec.contentPadding.vertical / 2;
     return EdgeInsets.symmetric(horizontal: horizontal, vertical: vertical);
   }
 
@@ -333,15 +330,13 @@ class _CompactTaskTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color indicatorColor = task.isCompleted
-        ? taskCompletedColor
-        : taskColor;
-    final bool showActions = onEdit != null || onDelete != null;
-    final double stripWidth = context.spacing.xs;
-    final double leadingInset = compactShareFragment
+    final indicatorColor = task.isCompleted ? taskCompletedColor : taskColor;
+    final showActions = onEdit != null || onDelete != null;
+    final stripWidth = context.spacing.xs;
+    final leadingInset = compactShareFragment
         ? context.spacing.xxs
         : context.spacing.m;
-    final String? scheduleLabel = _compactTaskScheduleLabel(context, task);
+    final scheduleLabel = _compactTaskScheduleLabel(context, task);
     return TaskTileSurface(
       margin: margin,
       decoration: BoxDecoration(
@@ -357,7 +352,7 @@ class _CompactTaskTile extends StatelessWidget {
       onTap: onTap,
       child: IntrinsicHeight(
         child: Padding(
-          padding: EdgeInsets.only(left: leadingInset),
+          padding: .only(left: leadingInset),
           child: CalendarTaskListTile(
             task: task,
             scheduleLabel: scheduleLabel,
@@ -379,20 +374,20 @@ class _CompactTaskTile extends StatelessWidget {
 }
 
 String? _compactTaskScheduleLabel(BuildContext context, CalendarTask task) {
-  final DateTime? start = task.scheduledTime;
+  final start = task.scheduledTime;
   if (start == null) {
     return null;
   }
-  final DateTime? end = task.effectiveEndDate;
+  final end = task.effectiveEndDate;
   if (end != null && end.isAfter(start)) {
     if (DateUtils.isSameDay(start, end)) {
-      final String dateLabel = TimeFormatter.formatFriendlyDate(start);
-      final String startTime = TimeFormatter.formatLocalTime(context, start);
-      final String endTime = TimeFormatter.formatLocalTime(context, end);
+      final dateLabel = TimeFormatter.formatFriendlyDate(start);
+      final startTime = TimeFormatter.formatLocalTime(context, start);
+      final endTime = TimeFormatter.formatLocalTime(context, end);
       return '$dateLabel · $startTime – $endTime';
     }
-    final String startLabel = TimeFormatter.formatFriendlyDate(start);
-    final String endLabel = TimeFormatter.formatFriendlyDate(end);
+    final startLabel = TimeFormatter.formatFriendlyDate(start);
+    final endLabel = TimeFormatter.formatFriendlyDate(end);
     return '$startLabel → $endLabel';
   }
   return TimeFormatter.formatFriendlyDateTime(context.l10n, start);
@@ -427,22 +422,20 @@ class _MediumTaskTile extends StatelessWidget {
     final textTheme = context.textTheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final Color backgroundColor = task.isCompleted
-        ? taskCompletedColor
-        : taskColor;
-    final Brightness textBrightness = ThemeData.estimateBrightnessForColor(
+    final backgroundColor = task.isCompleted ? taskCompletedColor : taskColor;
+    final textBrightness = ThemeData.estimateBrightnessForColor(
       backgroundColor,
     );
-    final Color textColor = textBrightness == Brightness.dark
+    final textColor = textBrightness == Brightness.dark
         ? colors.primaryForeground
         : colors.foreground;
-    final Color progressTrack = textColor.withValues(alpha: 0.25);
-    final bool showActions = onEdit != null || onDelete != null;
-    final TextStyle titleStyle = textTheme.p.copyWith(
+    final progressTrack = textColor.withValues(alpha: 0.25);
+    final showActions = onEdit != null || onDelete != null;
+    final titleStyle = textTheme.p.copyWith(
       color: textColor,
       decoration: task.isCompleted ? TextDecoration.lineThrough : null,
     );
-    final TextStyle timeStyle = textTheme.small.copyWith(
+    final timeStyle = textTheme.small.copyWith(
       color: textColor.withValues(alpha: 0.9),
     );
     return TaskTileSurface(
@@ -454,9 +447,9 @@ class _MediumTaskTile extends StatelessWidget {
       ),
       onTap: onTap,
       child: Padding(
-        padding: EdgeInsets.all(spacing.m),
+        padding: .all(spacing.m),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             Row(
               children: [
@@ -560,12 +553,12 @@ class _FullTaskTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final spacing = context.spacing;
-    final Color indicatorColor = task.isCompleted
+    final indicatorColor = task.isCompleted
         ? taskCompletedColor
         : task.priorityColor;
-    final Color progressTrack = colors.muted.withValues(alpha: 0.2);
-    final bool showActions = onEdit != null || onDelete != null;
-    final double stripWidth = context.sizing.progressIndicatorBarHeight;
+    final progressTrack = colors.muted.withValues(alpha: 0.2);
+    final showActions = onEdit != null || onDelete != null;
+    final stripWidth = context.sizing.progressIndicatorBarHeight;
     return TaskTileSurface(
       margin: margin,
       decoration: BoxDecoration(
@@ -580,19 +573,18 @@ class _FullTaskTile extends StatelessWidget {
       leadingStripeWidth: stripWidth,
       onTap: onTap,
       child: Padding(
-        padding: EdgeInsets.all(spacing.m),
+        padding: .all(spacing.m),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 children: [
                   _TaskTitle(task: task, maxLines: 3),
                   if (task.description?.isNotEmpty == true) ...[
                     SizedBox(height: spacing.s),
                     Container(
-                      padding: EdgeInsets.all(spacing.s),
+                      padding: .all(spacing.s),
                       decoration: BoxDecoration(
                         color: calendarSelectedDayColor,
                         borderRadius: context.radius,
@@ -772,7 +764,7 @@ class _TaskActionMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final List<AxiMenuAction> actions = [
+    final actions = [
       if (onEdit != null)
         AxiMenuAction(
           key: (taskId, 'edit'),
@@ -811,10 +803,7 @@ class _TaskStatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: spacing.s,
-        vertical: spacing.xxs,
-      ),
+      padding: .symmetric(horizontal: spacing.s, vertical: spacing.xxs),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
         border: Border.all(color: color),

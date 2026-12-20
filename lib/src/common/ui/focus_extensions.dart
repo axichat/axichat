@@ -29,7 +29,7 @@ extension AxiFormValidation on FormState {
 
 extension TextInputFocusManager on FocusManager {
   bool get isTextInputFocused {
-    final FocusNode? focusNode = primaryFocus;
+    final focusNode = primaryFocus;
     return focusNode?.isTextInputFocused ?? false;
   }
 }

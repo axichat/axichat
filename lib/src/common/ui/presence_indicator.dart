@@ -30,7 +30,7 @@ class PresenceCircle extends StatelessWidget {
     final sizing = context.sizing;
     final spacing = context.spacing;
     final indicatorSize = sizing.progressIndicatorSize;
-    final double iconSize = (indicatorSize - spacing.xs)
+    final iconSize = (indicatorSize - spacing.xs)
         .clamp(0.0, indicatorSize)
         .toDouble();
     final presenceColor = _presenceColor(colors);

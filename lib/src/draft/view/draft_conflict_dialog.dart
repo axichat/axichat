@@ -135,7 +135,7 @@ Future<({bool resolved, Draft? draft})> resolveDraftConflictForEditing(
     final result = await showFadeScaleDialog<({bool resolved, Draft? draft})>(
       context: context,
       barrierDismissible: true,
-      builder: (dialogContext) => _DraftConflictDialog(
+      builder: (_) => _DraftConflictDialog(
         heads: heads,
         onResolve: ({required selectedItemId, required expectedHeads}) async {
           if (!context.mounted || !active()) {
@@ -259,7 +259,7 @@ class _DraftConflictDialogState extends State<_DraftConflictDialog> {
         ),
       ],
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           Text(
             context.l10n.draftConflictDescription,
@@ -387,7 +387,7 @@ class _DraftConflictValueContent extends StatelessWidget {
     final preview = _bodyPreview(value.document);
     final recipients = _recipientLines(context, value.document);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Text(
           title(context, value),

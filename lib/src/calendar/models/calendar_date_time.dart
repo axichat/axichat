@@ -88,7 +88,7 @@ extension CalendarDateTimeResolution on CalendarDateTime {
     if (isAllDay || isFloating) {
       return value;
     }
-    final String? normalizedTimeZone = tzid?.trim();
+    final normalizedTimeZone = tzid?.trim();
     if (normalizedTimeZone == null || normalizedTimeZone.isEmpty) {
       return value.isUtc ? value : value.toUtc();
     }
@@ -109,7 +109,7 @@ extension CalendarDateTimeResolution on CalendarDateTime {
       initializeTimeZoneDatabase: initializeTimeZoneDatabase,
     );
     if (location == null) return null;
-    final timezone.TZDateTime resolved = timezone.TZDateTime(
+    final resolved = timezone.TZDateTime(
       location,
       value.year,
       value.month,
@@ -161,7 +161,7 @@ extension CalendarCivilDateOperations on DateTime {
   }
 
   DateTime addCalendarDays(int days) {
-    final DateTime civilResult = DateTime.utc(
+    final civilResult = DateTime.utc(
       year,
       month,
       day,
@@ -199,8 +199,8 @@ extension CalendarCivilDateOperations on DateTime {
   }
 
   int calendarDaysSince(DateTime earlier) {
-    final DateTime civilDate = DateTime.utc(year, month, day);
-    final DateTime earlierCivilDate = DateTime.utc(
+    final civilDate = DateTime.utc(year, month, day);
+    final earlierCivilDate = DateTime.utc(
       earlier.year,
       earlier.month,
       earlier.day,

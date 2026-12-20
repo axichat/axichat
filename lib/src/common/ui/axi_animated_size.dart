@@ -36,7 +36,7 @@ class _AxiAnimatedSizeState extends State<AxiAnimatedSize> {
       key: _childKey,
       child: widget.child ?? const SizedBox.shrink(),
     );
-    final bool isInstant =
+    final isInstant =
         widget.duration == Duration.zero &&
         (widget.reverseDuration == null ||
             widget.reverseDuration == Duration.zero);

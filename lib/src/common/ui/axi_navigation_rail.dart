@@ -173,7 +173,7 @@ class AxiNavigationRail extends StatelessWidget {
       selectedIndex >= 0 && selectedIndex < destinations.length,
       'selectedIndex must be within destinations bounds',
     );
-    final Color surfaceColor = backgroundColor ?? colors.background;
+    final surfaceColor = backgroundColor ?? colors.background;
     final title = compact
         ? const SizedBox.shrink()
         : Text(
@@ -196,7 +196,7 @@ class AxiNavigationRail extends StatelessWidget {
     );
     final toggle = AxiListButton(
       semanticLabel: toggleLabel,
-      padding: EdgeInsets.symmetric(horizontal: buttonInset),
+      padding: .symmetric(horizontal: buttonInset),
       onPressed: onToggleCollapse,
       child: desktop && compact
           ? Center(heightFactor: 1, child: toggleIcon)
@@ -215,7 +215,7 @@ class AxiNavigationRail extends StatelessWidget {
         border: Border(right: context.borderSide),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           if (showTitle && labelsFit)
             DecoratedBox(
@@ -225,7 +225,7 @@ class AxiNavigationRail extends StatelessWidget {
               child: SizedBox(
                 height: sizing.appBarHeight,
                 child: Padding(
-                  padding: EdgeInsets.symmetric(
+                  padding: .symmetric(
                     horizontal: railInset,
                     vertical: spacing.xs,
                   ),
@@ -256,14 +256,14 @@ class AxiNavigationRail extends StatelessWidget {
           Expanded(
             child: SingleChildScrollView(
               primary: false,
-              padding: EdgeInsets.symmetric(vertical: spacing.xs),
+              padding: .symmetric(vertical: spacing.xs),
               child: Column(
                 spacing: spacing.xs,
                 children: List.generate(destinations.length, (index) {
                   final destination = destinations[index];
                   final selected = showSelection && index == selectedIndex;
                   return Padding(
-                    padding: EdgeInsets.symmetric(horizontal: railInset),
+                    padding: .symmetric(horizontal: railInset),
                     child: _AxiNavigationRailItem(
                       destination: destination,
                       selected: selected,
@@ -278,10 +278,7 @@ class AxiNavigationRail extends StatelessWidget {
           ),
           if (footer != null)
             Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: railInset,
-                vertical: spacing.s,
-              ),
+              padding: .symmetric(horizontal: railInset, vertical: spacing.s),
               child: footer,
             ),
         ],

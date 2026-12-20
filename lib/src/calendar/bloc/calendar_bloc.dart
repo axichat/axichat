@@ -55,13 +55,13 @@ CalendarSyncManager buildPersonalCalendarSyncManager(CalendarBloc owner) {
 
 class CalendarBloc extends BaseCalendarBloc {
   CalendarBloc({
-    CalendarSyncManager Function(CalendarBloc owner)? syncManagerBuilder,
     required Storage storage,
+    required XmppService xmppService,
+    CalendarSyncManager Function(CalendarBloc owner)? syncManagerBuilder,
     super.storageId,
     super.reminderController,
     super.initialDisplayTimeZone,
     CalendarAvailabilityShareCoordinator? availabilityCoordinator,
-    required XmppService xmppService,
     Stream<List<MeetingDetails>>? meetingStream,
   }) : _availabilityCoordinator = availabilityCoordinator,
        _xmppService = xmppService,
@@ -166,7 +166,7 @@ class CalendarBloc extends BaseCalendarBloc {
     _CalendarMeetingsSubscriptionRequested event,
     Emitter<CalendarState> emit,
   ) async {
-    final Stream<List<MeetingDetails>>? meetingStream = _meetingStream;
+    final meetingStream = _meetingStream;
     if (meetingStream == null) {
       return;
     }
@@ -554,7 +554,7 @@ class CalendarBloc extends BaseCalendarBloc {
     try {
       final transferService = CalendarTransferService(
         tempDirectoryProvider: () async {
-          final Directory stagingDirectory = await appOwnedTemporaryDirectory(
+          final stagingDirectory = await appOwnedTemporaryDirectory(
             composerAttachmentStagingDirectoryName,
             childDirectoryName: const Uuid().v4(),
           );
@@ -562,7 +562,7 @@ class CalendarBloc extends BaseCalendarBloc {
           return stagingDirectory;
         },
       );
-      final File file = criticalPath == null
+      final file = criticalPath == null
           ? await transferService.exportTasksIcs(
               tasks: tasks.map(state.taskWithReminders),
               sourceCollection: state.model.collection,
@@ -573,8 +573,8 @@ class CalendarBloc extends BaseCalendarBloc {
               tasks: tasks.map(state.taskWithReminders),
               sourceCollection: state.model.collection,
             );
-      final int sizeBytes = await file.length();
-      const String calendarIcsMimeType = 'text/calendar';
+      final sizeBytes = await file.length();
+      const calendarIcsMimeType = 'text/calendar';
       return Attachment(
         path: file.path,
         fileName: file.uri.pathSegments.last,
@@ -610,7 +610,7 @@ class CalendarBloc extends BaseCalendarBloc {
             rangeEnd: rangeEnd,
           );
     try {
-      final Directory stagingDirectory = await appOwnedTemporaryDirectory(
+      final stagingDirectory = await appOwnedTemporaryDirectory(
         composerAttachmentStagingDirectoryName,
         childDirectoryName: const Uuid().v4(),
       );
@@ -618,7 +618,7 @@ class CalendarBloc extends BaseCalendarBloc {
       final transferService = CalendarTransferService(
         tempDirectoryProvider: () async => stagingDirectory,
       );
-      final File file = await transferService.exportAvailabilityIcs(
+      final file = await transferService.exportAvailabilityIcs(
         overlay: overlay,
         timeZones:
             model.collection?.timeZones ?? const <CalendarTimeZoneDefinition>[],

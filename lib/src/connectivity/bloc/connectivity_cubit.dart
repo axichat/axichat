@@ -22,8 +22,8 @@ part 'connectivity_state.dart';
 class ConnectivityCubit extends Cubit<ConnectivityState> {
   ConnectivityCubit({
     required XmppBase xmppBase,
-    bool xmppEnabled = true,
     required bool emailEnabled,
+    bool xmppEnabled = true,
     LinkedXmppAccountService? linkedXmpp,
     EmailService? emailService,
     Stream<NetworkAvailability>? networkAvailabilityStream,

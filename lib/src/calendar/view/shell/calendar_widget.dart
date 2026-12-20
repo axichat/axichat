@@ -76,7 +76,7 @@ class CalendarNavSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color color = backgroundColor(context);
+    final color = backgroundColor(context);
     return ColoredBox(
       color: color,
       child: SizedBox(width: double.infinity, child: child),
@@ -172,7 +172,7 @@ class _CalendarWidgetState
     if (targetIndex == null) {
       return;
     }
-    final int resolved = targetIndex.clamp(0, mobileTabController.length - 1);
+    final resolved = targetIndex.clamp(0, mobileTabController.length - 1);
     if (mobileTabController.index == resolved) {
       return;
     }
@@ -305,8 +305,8 @@ class _CalendarWidgetState
     if (showingPrimary) {
       Widget navContent = CalendarNavSurface(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: .stretch,
+          mainAxisSize: .min,
           children: [navigation, ?errorBanner],
         ),
       );
@@ -332,8 +332,8 @@ class _CalendarWidgetState
       return const SizedBox.shrink();
     }
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: .stretch,
+      mainAxisSize: .min,
       children: headerChildren,
     );
   }
@@ -371,8 +371,8 @@ class _CalendarWidgetState
       builder: (context) {
         final settings = context.watch<SettingsCubit>().state;
         final overflowScope = CalendarNavigationOverflowScope.maybeOf(context);
-        final bool showViewActions = overflowScope?.showViewActions ?? false;
-        final bool includeWeekViewAction =
+        final showViewActions = overflowScope?.showViewActions ?? false;
+        final includeWeekViewAction =
             overflowScope?.includeWeekViewAction ??
             calendarOverflowViewActionsIncludeWeek(context);
         return BlocSelector<MeetingBloc, MeetingState, int>(
@@ -396,7 +396,7 @@ class _CalendarWidgetState
                     icon: Icons.calendar_today_outlined,
                     label: context.l10n.meetingsTitle,
                     trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisSize: .min,
                       children: [
                         if (pendingMeetingRequestCount > 0) ...[
                           AxiCountBadge(count: pendingMeetingRequestCount),
@@ -524,7 +524,7 @@ final class _CalendarSurfaceNavigatorState
   late final AxiSurfaceController _surfaceController = AxiSurfaceController();
   late final FocusScopeNode _focusScopeNode = FocusScopeNode(
     debugLabel: 'CalendarSurfaceScope',
-    traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+    traversalEdgeBehavior: .parentScope,
   );
 
   @override
@@ -559,7 +559,7 @@ final class _CalendarSurfaceNavigatorState
         child: Navigator(
           key: widget.navigatorKey,
           requestFocus: widget.requestFocus,
-          onDidRemovePage: (page) {},
+          onDidRemovePage: (_) {},
           pages: [
             MaterialPage<void>(
               key: _calendarSurfacePageKey,
@@ -624,8 +624,7 @@ class _CalendarSurfaceNotices extends StatelessWidget {
             left: 0,
             child: AnimatedBuilder(
               animation: modalTransition,
-              builder: (context, _) =>
-                  route.isCurrent && modalTransition.isDismissed
+              builder: (_, _) => route.isCurrent && modalTransition.isDismissed
                   ? const SizedBox.shrink()
                   : const MessageOperationOverlayObstruction(),
             ),
@@ -660,8 +659,8 @@ class _CalendarSurfacePageBackScope extends StatelessWidget {
     }
     return ListenableBuilder(
       listenable: Listenable.merge([surfaceController, FocusManager.instance]),
-      builder: (context, _) {
-        final bool shouldInterceptBack =
+      builder: (_, _) {
+        final shouldInterceptBack =
             surfaceController.hasVisibleKeyboard() ||
             surfaceController.hasOpenSurface;
         if (!shouldInterceptBack) {

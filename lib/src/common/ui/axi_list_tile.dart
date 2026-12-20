@@ -32,8 +32,8 @@ class AxiListSummary extends StatelessWidget {
     if (details.isEmpty && actions == null) return title;
     final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     final stacked = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
       spacing: stackedSpacing ?? 0,
       children: [title, ...details],
     );
@@ -42,7 +42,7 @@ class AxiListSummary extends StatelessWidget {
     final scaler = MediaQuery.textScalerOf(context);
     final spacing = context.spacing;
     return LayoutBuilder(
-      builder: (context, constraints) {
+      builder: (_, constraints) {
         final columnWidth = scaler.scale(
           titleWidth ?? sizing.desktopPrimaryPaneMinWidth,
         );
@@ -68,8 +68,8 @@ class AxiListSummary extends StatelessWidget {
                       child: details.length == 1
                           ? details.single
                           : Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: .min,
+                              crossAxisAlignment: .stretch,
                               children: details,
                             ),
                     ),
@@ -79,8 +79,8 @@ class AxiListSummary extends StatelessWidget {
         if (actions == null) return content;
         if (!separateActions) {
           return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: .min,
+            crossAxisAlignment: .start,
             children: [content, actions!],
           );
         }
@@ -230,7 +230,7 @@ class _AxiListTileState extends State<AxiListTile> {
           ? context.motion.tapHoverAlpha
           : context.motion.tapSplashAlpha,
     );
-    Color backgroundColor = widget.surfaceColor ?? colors.card;
+    var backgroundColor = widget.surfaceColor ?? colors.card;
     backgroundColor = widget.selected
         ? Color.alphaBlend(selectionOverlay, backgroundColor)
         : backgroundColor;
@@ -303,7 +303,7 @@ class _AxiListTileState extends State<AxiListTile> {
                     : Text(
                         widget.subtitlePlaceholder!,
                         style: context.textTheme.muted.copyWith(
-                          fontStyle: FontStyle.italic,
+                          fontStyle: .italic,
                           color: colors.mutedForeground,
                         ),
                         maxLines: 1,
@@ -322,8 +322,8 @@ class _AxiListTileState extends State<AxiListTile> {
       trailing: widget.actions == null || widget.actions!.isEmpty
           ? null
           : Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: .min,
+              mainAxisAlignment: .center,
               children: widget.actions!,
             ),
     );

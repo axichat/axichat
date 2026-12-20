@@ -177,8 +177,8 @@ class _AxiTextFormFieldState extends State<AxiTextFormField> {
     );
     if (widget.label == null) return input;
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         ExcludeSemantics(
           child: Text(widget.label!, style: context.textTheme.fieldLabel),

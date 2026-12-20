@@ -329,9 +329,9 @@ final class HistoryImports {
   Future<void> import({
     required HistorySource source,
     required int limit,
-    int pageSize = defaultLimit,
     required Future<HistoryPage> Function(int size, HistorySaveProgress saving)
     fetch,
+    int pageSize = defaultLimit,
   }) {
     RangeError.checkValueInInterval(pageSize, 1, defaultLimit, 'pageSize');
     if (!limits.contains(limit)) throw ArgumentError.value(limit, 'limit');

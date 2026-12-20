@@ -418,8 +418,8 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
     required this.kind,
     required this.createdAt,
     required this.document,
-    this.withdrawnQuoteIds = const <String>[],
     required List<FileMetadataData> attachmentMetadata,
+    this.withdrawnQuoteIds = const <String>[],
   }) : attachmentMetadata = List<FileMetadataData>.unmodifiable(
          attachmentMetadata,
        ),
@@ -1172,17 +1172,17 @@ final class DraftSyncPayload extends DraftSyncItem {
     if (attachments.length > draftSyncMaxAttachments) return null;
     if (forwardedBlocks.length > _draftSyncMaxForwardedBlocks) return null;
 
-    String? resolvedQuotingStanzaId = quotingStanzaId;
+    var resolvedQuotingStanzaId = quotingStanzaId;
     // ignore: prefer_conditional_assignment
     if (resolvedQuotingStanzaId == null) {
       resolvedQuotingStanzaId = legacyQuote.stanzaId;
     }
-    String? resolvedQuotingOriginId = quotingOriginId;
+    var resolvedQuotingOriginId = quotingOriginId;
     // ignore: prefer_conditional_assignment
     if (resolvedQuotingOriginId == null) {
       resolvedQuotingOriginId = legacyQuote.originId;
     }
-    String? resolvedQuotingMucStanzaId = quotingMucStanzaId;
+    var resolvedQuotingMucStanzaId = quotingMucStanzaId;
     // ignore: prefer_conditional_assignment
     if (resolvedQuotingMucStanzaId == null) {
       resolvedQuotingMucStanzaId = legacyQuote.mucStanzaId;

@@ -104,19 +104,19 @@ enum _ProfileExportStatus {
 class SettingsControls extends StatefulWidget {
   const SettingsControls({
     super.key,
-    this.showDivider = false,
-    this.anchors,
     required this.locate,
     required this.onAccountRecovery,
     required this.onExternalEmailAccounts,
     required this.onLinkedXmppAccounts,
     required this.onAttachments,
-    this.onAvatar,
-    this.onBlocklist,
-    this.onArchives,
     required this.onChangePassword,
     required this.onDeleteAccount,
     required this.applicationVersion,
+    this.showDivider = false,
+    this.anchors,
+    this.onAvatar,
+    this.onBlocklist,
+    this.onArchives,
     this.githubStarCount,
   });
 
@@ -194,7 +194,7 @@ class _SettingsControlsState extends State<SettingsControls> {
         );
       },
       listenWhen: _appIconUpdateFailed,
-      listener: (context, state) {
+      listener: (context, _) {
         ShadToaster.maybeOf(context)?.show(
           FeedbackToast.error(
             message: context.l10n.settingsAppIconChangeFailure,
@@ -251,8 +251,8 @@ class _SettingsControlsState extends State<SettingsControls> {
             ? context.l10n.messageRequestsTitle
             : '${context.l10n.homeTabNew} → ${context.l10n.messageRequestsTitle}';
         return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: .min,
+          crossAxisAlignment: .start,
           children: [
             if (emailEnabled)
               SizedBox(
@@ -495,7 +495,7 @@ class _SettingsControlsState extends State<SettingsControls> {
                           )
                           .toList(),
                       selectedBuilder:
-                          (BuildContext context, MessageTextSize value) =>
+                          (BuildContext _, MessageTextSize value) =>
                               _MessageTextSizeOptionLabel(value: value),
                     ),
                   ),
@@ -903,10 +903,10 @@ class _SettingsControlsState extends State<SettingsControls> {
                     onPressed: () => showAdaptiveBottomSheet<void>(
                       context: context,
                       isScrollControlled: true,
-                      surfacePadding: EdgeInsets.zero,
+                      surfacePadding: .zero,
                       semanticsLabel:
                           context.l10n.accessibilityKeyboardShortcutsTitle,
-                      builder: (context) =>
+                      builder: (_) =>
                           KeyboardShortcutSettings(platform: env.platform),
                     ),
                   ),
@@ -965,14 +965,12 @@ class _SettingsControlsState extends State<SettingsControls> {
   }
 
   Future<void> _showAboutAxichatDialog(BuildContext context) {
-    final String legalese = context.l10n.settingsAboutLegalese;
-    final String licensesLabel = MaterialLocalizations.of(
+    final legalese = context.l10n.settingsAboutLegalese;
+    final licensesLabel = MaterialLocalizations.of(
       context,
     ).viewLicensesButtonLabel;
-    final String closeLabel = MaterialLocalizations.of(
-      context,
-    ).closeButtonLabel;
-    final String? version = widget.applicationVersion?.trim();
+    final closeLabel = MaterialLocalizations.of(context).closeButtonLabel;
+    final version = widget.applicationVersion?.trim();
     return showFadeScaleDialog<void>(
       context: context,
       builder: (dialogContext) => AxiDialog(
@@ -994,8 +992,8 @@ class _SettingsControlsState extends State<SettingsControls> {
           ),
         ],
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: .min,
+          crossAxisAlignment: .start,
           children: [
             if (version != null && version.isNotEmpty) ...[
               Text(version, style: dialogContext.textTheme.small),
@@ -1146,7 +1144,7 @@ class _SettingsControlsState extends State<SettingsControls> {
   }
 
   Future<bool> _confirmMessageExport(BuildContext context) async {
-    final bool? confirmed = await confirm(
+    final confirmed = await confirm(
       context,
       title: context.l10n.profileMessageExportWarningTitle,
       message: context.l10n.profileMessageExportWarningMessage,
@@ -1317,8 +1315,8 @@ class _EmailSenderDisplayNameDialogState
         if (!context.isMobilePlatform) saveButton,
       ],
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         children: [
           Text(
             l10n.settingsEmailSenderDisplayNameDialogDescription,
@@ -1332,7 +1330,7 @@ class _EmailSenderDisplayNameDialogState
             readOnly: _submission != null,
             autofocus: false,
             keyboardType: TextInputType.name,
-            textInputAction: TextInputAction.done,
+            textInputAction: .done,
             maxLines: 1,
 
             onSubmitted: (_) {
@@ -1937,7 +1935,7 @@ class _SettingsControlRow extends StatelessWidget {
     );
     return _SettingsTile(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           SyncedEditControl(
             reason: settingId.isSynced ? context.settingOfflineReason : null,
@@ -2007,7 +2005,7 @@ class _SettingsOverrideSummaryState extends State<_SettingsOverrideSummary> {
     return Padding(
       padding: widget.padding ?? EdgeInsets.only(top: spacing.xs),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         spacing: spacing.xxs,
         children: [
           if (widget.chats.length > _inlineLimit)
@@ -2404,11 +2402,11 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
     );
     final busy = _pendingAction != null || sending;
     return Padding(
-      padding: EdgeInsets.fromLTRB(spacing.m, spacing.m, spacing.m, spacing.s),
+      padding: .fromLTRB(spacing.m, spacing.m, spacing.m, spacing.s),
       child: AxiModalSurface(
-        padding: EdgeInsets.all(spacing.m),
+        padding: .all(spacing.m),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             Text(l10n.profileFeedbackPromptTitle, style: context.textTheme.h4),
             SizedBox(height: spacing.xs),
@@ -2432,8 +2430,8 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
               readOnly: busy,
               variant: AxiInputVariant.outlined,
               keyboardType: TextInputType.multiline,
-              textInputAction: TextInputAction.newline,
-              textCapitalization: TextCapitalization.sentences,
+              textInputAction: .newline,
+              textCapitalization: .sentences,
               minLines: 3,
               maxLines: 6,
               placeholder: Text(l10n.profileFeedbackAnswerPlaceholder),
@@ -2451,8 +2449,8 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
               readOnly: busy,
               variant: AxiInputVariant.outlined,
               keyboardType: TextInputType.multiline,
-              textInputAction: TextInputAction.newline,
-              textCapitalization: TextCapitalization.sentences,
+              textInputAction: .newline,
+              textCapitalization: .sentences,
               minLines: 3,
               maxLines: 6,
               placeholder: Text(l10n.profileFeedbackAnswerPlaceholder),
@@ -2478,7 +2476,7 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
                   previous.sendStatus != current.sendStatus,
               builder: (context, emailState) {
                 return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   spacing: spacing.s,
                   children: [
                     AxiButton.primary(
@@ -2561,7 +2559,7 @@ class _FeedbackAboutActionState extends State<_FeedbackAboutAction> {
   final FocusNode _actionFocus = FocusNode(debugLabel: 'Open feedback');
   final FocusScopeNode _formFocus = FocusScopeNode(
     debugLabel: 'Feedback form',
-    traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+    traversalEdgeBehavior: .parentScope,
   );
 
   ScrollNotificationObserverState? _scrollObserver;
@@ -2629,7 +2627,7 @@ class _FeedbackAboutActionState extends State<_FeedbackAboutAction> {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         _SettingsActionButton(
           iconData: LucideIcons.messageCircle,
@@ -2685,8 +2683,8 @@ class _DonationDialogState extends State<_DonationDialog> {
   Widget build(BuildContext context) => AxiDialog(
     title: Text(context.l10n.settingsSupportAxichat),
     child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         AxiSelectionArea(
           child: Text(
@@ -2884,8 +2882,8 @@ class KeyboardShortcutSettings extends StatelessWidget {
       ),
       children: [
         Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
           spacing: context.spacing.s,
           children: [
             if (state != null)
@@ -2893,7 +2891,7 @@ class KeyboardShortcutSettings extends StatelessWidget {
                 child: AxiAdaptiveRow(
                   allowLeadingWrap: true,
                   leading: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: .start,
                     children: [
                       Text(l10n.shortcutEnable, style: context.textTheme.body),
                       Text(
@@ -3186,8 +3184,8 @@ class _ShortcutRecorderState extends State<_ShortcutRecorder> {
           ),
         ],
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: .min,
+          crossAxisAlignment: .start,
           spacing: context.spacing.s,
           children: [
             Text(l10n.shortcutRecord),
@@ -3265,7 +3263,7 @@ class _SettingsActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sizing = context.sizing;
-    final Widget? resolvedLeading =
+    final resolvedLeading =
         leading ??
         (iconData == null
             ? null
@@ -3337,7 +3335,7 @@ class _GithubStarCount extends StatelessWidget {
       Localizations.localeOf(context).toLanguageTag(),
     ).format(count);
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         Icon(
           LucideIcons.star,
@@ -3353,10 +3351,10 @@ class _GithubStarCount extends StatelessWidget {
 
 class _SettingsSection extends StatelessWidget {
   const _SettingsSection({
-    this.focusNode,
     required this.label,
-    this.showDivider = true,
     required this.children,
+    this.focusNode,
+    this.showDivider = true,
   });
 
   final FocusNode? focusNode;
@@ -3394,17 +3392,14 @@ class _SettingsSection extends StatelessWidget {
         ),
       ),
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: spacing.m,
-          vertical: spacing.s,
-        ),
+        padding: .symmetric(horizontal: spacing.m, vertical: spacing.s),
         child: AxiSelectionArea(
           child: Text(label.toUpperCase(), style: heading),
         ),
       ),
     );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         if (showDivider) ...[
           SizedBox(height: spacing.m),
@@ -3417,10 +3412,7 @@ class _SettingsSection extends StatelessWidget {
         header,
         SizedBox(
           width: context.sizing.desktopListMaxWidth,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: children,
-          ),
+          child: Column(crossAxisAlignment: .stretch, children: children),
         ),
       ],
     );
@@ -3481,8 +3473,8 @@ class ThemeAndColorSettings extends StatelessWidget {
     final sizing = context.sizing;
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: .stretch,
+      mainAxisSize: .min,
       children: [
         _SettingsControlRow(
           title: context.l10n.settingsThemeMode,
@@ -3568,45 +3560,42 @@ class OfflineAccessSetting extends StatelessWidget {
         selector: (state) => state is AuthenticationComplete
             ? state.savedLoginAvailability
             : SavedLoginAvailability.incomplete,
-        builder: (context, availability) =>
-            BlocBuilder<SettingsCubit, SettingsState>(
-              builder: (context, state) {
-                final choice = state.allowOfflineAccess;
-                if (choice == null) {
-                  return _SettingsControlRow(
-                    title: context.l10n.settingsAllowOfflineAccess,
-                    state: state,
-                    settingId: GlobalSettingId.allowOfflineAccess,
-                    chats: const [],
-                    trailing: AxiButton.outline(
-                      onPressed:
-                          state.isGlobalSettingLoading(
-                            GlobalSettingId.allowOfflineAccess,
-                          )
-                          ? null
-                          : () => context
-                                .read<SettingsCubit>()
-                                .refreshOfflineAccess(),
-                      child: Text(context.l10n.commonRefresh),
-                    ),
-                  );
-                }
-                return _SettingsSwitchRow(
-                  title: context.l10n.settingsAllowOfflineAccess,
-                  subtitle:
-                      availability.description(context.l10n) ??
-                      context.l10n.settingsAllowOfflineAccessDescription,
-                  state: state,
-                  settingId: GlobalSettingId.allowOfflineAccess,
-                  value: choice,
-                  enabled:
-                      enabled && (choice || availability.allowsOfflineAccess),
-                  chats: const [],
-                  onChanged: (enabled) => context
-                      .read<SettingsCubit>()
-                      .setAllowOfflineAccess(enabled),
-                );
-              },
-            ),
+        builder: (_, availability) => BlocBuilder<SettingsCubit, SettingsState>(
+          builder: (context, state) {
+            final choice = state.allowOfflineAccess;
+            if (choice == null) {
+              return _SettingsControlRow(
+                title: context.l10n.settingsAllowOfflineAccess,
+                state: state,
+                settingId: GlobalSettingId.allowOfflineAccess,
+                chats: const [],
+                trailing: AxiButton.outline(
+                  onPressed:
+                      state.isGlobalSettingLoading(
+                        GlobalSettingId.allowOfflineAccess,
+                      )
+                      ? null
+                      : () => context
+                            .read<SettingsCubit>()
+                            .refreshOfflineAccess(),
+                  child: Text(context.l10n.commonRefresh),
+                ),
+              );
+            }
+            return _SettingsSwitchRow(
+              title: context.l10n.settingsAllowOfflineAccess,
+              subtitle:
+                  availability.description(context.l10n) ??
+                  context.l10n.settingsAllowOfflineAccessDescription,
+              state: state,
+              settingId: GlobalSettingId.allowOfflineAccess,
+              value: choice,
+              enabled: enabled && (choice || availability.allowsOfflineAccess),
+              chats: const [],
+              onChanged: (enabled) =>
+                  context.read<SettingsCubit>().setAllowOfflineAccess(enabled),
+            );
+          },
+        ),
       );
 }

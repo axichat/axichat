@@ -52,11 +52,11 @@ class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable>
   bool get wantKeepAlive => _dragSessionActive;
 
   bool _isDragExcluded(Offset localPosition) {
-    final RenderBox? box = context.findRenderObject() as RenderBox?;
+    final box = context.findRenderObject() as RenderBox?;
     if (box == null || !box.attached || !box.hasSize) {
       return false;
     }
-    final BoxHitTestResult result = BoxHitTestResult();
+    final result = BoxHitTestResult();
     box.hitTest(result, position: localPosition);
     for (final HitTestEntry entry in result.path) {
       final Object target = entry.target;
@@ -73,7 +73,7 @@ class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable>
       return;
     }
 
-    final bool shouldSuppress = _isDragExcluded(event.localPosition);
+    final shouldSuppress = _isDragExcluded(event.localPosition);
     if (shouldSuppress != _suppressDrag) {
       if (!mounted) {
         return;
@@ -116,7 +116,7 @@ class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable>
     _startPointerTracking();
     widget.onDragSessionStarted?.call();
     notifyCalendarTaskDragTipTaskPickedUp(context);
-    final Offset? pointer = _trackedPointer;
+    final pointer = _trackedPointer;
     if (pointer != null) {
       _onPositionChanged?.call(pointer);
     }
@@ -142,7 +142,7 @@ class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable>
   }
 
   void _startPointerTracking() {
-    final int? pointerId = _activePointerId;
+    final pointerId = _activePointerId;
     if (pointerId == null) {
       return;
     }
@@ -168,7 +168,7 @@ class _CalendarSidebarDraggableState extends State<CalendarSidebarDraggable>
   }
 
   void _stopPointerTracking() {
-    final int? pointerId = _routedPointerId;
+    final pointerId = _routedPointerId;
     if (pointerId != null) {
       RendererBinding.instance.pointerRouter.removeRoute(
         pointerId,

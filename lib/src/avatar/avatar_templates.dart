@@ -500,7 +500,7 @@ _AvatarAssetResult _buildAvatarFromBytes(_AvatarAssetRequest request) {
   if (decoded == null) {
     throw StateError('Failed to decode avatar asset');
   }
-  img.Image processed = decoded;
+  var processed = decoded;
   if (request.applyBackground && decoded.hasAlpha) {
     final canvas = img.Image(
       width: decoded.width,

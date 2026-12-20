@@ -609,14 +609,12 @@ abstract class Message with _$Message implements Insertable<Message> {
     final senderJid = isGroupChat ? event.from.toString() : from;
     final legacyFragment = get<LegacyInboundCalendarFragmentData>();
     final legacyTaskIcs = get<LegacyInboundCalendarTaskIcsData>();
-    final CalendarTaskIcsMessage? taskIcsMessage = legacyTaskIcs == null
+    final taskIcsMessage = legacyTaskIcs == null
         ? null
         : _decodeLegacyCalendarTaskIcsData(legacyTaskIcs);
     final legacyAvailability = get<LegacyInboundCalendarAvailabilityData>();
-    final PseudoMessageType? availabilityType = _availabilityPseudoMessageType(
-      legacyAvailability,
-    );
-    final PseudoMessageType? pseudoMessageType =
+    final availabilityType = _availabilityPseudoMessageType(legacyAvailability);
+    final pseudoMessageType =
         invite?.type ??
         availabilityType ??
         (taskIcsMessage == null
@@ -624,7 +622,7 @@ abstract class Message with _$Message implements Insertable<Message> {
                   ? null
                   : PseudoMessageType.calendarFragment)
             : PseudoMessageType.calendarTaskIcs);
-    final Map<String, dynamic>? pseudoMessageData =
+    final pseudoMessageData =
         invite?.data ??
         legacyAvailability?.message.toJson() ??
         (taskIcsMessage == null
@@ -925,11 +923,11 @@ abstract class Message with _$Message implements Insertable<Message> {
       pseudoMessageType != null && pseudoMessageData != null;
 
   mox.MessageEvent toMox({
+    required mox.JID toJid,
     String? replyId,
     String? quotedBody,
     mox.JID? quotedJid,
     List<mox.StanzaHandlerExtension> extraExtensions = const [],
-    required mox.JID toJid,
     String? type,
   }) {
     if (retracted) {
@@ -1670,7 +1668,7 @@ extension MessageContent on Message {
 }
 
 String? normalizeWireMessageReferenceValue(String? raw) {
-  const int maxBytes = 1024;
+  const maxBytes = 1024;
   final trimmed = raw?.trim();
   if (trimmed == null || trimmed.isEmpty) {
     return null;

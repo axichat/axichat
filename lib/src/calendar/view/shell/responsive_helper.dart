@@ -13,13 +13,13 @@ class CalendarResponsiveSpec {
   const CalendarResponsiveSpec({
     required this.sizeClass,
     required this.minWidth,
-    this.maxWidth,
     required this.contentPadding,
     required this.modalMargin,
     required this.gridHorizontalPadding,
     required this.sidebarMinWidthFraction,
     required this.sidebarWidthFraction,
     required this.sidebarMaxWidthFraction,
+    this.maxWidth,
     this.quickAddMaxWidth,
     this.dayColumnWidth,
   });
@@ -46,13 +46,13 @@ class CalendarResponsiveSpec {
     double screenWidth, {
     required double minimumWidth,
   }) {
-    final double minWidth = (screenWidth * sidebarMinWidthFraction)
+    final minWidth = (screenWidth * sidebarMinWidthFraction)
         .clamp(minimumWidth, screenWidth)
         .toDouble();
-    final double maxWidth = (screenWidth * sidebarMaxWidthFraction)
+    final maxWidth = (screenWidth * sidebarMaxWidthFraction)
         .clamp(minWidth, screenWidth)
         .toDouble();
-    final double defaultWidth = (screenWidth * sidebarWidthFraction)
+    final defaultWidth = (screenWidth * sidebarWidthFraction)
         .clamp(minWidth, maxWidth)
         .toDouble();
     return CalendarSidebarDimensions(
@@ -83,10 +83,7 @@ class ResponsiveHelper {
       sizeClass: CalendarSizeClass.compact,
       minWidth: calendarViewModeMinWidth - calendarViewModeMinWidth,
       maxWidth: smallScreen,
-      contentPadding: EdgeInsets.symmetric(
-        horizontal: spacing.m,
-        vertical: spacing.s,
-      ),
+      contentPadding: .symmetric(horizontal: spacing.m, vertical: spacing.s),
       modalMargin: EdgeInsets.all(spacing.m),
       gridHorizontalPadding: spacing.s,
       sidebarMinWidthFraction: 1.0,
@@ -99,10 +96,7 @@ class ResponsiveHelper {
       sizeClass: CalendarSizeClass.medium,
       minWidth: smallScreen,
       maxWidth: largeScreen,
-      contentPadding: EdgeInsets.symmetric(
-        horizontal: spacing.m,
-        vertical: spacing.m,
-      ),
+      contentPadding: .symmetric(horizontal: spacing.m, vertical: spacing.m),
       modalMargin: EdgeInsets.all(spacing.m),
       gridHorizontalPadding: 0,
       sidebarMinWidthFraction: calendarSidebarWidthMinFraction,
@@ -113,10 +107,7 @@ class ResponsiveHelper {
     CalendarResponsiveSpec(
       sizeClass: CalendarSizeClass.expanded,
       minWidth: largeScreen,
-      contentPadding: EdgeInsets.symmetric(
-        horizontal: spacing.m,
-        vertical: spacing.m,
-      ),
+      contentPadding: .symmetric(horizontal: spacing.m, vertical: spacing.m),
       modalMargin: EdgeInsets.all(spacing.m),
       gridHorizontalPadding: 0,
       sidebarMinWidthFraction: calendarSidebarWidthMinFraction,
@@ -187,7 +178,7 @@ class ResponsiveHelper {
 
   static CalendarSidebarDimensions sidebarDimensions(BuildContext context) {
     final spec = ResponsiveHelper.spec(context);
-    final double width = MediaQuery.of(context).size.width;
+    final width = MediaQuery.of(context).size.width;
     return spec.resolveSidebarDimensions(
       width,
       minimumWidth: context.sizing.calendarSidebarMinWidth,
@@ -209,7 +200,7 @@ class ResponsiveHelper {
 
   static double dayColumnWidthForWidth(
     double width, {
-    double fallback = calendarCompactDayColumnWidth,
     required AxiSpacing spacing,
+    double fallback = calendarCompactDayColumnWidth,
   }) => specForWidth(width, spacing).resolveDayColumnWidth(fallback);
 }

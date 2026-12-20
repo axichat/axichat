@@ -246,8 +246,8 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
     );
     return Column(
       spacing: spacing.m,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: .stretch,
+      mainAxisSize: .min,
       children: [
         if (showEmailActionRow)
           EmailActionButtonRow(
@@ -275,7 +275,7 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
                 side: context.borderSide,
               ),
             ),
-            child: Padding(padding: EdgeInsets.all(spacing.s), child: preview),
+            child: Padding(padding: .all(spacing.s), child: preview),
           ),
       ],
     );
@@ -302,14 +302,14 @@ class _EmailHtmlFallback extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         if (phase != _EmailHtmlDerivationPhase.ready)
           Semantics(
             liveRegion: true,
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               children: [
                 if (phase == _EmailHtmlDerivationPhase.loading)
                   const AxiProgressIndicator(),
@@ -400,18 +400,14 @@ class _EmailHtmlStatusNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       spacing: context.spacing.xs,
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         Icon(
           iconData,
           size: context.sizing.menuItemIconSize,
           color: context.colorScheme.mutedForeground,
         ),
-        Text(
-          label,
-          style: context.textTheme.muted,
-          textAlign: TextAlign.center,
-        ),
+        Text(label, style: context.textTheme.muted, textAlign: .center),
       ],
     );
   }

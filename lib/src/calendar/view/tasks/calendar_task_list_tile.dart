@@ -41,16 +41,15 @@ class CalendarTaskListTile extends StatelessWidget {
           ? EdgeInsets.symmetric(horizontal: spacing.s, vertical: spacing.xs)
           : EdgeInsets.fromLTRB(spacing.m, spacing.s, spacing.s, spacing.s),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
             mainAxisSize: fillWidth ? MainAxisSize.max : MainAxisSize.min,
             children: [
               Flexible(
                 fit: fillWidth ? FlexFit.tight : FlexFit.loose,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: .start,
                   children: [
                     Text(
                       task.title,
@@ -198,7 +197,7 @@ class CalendarTaskListTileSurface extends StatelessWidget {
       leadingStripeWidth: context.sizing.calendarMonthActivitySize,
       onTap: onTap,
       child: Padding(
-        padding: EdgeInsets.only(left: context.spacing.xs),
+        padding: .only(left: context.spacing.xs),
         child: tile,
       ),
     );

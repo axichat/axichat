@@ -100,13 +100,13 @@ class _NotificationRequestBodyState extends State<_NotificationRequestBody> {
         final canToggle =
             !state.isBusy && !_backgroundMessagingActionInProgress;
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             AxiListTile(
               paintSurface: false,
               tapBounce: false,
               minTileHeight: context.sizing.listButtonHeight,
-              contentPadding: EdgeInsets.symmetric(
+              contentPadding: .symmetric(
                 horizontal: context.spacing.m,
                 vertical: context.spacing.s,
               ),
@@ -208,12 +208,12 @@ class _NotificationPermissionRequest extends StatelessWidget {
     final l10n = context.l10n;
     return BlocBuilder<NotificationRequestCubit, NotificationRequestState>(
       builder: (context, state) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           Semantics(
             liveRegion: true,
             child: AxiListButton(
-              padding: EdgeInsets.symmetric(
+              padding: .symmetric(
                 horizontal: context.spacing.m,
                 vertical: context.spacing.s,
               ),
@@ -233,8 +233,8 @@ class _NotificationPermissionRequest extends StatelessWidget {
                     : LucideIcons.chevronRight,
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: .start,
+                mainAxisSize: .min,
                 children: [
                   Text(
                     state.hasNotificationDisplayPermission == true
@@ -268,7 +268,7 @@ class _NotificationPermissionFailure extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
     child: Padding(
-      padding: EdgeInsets.all(context.spacing.m),
+      padding: .all(context.spacing.m),
       child: AxiErrorText(context.l10n.notificationsPermissionFailed),
     ),
   );

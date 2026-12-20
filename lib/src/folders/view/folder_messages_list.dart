@@ -23,8 +23,8 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 class FolderPullToRefresh extends StatelessWidget {
   const FolderPullToRefresh({
     super.key,
-    this.overview = false,
     required this.child,
+    this.overview = false,
   });
 
   final bool overview;
@@ -134,7 +134,7 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
             !previous.canRefreshItems &&
             current.canRefreshItems &&
             !current.itemsFailed,
-        listener: (context, state) {
+        listener: (context, _) {
           if (_isActive()) {
             context.read<FoldersCubit>().openItems(active: _isActive);
           }
@@ -182,7 +182,7 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
                             ),
                           ),
                         ),
-                  padding: EdgeInsets.only(
+                  padding: .only(
                     top: context.spacing.m,
                     bottom: context.spacing.xxl,
                   ),
@@ -215,7 +215,7 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
                       item.itemKey,
                   ],
                   traverseItemChildren: (_) => true,
-                  itemBuilder: (context, index, focusNode) {
+                  itemBuilder: (_, index, focusNode) {
                     final item = items![index];
                     return _FolderMessageTile(
                       focusNode: focusNode,
@@ -330,9 +330,9 @@ class _FolderHistoryFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.all(context.spacing.s),
+    padding: .all(context.spacing.s),
     child: Column(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         if (failed)
           Text(
@@ -535,7 +535,7 @@ class _FolderMessageTile extends StatelessWidget {
                     start: sizing.iconButtonIconSize + spacing.s,
                   ),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: .start,
                     spacing: spacing.xs,
                     children: details,
                   ),
@@ -555,10 +555,7 @@ class _FolderMessageTile extends StatelessWidget {
     );
     if (desktop) {
       return ListItemPadding(
-        padding: EdgeInsets.symmetric(
-          horizontal: spacing.s,
-          vertical: spacing.xs,
-        ),
+        padding: .symmetric(horizontal: spacing.s, vertical: spacing.xs),
         child: tile,
       );
     }

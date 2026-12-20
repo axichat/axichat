@@ -22,14 +22,14 @@ class _ChatSettingsButtons extends StatelessWidget {
     if (chat == null) {
       return const SizedBox.expand();
     }
-    final AppLocalizations l10n = context.l10n;
+    final l10n = context.l10n;
     final settingsState = context.watch<SettingsCubit>().state;
-    final bool showAttachmentToggle =
+    final showAttachmentToggle =
         chat.defaultTransport.isXmpp && chat.type != ChatType.note;
-    final bool canRenameContact =
+    final canRenameContact =
         chat.type == ChatType.chat && !chat.isAxichatWelcomeThread;
     final renameOfflineReason = context.chatRenameOfflineReason(chat);
-    final bool showXmppCapabilities =
+    final showXmppCapabilities =
         chat.defaultTransport.isXmpp && !chat.isAxichatWelcomeThread;
     final blockTransport = chat.defaultTransport;
     final itemPadding = EdgeInsets.symmetric(
@@ -37,12 +37,12 @@ class _ChatSettingsButtons extends StatelessWidget {
       vertical: context.spacing.s,
     );
     final encryptionControlAvailability = state.encryptionControlAvailability;
-    final List<Widget> tiles = [
+    final tiles = [
       if (!chat.isAxichatWelcomeThread)
         Padding(
-          padding: EdgeInsets.all(context.spacing.m),
+          padding: .all(context.spacing.m),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             spacing: context.spacing.m,
             children: [
               if (chat.peerJid case final peerJid?)
@@ -278,7 +278,7 @@ class _ChatSettingsButtons extends StatelessWidget {
       ),
       if (showXmppCapabilities)
         Padding(
-          padding: EdgeInsets.symmetric(vertical: context.spacing.m),
+          padding: .symmetric(vertical: context.spacing.m),
           child: _ChatCapabilitiesSection(
             key: ValueKey(chat.chatId),
             capabilities: state.xmppCapabilities,
@@ -286,7 +286,7 @@ class _ChatSettingsButtons extends StatelessWidget {
           ),
         ),
     ];
-    return ListView(padding: EdgeInsets.zero, children: tiles);
+    return ListView(padding: .zero, children: tiles);
   }
 }
 
@@ -298,7 +298,7 @@ class _ChatSettingsAddress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: .start,
     spacing: context.spacing.xs,
     children: [
       AxiSelectionArea(child: Text(label, style: context.textTheme.metadata)),
@@ -326,17 +326,14 @@ class _ChatSettingsSection extends StatelessWidget {
       container: true,
       explicitChildNodes: true,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           if (showDivider) ...[
             SizedBox(height: spacing.m),
             const AxiModalEdgeDivider(),
           ],
           Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: spacing.m,
-              vertical: spacing.s,
-            ),
+            padding: .symmetric(horizontal: spacing.m, vertical: spacing.s),
             child: Semantics(
               container: true,
               header: true,
@@ -367,10 +364,7 @@ class _ChatSettingsColumn extends StatelessWidget {
       constraints: BoxConstraints(
         maxWidth: context.sizing.profileCompactMaxWidth,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
-      ),
+      child: Column(crossAxisAlignment: .stretch, children: children),
     ),
   );
 }
@@ -402,7 +396,7 @@ class _ChatCapabilitiesSectionState extends State<_ChatCapabilitiesSection> {
     final capabilitiesResolvedAt = context.displayTimeZone.displayOptional(
       capabilities?.capabilitiesResolvedAt,
     );
-    final String subtitle = capabilitiesResolvedAt == null
+    final subtitle = capabilitiesResolvedAt == null
         ? l10n.commonUnknownLabel
         : l10n.chatSettingsCapabilitiesUpdated(
             TimeFormatter.formatFriendlyDateTime(l10n, capabilitiesResolvedAt),
@@ -417,7 +411,7 @@ class _ChatCapabilitiesSectionState extends State<_ChatCapabilitiesSection> {
     final supportsMuc =
         widget.isGroupChat &&
         (capabilities?.supportsFeature(mox.mucXmlns) ?? false);
-    final List<_CapabilityEntry> entries = [
+    final entries = [
       if (supportsMarkers || supportsReceipts)
         _CapabilityEntry(
           label: l10n.chatCapabilityReadReceipts,
@@ -440,7 +434,7 @@ class _ChatCapabilitiesSectionState extends State<_ChatCapabilitiesSection> {
     ];
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         const AxiModalEdgeDivider(),
         _ChatSettingsColumn(
@@ -458,9 +452,9 @@ class _ChatCapabilitiesSectionState extends State<_ChatCapabilitiesSection> {
             ),
             if (_expanded)
               Padding(
-                padding: EdgeInsets.symmetric(horizontal: spacing.m),
+                padding: .symmetric(horizontal: spacing.m),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: .start,
                   spacing: spacing.s,
                   children: [
                     Text(subtitle, style: context.textTheme.metadata),
@@ -492,8 +486,8 @@ class _CapabilityEntry {
 class _ChatSettingsRow extends StatelessWidget {
   const _ChatSettingsRow({
     required this.title,
-    this.subtitle,
     required this.trailing,
+    this.subtitle,
     this.statusKind,
     this.syncedChat,
     this.loading = false,
@@ -655,7 +649,7 @@ class _ChatViewFilterControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations l10n = context.l10n;
+    final l10n = context.l10n;
     final sizing = context.sizing;
     String label(MessageTimelineFilter value) => switch (value) {
       MessageTimelineFilter.allWithContact => l10n.chatFilterAllLabel,
@@ -707,7 +701,7 @@ class _ChatNotificationPreviewControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations l10n = context.l10n;
+    final l10n = context.l10n;
     final sizing = context.sizing;
     final settingId = ChatSettingId.notificationPreview;
     return _ChatSettingsRow(
@@ -1055,11 +1049,11 @@ class _ChatSenderActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocBuilder<ChatBloc, ChatState>(
-    builder: (context, state) {
+    builder: (_, state) {
       final chat = state.chat;
       if (chat == null) return const SizedBox.shrink();
       return BlocBuilder<ChatsCubit, ChatsState>(
-        builder: (context, _) => BlocBuilder<BlocklistCubit, BlocklistState>(
+        builder: (_, _) => BlocBuilder<BlocklistCubit, BlocklistState>(
           builder: (context, blocking) {
             final blockEntry = blocking.entryForConversation(chat);
             final managementReason = blockEntry?.chatManagementReason(
@@ -1169,8 +1163,8 @@ class _ChatSenderActions extends StatelessWidget {
             ];
             if (!inSettings) return AxiMenu(actions: actions);
             return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: .stretch,
+              mainAxisSize: .min,
               children: [
                 for (final action in actions)
                   AxiListButton(
@@ -1185,8 +1179,8 @@ class _ChatSenderActions extends StatelessWidget {
                         ? action.onPressed
                         : null,
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: .start,
+                      mainAxisSize: .min,
                       children: [
                         Text(action.label),
                         if (action.description case final description?)
@@ -1208,7 +1202,7 @@ class _ChatBlockControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocBuilder<ChatBloc, ChatState>(
-    builder: (context, state) {
+    builder: (_, state) {
       final chat = state.chat;
       if (chat == null) return const SizedBox.shrink();
       return BlocBuilder<BlocklistCubit, BlocklistState>(
@@ -1233,8 +1227,8 @@ class _ChatBlockControl extends StatelessWidget {
                   )
                 : null,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: .start,
+              mainAxisSize: .min,
               children: [
                 Text(
                   entry == null

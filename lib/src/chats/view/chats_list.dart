@@ -48,7 +48,7 @@ class ChatsList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isDesktopPlatform =
+    final isDesktopPlatform =
         EnvScope.maybeOf(context)?.isDesktopPlatform ?? false;
     return BlocBuilder<HomeBloc, HomeState>(
       builder: (context, searchState) => _ChatsListSync(
@@ -142,9 +142,7 @@ class _ChatsListBody extends StatelessWidget {
     final showToast = ShadToaster.maybeOf(context)?.show;
     final profileJid = context.watch<ProfileCubit>().state.jid;
     final resolvedProfileJid = profileJid.trim();
-    final String? selfJid = resolvedProfileJid.isNotEmpty
-        ? resolvedProfileJid
-        : null;
+    final selfJid = resolvedProfileJid.isNotEmpty ? resolvedProfileJid : null;
     final selfIdentity = SelfAvatar(
       jid: selfJid,
       avatar: Avatar.tryParse(
@@ -175,7 +173,7 @@ class _ChatsListBody extends StatelessWidget {
       },
       child: BlocBuilder<ContactsCubit, ContactsState>(
         buildWhen: (previous, current) => previous.items != current.items,
-        builder: (context, contactsState) {
+        builder: (_, contactsState) {
           final contactsByRosterKey = _contactsByRosterKey(contactsState.items);
           return BlocBuilder<ChatsCubit, ChatsState>(
             builder: (context, state) {
@@ -283,7 +281,7 @@ class _AnimatedChatTile extends StatelessWidget {
       );
     }
     return LayoutBuilder(
-      builder: (context, constraints) {
+      builder: (_, constraints) {
         final transitionChild = constraints.hasBoundedWidth
             ? SizedBox(width: constraints.maxWidth, child: child)
             : child;
@@ -347,7 +345,7 @@ class _ChatTileSlot extends StatelessWidget {
     final textScaler = MediaQuery.textScalerOf(context);
     final badgeInset = textScaler.scale(spacing.xs) / 2;
     return AxiMessageListItem(
-      mobilePadding: EdgeInsets.fromLTRB(
+      mobilePadding: .fromLTRB(
         spacing.s,
         badgeInset,
         spacing.s,
@@ -399,7 +397,7 @@ class _VerifiedChatTitle extends StatelessWidget {
     final spacing = context.spacing;
     final sizing = context.sizing;
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         Flexible(
           fit: FlexFit.loose,
@@ -456,7 +454,7 @@ class _EmailChatTitle extends StatelessWidget {
     final colors = context.colorScheme;
     final spacing = context.spacing;
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         Icon(
           LucideIcons.mail,
@@ -656,17 +654,14 @@ class ChatReviewTile extends StatelessWidget {
       ],
     );
     return ListItemPadding(
-      padding: EdgeInsets.symmetric(
-        horizontal: spacing.s,
-        vertical: spacing.xs,
-      ),
+      padding: .symmetric(horizontal: spacing.s, vertical: spacing.xs),
       child: AxiListTile(
         focusNode: focusNode,
         selected: selected,
         onTap: onOpen,
         leading: desktop ? transport : null,
         horizontalTitleGap: desktop ? spacing.s : null,
-        contentPadding: EdgeInsets.all(spacing.s),
+        contentPadding: .all(spacing.s),
         minVerticalPadding: spacing.xs,
         titleWidget: AxiListSummary(
           stackedSpacing: spacing.xs,
@@ -679,8 +674,8 @@ class ChatReviewTile extends StatelessWidget {
           title: peerAddress == null
               ? heading
               : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .stretch,
                   children: [heading, peerAddress],
                 ),
           subtitle: previewPending || preview != null
@@ -853,7 +848,7 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView>
   }
 
   void _updateDisplayedItems(List<Chat> newItems) {
-    final SliverAnimatedListState? listState = _listKey.currentState;
+    final listState = _listKey.currentState;
     if (listState == null) {
       setState(() {
         _displayedItems = List<Chat>.from(newItems);
@@ -891,8 +886,8 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView>
       );
     }
 
-    bool mutated = false;
-    bool metadataChanged = false;
+    var mutated = false;
+    var metadataChanged = false;
     const largeAnimatedDeltaItemCount = 20;
     if (_displayedItems.length == newItems.length) {
       var index = 0;
@@ -924,7 +919,7 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView>
       return;
     }
     final currentJids = _displayedItems.map((chat) => chat.chatId).toSet();
-    final Set<String> newJids = newItems.map((chat) => chat.chatId).toSet();
+    final newJids = newItems.map((chat) => chat.chatId).toSet();
     var retainedCount = 0;
     for (final chat in _displayedItems) {
       if (newJids.contains(chat.chatId)) {
@@ -943,38 +938,36 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView>
       return;
     }
 
-    for (int i = _displayedItems.length - 1; i >= 0; i--) {
-      final Chat chat = _displayedItems[i];
+    for (var i = _displayedItems.length - 1; i >= 0; i--) {
+      final chat = _displayedItems[i];
       if (newJids.contains(chat.chatId)) {
         continue;
       }
-      final Chat removedChat = _displayedItems.removeAt(i);
+      final removedChat = _displayedItems.removeAt(i);
       listState.removeItem(
         i,
-        (context, animation) =>
-            removedBuilder(removedChat, animation, moved: false),
+        (_, animation) => removedBuilder(removedChat, animation, moved: false),
         duration: _animationDuration,
       );
       mutated = true;
     }
 
-    for (int i = _displayedItems.length - 1; i >= 0; i--) {
-      final Chat chat = _displayedItems[i];
+    for (var i = _displayedItems.length - 1; i >= 0; i--) {
+      final chat = _displayedItems[i];
       if (stableRetainedChatIds.contains(chat.chatId)) {
         continue;
       }
-      final Chat movedChat = _displayedItems.removeAt(i);
+      final movedChat = _displayedItems.removeAt(i);
       listState.removeItem(
         i,
-        (context, animation) =>
-            removedBuilder(movedChat, animation, moved: true),
+        (_, animation) => removedBuilder(movedChat, animation, moved: true),
         duration: _animationDuration,
       );
       mutated = true;
     }
 
-    for (int targetIndex = 0; targetIndex < newItems.length; targetIndex++) {
-      final Chat nextChat = newItems[targetIndex];
+    for (var targetIndex = 0; targetIndex < newItems.length; targetIndex++) {
+      final nextChat = newItems[targetIndex];
       if (targetIndex >= _displayedItems.length ||
           _displayedItems[targetIndex].chatId != nextChat.chatId) {
         final existingIndex = _displayedItems.indexWhere(
@@ -1119,13 +1112,13 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView>
                 );
                 return index < 0 ? null : index;
               },
-              itemBuilder: (context, index, animation) {
+              itemBuilder: (_, index, animation) {
                 final chat = _displayedItems[index];
                 return AxiCollectionItem(
                   key: ValueKey(chat.chatId),
                   itemKey: chat.chatId,
                   traverseChildren: true,
-                  builder: (context, focusNode) => FadeTransition(
+                  builder: (_, focusNode) => FadeTransition(
                     opacity: pageOpacity(chat.chatId),
                     child: _AnimatedChatTile(
                       chat: chat,
@@ -1319,9 +1312,9 @@ class _ChatListTileState extends State<ChatListTile>
             chat: item,
             principalJid: widget.selfIdentity.jid,
           );
-    final int unreadCount = math.max(0, item.unreadCount);
-    final bool showUnreadBadge = unreadCount > 0;
-    final AxiCountBadgeMetrics? unreadBadgeMetrics = showUnreadBadge
+    final unreadCount = math.max(0, item.unreadCount);
+    final showUnreadBadge = unreadCount > 0;
+    final unreadBadgeMetrics = showUnreadBadge
         ? AxiCountBadgeMetrics.resolve(context, count: unreadCount)
         : null;
     final subtitlePreview = item.subtitlePreview(l10n);
@@ -1348,7 +1341,7 @@ class _ChatListTileState extends State<ChatListTile>
     final selectionActive = widget.selectionActive;
     final isSelected = widget.isSelected;
     final isOpen = widget.isOpen;
-    final bool operationPending = _pendingOperation != null;
+    final operationPending = _pendingOperation != null;
 
     final brightness = context.brightness;
     final overlayAlpha = brightness == Brightness.dark
@@ -1431,7 +1424,7 @@ class _ChatListTileState extends State<ChatListTile>
           );
     final heading = AxiTooltip(
       triggerMode: TooltipTriggerMode.manual,
-      builder: (context) => Text(displayName),
+      builder: (_) => Text(displayName),
       child: isEmailChatRow && !desktop
           ? _EmailChatTitle(chat: item, title: displayName)
           : item.type == ChatType.groupChat
@@ -1580,8 +1573,8 @@ class _ChatListTileState extends State<ChatListTile>
         return SizedBox(
           width: maxWidth,
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
             children: [
               FocusTraversalOrder(
                 order: const NumericFocusOrder(-1),
@@ -1595,7 +1588,7 @@ class _ChatListTileState extends State<ChatListTile>
               ),
               AnimatedBuilder(
                 animation: _actionReveal,
-                builder: (context, child) => _actionReveal.isDismissed
+                builder: (_, child) => _actionReveal.isDismissed
                     ? const SizedBox.shrink()
                     : SizeTransition(
                         alignment: AlignmentDirectional.topStart,
@@ -1692,7 +1685,7 @@ class _ChatListTileState extends State<ChatListTile>
         longPressEnabled: false,
         child: Focus(
           focusNode: _tileFocusNode,
-          onKeyEvent: (node, event) {
+          onKeyEvent: (_, event) {
             if (_showActions &&
                 event is KeyDownEvent &&
                 event.logicalKey == LogicalKeyboardKey.escape) {
@@ -1949,7 +1942,7 @@ class _ChatListTileState extends State<ChatListTile>
     ContactDirectoryEntry? editContact,
   ) {
     final l10n = context.l10n;
-    final bool actionsEnabled = _pendingOperation == null;
+    final actionsEnabled = _pendingOperation == null;
     final offersOpenWith = !chat.archived && chat.canChooseConversationAccount;
     final openEnabled = actionsEnabled && (!offersOpenWith || !widget.isOpen);
     final renameOfflineReason = context.chatRenameOfflineReason(chat);
@@ -2260,11 +2253,11 @@ class _UnreadBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
 
-    final Color background = highlight
+    final background = highlight
         ? colors.destructive
         : colors.destructive.withValues(alpha: context.motion.tapSplashAlpha);
-    final Color borderColor = highlight ? colors.background : colors.border;
-    final Color textColor = colors.destructiveForeground;
+    final borderColor = highlight ? colors.background : colors.border;
+    final textColor = colors.destructiveForeground;
     return Semantics(
       container: true,
       label: context.l10n.chatsUnreadLabel(count),
@@ -2355,15 +2348,10 @@ class _ChatActionPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        spacing.s,
-        spacing.s,
-        spacing.s,
-        bottomPadding,
-      ),
+      padding: .fromLTRB(spacing.s, spacing.s, spacing.s, bottomPadding),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         children: [
           if (chat.peerJid case final peerJid?)
             Focus(

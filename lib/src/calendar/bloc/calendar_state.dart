@@ -440,11 +440,11 @@ extension CalendarStateExtensions on CalendarState {
           .firstOrNull;
 
   CalendarCriticalPath? get focusedCriticalPath {
-    final String? targetId = focusedCriticalPathId;
+    final targetId = focusedCriticalPathId;
     if (targetId == null) {
       return null;
     }
-    final CalendarCriticalPath? path = model.criticalPaths[targetId];
+    final path = model.criticalPaths[targetId];
     if (path == null || path.isArchived) {
       return null;
     }
@@ -452,7 +452,7 @@ extension CalendarStateExtensions on CalendarState {
   }
 
   bool isTaskInFocusedPath(CalendarTask task) {
-    final CalendarCriticalPath? focus = focusedCriticalPath;
+    final focus = focusedCriticalPath;
     if (focus == null) {
       return true;
     }
@@ -460,9 +460,9 @@ extension CalendarStateExtensions on CalendarState {
   }
 
   Iterable<CalendarTask> tasksInFocusedPath(Iterable<CalendarTask> tasks) {
-    final CalendarCriticalPath? focus = focusedCriticalPath;
+    final focus = focusedCriticalPath;
     if (focus == null) return tasks;
-    final Set<String> taskIds = focus.taskIds.toSet();
+    final taskIds = focus.taskIds.toSet();
     return tasks.where((task) => taskIds.contains(task.baseId));
   }
 
@@ -663,23 +663,19 @@ extension CalendarStateExtensions on CalendarState {
   }
 
   List<DayEvent> dayEventsForDate(DateTime date) {
-    final DateTime normalized = DateTime(date.year, date.month, date.day);
+    final normalized = DateTime(date.year, date.month, date.day);
     return dayEventsInRange(normalized, normalized);
   }
 
   List<DayEvent> dayEventsInRange(DateTime rangeStart, DateTime rangeEnd) {
-    final DateTime normalizedStart = DateTime(
+    final normalizedStart = DateTime(
       rangeStart.year,
       rangeStart.month,
       rangeStart.day,
     );
-    final DateTime normalizedEnd = DateTime(
-      rangeEnd.year,
-      rangeEnd.month,
-      rangeEnd.day,
-    );
+    final normalizedEnd = DateTime(rangeEnd.year, rangeEnd.month, rangeEnd.day);
 
-    final List<DayEvent> events = model.dayEvents.values
+    final events = model.dayEvents.values
         .map(dayEventWithReminders)
         .expand(
           (DayEvent event) =>
@@ -708,7 +704,7 @@ extension CalendarStateExtensions on CalendarState {
           })
         >[];
     for (
-      DateTime date = first;
+      var date = first;
       date.isBefore(nextMonth);
       date = DateTime(date.year, date.month, date.day + 1)
     ) {
@@ -751,11 +747,11 @@ extension CalendarStateExtensions on CalendarState {
       if (task == null || task.isCompleted) continue;
       final start = task.scheduledTime;
       if (start == null) continue;
-      final Duration fallbackDuration =
+      final fallbackDuration =
           task.effectiveDuration ?? const Duration(hours: 1);
-      final DateTime end = task.effectiveEndDate ?? start.add(fallbackDuration);
-      final bool startsBeforeOrNow = !start.isAfter(moment);
-      final bool endsAfterNow = end.isAfter(moment);
+      final end = task.effectiveEndDate ?? start.add(fallbackDuration);
+      final startsBeforeOrNow = !start.isAfter(moment);
+      final endsAfterNow = end.isAfter(moment);
       if (startsBeforeOrNow && endsAfterNow) {
         if (active == null || (active.scheduledTime ?? moment).isAfter(start)) {
           active = task;
@@ -793,7 +789,7 @@ extension CalendarStateExtensions on CalendarState {
   }
 
   List<CalendarCriticalPath> criticalPathsForTask(CalendarTask task) {
-    final String baseId = task.baseId;
+    final baseId = task.baseId;
     return criticalPaths
         .where((path) => path.taskIds.contains(baseId))
         .toList();
@@ -813,11 +809,7 @@ extension CalendarAlertBadgeModelExtensions on CalendarModel {
       if (excludedTaskIds.contains(task.baseId)) {
         continue;
       }
-      final _CalendarAlertInstance? dueAlert = _firstDueAlertForTask(
-        task,
-        now,
-        acknowledgedKeys,
-      );
+      final dueAlert = _firstDueAlertForTask(task, now, acknowledgedKeys);
       if (dueAlert == null) {
         continue;
       }
@@ -915,8 +907,8 @@ extension CalendarAlertBadgeModelExtensions on CalendarModel {
 
     final reminders = task.effectiveReminders;
     if (task.deadline == null && !reminders.isEnabled) return;
-    final DateTime rangeStart = now.subtract(const Duration(days: 366));
-    final DateTime rangeEnd = now
+    final rangeStart = now.subtract(const Duration(days: 366));
+    final rangeEnd = now
         .add(reminders.maxOffset)
         .add(const Duration(microseconds: 1));
     for (final CalendarTask candidate in task.occurrencesIntersecting(
@@ -935,7 +927,7 @@ extension CalendarAlertBadgeModelExtensions on CalendarModel {
     if (task.isCompleted) {
       return;
     }
-    final DateTime? deadline = task.deadline;
+    final deadline = task.deadline;
     if (deadline != null && !deadline.isAfter(now)) {
       yield _CalendarAlertInstance(
         task: task,
@@ -946,14 +938,14 @@ extension CalendarAlertBadgeModelExtensions on CalendarModel {
       );
     }
 
-    final ReminderPreferences reminders = task.activeReminderPreferences;
+    final reminders = task.activeReminderPreferences;
     if (!reminders.isEnabled) {
       return;
     }
-    final DateTime? scheduled = task.scheduledTime;
+    final scheduled = task.scheduledTime;
     if (scheduled != null) {
       for (final Duration offset in reminders.startOffsets) {
-        final DateTime fireTime = scheduled.subtract(offset);
+        final fireTime = scheduled.subtract(offset);
         if (fireTime.isAfter(now)) {
           continue;
         }
@@ -968,7 +960,7 @@ extension CalendarAlertBadgeModelExtensions on CalendarModel {
     }
     if (deadline != null) {
       for (final Duration offset in reminders.deadlineOffsets) {
-        final DateTime fireTime = deadline.subtract(offset);
+        final fireTime = deadline.subtract(offset);
         if (fireTime.isAfter(now)) {
           continue;
         }
@@ -987,7 +979,7 @@ extension CalendarAlertBadgeModelExtensions on CalendarModel {
     _CalendarAlertInstance left,
     _CalendarAlertInstance right,
   ) {
-    final int fireTimeComparison = left.fireTime.compareTo(right.fireTime);
+    final fireTimeComparison = left.fireTime.compareTo(right.fireTime);
     if (fireTimeComparison != 0) {
       return fireTimeComparison;
     }
@@ -1016,8 +1008,8 @@ class _CalendarAlertInstance {
       : CalendarAlertBadgeBucket.scheduled;
 
   String get key {
-    final Duration? alertOffset = offset;
-    final String offsetKey = alertOffset == null
+    final alertOffset = offset;
+    final offsetKey = alertOffset == null
         ? 'none'
         : '${alertOffset.inMicroseconds}';
     return [

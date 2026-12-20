@@ -40,15 +40,15 @@ class _MessageSelectionToolbar extends StatelessWidget {
     double scaled(double value) => textScaler.scale(value);
     return SelectionPanelShell(
       includeHorizontalSafeArea: false,
-      padding: EdgeInsets.fromLTRB(
+      padding: .fromLTRB(
         scaled(composerHorizontalInset),
         scaled(spacing.m),
         scaled(composerHorizontalInset),
         scaled(spacing.m),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: .stretch,
+        mainAxisSize: .min,
         children: [
           SelectionSummaryHeader(count: count, onClear: onClear),
           SizedBox(height: scaled(spacing.m)),
@@ -105,8 +105,8 @@ class _MultiSelectReactionPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: .stretch,
+      mainAxisSize: .min,
       children: [
         SizedBox(height: spacing.m),
         Text(context.l10n.chatActionReact, style: context.textTheme.muted),

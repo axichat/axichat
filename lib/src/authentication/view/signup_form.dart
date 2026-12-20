@@ -565,7 +565,7 @@ class _SignupFormState extends State<SignupForm>
           });
         }
       },
-      builder: (context, state) {
+      builder: (_, state) {
         return BlocBuilder<SignupAvatarCubit, SignupAvatarState>(
           builder: (context, avatarState) {
             final avatarErrorText = _avatarErrorText(avatarState, context.l10n);
@@ -607,8 +607,7 @@ class _SignupFormState extends State<SignupForm>
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: sizing.authFormMaxWidth),
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.start,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   children: [
                     AxiSelectionArea(
                       child: Text(
@@ -674,8 +673,7 @@ class _SignupFormState extends State<SignupForm>
                                 child: Padding(
                                   padding: fieldSpacing,
                                   child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
+                                    crossAxisAlignment: .stretch,
                                     spacing: spacing.s,
                                     children: [
                                       LayoutBuilder(
@@ -708,8 +706,7 @@ class _SignupFormState extends State<SignupForm>
                                             ),
                                           );
                                           return Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.stretch,
+                                            crossAxisAlignment: .stretch,
                                             children: [
                                               Row(
                                                 children: [
@@ -748,8 +745,7 @@ class _SignupFormState extends State<SignupForm>
                                                             .newUsername,
                                                       ],
                                                       description: Padding(
-                                                        padding:
-                                                            EdgeInsets.zero,
+                                                        padding: .zero,
                                                         child:
                                                             _signupEndpointConfigured
                                                             ? Text(
@@ -775,8 +771,7 @@ class _SignupFormState extends State<SignupForm>
                                                       focusNode:
                                                           _usernameFocusNode,
                                                       autofocus: false,
-                                                      textInputAction:
-                                                          TextInputAction.next,
+                                                      textInputAction: .next,
                                                       onEditingComplete: isBusy
                                                           ? () {}
                                                           : () => unawaited(
@@ -833,9 +828,7 @@ class _SignupFormState extends State<SignupForm>
                                         ),
                                       if (_showAvatarEditor)
                                         Padding(
-                                          padding: EdgeInsets.only(
-                                            top: spacing.s,
-                                          ),
+                                          padding: .only(top: spacing.s),
                                           child: Center(
                                             child: ConstrainedBox(
                                               constraints: BoxConstraints(
@@ -963,9 +956,8 @@ class _SignupFormState extends State<SignupForm>
                               Form(
                                 key: _formKeys[1],
                                 child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
+                                  mainAxisAlignment: .center,
+                                  crossAxisAlignment: .stretch,
                                   children: [
                                     Padding(
                                       padding: fieldSpacing,
@@ -982,7 +974,7 @@ class _SignupFormState extends State<SignupForm>
                                         autofillHints: const [
                                           AutofillHints.newPassword,
                                         ],
-                                        textInputAction: TextInputAction.next,
+                                        textInputAction: .next,
                                         onEditingComplete: () =>
                                             _password2FocusNode.requestFocus(),
                                       ),
@@ -998,7 +990,7 @@ class _SignupFormState extends State<SignupForm>
                                         autofillHints: const [
                                           AutofillHints.newPassword,
                                         ],
-                                        textInputAction: TextInputAction.next,
+                                        textInputAction: .next,
                                         onEditingComplete: () => unawaited(
                                           _handleContinuePressed(context),
                                         ),
@@ -1055,9 +1047,8 @@ class _SignupFormState extends State<SignupForm>
                               Form(
                                 key: _formKeys[2],
                                 child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
+                                  mainAxisAlignment: .center,
+                                  crossAxisAlignment: .stretch,
                                   children: [
                                     Padding(
                                       padding:
@@ -1167,7 +1158,7 @@ class _SignupFormState extends State<SignupForm>
                                               : null,
                                           controller: _captchaTextController,
                                           focusNode: _captchaFocusNode,
-                                          textInputAction: TextInputAction.done,
+                                          textInputAction: .done,
                                           validator: (text) {
                                             final value = text;
                                             if (value.isEmpty) {
@@ -1229,8 +1220,8 @@ class _SignupFormState extends State<SignupForm>
                           final showNextButton =
                               _currentIndex < _formKeys.length - 1;
                           return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: .stretch,
+                            mainAxisSize: .min,
                             spacing: spacing.fieldGap,
                             children: [
                               if (showNextButton)
@@ -1319,7 +1310,7 @@ class _SignupProgressMeter extends StatelessWidget {
       tween: Tween<double>(end: targetPercent),
       duration: baseAnimationDuration,
       curve: Curves.easeInOut,
-      builder: (context, animatedPercent, child) {
+      builder: (context, animatedPercent, _) {
         final clampedPercent = animatedPercent.clamp(0.0, 100.0);
         final fillFraction = (clampedPercent / 100).clamp(0.0, 1.0);
         final currentStepNumber = (currentStepIndex + 1)
@@ -1339,7 +1330,7 @@ class _SignupProgressMeter extends StatelessWidget {
             totalSteps,
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               Wrap(
                 alignment: WrapAlignment.spaceBetween,
@@ -1470,19 +1461,19 @@ class _CaptchaImageState extends State<_CaptchaImage> {
           ),
           fit: BoxFit.contain,
           excludeFromSemantics: true,
-          frameBuilder: (context, child, frame, _) {
+          frameBuilder: (_, child, frame, _) {
             if (frame != null) {
               _handleImageReady();
             }
             return child;
           },
-          loadingBuilder: (context, child, loadingProgress) {
+          loadingBuilder: (_, child, loadingProgress) {
             if (loadingProgress == null) {
               return child;
             }
             return child;
           },
-          errorBuilder: (context, error, stackTrace) {
+          errorBuilder: (_, _, _) {
             widget.onError();
             return const _CaptchaSkeleton();
           },
@@ -1527,10 +1518,10 @@ class _CaptchaErrorSurface extends StatelessWidget {
       color: colors.card,
       child: Center(
         child: Padding(
-          padding: EdgeInsets.all(spacing.s),
+          padding: .all(spacing.s),
           child: Text(
             context.l10n.signupCaptchaFailed,
-            textAlign: TextAlign.center,
+            textAlign: .center,
             style: textTheme.small.copyWith(color: colors.destructive),
           ),
         ),
@@ -1582,7 +1573,7 @@ class _CaptchaSkeletonState extends State<_CaptchaSkeleton>
     return ExcludeSemantics(
       child: AnimatedBuilder(
         animation: _controller,
-        builder: (context, _) {
+        builder: (_, _) {
           final shimmer = _controller.value;
           final start = (shimmer - 0.25).clamp(0.0, 1.0);
           final mid = shimmer.clamp(0.0, 1.0);

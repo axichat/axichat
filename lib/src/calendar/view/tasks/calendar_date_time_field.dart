@@ -115,7 +115,6 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   final OverlayPortalController _portalController = OverlayPortalController();
   final FocusScopeNode _overlayFocusScope = FocusScopeNode(
     debugLabel: 'Calendar date picker',
-    traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
   );
   final AxiSurfaceController _overlaySurfaces = AxiSurfaceController();
   FocusNode? _overlayOpener;
@@ -280,8 +279,8 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   }
 
   DateTime _pickerDisplayValue() {
-    final DateTime base = widget.value ?? _clockNow;
-    DateTime date = DateTime(base.year, base.month, base.day);
+    final base = widget.value ?? _clockNow;
+    var date = DateTime(base.year, base.month, base.day);
     if (_minDate != null && date.isBefore(_minDate!)) {
       date = DateTime(_minDate!.year, _minDate!.month, _minDate!.day);
     }
@@ -331,8 +330,8 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
       return;
     }
     _initialValue = widget.value;
-    final DateTime displayValue = widget.value ?? _pickerDisplayValue();
-    bool committed = false;
+    final displayValue = widget.value ?? _pickerDisplayValue();
+    var committed = false;
     setState(() {
       _currentValue = displayValue;
       _visibleMonth = _monthStart(displayValue);
@@ -341,13 +340,13 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     });
 
     try {
-      final BuildContext modalContext = context.calendarModalContext;
+      final modalContext = context.calendarModalContext;
       await showAdaptiveBottomSheet<void>(
         context: modalContext,
         isScrollControlled: true,
         useRootNavigator: true,
         dialogMaxWidth: widget.overlayWidth,
-        surfacePadding: EdgeInsets.zero,
+        surfacePadding: .zero,
         builder: (sheetContext) {
           return StatefulBuilder(
             builder: (context, setSheetState) {
@@ -401,7 +400,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
               }
 
               void handleCancel() {
-                final DateTime? target = _initialValue;
+                final target = _initialValue;
                 setSheetState(() {
                   _currentValue = target;
                   _visibleMonth = _monthStart(target ?? _clockNow);
@@ -419,7 +418,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
               }
 
               void handleDone() {
-                final DateTime target = _currentValue ?? _pickerDisplayValue();
+                final target = _currentValue ?? _pickerDisplayValue();
                 if (!_acceptsDateTime(target)) return;
                 setSheetState(() {
                   _currentValue = target;
@@ -467,7 +466,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
                 onDaySelected: handleDaySelected,
                 onVisibleMonthChanged: updateVisibleMonth,
               );
-              final DateTime selectedTime = _currentValue ?? _clockNow;
+              final selectedTime = _currentValue ?? _clockNow;
               final timeSelectors = _DeadlineTimeSelectors(
                 showTimeSelectors: widget.showTimeSelectors,
                 enabled: widget.enabled && widget.timeSelectionEnabled,
@@ -605,7 +604,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   }
 
   void _handleCancel() {
-    final DateTime? target = _initialValue;
+    final target = _initialValue;
     setState(() => _currentValue = target);
     if (!widget.commitOnDone && widget.value != target) {
       widget.onChanged(target);
@@ -639,7 +638,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   }
 
   Color _backgroundColor(DateTime? value) {
-    const double statusTintMix = 0.05;
+    const statusTintMix = 0.05;
     final base = calendarContainerColor;
     if (!widget.showStatusColors || value == null) {
       return base;
@@ -660,15 +659,15 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
 
   @override
   Widget build(BuildContext context) {
-    final bool enabled = widget.enabled;
-    final String placeholder = widget.placeholder.isEmpty
+    final enabled = widget.enabled;
+    final placeholder = widget.placeholder.isEmpty
         ? (context.l10n.calendarSetDeadline)
         : widget.placeholder;
     final borderColor = _borderColor(widget.value);
     final backgroundColor = _backgroundColor(widget.value);
     final iconColor = _iconColor(widget.value);
-    final DateTime? value = widget.value;
-    final String? displayDate = value != null
+    final value = widget.value;
+    final displayDate = value != null
         ? (widget.showTimeSelectors && widget.timeSelectionEnabled
               ? TimeFormatter.formatFriendlyDateTime(context.l10n, value)
               : TimeFormatter.formatFriendlyDate(value))
@@ -679,7 +678,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
 
     final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     final sizing = context.sizing;
-    final RoundedSuperellipseBorder decoratedShape = RoundedSuperellipseBorder(
+    final decoratedShape = RoundedSuperellipseBorder(
       borderRadius: desktop
           ? BorderRadius.circular(context.radii.button)
           : context.radius,
@@ -687,7 +686,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
         color: _focused ? context.colorScheme.ring : borderColor,
       ),
     );
-    final double iconSize = desktop
+    final iconSize = desktop
         ? sizing.menuItemIconSize
         : sizing.iconButtonIconSize;
     final spacing = context.spacing;
@@ -784,7 +783,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
       controller: _portalController,
       overlayChildBuilder: (overlayContext, info) {
         if (!_isOpen) return const SizedBox.shrink();
-        final Rect anchorRect = MatrixUtils.transformRect(
+        final anchorRect = MatrixUtils.transformRect(
           info.childPaintTransform,
           Offset.zero & info.childSize,
         );
@@ -824,7 +823,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
           onDaySelected: _onDaySelected,
           onVisibleMonthChanged: _updateVisibleMonth,
         );
-        final DateTime selectedTime = _currentValue ?? _clockNow;
+        final selectedTime = _currentValue ?? _clockNow;
         final timeSelectors = _DeadlineTimeSelectors(
           showTimeSelectors: widget.showTimeSelectors,
           enabled: widget.enabled && widget.timeSelectionEnabled,
@@ -900,14 +899,14 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
                                     backgroundColor: calendarContainerColor,
                                     cornerRadius: context.radii.container,
                                     child: Column(
-                                      mainAxisSize: MainAxisSize.min,
+                                      mainAxisSize: .min,
                                       children: [
                                         header,
                                         Flexible(
                                           child: SingleChildScrollView(
                                             primary: false,
                                             child: Column(
-                                              mainAxisSize: MainAxisSize.min,
+                                              mainAxisSize: .min,
                                               children: [
                                                 calendarGrid,
                                                 if (widget.showTimeSelectors)
@@ -972,8 +971,8 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
 
 List<String> _weekdayLabels(BuildContext context) {
   final localizations = MaterialLocalizations.of(context);
-  final List<String> weekdays = localizations.narrowWeekdays;
-  const int startIndex = DateTime.monday;
+  final weekdays = localizations.narrowWeekdays;
+  const startIndex = DateTime.monday;
   return List<String>.generate(
     weekdays.length,
     (index) => weekdays[(index + startIndex) % weekdays.length],
@@ -1040,7 +1039,7 @@ class _DeadlineFieldContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String? value = valueText;
+    final value = valueText;
     if (value != null) {
       if (statusLabel == null) {
         return Text(
@@ -1050,8 +1049,8 @@ class _DeadlineFieldContent extends StatelessWidget {
       }
 
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: .start,
+        mainAxisSize: .min,
         children: [
           Text(
             statusLabel!,
@@ -1126,7 +1125,7 @@ class _DeadlineNavigationButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double buttonSize = context.sizing.buttonHeightRegular;
+    final buttonSize = context.sizing.buttonHeightRegular;
 
     return AxiIconButton.raw(
       variant: AxiIconButtonVariant.ghost,
@@ -1306,7 +1305,7 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
     final firstWeekday = firstOfMonth.weekday - DateTime.monday;
     final today = CalendarDateInputClock.of(context).display(DateTime.now());
     final spacing = context.spacing;
-    final EdgeInsets datePadding = EdgeInsets.zero;
+    final datePadding = EdgeInsets.zero;
 
     final days = List<DateTime>.generate(
       DateTime.daysPerWeek * 6,
@@ -1315,7 +1314,7 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
     );
 
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: spacing.s),
+      padding: .symmetric(vertical: spacing.s),
       child: CalendarDateGridViewport(
         dateStyle: context.textTheme.body,
         horizontalDatePadding: datePadding.horizontal,
@@ -1323,20 +1322,22 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
         columnGap: spacing.xs,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final double maxWidth = constraints.maxWidth.isFinite
+            final maxWidth = constraints.maxWidth.isFinite
                 ? constraints.maxWidth
                 : (context.sizing.buttonHeightRegular * 7) + (spacing.xs * 6);
-            final double computedCellSize = ((maxWidth - (spacing.xs * 6)) / 7)
-                .clamp(0.0, double.infinity);
-            final double cellSize = computedCellSize;
+            final computedCellSize = ((maxWidth - (spacing.xs * 6)) / 7).clamp(
+              0.0,
+              double.infinity,
+            );
+            final cellSize = computedCellSize;
             final weekdayLabels = _weekdayLabels(context);
-            final List<Widget> weekdayRow = <Widget>[];
+            final weekdayRow = <Widget>[];
             for (var i = 0; i < weekdayLabels.length; i++) {
               weekdayRow.add(
                 SizedBox(
                   width: cellSize,
                   child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: spacing.xs),
+                    padding: .symmetric(vertical: spacing.xs),
                     child: Center(
                       child: Text(
                         weekdayLabels[i],
@@ -1357,9 +1358,9 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
                     (cellSize * DateTime.daysPerWeek) +
                     (spacing.xs * (DateTime.daysPerWeek - 1)),
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: .min,
                   children: [
-                    Row(mainAxisSize: MainAxisSize.min, children: weekdayRow),
+                    Row(mainAxisSize: .min, children: weekdayRow),
                     SizedBox(height: spacing.xs),
                     Divider(
                       height: context.borderSide.width,
@@ -1368,7 +1369,7 @@ class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
                     ),
                     SizedBox(height: spacing.s),
                     GridView.builder(
-                      padding: EdgeInsets.zero,
+                      padding: .zero,
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -1501,7 +1502,7 @@ class _DeadlineTimeSelectors extends StatelessWidget {
             )
           : null,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           Row(
             children: [
@@ -1554,20 +1555,20 @@ class _DeadlineTimeDropdown extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final TextStyle labelStyle = context.textTheme.fieldLabelSecondary;
-    final Icon dropdownIcon = Icon(
+    final labelStyle = context.textTheme.fieldLabelSecondary;
+    final dropdownIcon = Icon(
       Icons.keyboard_arrow_down_rounded,
       size: context.sizing.menuItemIconSize,
       color: calendarSubtitleColor,
     );
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Text(label, style: labelStyle),
         SizedBox(height: spacing.s),
         LayoutBuilder(
-          builder: (context, constraints) => AxiDropdown<int>(
+          builder: (_, constraints) => AxiDropdown<int>(
             value: selectedValue,
             enabled: enabled,
             semanticLabel: label,
@@ -1586,7 +1587,7 @@ class _DeadlineTimeDropdown extends StatelessWidget {
                   ),
                 )
                 .toList(growable: false),
-            selectedBuilder: (context, value) => Text(formatter(value)),
+            selectedBuilder: (_, value) => Text(formatter(value)),
             decoration: null,
             padding: null,
             trailing: dropdownIcon,
@@ -1602,8 +1603,8 @@ class _DeadlinePickerActions extends StatelessWidget {
     required this.showTimeSelectors,
     required this.hasValue,
     required this.onCancel,
-    this.onClear,
     required this.onDone,
+    this.onClear,
   });
 
   final bool showTimeSelectors;
@@ -1615,10 +1616,10 @@ class _DeadlinePickerActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final double verticalPadding = showTimeSelectors ? spacing.m : spacing.s;
-    final double horizontalPadding = spacing.s;
+    final verticalPadding = showTimeSelectors ? spacing.m : spacing.s;
+    final horizontalPadding = spacing.s;
     final Widget content = Container(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: horizontalPadding,
         vertical: verticalPadding,
       ),

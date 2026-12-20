@@ -37,18 +37,17 @@ class EmailContactImportCubit extends Cubit<EmailContactImportState> {
   }) async {
     emit(const EmailContactImportInProgress());
     try {
-      final EmailContactImportSummary summary = await _importService
-          .importContacts(
-            file: file,
-            format: format,
-            onProgress: (stage, completed, total) => emit(
-              EmailContactImportInProgress(
-                stage: stage,
-                completed: completed,
-                total: total,
-              ),
-            ),
-          );
+      final summary = await _importService.importContacts(
+        file: file,
+        format: format,
+        onProgress: (stage, completed, total) => emit(
+          EmailContactImportInProgress(
+            stage: stage,
+            completed: completed,
+            total: total,
+          ),
+        ),
+      );
       emit(EmailContactImportSuccess(summary));
     } on EmailContactImportException catch (error) {
       emit(EmailContactImportFailure(_failureReasonFor(error)));

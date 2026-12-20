@@ -183,7 +183,7 @@ class MessageCopiesAccessor
       into(table).insert(
         data,
         onConflict: DoUpdate.withExcluded(
-          (old, excluded) =>
+          (_, excluded) =>
               MessageCopiesCompanion.custom(dcChatId: excluded.dcChatId),
           target: [table.dcMsgId, table.dcAccountId],
         ),

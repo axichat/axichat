@@ -76,17 +76,17 @@ class _ChatPinnedMessagesPanelState extends State<_ChatPinnedMessagesPanel> {
         }
         if (showLoading) {
           return Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisAlignment: .center,
             children: [AxiProgressIndicator(color: colors.mutedForeground)],
           );
         }
         if (widget.pinnedMessagesStatus.canRetry) {
           return Column(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             children: [
               Text(
                 l10n.chatPinnedLoadFailure,
-                textAlign: TextAlign.center,
+                textAlign: .center,
                 style: context.textTheme.muted.copyWith(
                   color: colors.mutedForeground,
                 ),
@@ -110,12 +110,12 @@ class _ChatPinnedMessagesPanelState extends State<_ChatPinnedMessagesPanel> {
             .toList(growable: false);
         if (visiblePinnedMessages.isEmpty) {
           return Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisAlignment: .center,
             children: [
               Flexible(
                 child: Text(
                   l10n.chatPinnedEmptyState,
-                  textAlign: TextAlign.center,
+                  textAlign: .center,
                   style: context.textTheme.muted.copyWith(
                     color: colors.mutedForeground,
                   ),
@@ -125,12 +125,12 @@ class _ChatPinnedMessagesPanelState extends State<_ChatPinnedMessagesPanel> {
           );
         }
         return ListView.builder(
-          padding: EdgeInsets.zero,
+          padding: .zero,
           shrinkWrap: true,
           primary: false,
           physics: const ClampingScrollPhysics(),
           itemCount: visiblePinnedMessages.length,
-          itemBuilder: (context, index) {
+          itemBuilder: (_, index) {
             final item = visiblePinnedMessages[index];
             return PinnedMessageTile(
               key: ValueKey((item.chatId, item.messageStanzaId, 'pin')),
@@ -155,8 +155,8 @@ class _ChatPinnedMessagesPanelState extends State<_ChatPinnedMessagesPanel> {
           border: Border(bottom: context.borderSide),
         ),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
           children: [
             _ChatIndexedHeader(
               title: l10n.chatPinnedMessagesTitle,
@@ -167,12 +167,7 @@ class _ChatPinnedMessagesPanelState extends State<_ChatPinnedMessagesPanel> {
                     parseJid(currentChat.peerJid)?.domain ==
                         'conference.axi.im'))
               Padding(
-                padding: EdgeInsets.fromLTRB(
-                  spacing.m,
-                  spacing.xs,
-                  spacing.m,
-                  0,
-                ),
+                padding: .fromLTRB(spacing.m, spacing.xs, spacing.m, 0),
                 child: Text(
                   l10n.chatPinRetention,
                   style: context.textTheme.metadata,
@@ -180,10 +175,7 @@ class _ChatPinnedMessagesPanelState extends State<_ChatPinnedMessagesPanel> {
               ),
             Flexible(
               fit: FlexFit.loose,
-              child: Padding(
-                padding: EdgeInsets.all(spacing.m),
-                child: panelBody,
-              ),
+              child: Padding(padding: .all(spacing.m), child: panelBody),
             ),
           ],
         ),
@@ -278,7 +270,7 @@ class PinnedMessageTile extends StatelessWidget {
                     selfJid: accountJid,
                   ));
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: spacing.xxs),
+      padding: .symmetric(vertical: spacing.xxs),
       child: AxiListTile(
         leading: missing && isHydrating
             ? AxiProgressIndicator(iconSize: IconTheme.of(context).size)

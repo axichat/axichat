@@ -15,8 +15,8 @@ class ContactExportFormatMenuButton extends StatefulWidget {
     required this.iconData,
     required this.label,
     required this.loading,
-    this.busy = false,
     required this.onSelected,
+    this.busy = false,
   });
 
   final IconData iconData;
@@ -56,7 +56,7 @@ class _ContactExportFormatMenuButtonState
     final onSelected = widget.onSelected;
     return AxiPopover(
       controller: _controller,
-      padding: EdgeInsets.zero,
+      padding: .zero,
       decoration: ShadDecoration.none,
       shadows: const <BoxShadow>[],
       popover: (context) => AxiMenu(

@@ -103,7 +103,7 @@ class AxiSnackBarViewport extends StatelessWidget {
           constraints: BoxConstraints(maxWidth: context.sizing.toastMaxWidth),
           child: ListenableBuilder(
             listenable: controller,
-            builder: (context, _) {
+            builder: (_, _) {
               final notice = controller._notice;
               if (notice == null) return const SizedBox.shrink();
               void dismiss() => controller._dismiss(notice);
@@ -140,14 +140,14 @@ class _AxiSnackBarSurface extends StatelessWidget {
     final spacing = context.spacing;
     final dismissLabel = context.l10n.commonDismiss;
     return Padding(
-      padding: EdgeInsets.fromLTRB(spacing.s, 0, spacing.s, spacing.s),
+      padding: .fromLTRB(spacing.s, 0, spacing.s, spacing.s),
       child: AxiModalSurface(
         padding: EdgeInsetsDirectional.only(start: spacing.m, end: spacing.xs),
         child: Row(
           children: [
             Expanded(
               child: Padding(
-                padding: EdgeInsets.symmetric(vertical: spacing.s),
+                padding: .symmetric(vertical: spacing.s),
                 child: DefaultTextStyle(
                   style: context.textTheme.toastBody,
                   child: child,

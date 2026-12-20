@@ -145,7 +145,6 @@ final class ChatTimelineMessageItem extends ChatTimelineItem {
     required this.rowText,
     required this.isSelf,
     required this.isEmailMessage,
-    this.isEmailFullMessageLoading = false,
     required this.canSendAgain,
     required this.error,
     required this.trusted,
@@ -177,8 +176,9 @@ final class ChatTimelineMessageItem extends ChatTimelineItem {
     required this.inviteRoom,
     required this.inviteRoomName,
     required this.resolvedHtmlBody,
-    this.originalHtmlDerivation,
     required this.emailBodyBlocks,
+    this.isEmailFullMessageLoading = false,
+    this.originalHtmlDerivation,
     this.emailDisplayBody,
     this.meetingEmail,
   });

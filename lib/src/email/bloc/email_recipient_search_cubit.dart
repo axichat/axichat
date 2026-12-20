@@ -46,9 +46,9 @@ class EmailRecipientSearchCubit extends Cubit<EmailRecipientSearchState> {
 
   Future<void> search({
     required EmailRecipientFilter? filter,
-    EmailRecipientFilter? sender,
     required String query,
     required SearchSortOrder sort,
+    EmailRecipientFilter? sender,
   }) {
     _resultLimit = _pageSize;
     return _search(
@@ -84,10 +84,10 @@ class EmailRecipientSearchCubit extends Cubit<EmailRecipientSearchState> {
 
   Future<void> _search({
     required EmailRecipientFilter? filter,
-    EmailRecipientFilter? sender,
     required String query,
     required SearchSortOrder sort,
     required bool clearResults,
+    EmailRecipientFilter? sender,
   }) async {
     final generation = ++_generation;
     final previous = _results;
@@ -123,7 +123,7 @@ class EmailRecipientSearchCubit extends Cubit<EmailRecipientSearchState> {
           ascending: !sort.isNewestFirst,
           limit: _resultLimit + 1,
         )
-        .handleError((Object error) {
+        .handleError((Object _) {
           if (generation != _generation) return;
           emit(state.copyWith(loading: false, failed: true));
         }, test: (error) => error is XmppException || error is SqliteException)

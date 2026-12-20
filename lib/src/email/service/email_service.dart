@@ -150,9 +150,9 @@ enum _EmailCatchUpReason {
   );
 
   const _EmailCatchUpReason({
+    required this.projection,
     this.queue = _EmailCatchUpQueue.none,
     this.timeout,
-    required this.projection,
     this.connectivitySource,
   });
 
@@ -281,8 +281,8 @@ final class EmailContentPreparationSnapshot {
   const EmailContentPreparationSnapshot({
     required this.activeBodyHydrationKeys,
     required this.activeHtmlDerivationKeys,
-    Set<EmailContentJobKey>? activeLoadingIndicatorKeys,
     required this.revision,
+    Set<EmailContentJobKey>? activeLoadingIndicatorKeys,
   }) : activeLoadingIndicatorKeys =
            activeLoadingIndicatorKeys ?? activeBodyHydrationKeys;
 
@@ -1234,8 +1234,8 @@ class EmailService {
 
   EmailService({
     required CredentialStore credentialStore,
-    HostedAccountService? hostedAccountService,
     required Future<XmppDatabase> Function() databaseBuilder,
+    HostedAccountService? hostedAccountService,
     EmailDeltaRuntime? transport,
     EmailDeltaRuntime Function()? transportFactory,
     EmailConnectionConfigBuilder? connectionConfigBuilder,
@@ -1422,7 +1422,7 @@ class EmailService {
     return refreshes
         .asyncMap((_) async => await configuredDeltaAccountIds())
         .handleError(
-          (Object error, StackTrace stackTrace) {},
+          (Object _, StackTrace _) {},
           test: (Object? error) =>
               error is EmailServiceException ||
               error is EmailProvisioningException,
@@ -2642,8 +2642,8 @@ class EmailService {
 
   Future<void> connectExternalAccount({
     required String address,
-    String? correctingAddress,
     required String appPassword,
+    String? correctingAddress,
     ExternalEmailSettings? settings,
     String? outgoingPassword,
     void Function()? onTimeout,
@@ -3872,10 +3872,10 @@ class EmailService {
     if (activeAccount != null) {
       return activeAccount;
     }
-    final String? address = await _credentialStore.read(
+    final address = await _credentialStore.read(
       key: _addressKeyForScope(scope),
     );
-    final String? password = await _credentialStore.read(
+    final password = await _credentialStore.read(
       key: _passwordKeyForScope(scope),
     );
     if (address == null ||
@@ -5451,10 +5451,8 @@ class EmailService {
     String? displayName,
   }) async {
     await _ensureReady();
-    final String scope = _requireActiveScope();
-    final _EmailAccountBinding account = await _accountBindingForScope(
-      scope: scope,
-    );
+    final scope = _requireActiveScope();
+    final account = await _accountBindingForScope(scope: scope);
     return _ensureChatForAccount(
       scope: scope,
       account: account,
@@ -5602,10 +5600,8 @@ class EmailService {
   }) async {
     final operationEpoch = _xmppSessionEpochProvider?.call();
     await _ensureReady();
-    final String scope = _requireActiveScope();
-    final _EmailAccountBinding account = await _accountBindingForScope(
-      scope: scope,
-    );
+    final scope = _requireActiveScope();
+    final account = await _accountBindingForScope(scope: scope);
     await _ensureAccountConfigured(scope: scope, account: account);
     final saveManualContact = _saveManualContact;
     if (saveManualContact != null) {
@@ -6630,7 +6626,7 @@ class EmailService {
           error: const FanOutResolveFailedException(),
         ),
     ];
-    final bool originatorAlreadyCaptured =
+    final originatorAlreadyCaptured =
         existingShare?.originatorDcAccountId != null &&
         existingShare?.originatorDcMsgId != null;
     _EmailSubmissionRecord? originatorRecord;
@@ -6992,7 +6988,7 @@ class EmailService {
           chatId: chat.chatId,
           body: 'Copied',
           timestamp: timestamp,
-          encryptionProtocol: EncryptionProtocol.none,
+          encryptionProtocol: .none,
           acked: true,
           received: true,
           displayed: true,
@@ -7012,7 +7008,7 @@ class EmailService {
         ? sourceChatId
         : address;
     final displayName = target.displayName.trim();
-    final String resolvedTitle = displayName.isNotEmpty ? displayName : address;
+    final resolvedTitle = displayName.isNotEmpty ? displayName : address;
     return Chat.email(
       chatId: selectedChatId,
       emailAddress: address,
@@ -7313,8 +7309,8 @@ class EmailService {
   Future<EmailSubmissionResult> sendToAddress({
     required String accountAddress,
     required String address,
-    String? displayName,
     required String body,
+    String? displayName,
     String? subject,
   }) => _prepareSubmission(() async {
     final submissionSession = _captureSubmissionSession();
@@ -8616,8 +8612,7 @@ class EmailService {
   }) {
     return _trackAppDatabaseOperation(() async {
       final db = await _databaseBuilder();
-      final EmailHistoryImportJournalStore? journalStore =
-          db is EmailHistoryImportJournalStore
+      final journalStore = db is EmailHistoryImportJournalStore
           ? db as EmailHistoryImportJournalStore
           : null;
       if (journalStore == null) {
@@ -8648,8 +8643,7 @@ class EmailService {
       if (isStillRelevant?.call() == false) {
         return;
       }
-      final EmailHistoryImportJournalStore? journalStore =
-          db is EmailHistoryImportJournalStore
+      final journalStore = db is EmailHistoryImportJournalStore
           ? db as EmailHistoryImportJournalStore
           : null;
       if (journalStore == null) {
@@ -8683,8 +8677,7 @@ class EmailService {
   }) {
     return _trackAppDatabaseOperation(() async {
       final db = await _databaseBuilder();
-      final EmailHistoryImportJournalStore? journalStore =
-          db is EmailHistoryImportJournalStore
+      final journalStore = db is EmailHistoryImportJournalStore
           ? db as EmailHistoryImportJournalStore
           : null;
       if (journalStore == null) {
@@ -8708,7 +8701,7 @@ class EmailService {
     }
     await _trackAppDatabaseOperation(() async {
       final db = await _databaseBuilder();
-      final LocalPromptStateStore? promptStore = db is LocalPromptStateStore
+      final promptStore = db is LocalPromptStateStore
           ? db as LocalPromptStateStore
           : null;
       if (promptStore == null) {
@@ -8729,7 +8722,7 @@ class EmailService {
     }
     return _trackAppDatabaseOperation(() async {
       final db = await _databaseBuilder();
-      final LocalPromptStateStore? promptStore = db is LocalPromptStateStore
+      final promptStore = db is LocalPromptStateStore
           ? db as LocalPromptStateStore
           : null;
       if (promptStore == null) {
@@ -9016,8 +9009,8 @@ class EmailService {
     required String jid,
     required DateTime beforeTimestamp,
     required String beforeMessageId,
-    int? beforeDeltaMsgId,
     required int limit,
+    int? beforeDeltaMsgId,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
   }) async {
     final db = await _databaseBuilder();
@@ -9208,8 +9201,8 @@ class EmailService {
   }
 
   Future<bool> _bootstrapFromCoreOnMain({
-    bool includeMessages = false,
     required bool projectUnread,
+    bool includeMessages = false,
   }) async {
     final epoch = _deltaOperationQueueEpoch;
     bool isCurrent() =>
@@ -9342,7 +9335,7 @@ class EmailService {
   }) {
     return _trackAppDatabaseOperation(() async {
       final db = await _databaseBuilder();
-      final LocalPromptStateStore? promptStore = db is LocalPromptStateStore
+      final promptStore = db is LocalPromptStateStore
           ? db as LocalPromptStateStore
           : null;
       if (promptStore == null) {
@@ -9364,7 +9357,7 @@ class EmailService {
   }) {
     return _trackAppDatabaseOperation(() async {
       final db = await _databaseBuilder();
-      final LocalPromptStateStore? promptStore = db is LocalPromptStateStore
+      final promptStore = db is LocalPromptStateStore
           ? db as LocalPromptStateStore
           : null;
       if (promptStore == null) {
@@ -9740,7 +9733,7 @@ class EmailService {
     }
     await _transport.ensureAccountSession(resolvedAccountId);
     final consumer = _deltaConsumerForAccount(resolvedAccountId);
-    const int batchSize = 8;
+    const batchSize = 8;
     final affectedChatJids = <String>{};
     for (var index = 0; index < messageIds.length; index += batchSize) {
       if (isStillRelevant?.call() == false) {
@@ -9913,7 +9906,7 @@ class EmailService {
     if (!_canProcessDeltaWork) {
       return;
     }
-    final int epoch = _deltaOperationQueueEpoch;
+    final epoch = _deltaOperationQueueEpoch;
     _deltaOperationQueue = _runDeltaOperation(
       previous: _deltaOperationQueue,
       epoch: epoch,
@@ -10948,8 +10941,8 @@ class EmailService {
   }
 
   Future<int?> _readTransportConnectivity({
-    Duration timeout = _connectivityProbeTimeout,
     required _EmailSyncSource source,
+    Duration timeout = _connectivityProbeTimeout,
   }) async {
     try {
       final transport = _transport;
@@ -11659,9 +11652,9 @@ class EmailService {
   }
 
   Future<int?> _connectivityForRestart({
-    Stopwatch? recoveryClock,
     required int? connectivity,
     required _EmailReconnectRestartPolicy restartPolicy,
+    Stopwatch? recoveryClock,
   }) async {
     if (connectivity == null) {
       return null;
@@ -11765,7 +11758,7 @@ class EmailService {
       subject: normalizedSubject,
       replyStanzaId: quotedStanzaId,
       timestamp: timestamp,
-      encryptionProtocol: EncryptionProtocol.none,
+      encryptionProtocol: .none,
       acked: false,
       received: false,
       displayed: false,
@@ -11843,7 +11836,7 @@ class EmailService {
       subject: normalizedSubject,
       replyStanzaId: quotedStanzaId,
       timestamp: timestamp,
-      encryptionProtocol: EncryptionProtocol.none,
+      encryptionProtocol: .none,
       acked: false,
       received: false,
       displayed: false,
@@ -11883,9 +11876,7 @@ class EmailService {
     required DateTime candidate,
   }) async {
     final messages = await db.getChatMessages(jid, start: 0, end: 1);
-    final DateTime? lastTimestamp = messages.isNotEmpty
-        ? messages.first.timestamp
-        : null;
+    final lastTimestamp = messages.isNotEmpty ? messages.first.timestamp : null;
     if (lastTimestamp == null || candidate.isAfter(lastTimestamp)) {
       return candidate;
     }
@@ -12237,8 +12228,8 @@ class EmailService {
   }
 
   Future<List<int>> _deltaConfigAccountIds({
-    Iterable<int>? accountIds,
     required String deferredLogMessage,
+    Iterable<int>? accountIds,
   }) async {
     if (!hasActiveSession && accountIds == null) {
       return const <int>[];
@@ -12550,7 +12541,7 @@ class EmailService {
     if (displayName == null) {
       return null;
     }
-    final String trimmed = displayName.trim();
+    final trimmed = displayName.trim();
     if (trimmed.isEmpty) {
       return null;
     }
@@ -12558,11 +12549,11 @@ class EmailService {
   }
 
   String _displayNameForAddress(String address, {String? displayName}) {
-    final String? normalizedDisplayName = _normalizeDisplayName(displayName);
+    final normalizedDisplayName = _normalizeDisplayName(displayName);
     if (normalizedDisplayName != null) {
       return normalizedDisplayName;
     }
-    final String? localPart = addressAutocompleteParts(
+    final localPart = addressAutocompleteParts(
       normalizedAddressValue(address),
     )?.localPart;
     if (localPart != null) {
@@ -13032,11 +13023,11 @@ class EmailService {
       _containsAsciiArmor(bytes, _publicKeyArmorBegin);
 
   bool _containsAsciiArmor(List<int> bytes, String marker) {
-    final int lastStart = bytes.length - marker.length;
-    final int anchorOffset = marker.indexOf('B');
+    final lastStart = bytes.length - marker.length;
+    final anchorOffset = marker.indexOf('B');
     var start = 0;
     while (start <= lastStart) {
-      final int anchor = bytes.indexOf(
+      final anchor = bytes.indexOf(
         marker.codeUnitAt(anchorOffset),
         start + anchorOffset,
       );
@@ -13339,15 +13330,14 @@ class EmailService {
         )) {
       throw const EmailProvisioningConfigurationException();
     }
-    final EmailAccount? credentials = await _accountForScope(scope);
+    final credentials = await _accountForScope(scope);
     if (credentials == null || credentials.password.isEmpty) {
       throw const EmailProvisioningMissingPasswordException();
     }
-    final Map<String, String> configureOverrides =
-        _buildConfigureAccountOverrides(
-          address: account.address,
-          password: credentials.password,
-        );
+    final configureOverrides = _buildConfigureAccountOverrides(
+      address: account.address,
+      password: credentials.password,
+    );
     try {
       await _prepareAccountConfiguration(account);
       await _transport.configureAccount(
@@ -13407,7 +13397,7 @@ class EmailService {
       }
       return null;
     }
-    final Chat resolvedChat = await _trackAppDatabaseOperation(
+    final resolvedChat = await _trackAppDatabaseOperation(
       () => _storedEmailOutboundChat(chatId: chat.chatId),
     );
     if (_blocksRuntimeReentry) {
@@ -13529,7 +13519,7 @@ class EmailService {
     required Chat chat,
     required int deltaAccountId,
   }) async {
-    final Chat resolvedChat = await _trackAppDatabaseOperation(
+    final resolvedChat = await _trackAppDatabaseOperation(
       () => _storedDirectChat(chatId: chat.chatId),
     );
     final mappedDeltaChatIds = await _trackAppDatabaseOperation(() async {
@@ -13620,18 +13610,16 @@ class EmailService {
 
   Future<_EmailChatBinding> _bindEmailChat(String chatId) async {
     await _ensureReady();
-    final String scope = _requireActiveScope();
-    final Chat resolvedChat = await _trackAppDatabaseOperation(
+    final scope = _requireActiveScope();
+    final resolvedChat = await _trackAppDatabaseOperation(
       () => _storedEmailOutboundChat(chatId: chatId),
     );
-    final _EmailAccountBinding account = await _accountBindingForChat(
-      resolvedChat,
-    );
+    final account = await _accountBindingForChat(resolvedChat);
     if (_blocksRuntimeReentry) {
       throw const EmailServiceStoppingException();
     }
     await _ensureAccountConfigured(scope: scope, account: account);
-    final int deltaChatId = await _ensureDeltaChatIdForAccount(
+    final deltaChatId = await _ensureDeltaChatIdForAccount(
       chat: resolvedChat,
       account: account,
     );
@@ -13693,7 +13681,7 @@ class EmailService {
   }
 
   Future<bool> persistSessionCredentials({required String jid}) async {
-    final String scope = _scopeForJid(jid);
+    final scope = _scopeForJid(jid);
     final credentials = sessionCredentials;
     if (credentials == null ||
         credentials.password.isEmpty ||
@@ -13829,7 +13817,7 @@ class EmailService {
           );
           return;
         }
-        final Chat resolvedChat = await _trackAppDatabaseOperation(
+        final resolvedChat = await _trackAppDatabaseOperation(
           () => _storedDirectChat(chatId: chatId),
         );
         final account = await _accountBindingForChat(resolvedChat);
@@ -14232,7 +14220,7 @@ class EmailService {
         )
         .asyncMapBuffer(
           (_) => _withEmailDeletionSelection([message], (
-            db,
+            _,
             selected,
             localFailures,
           ) async {
@@ -18212,7 +18200,7 @@ class EmailService {
   Future<Chat?> _draftMirrorChatForRecipients(
     List<DraftRecipientData> recipients,
   ) async {
-    const int coreDraftRecipientLimit = 1;
+    const coreDraftRecipientLimit = 1;
     if (recipients.length != coreDraftRecipientLimit) {
       return null;
     }

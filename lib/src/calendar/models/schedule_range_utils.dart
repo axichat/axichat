@@ -15,7 +15,7 @@ Duration resolveScheduleDuration({
   Duration minimum = calendarMinimumTaskDuration,
 }) {
   if (start != null && end != null) {
-    final Duration span = end.difference(start);
+    final span = end.difference(start);
     if (span.compareTo(Duration.zero) <= 0) {
       return fallback.atLeast(minimum);
     }
@@ -48,7 +48,7 @@ DateTime? shiftEndTimeWithStart({
 
   final start = resolve(nextStart);
   if (start == null) return previousEnd;
-  final Duration span = resolveScheduleDuration(
+  final span = resolveScheduleDuration(
     start: resolve(previousStart),
     end: resolve(previousEnd),
     minimum: minimumDuration,
@@ -64,11 +64,11 @@ DateTime? clampEndTime({
   DisplayTimeZone? timeZone,
   Duration minimumDuration = calendarMinimumTaskDuration,
 }) {
-  final DateTime? resolvedEnd = end;
+  final resolvedEnd = end;
   if (resolvedEnd == null) {
     return null;
   }
-  final DateTime? resolvedStart = start;
+  final resolvedStart = start;
   if (resolvedStart == null) {
     return resolvedEnd;
   }

@@ -187,9 +187,9 @@ class _AxiListButtonState extends State<AxiListButton> {
 
   @override
   Widget build(BuildContext context) {
-    const Duration animationDuration = baseAnimationDuration;
-    final IconData? collapsedIconData = widget.collapsedIconData;
-    final bool canCollapse = widget.collapsed && collapsedIconData != null;
+    const animationDuration = baseAnimationDuration;
+    final collapsedIconData = widget.collapsedIconData;
+    final canCollapse = widget.collapsed && collapsedIconData != null;
     final collapsedButton = canCollapse
         ? AxiIconButton.ghost(
             iconData: collapsedIconData,
@@ -209,7 +209,7 @@ class _AxiListButtonState extends State<AxiListButton> {
     final expandedButton = ValueListenableBuilder<Set<WidgetState>>(
       valueListenable: _states,
       builder: (context, states, _) {
-        final bool enabled =
+        final enabled =
             (widget.onPressed != null || widget.onLongPress != null) &&
             !widget.loading &&
             !widget.busy;
@@ -226,19 +226,17 @@ class _AxiListButtonState extends State<AxiListButton> {
                 _bounceController.setPressed(false);
                 handleLongPress();
               };
-        final bool hovered = enabled && states.contains(WidgetState.hovered);
-        final bool pressed = enabled && states.contains(WidgetState.pressed);
-        final bool focused = states.contains(WidgetState.focused);
-        final bool hoverOrFocus =
+        final hovered = enabled && states.contains(WidgetState.hovered);
+        final pressed = enabled && states.contains(WidgetState.pressed);
+        final focused = states.contains(WidgetState.focused);
+        final hoverOrFocus =
             hovered ||
             focused ||
             widget.selected == true ||
             widget.radioSelected == true;
-        final ShadButtonTheme buttonTheme = widget.variant.themeFor(
-          ShadTheme.of(context),
-        );
+        final buttonTheme = widget.variant.themeFor(ShadTheme.of(context));
         final colors = context.colorScheme;
-        final Color baseBackground =
+        final baseBackground =
             widget.backgroundColor ??
             widget.variant.backgroundColor(
               theme: buttonTheme,
@@ -246,7 +244,7 @@ class _AxiListButtonState extends State<AxiListButton> {
               hovered: hoverOrFocus,
               pressed: pressed,
             );
-        final Color baseForeground =
+        final baseForeground =
             widget.foregroundColor ??
             widget.variant.foregroundColor(
               theme: buttonTheme,
@@ -285,7 +283,7 @@ class _AxiListButtonState extends State<AxiListButton> {
           background = baseBackground;
           foreground = baseForeground;
         }
-        final BorderSide? borderSide = focused
+        final borderSide = focused
             ? context.borderSide.copyWith(color: context.colorScheme.ring)
             : widget.variant == AxiButtonVariant.outline
             ? BorderSide(
@@ -299,15 +297,14 @@ class _AxiListButtonState extends State<AxiListButton> {
           ),
           side: borderSide ?? BorderSide.none,
         );
-        final TextStyle baseTextStyle =
-            widget.textStyle ?? context.textTheme.small;
+        final baseTextStyle = widget.textStyle ?? context.textTheme.small;
         final textStyle = baseTextStyle.copyWith(
           color: foreground,
           decoration: widget.variant.textDecoration(),
           decorationColor: foreground,
         );
-        final Widget? leading = widget.leading;
-        final Widget? leadingContent = switch (leading) {
+        final leading = widget.leading;
+        final leadingContent = switch (leading) {
           null => null,
           _ when widget.loading => AxiProgressIndicator(
             color: foreground,
@@ -317,7 +314,7 @@ class _AxiListButtonState extends State<AxiListButton> {
           ),
           _ => leading,
         };
-        final double gap = context.spacing.s;
+        final gap = context.spacing.s;
         final padding =
             widget.padding ?? AxiButtonSize.regular.padding(context.spacing);
         final inset = desktop
@@ -335,8 +332,6 @@ class _AxiListButtonState extends State<AxiListButton> {
                   )
                 : padding,
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.start,
-              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 if (leading == null)
                   ButtonSpinnerSlot(
@@ -368,7 +363,7 @@ class _AxiListButtonState extends State<AxiListButton> {
           data: IconThemeData(color: foreground),
           child: DefaultTextStyle(
             style: textStyle,
-            textAlign: TextAlign.start,
+            textAlign: .start,
             child: content,
           ),
         );
@@ -486,7 +481,7 @@ class _AxiListButtonState extends State<AxiListButton> {
           currentChild ?? const SizedBox.shrink(),
       transitionBuilder: (child, animation) => SizeTransition(
         sizeFactor: animation,
-        axis: Axis.horizontal,
+        axis: .horizontal,
         alignment: alignment,
         child: child,
       ),

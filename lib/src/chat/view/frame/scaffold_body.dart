@@ -104,7 +104,7 @@ class _PendingRoomBookmarkBanner extends StatelessWidget {
       }
       final l10n = context.l10n;
       return Padding(
-        padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+        padding: .symmetric(horizontal: context.spacing.m),
         child: AxiSettingsRow(
           title: state.roomBookmarkRetryStatus == RequestStatus.failure
               ? l10n.xmppOperationPubSubBookmarksFailure
@@ -156,7 +156,7 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
       listenWhen: (previous, current) =>
           previous.requestAcceptanceStatus != current.requestAcceptanceStatus &&
           current.requestAcceptanceStatus == RequestStatus.failure,
-      listener: (context, state) => ShadToaster.maybeOf(context)?.show(
+      listener: (context, _) => ShadToaster.maybeOf(context)?.show(
         FeedbackToast.error(message: context.l10n.messageRequestUpdateFailed),
       ),
       builder: (context, state) {
@@ -232,8 +232,8 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                 spacing.m,
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: .stretch,
+                mainAxisSize: .min,
                 spacing: spacing.xs,
                 children: [
                   Row(
@@ -258,7 +258,7 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                       SizedBox(width: spacing.s),
                       AxiPopover(
                         controller: _actions,
-                        padding: EdgeInsets.zero,
+                        padding: .zero,
                         decoration: ShadDecoration.none,
                         shadows: const [],
                         popover: (_) => MultiBlocProvider(
@@ -297,8 +297,8 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                   Padding(
                     padding: textIndent,
                     child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: .min,
+                      crossAxisAlignment: .start,
                       spacing: spacing.s,
                       children: [
                         if (chat.accountJid case final accountJid?
@@ -683,7 +683,7 @@ class _ChatScaffoldBody extends StatelessWidget {
         final timelineItemIndexById = owner._timelineItemIndexById;
         final chatMainBody = _ChatBodyLayout(
           header: Column(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             children: [
               const ChatAlert(),
               _UnknownSenderBanner(readOnly: readOnly, isSelfChat: isSelfChat),
@@ -815,7 +815,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                   scrollPhysics: const AlwaysScrollableScrollPhysics(
                     parent: BouncingScrollPhysics(),
                   ),
-                  separatorFrequency: SeparatorFrequency.days,
+
                   dateSeparatorBuilder: (date) {
                     if (date.isAtSameMomentAs(_selectionSpacerTimestamp)) {
                       return const SizedBox.shrink();
@@ -831,9 +831,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                       ),
                     );
                     return Padding(
-                      padding: EdgeInsets.symmetric(
-                        vertical: context.spacing.m,
-                      ),
+                      padding: .symmetric(vertical: context.spacing.m),
                       child: Text(
                         DateUtils.isSameDay(date, today)
                             ? time
@@ -856,7 +854,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                           locate<ChatBloc>().add(const ChatLoadEarlier());
                         },
                   loadEarlierBuilder: Padding(
-                    padding: EdgeInsets.all(context.spacing.m),
+                    padding: .all(context.spacing.m),
                     child: const Center(child: AxiProgressIndicator()),
                   ),
                 );
@@ -965,7 +963,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                     relatedChatUnreadCount > 0) {
                   final currentNotices = overlayNotices;
                   overlayNotices = Column(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize: .min,
                     children: [
                       _RelatedChatUnreadNotice(
                         count: relatedChatUnreadCount,
@@ -1009,7 +1007,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                     when !readOnly &&
                         source.message.chatId == chatEntity?.chatId) {
                   sourceBanner = Column(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize: .min,
                     children: [
                       ?sourceBanner,
                       ComposerQuoteBanner.editSource(
@@ -1361,8 +1359,8 @@ class _ChatScaffoldBody extends StatelessWidget {
                   }
                   final currentNotices = overlayNotices;
                   overlayNotices = Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: .min,
+                    crossAxisAlignment: .stretch,
                     children: [
                       ?currentNotices,
                       _ComposerBannerVisibility(

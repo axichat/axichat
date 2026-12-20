@@ -72,7 +72,7 @@ class _CalendarCategoriesFieldState extends State<CalendarCategoriesField> {
               ),
         enabled: widget.enabled,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             Wrap(
               spacing: context.spacing.s,
@@ -81,9 +81,7 @@ class _CalendarCategoriesFieldState extends State<CalendarCategoriesField> {
                 for (final entry in widget.controller.categoryEntries)
                   AxiButton.secondary(
                     key: ObjectKey(entry),
-                    padding: EdgeInsets.symmetric(
-                      horizontal: context.spacing.s,
-                    ),
+                    padding: .symmetric(horizontal: context.spacing.s),
                     selected: entry == widget.controller.categoryEditor,
                     tooltip: l10n.chatActionEdit,
                     onPressed: widget.enabled
@@ -114,12 +112,12 @@ class _CalendarCategoriesFieldState extends State<CalendarCategoriesField> {
               focusNode: _focusNode,
               labelText: null,
               hintText: widget.hintText ?? l10n.calendarCategoriesHint,
-              contentPadding: EdgeInsets.symmetric(
+              contentPadding: .symmetric(
                 horizontal: context.spacing.m,
                 vertical: context.spacing.s,
               ),
-              textInputAction: TextInputAction.done,
-              textCapitalization: TextCapitalization.words,
+              textInputAction: .done,
+              textCapitalization: .words,
               onSubmitted: (_) => _finishCategoryEntry(),
               trailingAction: AxiIconButton.ghost(
                 iconData: Icons.add,

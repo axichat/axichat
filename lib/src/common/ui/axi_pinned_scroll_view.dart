@@ -60,7 +60,7 @@ class _AxiPinnedScrollViewState extends State<AxiPinnedScrollView> {
                   controller: _bodyController,
                   thumbVisibility: true,
                   child: LayoutBuilder(
-                    builder: (context, bodyConstraints) {
+                    builder: (_, bodyConstraints) {
                       final body = SingleChildScrollView(
                         key: _bodyViewportKey,
                         controller: _bodyController,
@@ -179,15 +179,15 @@ class _RenderPinnedScrollLayout extends RenderBox
 
   @override
   void performLayout() {
-    final RenderBox header = firstChild!;
-    final RenderBox body = childAfter(header)!;
-    final RenderBox footer = lastChild!;
-    final BoxConstraints childConstraints = BoxConstraints.tightFor(
+    final header = firstChild!;
+    final body = childAfter(header)!;
+    final footer = lastChild!;
+    final childConstraints = BoxConstraints.tightFor(
       width: constraints.maxWidth,
     );
     header.layout(childConstraints, parentUsesSize: true);
     footer.layout(childConstraints, parentUsesSize: true);
-    final double remainingHeight =
+    final remainingHeight =
         _viewportHeight - header.size.height - footer.size.height;
     body.layout(
       remainingHeight >= _minimumBodyHeight

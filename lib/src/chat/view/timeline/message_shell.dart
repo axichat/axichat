@@ -40,8 +40,6 @@ _resolveTimelineMessageChromeActions({
   required bool isImportant,
   required String detailId,
   required List<ReactionPreview> reactions,
-  bool replyResolving = false,
-  bool replyEnabled = true,
   required void Function(Message message, {bool replyAll}) onReplyRequested,
   required Future<void> Function(Message message) onForwardRequested,
   required Future<void> Function({
@@ -84,6 +82,8 @@ _resolveTimelineMessageChromeActions({
   required void Function(Message message, String emoji)
   onToggleQuickReactionRequested,
   required Future<void> Function(Message message) onReactionSelectionRequested,
+  bool replyResolving = false,
+  bool replyEnabled = true,
 }) {
   final l10n = context.l10n;
   final callbacks = _resolveTimelineMessageActionCallbacks(

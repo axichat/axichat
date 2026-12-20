@@ -102,9 +102,9 @@ final class _ReaderDestination {
 
 Future<void> showEmailMessageReader(
   BuildContext context, {
-  HomeDetailScope? pane,
   required String chatId,
   required String stanzaId,
+  HomeDetailScope? pane,
   ({bool allowRemoteActivity, bool imagesApproved, bool renderHtml})? original,
 }) async {
   final locate = context.read;
@@ -153,7 +153,7 @@ Future<void> showEmailMessageReader(
           context: context,
           useRootNavigator: true,
           isScrollControlled: true,
-          surfacePadding: EdgeInsets.zero,
+          surfacePadding: .zero,
           builder: (_) => reader,
         );
   if (result == null || !context.mounted) return;
@@ -201,8 +201,8 @@ class _EmailReaderDownload extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: .stretch,
+    mainAxisSize: .min,
     children: [
       if (showExplanation)
         Text(
@@ -236,8 +236,8 @@ class _StoredEmailReaderBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: .min,
+    crossAxisAlignment: .stretch,
     children: [
       if (allowDownload && view.needsContentDownload)
         _EmailReaderDownload(
@@ -379,8 +379,8 @@ class _OriginalEmailReaderBodyState extends State<_OriginalEmailReaderBody> {
     final result = _original.data;
     if (result?.failed == true) {
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: .start,
+        mainAxisSize: .min,
         spacing: context.spacing.s,
         children: [
           Semantics(
@@ -475,8 +475,8 @@ class _EmailReaderActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocBuilder<ChatsCubit, ChatsState>(
-    builder: (context, state) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    builder: (context, _) => Row(
+      crossAxisAlignment: .start,
       children: [
         Expanded(
           child: Wrap(
@@ -728,13 +728,13 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
             title: Text(l10n.chatActionDetails),
             child: AxiSelectionArea(
               child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: .min,
+                crossAxisAlignment: .stretch,
                 spacing: context.spacing.s,
                 children: [
                   for (final (label, value) in entries)
                     Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: .start,
                       children: [
                         Text(
                           label,
@@ -778,7 +778,7 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
           current.view?.hasReadableContent == true &&
           current.view!.parts.any((part) => part.received && !part.displayed) &&
           previous.view?.hasReadableContent != true,
-      listener: (context, state) =>
+      listener: (context, _) =>
           context.read<EmailMessageReaderCubit>().markRead(),
       builder: (context, state) {
         final view = state.view;
@@ -823,9 +823,9 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                 ),
               )
             : SingleChildScrollView(
-                padding: EdgeInsets.zero,
+                padding: .zero,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   children: [
                     AxiSelectionArea(
                       child: Text(
@@ -859,7 +859,7 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                     for (final metadata in view.attachments.values)
                       Padding(
                         key: ValueKey(metadata.id),
-                        padding: EdgeInsets.only(top: context.spacing.s),
+                        padding: .only(top: context.spacing.s),
                         child: AttachmentGalleryTile(
                           metadata: metadata,
                           metadataPending: false,
@@ -933,7 +933,7 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                     if (!view.message.providerSpam &&
                         view.message.providerSpamMoveTarget == null)
                       Padding(
-                        padding: EdgeInsets.only(top: context.spacing.s),
+                        padding: .only(top: context.spacing.s),
                         child: AxiButton.secondary(
                           onPressed: () => Navigator.of(
                             context,
@@ -946,20 +946,17 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
               );
         if (widget.inPane) {
           return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               HomeDetailHeader(label: title),
               Expanded(
-                child: Padding(
-                  padding: EdgeInsets.all(context.spacing.m),
-                  child: body,
-                ),
+                child: Padding(padding: .all(context.spacing.m), child: body),
               ),
             ],
           );
         }
         return Padding(
-          padding: EdgeInsets.all(context.spacing.m),
+          padding: .all(context.spacing.m),
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxHeight:
@@ -967,8 +964,8 @@ class _EmailMessageReaderState extends State<EmailMessageReader> {
                   context.sizing.dialogMaxHeightFraction,
             ),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: .min,
+              crossAxisAlignment: .stretch,
               children: [
                 Row(
                   children: [

@@ -55,7 +55,7 @@ class AxiPopoverController extends ShadPopoverController {
   String get _diagnosticState {
     final focus = FocusManager.instance.primaryFocus;
     final view = _ownerView;
-    final bool? imeVisible = view == null ? null : view.viewInsets.bottom > 0;
+    final imeVisible = view == null ? null : view.viewInsets.bottom > 0;
     final focusCategory = focus == null
         ? 'none'
         : focus.isTextInputFocused
@@ -152,7 +152,7 @@ class AxiPopoverController extends ShadPopoverController {
     if (!isOpen) {
       return;
     }
-    final FocusNode? opener = _openerFocusNode;
+    final opener = _openerFocusNode;
     _recordDismissal(AxiPopoverDismissReason.action);
     _openerFocusNode = null;
     if (restoreFocus &&
@@ -171,8 +171,8 @@ class AxiPopoverController extends ShadPopoverController {
   }
 
   void traverseOutside(bool forward) {
-    final FocusNode? opener = _openerFocusNode;
-    final bool ownsFocus = _focusScopeNode?.hasFocus == true;
+    final opener = _openerFocusNode;
+    final ownsFocus = _focusScopeNode?.hasFocus == true;
     dismiss(AxiPopoverDismissReason.focusTraversal, restoreFocus: false);
     if (isOpen ||
         !ownsFocus ||
@@ -248,7 +248,7 @@ final class AxiPopoverRegion extends StatelessWidget {
   Widget build(BuildContext context) {
     final groups = groupIds.toSet().toList(growable: false);
     Widget result = _AxiTransientSurfaceScope(groupIds: groups, child: child);
-    for (int index = groups.length - 1; index >= 0; index--) {
+    for (var index = groups.length - 1; index >= 0; index--) {
       result = TapRegion(
         groupId: groups[index],
         behavior: HitTestBehavior.opaque,
@@ -339,7 +339,6 @@ final class _AxiPopoverState extends State<AxiPopover>
   final Object _surfaceGroupId = Object();
   final FocusScopeNode _popoverFocusScopeNode = FocusScopeNode(
     debugLabel: 'Axi popover',
-    traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
   );
   final AxiSurfaceController _localSurfaceController = AxiSurfaceController();
   late final _AxiOutsideTouchTapGestureRecognizer _outsideTouchTapRecognizer;
@@ -544,15 +543,15 @@ final class _AxiPopoverState extends State<AxiPopover>
   @override
   Widget build(BuildContext context) {
     const effects = [AxiPopoverFadeEffect(duration: baseAnimationDuration)];
-    final List<Object> ancestorGroupIds =
+    final ancestorGroupIds =
         _AxiTransientSurfaceScope.maybeOf(context)?.groupIds ??
         const <Object>[];
-    final List<Object> surfaceGroupIds = <Object>[
+    final surfaceGroupIds = <Object>[
       ...ancestorGroupIds,
       if (widget.avoidKeyboard) ?widget.areaGroupId,
       _groupId,
     ];
-    final bool shouldWrapSurface =
+    final shouldWrapSurface =
         widget.padding == null &&
         widget.decoration == null &&
         widget.shadows == null;
@@ -581,7 +580,7 @@ final class _AxiPopoverState extends State<AxiPopover>
         built = AxiModalSurface(
           backgroundColor: context.colorScheme.popover,
           borderColor: context.colorScheme.border,
-          padding: EdgeInsets.all(context.spacing.m),
+          padding: .all(context.spacing.m),
           child: built,
         );
       }
@@ -592,7 +591,7 @@ final class _AxiPopoverState extends State<AxiPopover>
       );
     }
 
-    final List<Object> childGroupIds = widget.useSameGroupIdForChild
+    final childGroupIds = widget.useSameGroupIdForChild
         ? surfaceGroupIds
         : ancestorGroupIds;
     final trigger = Focus(
@@ -730,7 +729,7 @@ final class _AxiPopoverState extends State<AxiPopover>
           anchor:
               widget.anchor ??
               ShadAnchorAuto(offset: Offset(0, context.spacing.xs)),
-          portalBuilder: (context) => ShadAnimate(
+          portalBuilder: (_) => ShadAnimate(
             controller: _inputPopoverAnimation,
             effects: effects,
             autoPlay: false,
@@ -765,7 +764,7 @@ final class _AxiPopoverState extends State<AxiPopover>
     }
     return ListenableBuilder(
       listenable: _localSurfaceController,
-      builder: (context, _) {
+      builder: (_, _) {
         final canPop = !_localSurfaceController.hasOpenSurface;
         return PopScope(
           canPop: canPop,

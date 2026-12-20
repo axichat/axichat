@@ -46,7 +46,7 @@ class _AxiShellVisibilityState extends State<AxiShellVisibility> {
     super.didChangeDependencies();
     final scope = FocusScope.of(context);
     if (ModalRoute.isCurrentOf(context) == false) {
-      FocusNode? control = scope.focusedChild;
+      var control = scope.focusedChild;
       while (control is FocusScopeNode && control.focusedChild != null) {
         control = control.focusedChild;
       }

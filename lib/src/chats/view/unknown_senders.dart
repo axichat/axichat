@@ -30,7 +30,7 @@ class _MessageRequestsHeader extends StatelessWidget {
     );
     if (env?.navPlacement == NavPlacement.rail) {
       return Padding(
-        padding: EdgeInsets.symmetric(
+        padding: .symmetric(
           horizontal: AxiListInset.of(context) + spacing.m,
           vertical: spacing.s,
         ),
@@ -42,14 +42,14 @@ class _MessageRequestsHeader extends StatelessWidget {
       style: context.textTheme.pageTitle,
     );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Padding(
-          padding: EdgeInsets.all(spacing.m),
+          padding: .all(spacing.m),
           child: env?.isDesktopPlatform == true
               ? AxiAdaptiveRow(leading: title, trailing: summary)
               : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: .start,
                   spacing: spacing.xs,
                   children: [title, summary],
                 ),
@@ -65,13 +65,13 @@ class UnknownSendersPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocBuilder<HomeBloc, HomeState>(
-    builder: (context, state) => _UnknownSendersSearchSync(
+    builder: (_, state) => _UnknownSendersSearchSync(
       search: state.stateFor(HomeTab.unknownSenders),
       searching: state.active,
       selected: state.activeTab == HomeTab.unknownSenders,
       child: BlocBuilder<ChatsCubit, ChatsState>(
         builder: (context, state) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             _MessageRequestsHeader(state: state),
             Expanded(
@@ -297,7 +297,7 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
                     : AlignmentDirectional.centerStart,
                 child: AxiButton.ghost(
                   size: AxiButtonSize.regular,
-                  padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
+                  padding: .symmetric(vertical: context.spacing.xs),
                   leading: Icon(
                     LucideIcons.inbox,
                     size: context.sizing.menuItemIconSize,
@@ -317,7 +317,7 @@ class _MessageRequestRowState extends State<_MessageRequestRow> {
             AxiPopover(
               controller: _menu,
               scrollableMenu: true,
-              padding: EdgeInsets.zero,
+              padding: .zero,
               decoration: ShadDecoration.none,
               shadows: const [],
               popover: (_) => AxiMenu(

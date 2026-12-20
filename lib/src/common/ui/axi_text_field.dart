@@ -329,7 +329,7 @@ class AxiTextField extends StatefulWidget {
     BuildContext context,
     axi.EditableTextState editableTextState,
   ) {
-    final bool supportsSystemMenu =
+    final supportsSystemMenu =
         AxiSystemContextMenu.isSupported(context) &&
         !editableTextState.widget.readOnly;
     if (supportsSystemMenu) {
@@ -362,9 +362,7 @@ class AxiTextField extends StatefulWidget {
   static List<ContextMenuButtonItem>? _materialSpellCheckButtonItems(
     axi.EditableTextState editableTextState,
   ) {
-    final SuggestionSpan? spanAtCursor = _spellCheckSpanAtCursor(
-      editableTextState,
-    );
+    final spanAtCursor = _spellCheckSpanAtCursor(editableTextState);
     if (spanAtCursor == null) {
       return null;
     }
@@ -408,17 +406,13 @@ class AxiTextField extends StatefulWidget {
     BuildContext context,
     axi.EditableTextState editableTextState,
   ) {
-    final SuggestionSpan? spanAtCursor = _spellCheckSpanAtCursor(
-      editableTextState,
-    );
+    final spanAtCursor = _spellCheckSpanAtCursor(editableTextState);
     if (spanAtCursor == null) {
       return null;
     }
     if (spanAtCursor.suggestions.isEmpty) {
       assert(debugCheckHasCupertinoLocalizations(context));
-      final CupertinoLocalizations localizations = CupertinoLocalizations.of(
-        context,
-      );
+      final localizations = CupertinoLocalizations.of(context);
       return <ContextMenuButtonItem>[
         ContextMenuButtonItem(
           onPressed: null,
@@ -460,9 +454,11 @@ class AxiTextField extends StatefulWidget {
           !editableTextState.widget.obscureText,
     );
 
-    final TextEditingValue replacedValue = editableTextState.textEditingValue
-        .replaced(replacementRange, text);
-    final TextEditingValue newValue = selectionOverride == null
+    final replacedValue = editableTextState.textEditingValue.replaced(
+      replacementRange,
+      text,
+    );
+    final newValue = selectionOverride == null
         ? replacedValue
         : replacedValue.copyWith(selection: selectionOverride);
     editableTextState.userUpdateTextEditingValue(
@@ -487,8 +483,10 @@ class AxiTextField extends StatefulWidget {
     switch (defaultTargetPlatform) {
       case TargetPlatform.iOS:
       case TargetPlatform.macOS:
-        final List<ContextMenuButtonItem>? buttonItems =
-            _cupertinoSpellCheckButtonItems(context, editableTextState);
+        final buttonItems = _cupertinoSpellCheckButtonItems(
+          context,
+          editableTextState,
+        );
         return CupertinoSpellCheckSuggestionsToolbar(
           anchors: editableTextState.contextMenuAnchors,
           buttonItems: buttonItems ?? const <ContextMenuButtonItem>[],
@@ -497,8 +495,7 @@ class AxiTextField extends StatefulWidget {
       case TargetPlatform.fuchsia:
       case TargetPlatform.linux:
       case TargetPlatform.windows:
-        final List<ContextMenuButtonItem>? buttonItems =
-            _materialSpellCheckButtonItems(editableTextState);
+        final buttonItems = _materialSpellCheckButtonItems(editableTextState);
         return SpellCheckSuggestionsToolbar(
           anchor: SpellCheckSuggestionsToolbar.getToolbarAnchor(
             editableTextState.contextMenuAnchors,
@@ -865,20 +862,17 @@ class _AxiTextFieldState extends State<AxiTextField>
       Theme.of(context).colorScheme.error;
 
   InputDecoration _getEffectiveDecoration() {
-    final MaterialLocalizations localizations = MaterialLocalizations.of(
-      context,
-    );
-    final ThemeData themeData = Theme.of(context);
-    final InputDecoration effectiveDecoration =
-        (widget.decoration ?? const InputDecoration())
-            .applyDefaults(themeData.inputDecorationTheme)
-            .copyWith(
-              enabled: _isEnabled,
-              hintMaxLines:
-                  widget.decoration?.hintMaxLines ??
-                  themeData.inputDecorationTheme.hintMaxLines ??
-                  widget.maxLines,
-            );
+    final localizations = MaterialLocalizations.of(context);
+    final themeData = Theme.of(context);
+    final effectiveDecoration = (widget.decoration ?? const InputDecoration())
+        .applyDefaults(themeData.inputDecorationTheme)
+        .copyWith(
+          enabled: _isEnabled,
+          hintMaxLines:
+              widget.decoration?.hintMaxLines ??
+              themeData.inputDecorationTheme.hintMaxLines ??
+              widget.maxLines,
+        );
 
     // No need to build anything if counter or counterText were given directly.
     if (effectiveDecoration.counter != null ||
@@ -888,12 +882,12 @@ class _AxiTextFieldState extends State<AxiTextField>
 
     // If buildCounter was provided, use it to generate a counter widget.
     Widget? counter;
-    final int currentLength = _currentLength;
+    final currentLength = _currentLength;
     if (effectiveDecoration.counter == null &&
         effectiveDecoration.counterText == null &&
         widget.buildCounter != null) {
-      final bool isFocused = _effectiveFocusNode.hasFocus;
-      final Widget? builtCounter = widget.buildCounter!(
+      final isFocused = _effectiveFocusNode.hasFocus;
+      final builtCounter = widget.buildCounter!(
         context,
         currentLength: currentLength,
         maxLength: widget.maxLength,
@@ -914,14 +908,14 @@ class _AxiTextFieldState extends State<AxiTextField>
       return effectiveDecoration;
     } // No counter widget
 
-    String counterText = '$currentLength';
-    String semanticCounterText = '';
+    var counterText = '$currentLength';
+    var semanticCounterText = '';
 
     // Handle a real maxLength (positive number)
     if (widget.maxLength! > 0) {
       // Show the maxLength in the counter
       counterText += '/${widget.maxLength}';
-      final int remaining = (widget.maxLength! - currentLength).clamp(
+      final remaining = (widget.maxLength! - currentLength).clamp(
         0,
         widget.maxLength!,
       );
@@ -963,7 +957,7 @@ class _AxiTextFieldState extends State<AxiTextField>
   }
 
   bool get _canRequestFocus {
-    final NavigationMode mode =
+    final mode =
         MediaQuery.maybeNavigationModeOf(context) ?? NavigationMode.traditional;
     return switch (mode) {
       NavigationMode.traditional => widget.canRequestFocus && _isEnabled,
@@ -1112,7 +1106,7 @@ class _AxiTextFieldState extends State<AxiTextField>
     TextSelection selection,
     SelectionChangedCause? cause,
   ) {
-    final bool willShowSelectionHandles = _shouldShowSelectionHandles(cause);
+    final willShowSelectionHandles = _shouldShowSelectionHandles(cause);
     if (willShowSelectionHandles != _showSelectionHandles) {
       setState(() {
         _showSelectionHandles = willShowSelectionHandles;
@@ -1192,10 +1186,8 @@ class _AxiTextFieldState extends State<AxiTextField>
 
   @override
   TextInputConfiguration get textInputConfiguration {
-    final List<String>? autofillHints = widget.autofillHints?.toList(
-      growable: false,
-    );
-    final AutofillConfiguration autofillConfiguration = autofillHints != null
+    final autofillHints = widget.autofillHints?.toList(growable: false);
+    final autofillConfiguration = autofillHints != null
         ? AutofillConfiguration(
             uniqueIdentifier: autofillId,
             autofillHints: autofillHints,
@@ -1211,14 +1203,14 @@ class _AxiTextFieldState extends State<AxiTextField>
   // AutofillClient implementation end.
 
   TextStyle _getInputStyleForState(TextStyle style) {
-    final ThemeData theme = Theme.of(context);
-    final TextStyle stateStyle = WidgetStateProperty.resolveAs(
+    final theme = Theme.of(context);
+    final stateStyle = WidgetStateProperty.resolveAs(
       theme.useMaterial3
           ? _m3StateInputStyle(context)!
           : _m2StateInputStyle(context)!,
       _statesController.value,
     );
-    final TextStyle providedStyle = WidgetStateProperty.resolveAs(
+    final providedStyle = WidgetStateProperty.resolveAs(
       style,
       _statesController.value,
     );
@@ -1238,24 +1230,21 @@ class _AxiTextFieldState extends State<AxiTextField>
       'inherit false style must supply fontSize and textBaseline',
     );
 
-    final ThemeData theme = Theme.of(context);
-    final DefaultSelectionStyle selectionStyle = DefaultSelectionStyle.of(
-      context,
-    );
-    final TextStyle? providedStyle = WidgetStateProperty.resolveAs(
+    final theme = Theme.of(context);
+    final selectionStyle = DefaultSelectionStyle.of(context);
+    final providedStyle = WidgetStateProperty.resolveAs(
       widget.style,
       _statesController.value,
     );
-    final TextStyle style = _getInputStyleForState(
+    final style = _getInputStyleForState(
       theme.useMaterial3
           ? _m3InputStyle(context)
           : theme.textTheme.titleMedium!,
     ).merge(providedStyle);
-    final Brightness keyboardAppearance =
-        widget.keyboardAppearance ?? theme.brightness;
-    final TypingTextEditingController controller = _typingController!;
-    final FocusNode focusNode = _effectiveFocusNode;
-    final List<TextInputFormatter> formatters = <TextInputFormatter>[
+    final keyboardAppearance = widget.keyboardAppearance ?? theme.brightness;
+    final controller = _typingController!;
+    final focusNode = _effectiveFocusNode;
+    final formatters = <TextInputFormatter>[
       ...?widget.inputFormatters,
       if (widget.maxLength != null)
         LengthLimitingTextInputFormatter(
@@ -1284,20 +1273,20 @@ class _AxiTextFieldState extends State<AxiTextField>
             );
     }
 
-    TextSelectionControls? textSelectionControls = widget.selectionControls;
+    var textSelectionControls = widget.selectionControls;
     final bool paintCursorAboveText;
-    bool? cursorOpacityAnimates = widget.cursorOpacityAnimates;
+    var cursorOpacityAnimates = widget.cursorOpacityAnimates;
     Offset? cursorOffset;
     final Color cursorColor;
     final Color selectionColor;
     Color? autocorrectionTextRectColor;
-    Radius? cursorRadius = widget.cursorRadius;
+    var cursorRadius = widget.cursorRadius;
     VoidCallback? handleDidGainAccessibilityFocus;
     VoidCallback? handleDidLoseAccessibilityFocus;
 
     switch (theme.platform) {
       case TargetPlatform.iOS:
-        final CupertinoThemeData cupertinoTheme = CupertinoTheme.of(context);
+        final cupertinoTheme = CupertinoTheme.of(context);
         forcePressEnabled = true;
         textSelectionControls ??= cupertinoTextSelectionHandleControls;
         paintCursorAboveText = true;
@@ -1320,7 +1309,7 @@ class _AxiTextFieldState extends State<AxiTextField>
         autocorrectionTextRectColor = selectionColor;
 
       case TargetPlatform.macOS:
-        final CupertinoThemeData cupertinoTheme = CupertinoTheme.of(context);
+        final cupertinoTheme = CupertinoTheme.of(context);
         forcePressEnabled = false;
         textSelectionControls ??= cupertinoDesktopTextSelectionHandleControls;
         paintCursorAboveText = true;
@@ -1415,7 +1404,7 @@ class _AxiTextFieldState extends State<AxiTextField>
         };
     }
 
-    final Color transparentCursorColor = cursorColor.withValues(
+    final transparentCursorColor = cursorColor.withValues(
       alpha: _transparentCursorAlpha,
     );
 
@@ -1506,7 +1495,7 @@ class _AxiTextFieldState extends State<AxiTextField>
     if (widget.decoration != null) {
       child = AnimatedBuilder(
         animation: Listenable.merge(<Listenable>[focusNode, controller]),
-        builder: (BuildContext context, Widget? child) {
+        builder: (BuildContext _, Widget? child) {
           return InputDecorator(
             decoration: _getEffectiveDecoration(),
             baseStyle: widget.style,
@@ -1528,11 +1517,10 @@ class _AxiTextFieldState extends State<AxiTextField>
         child: Center(heightFactor: 1, child: child),
       );
     }
-    final MouseCursor effectiveMouseCursor =
-        WidgetStateProperty.resolveAs<MouseCursor>(
-          widget.mouseCursor ?? WidgetStateMouseCursor.textable,
-          _statesController.value,
-        );
+    final effectiveMouseCursor = WidgetStateProperty.resolveAs<MouseCursor>(
+      widget.mouseCursor ?? WidgetStateMouseCursor.textable,
+      _statesController.value,
+    );
 
     final int? semanticsMaxValueLength;
     if (_effectiveMaxLengthEnforcement != MaxLengthEnforcement.none &&
@@ -1545,14 +1533,14 @@ class _AxiTextFieldState extends State<AxiTextField>
 
     return MouseRegion(
       cursor: effectiveMouseCursor,
-      onEnter: (PointerEnterEvent event) => _handleHover(true),
-      onExit: (PointerExitEvent event) => _handleHover(false),
+      onEnter: (PointerEnterEvent _) => _handleHover(true),
+      onExit: (PointerExitEvent _) => _handleHover(false),
       child: TextFieldTapRegion(
         child: IgnorePointer(
           ignoring: widget.ignorePointers ?? !_isEnabled,
           child: AnimatedBuilder(
             animation: controller, // changes the _currentLength
-            builder: (BuildContext context, Widget? child) {
+            builder: (BuildContext _, Widget? child) {
               return Semantics(
                 enabled: _isEnabled,
                 maxValueLength: semanticsMaxValueLength,
@@ -1616,7 +1604,7 @@ class _AxiTextFieldState extends State<AxiTextField>
 
 TextStyle? _m2StateInputStyle(BuildContext context) =>
     WidgetStateTextStyle.resolveWith((Set<WidgetState> states) {
-      final ThemeData theme = Theme.of(context);
+      final theme = Theme.of(context);
       if (states.contains(WidgetState.disabled)) {
         return TextStyle(color: theme.disabledColor);
       }

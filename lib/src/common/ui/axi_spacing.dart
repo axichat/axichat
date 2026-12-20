@@ -5,10 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 class AxiSpacing extends ThemeExtension<AxiSpacing> {
   const AxiSpacing({
-    this.labelGap = 8,
-    this.fieldGap = 16,
-    this.pageInset = 16,
-
     required this.xxs,
     required this.xs,
     required this.s,
@@ -16,6 +12,9 @@ class AxiSpacing extends ThemeExtension<AxiSpacing> {
     required this.l,
     required this.xl,
     required this.xxl,
+    this.labelGap = 8,
+    this.fieldGap = 16,
+    this.pageInset = 16,
   });
 
   final double labelGap;

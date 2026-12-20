@@ -87,10 +87,8 @@ abstract class CalendarSyncMessage with _$CalendarSyncMessage {
       if (payload is! Map<String, dynamic>) {
         return null;
       }
-      final CalendarSyncMessage parsed = CalendarSyncMessage.fromJson(payload);
-      final CalendarSyncMessage message = parsed.copyWith(
-        timestamp: parsed.timestamp.toUtc(),
-      );
+      final parsed = CalendarSyncMessage.fromJson(payload);
+      final message = parsed.copyWith(timestamp: parsed.timestamp.toUtc());
       if (!_isCalendarSyncMessageValid(message)) {
         return null;
       }

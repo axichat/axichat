@@ -33,7 +33,7 @@ class AxiFadeIndexedStack extends StatelessWidget {
     if (children.isEmpty) {
       return const SizedBox.shrink();
     }
-    final int resolvedIndex = index < 0
+    final resolvedIndex = index < 0
         ? 0
         : index >= children.length
         ? children.length - 1
@@ -51,7 +51,7 @@ class AxiFadeIndexedStack extends StatelessWidget {
       fit: StackFit.expand,
       alignment: alignment,
       children: [
-        for (int i = 0; i < children.length; i++)
+        for (var i = 0; i < children.length; i++)
           _AxiFadeIndexedStackChild(
             visible: i == resolvedIndex,
             duration: duration,
@@ -193,9 +193,7 @@ class _AxiFadeIndexedStackChild extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double resolvedOpacity = visible
-        ? _fadeVisibleOpacity
-        : _fadeHiddenOpacity;
+    final resolvedOpacity = visible ? _fadeVisibleOpacity : _fadeHiddenOpacity;
     final animatedChild = IgnorePointer(
       ignoring: !visible,
       child: AnimatedOpacity(

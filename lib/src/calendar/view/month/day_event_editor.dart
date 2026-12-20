@@ -39,8 +39,8 @@ class DayEventDraft {
     required this.title,
     required this.startDate,
     required this.endDate,
-    this.description,
     required this.reminders,
+    this.description,
     this.icsMeta,
   });
 
@@ -74,12 +74,12 @@ Future<DayEventEditorResult?> showDayEventEditor<B extends BaseCalendarBloc>({
       !editSeries) {
     return Future<DayEventEditorResult?>.value();
   }
-  final DateTime normalized = DateTime(
+  final normalized = DateTime(
     initialDate.year,
     initialDate.month,
     initialDate.day,
   );
-  final BuildContext modalContext = context.calendarModalContext;
+  final modalContext = context.calendarModalContext;
   final calendarBloc = context.read<B>();
   return showAdaptiveBottomSheet<DayEventEditorResult>(
     useRootNavigator: true,
@@ -87,9 +87,9 @@ Future<DayEventEditorResult?> showDayEventEditor<B extends BaseCalendarBloc>({
     isScrollControlled: true,
     useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
     dialogMaxWidth: context.sizing.dialogMaxWidth,
-    surfacePadding: EdgeInsets.zero,
+    surfacePadding: .zero,
     showCloseButton: false,
-    builder: (BuildContext sheetContext) {
+    builder: (BuildContext _) {
       return BlocProvider<B>.value(
         value: calendarBloc,
         child: _DayEventEditorForm<B>(
@@ -174,21 +174,20 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final bool isEditing = widget.existing != null;
-    final CalendarIcsMeta? icsMeta = widget.existing?.icsMeta;
-    final List<CalendarRawProperty> rawProperties =
-        icsMeta?.rawProperties ?? _emptyRawProperties;
-    final int? sequence = icsMeta?.sequence;
-    final bool showInvitationStatus = hasInvitationStatusData(
+    final isEditing = widget.existing != null;
+    final icsMeta = widget.existing?.icsMeta;
+    final rawProperties = icsMeta?.rawProperties ?? _emptyRawProperties;
+    final sequence = icsMeta?.sequence;
+    final showInvitationStatus = hasInvitationStatusData(
       method: null,
       sequence: sequence,
       rawProperties: rawProperties,
     );
-    final bool showDiagnostics = hasIcsDiagnosticsData(icsMeta);
+    final showDiagnostics = hasIcsDiagnosticsData(icsMeta);
     final Widget actions = ValueListenableBuilder<TextEditingValue>(
       valueListenable: _titleController,
       builder: (context, value, _) {
-        final bool canSubmit = value.text.trim().isNotEmpty;
+        final canSubmit = value.text.trim().isNotEmpty;
         final saveButton = TaskPrimaryButton(
           label: widget.editSeries
               ? l10n.calendarDayEventSaveSeries
@@ -267,7 +266,7 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
               ),
             AxiSheetSection(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 children: [
                   TaskTitleField(
                     controller: _titleController,
@@ -279,7 +278,7 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
                     validator: (value) => (value?.trim().isEmpty ?? true)
                         ? context.l10n.calendarErrorTitleEmptyFriendly
                         : null,
-                    autovalidateMode: AutovalidateMode.disabled,
+                    autovalidateMode: .disabled,
                   ),
                   SizedBox(height: context.spacing.m),
                   TaskDescriptionField(
@@ -293,7 +292,7 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
             ),
             AxiSheetSection(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 children: [
                   TaskSectionHeader(title: context.l10n.calendarDates),
                   SizedBox(height: context.spacing.s),
@@ -391,29 +390,24 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
   void _handleTitleChanged(String value) {}
 
   DayEventDraft _currentDraft() {
-    final String title = _titleController.text.trim();
-    final DateTime normalizedStart = DateTime(
+    final title = _titleController.text.trim();
+    final normalizedStart = DateTime(
       _startDate.year,
       _startDate.month,
       _startDate.day,
     );
-    final DateTime normalizedEnd = DateTime(
-      _endDate.year,
-      _endDate.month,
-      _endDate.day,
+    final normalizedEnd = DateTime(_endDate.year, _endDate.month, _endDate.day);
+    final metadata = _metadata.applyTo(widget.existing?.icsMeta);
+    final mergedAlarms = _draftReminders?.mergeWithAdvancedAlarms(
+      _draftAlarms!,
     );
-    final CalendarIcsMeta? metadata = _metadata.applyTo(
-      widget.existing?.icsMeta,
-    );
-    final List<CalendarAlarm>? mergedAlarms = _draftReminders
-        ?.mergeWithAdvancedAlarms(_draftAlarms!);
-    final List<CalendarAlarm>? alarms = mergedAlarms == null
+    final alarms = mergedAlarms == null
         ? null
         : resolveAlarmOverride(
             base: widget.existing?.icsMeta,
             alarms: mergedAlarms,
           );
-    final CalendarIcsMeta? icsMeta = applyIcsMetaOverrides(
+    final icsMeta = applyIcsMetaOverrides(
       base: metadata,
       status: _status,
       transparency: _transparency,
@@ -440,7 +434,7 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
       return;
     }
     if (!_metadata.validate()) return;
-    final DayEventDraft draft = _currentDraft();
+    final draft = _currentDraft();
     Navigator.of(context).pop(DayEventEditorResult.save(draft));
   }
 

@@ -5,6 +5,7 @@ part of 'notification_request_cubit.dart';
 
 class NotificationRequestState {
   const NotificationRequestState({
+    required this.foregroundServiceActive,
     this.hasPermissions,
     this.hasNotificationDisplayPermission,
     this.hasReminderSchedulingPermission,
@@ -15,7 +16,6 @@ class NotificationRequestState {
     this.isDisablingForeground = false,
     this.backgroundMessagingPhase = NotificationBackgroundMessagingPhase.idle,
     this.foregroundActivationDeferredUntilRestart = false,
-    required this.foregroundServiceActive,
   });
 
   final bool? hasPermissions;

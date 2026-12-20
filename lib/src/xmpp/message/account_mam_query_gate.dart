@@ -91,9 +91,9 @@ final class AccountMamQueryGate extends mox.XmppManagerBase {
 
   Future<AccountMamPage?> query(
     String id, {
-    mox.JID? room,
     required int limit,
     required Future<mox.MAMQueryResult?> Function() fetch,
+    mox.JID? room,
   }) async {
     if (_queries.containsKey(id)) throw MamPageFailure.invalid;
     final request = _AccountMamRequest(room, limit);

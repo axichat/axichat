@@ -4247,7 +4247,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
           color: widget.backgroundColor.withValues(alpha: 0.76),
           child: Center(
             child: Padding(
-              padding: EdgeInsets.all(spacing.m),
+              padding: .all(spacing.m),
               child: const AxiProgressIndicator(),
             ),
           ),
@@ -4420,7 +4420,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
                 unawaited(_loadHtml());
               }
             },
-            onPageCommitVisible: (controller, url) {
+            onPageCommitVisible: (controller, _) {
               final webViewGeneration = _webViewGenerationForController(
                 controller,
               );
@@ -4459,7 +4459,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
                 );
               }
             },
-            onContentSizeChanged: (controller, oldContentSize, newContentSize) {
+            onContentSizeChanged: (controller, _, newContentSize) {
               final webViewGeneration = _webViewGenerationForController(
                 controller,
               );
@@ -4513,7 +4513,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
                 handled: true,
               );
             },
-            onLoadStop: (controller, url) {
+            onLoadStop: (controller, _) {
               final webViewGeneration = _webViewGenerationForController(
                 controller,
               );
@@ -4591,7 +4591,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
       children: [
         if (_contentFailed)
           Column(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             children: [
               const _EmailHtmlLoadError(),
               AxiButton.ghost(

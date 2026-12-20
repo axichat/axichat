@@ -129,9 +129,9 @@ class RoomAwareUserAvatarManager extends mox.UserAvatarManager {
   _readMetadataItems(
     mox.PubSubManager pubsub,
     mox.JID jid, {
-    String? itemId,
     required bool isOwnAvatar,
     required void Function(XmppOperationEvent) emit,
+    String? itemId,
   }) =>
       XmppPubSubOperation(
         mox.userAvatarMetadataXmlns,

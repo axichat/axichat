@@ -28,7 +28,7 @@ Future<EmailRecipientFilter?> showEmailRecipientPicker(
     useRootNavigator: true,
     isScrollControlled: true,
     showCloseButton: false,
-    surfacePadding: EdgeInsets.zero,
+    surfacePadding: .zero,
     builder: (_) => ShadTheme(
       data: theme,
       child: BlocProvider(
@@ -71,7 +71,7 @@ class EmailRecipientFilterButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
+    mainAxisSize: .min,
     children: [
       Flexible(
         child: (compact ? AxiButton.secondary : AxiButton.outline)(
@@ -131,7 +131,7 @@ class _EmailRecipientPickerState extends State<_EmailRecipientPicker> {
     final l10n = context.l10n;
     final spacing = context.spacing;
     final search = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         SizedBox(height: spacing.xs),
         SearchInputField(
@@ -178,7 +178,7 @@ class _EmailRecipientPickerState extends State<_EmailRecipientPicker> {
         controller: _scroll,
         thumbVisibility: true,
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: spacing.s + spacing.xs),
+          padding: .symmetric(horizontal: spacing.s + spacing.xs),
           child: CustomScrollView(
             controller: _scroll,
             shrinkWrap: true,
@@ -323,11 +323,11 @@ class _EmailRecipientSearchBodyState extends State<_EmailRecipientSearchBody> {
   Widget build(BuildContext context) {
     final state = context.watch<EmailRecipientSearchCubit>().state;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         if (widget.showFilterButton)
           Padding(
-            padding: EdgeInsets.symmetric(
+            padding: .symmetric(
               horizontal: context.spacing.m,
               vertical: context.spacing.s,
             ),
@@ -392,7 +392,7 @@ class EmailRecipientResults extends StatelessWidget {
     if (state.failed && state.results.isEmpty) {
       return Center(
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             Text(context.l10n.chatSearchFailed),
             SizedBox(height: context.spacing.s),
@@ -417,7 +417,7 @@ class EmailRecipientResults extends StatelessWidget {
                 : null,
             footer: state.loading && !state.failed
                 ? Padding(
-                    padding: EdgeInsets.all(context.spacing.m),
+                    padding: .all(context.spacing.m),
                     child: const Center(child: AxiProgressIndicator()),
                   )
                 : null,
@@ -433,7 +433,7 @@ class EmailRecipientResults extends StatelessWidget {
                 onPressed: () => onOpen(result),
                 leading: const Icon(LucideIcons.mail),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: .start,
                   children: [
                     Text(
                       result.chat.localizedDisplayName(context.l10n),
@@ -460,9 +460,9 @@ class EmailRecipientResults extends StatelessWidget {
         ),
         if (state.failed)
           Padding(
-            padding: EdgeInsets.all(context.spacing.m),
+            padding: .all(context.spacing.m),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               children: [
                 Text(
                   context.l10n.chatSearchFailed,
@@ -526,8 +526,8 @@ class _EmailMessageRecipientsBody extends StatelessWidget {
       return const SizedBox.shrink();
     }
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
       children: [
         for (final group in groups.entries)
           for (final recipient in group.value)
@@ -580,7 +580,7 @@ class _EmailRecipientActionsState extends State<_EmailRecipientActions> {
       context: context,
       isScrollControlled: true,
       showCloseButton: false,
-      surfacePadding: EdgeInsets.zero,
+      surfacePadding: .zero,
       builder: (_) => ShadTheme(
         data: theme,
         child: BlocProvider(
@@ -614,7 +614,7 @@ class _EmailRecipientActionsState extends State<_EmailRecipientActions> {
     final l10n = context.l10n;
     return AxiPopover(
       controller: _controller,
-      padding: EdgeInsets.zero,
+      padding: .zero,
       popover: (_) => AxiMenu(
         actions: [
           AxiMenuAction(

@@ -80,7 +80,7 @@ class _AxiAttentionShakeState extends State<AxiAttentionShake>
     if (!_shouldAnimate) {
       return widget.child;
     }
-    final double maxAngle =
+    final maxAngle =
         (context.spacing.xxs / context.sizing.iconButtonSize) *
         AxiAttentionShake._angleMultiplier;
     return AnimatedScale(
@@ -90,7 +90,7 @@ class _AxiAttentionShakeState extends State<AxiAttentionShake>
       scale: AxiAttentionShake._activeScale,
       child: AnimatedBuilder(
         animation: _controller,
-        builder: (context, child) {
+        builder: (_, child) {
           final phase = _controller.value * math.pi * 2;
           final angle = math.sin(phase) * maxAngle;
           return Transform.rotate(angle: angle, child: child);

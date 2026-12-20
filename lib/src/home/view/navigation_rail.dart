@@ -51,7 +51,7 @@ class _HomeRailLayout extends InheritedWidget {
               ) -
               context.sizing.desktopSecondaryPaneMinWidth;
     final body = Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         ?rail,
         Expanded(child: child),
@@ -261,7 +261,7 @@ class _AccessibilityFindActionRailItem extends StatelessWidget {
     final icon = AxiRailIcon(LucideIcons.lifeBuoy, collapsed: collapsed);
     final button = AxiListButton(
       semanticLabel: l10n.accessibilityActionsLabel,
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: AxiNavigationRail.itemInset(context),
         vertical: context.spacing.s,
       ),
@@ -302,8 +302,8 @@ class _HomeNavigationRailFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
       children: [
         _AccessibilityFindActionRailItem(collapsed: collapsed),
         SizedBox(height: context.spacing.s),
@@ -368,8 +368,8 @@ class _ProfileRailItem extends StatelessWidget {
               : collapsed
               ? const SizedBox.shrink()
               : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: .start,
+                  mainAxisSize: .min,
                   children: [
                     Text(
                       state.username,
@@ -408,9 +408,9 @@ class _HomeNavigationRail extends StatelessWidget {
     required this.onMeetingsSelected,
     required this.calendarActive,
     required this.profileActive,
-    this.onBottomNavSelected,
     required this.onCalendarSelected,
     required this.badgeCounts,
+    this.onBottomNavSelected,
     this.onCollapsedChanged,
   });
 
@@ -447,7 +447,7 @@ class _HomeNavigationRail extends StatelessWidget {
           calendar: calendarAvailable
               ? context.watch<CalendarBloc>().state
               : null,
-          builder: (context, now, alertBadgeCounts) {
+          builder: (context, _, alertBadgeCounts) {
             final calendarDestinationIndex = _calendarDestinationIndex();
             final destinations = <AxiRailDestination>[];
             for (final tab in tabs) {

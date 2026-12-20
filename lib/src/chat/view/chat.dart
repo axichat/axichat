@@ -737,7 +737,7 @@ class Chat extends StatelessWidget {
     buildWhen: (previous, current) =>
         previous.chat?.chatId != current.chat?.chatId ||
         previous.chatUnavailable != current.chatUnavailable,
-    builder: (context, state) {
+    builder: (_, state) {
       final chat = state.chat;
       if (chat == null) {
         return _ChatLoadingView(
@@ -1722,11 +1722,11 @@ class _ChatState extends State<_ChatSession> {
         footer = watermarkSuffix;
       }
     }
-    final String separator = existing.trim().isEmpty
+    final separator = existing.trim().isEmpty
         ? _emptyText
         : _composerShareSeparator;
-    final String body = '$existing$separator$text';
-    final String nextText = '$body$footer';
+    final body = '$existing$separator$text';
+    final nextText = '$body$footer';
     _inlineComposerController.setTextValue(
       TextEditingValue(
         text: nextText,
@@ -1945,18 +1945,18 @@ class _ChatState extends State<_ChatSession> {
     AppLocalizations l10n,
     TextStyle detailStyle,
   ) {
-    final List<InlineSpan> metadata = <InlineSpan>[];
-    final String description = task.description?.trim() ?? '';
+    final metadata = <InlineSpan>[];
+    final description = task.description?.trim() ?? '';
     if (description.isNotEmpty) {
       metadata.add(TextSpan(text: description, style: detailStyle));
     }
-    final String location = task.location?.trim() ?? '';
+    final location = task.location?.trim() ?? '';
     if (location.isNotEmpty) {
       metadata.add(
         TextSpan(text: l10n.calendarCopyLocation(location), style: detailStyle),
       );
     }
-    final String? scheduleText = _calendarTaskScheduleText(task, l10n);
+    final scheduleText = _calendarTaskScheduleText(task, l10n);
     if (scheduleText != null && scheduleText.isNotEmpty) {
       metadata.add(TextSpan(text: scheduleText, style: detailStyle));
     }
@@ -1964,21 +1964,18 @@ class _ChatState extends State<_ChatSession> {
   }
 
   String? _calendarTaskScheduleText(CalendarTask task, AppLocalizations l10n) {
-    final DateTime? scheduled = task.scheduledTime;
+    final scheduled = task.scheduledTime;
     if (scheduled == null) {
       return null;
     }
-    final DateTime? end =
+    final end =
         task.endDate ??
         (task.duration == null ? null : scheduled.add(task.duration!));
-    final String startText = TimeFormatter.formatFriendlyDateTime(
-      l10n,
-      scheduled,
-    );
+    final startText = TimeFormatter.formatFriendlyDateTime(l10n, scheduled);
     if (end == null) {
       return startText;
     }
-    final String endText = TimeFormatter.formatFriendlyDateTime(l10n, end);
+    final endText = TimeFormatter.formatFriendlyDateTime(l10n, end);
     if (endText == startText) {
       return startText;
     }
@@ -2033,7 +2030,7 @@ class _ChatState extends State<_ChatSession> {
       );
       return null;
     }
-    final Completer<Object?> completer = Completer<Object?>();
+    final completer = Completer<Object?>();
     _pendingCalendarImportCompleter = completer;
     context.read<CalendarBloc>().add(
       CalendarEvent.tasksImported(
@@ -2041,7 +2038,7 @@ class _ChatState extends State<_ChatSession> {
         sourceCollection: collection,
       ),
     );
-    final Object? result = await completer.future.timeout(
+    final result = await completer.future.timeout(
       const Duration(seconds: 2),
       onTimeout: () {
         _pendingCalendarImportCompleter = null;
@@ -2066,11 +2063,11 @@ class _ChatState extends State<_ChatSession> {
       context: context,
       showDragHandle: true,
       dialogMaxWidth: context.sizing.dialogMaxWidth,
-      surfacePadding: EdgeInsets.zero,
+      surfacePadding: .zero,
       builder: (sheetContext) => CalendarTaskViewSheet(
         task: previewTask,
         onCopyPressed: () async {
-          final String? copiedTaskId = await _copyTaskToPersonalCalendar(
+          final copiedTaskId = await _copyTaskToPersonalCalendar(
             task,
             collection,
           );
@@ -2105,10 +2102,10 @@ class _ChatState extends State<_ChatSession> {
       );
       return false;
     }
-    final Completer<Object?> completer = Completer<Object?>();
+    final completer = Completer<Object?>();
     _pendingCalendarImportCompleter = completer;
     context.read<CalendarBloc>().add(CalendarEvent.modelImported(model: model));
-    final Object? result = await completer.future.timeout(
+    final result = await completer.future.timeout(
       const Duration(seconds: 2),
       onTimeout: () {
         _pendingCalendarImportCompleter = null;
@@ -2119,7 +2116,7 @@ class _ChatState extends State<_ChatSession> {
   }
 
   void _handleCalendarImportStateChanged(BuildContext _, CalendarState state) {
-    final Completer<Object?>? completer = _pendingCalendarImportCompleter;
+    final completer = _pendingCalendarImportCompleter;
     if (completer == null || completer.isCompleted || state.isLoading) {
       return;
     }
@@ -2133,7 +2130,7 @@ class _ChatState extends State<_ChatSession> {
       completer.complete(null);
       return;
     }
-    final String? importedChecksum = state.lastImportedModelChecksum;
+    final importedChecksum = state.lastImportedModelChecksum;
     if (importedChecksum != null) {
       completer.complete(
         importedChecksum == context.read<CalendarBloc>().state.model.checksum,
@@ -2709,11 +2706,11 @@ class _ChatState extends State<_ChatSession> {
     required String? normalizedEmailSelfJid,
     required String selfLabel,
   }) {
-    final String? trimmedOwner = ownerJid?.trim();
+    final trimmedOwner = ownerJid?.trim();
     if (trimmedOwner == null || trimmedOwner.isEmpty) {
       return null;
     }
-    final String? normalizedOwner = normalizedAddressKey(trimmedOwner);
+    final normalizedOwner = normalizedAddressKey(trimmedOwner);
     if (normalizedOwner == null) {
       return trimmedOwner;
     }
@@ -3016,7 +3013,7 @@ class _ChatState extends State<_ChatSession> {
         messageDetails: attachmentDetails,
         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
       );
-      final String meetingSourceMessageId = messageModel.stanzaID;
+      final meetingSourceMessageId = messageModel.stanzaID;
       addExtra(
         attachmentSources == null &&
                 messageModel.deltaAccountId != null &&
@@ -3078,7 +3075,7 @@ class _ChatState extends State<_ChatSession> {
     bubbleTextChildren.add(Text(subjectText, style: subjectStyle));
     bubbleTextChildren.add(
       Padding(
-        padding: EdgeInsets.zero,
+        padding: .zero,
         child: DecoratedBox(
           decoration: BoxDecoration(color: context.colorScheme.border),
           child: SizedBox(
@@ -3347,7 +3344,7 @@ class _ChatState extends State<_ChatSession> {
       );
       _appendEmailActionButtonRow(
         bubbleTextChildren: bubbleTextChildren,
-        padding: EdgeInsets.only(bottom: context.spacing.xs),
+        padding: .only(bottom: context.spacing.xs),
         onLoadImages: shouldShowLoadImagesButton ? onLoadRequested : null,
         onAlwaysLoadImages:
             shouldRenderHtmlBody &&
@@ -3417,7 +3414,7 @@ class _ChatState extends State<_ChatSession> {
       if (shouldRenderSelectedInlineEmailWebView && footer != null) {
         bubbleTextChildren.add(
           Padding(
-            padding: EdgeInsets.only(top: context.spacing.xs),
+            padding: .only(top: context.spacing.xs),
             child: footer,
           ),
         );
@@ -3618,7 +3615,7 @@ class _ChatState extends State<_ChatSession> {
     if (messageDetails.isEmpty) return;
     bubbleTextChildren.add(
       Padding(
-        padding: EdgeInsets.only(top: context.spacing.xs),
+        padding: .only(top: context.spacing.xs),
         child: ChatInlineDetails(
           details: messageDetails,
           detailOpticalOffsetFactors: detailOpticalOffsetFactors,
@@ -3650,9 +3647,9 @@ class _ChatState extends State<_ChatSession> {
     required List<InlineSpan> surfaceDetails,
     required _MessageBubbleExtraAdder addExtra,
   }) {
-    final String meetingSourceMessageId = messageModel.stanzaID;
-    final String? meetingSourceAttachmentId = messageModel.fileMetadataID;
-    final int? meetingDeltaAccountId = messageModel.deltaAccountId;
+    final meetingSourceMessageId = messageModel.stanzaID;
+    final meetingSourceAttachmentId = messageModel.fileMetadataID;
+    final meetingDeltaAccountId = messageModel.deltaAccountId;
     final attachment = messageModel.calendarTaskIcsMessage;
     final previewTask = attachment?.previewTask ?? calendarTaskIcs;
     final taskShareText = calendarTaskIcs?.toShareText(context.l10n).trim();
@@ -4343,7 +4340,7 @@ class _ChatState extends State<_ChatSession> {
     final detailStyle = (context.textTheme.metadata).copyWith(
       color: textColor,
       height: context.textTheme.metadata.height,
-      textBaseline: TextBaseline.alphabetic,
+      textBaseline: .alphabetic,
     );
     final surfaceDetailStyle = detailStyle.copyWith(color: colors.foreground);
 
@@ -5373,7 +5370,7 @@ class _ChatState extends State<_ChatSession> {
       transitionDuration: context.reduceOrnamentalMotion
           ? Duration.zero
           : baseAnimationDuration,
-      pageBuilder: (context, animation, secondaryAnimation) {
+      pageBuilder: (_, _, _) {
         return ShadTheme(
           data: shadThemeData,
           child: SafeArea(
@@ -5598,7 +5595,7 @@ class _ChatState extends State<_ChatSession> {
           ),
         );
       },
-      transitionBuilder: (context, animation, secondaryAnimation, child) {
+      transitionBuilder: (_, animation, _, child) {
         final curved = CurvedAnimation(
           parent: animation,
           curve: Curves.easeOutCubic,
@@ -5859,14 +5856,12 @@ class _ChatState extends State<_ChatSession> {
   }
 
   List<BlocklistEntry> _resolveBlocklistEntries(BuildContext context) {
-    final List<BlocklistEntry>? cachedEntries = context
-        .select<BlocklistCubit, List<BlocklistEntry>?>(
-          (cubit) =>
-              cubit[BlocklistCubit.blocklistItemsCacheKey]
-                  as List<BlocklistEntry>?,
-        );
-    final BlocklistState blocklistState = context.watch<BlocklistCubit>().state;
-    final List<BlocklistEntry>? resolvedEntries = switch (blocklistState) {
+    final cachedEntries = context.select<BlocklistCubit, List<BlocklistEntry>?>(
+      (cubit) =>
+          cubit[BlocklistCubit.blocklistItemsCacheKey] as List<BlocklistEntry>?,
+    );
+    final blocklistState = context.watch<BlocklistCubit>().state;
+    final resolvedEntries = switch (blocklistState) {
       BlocklistAvailable state => state.items ?? cachedEntries,
       _ => cachedEntries,
     };
@@ -5892,7 +5887,7 @@ class _ChatState extends State<_ChatSession> {
       }
       return candidate;
     }
-    final String jid = chat.peerJid?.trim() ?? _emptyText;
+    final jid = chat.peerJid?.trim() ?? _emptyText;
     return jid.isEmpty ? null : jid;
   }
 
@@ -6082,7 +6077,7 @@ class _ChatState extends State<_ChatSession> {
         )
         ? _emptyText
         : rawComposerText.trim();
-    final String resolvedText = rawText;
+    final resolvedText = rawText;
     final pendingAttachments = List<PendingAttachment>.from(
       _pendingAttachments,
     );
@@ -6103,8 +6098,8 @@ class _ChatState extends State<_ChatSession> {
         )
         .toList();
     final hasQueuedAttachments = queuedAttachments.isNotEmpty;
-    final bool hasSubject = _inlineComposerController.subject.trim().isNotEmpty;
-    final bool hasQuotedDraft = _quotedDraft != null;
+    final hasSubject = _inlineComposerController.subject.trim().isNotEmpty;
+    final hasQuotedDraft = _quotedDraft != null;
     final canSend =
         !hasPreparingAttachments &&
         (resolvedText.isNotEmpty ||
@@ -6836,8 +6831,8 @@ class _ChatState extends State<_ChatSession> {
               ],
               child: switching || failure != null
                   ? Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: .min,
+                      crossAxisAlignment: .start,
                       spacing: context.spacing.s,
                       children: [
                         if (switching)
@@ -7243,7 +7238,7 @@ class _ChatState extends State<_ChatSession> {
           hasInvalidPath = true;
           continue;
         }
-        final String fileName = file.name.isNotEmpty
+        final fileName = file.name.isNotEmpty
             ? file.name
             : path.split('/').last;
         sources.add(
@@ -9117,7 +9112,7 @@ class _ChatState extends State<_ChatSession> {
     if (!mounted || _historyScrollTargetRequest != request) return;
     final scope = FocusScope.of(context);
     FocusNode? focusedControl() {
-      FocusNode? node = scope.focusedChild;
+      var node = scope.focusedChild;
       while (node is FocusScopeNode && node.focusedChild != null) {
         node = node.focusedChild;
       }
@@ -9340,7 +9335,7 @@ class _ChatState extends State<_ChatSession> {
           final searchResults = searchState.results;
           final profileJid = context.watch<ProfileCubit>().state.jid;
           final trimmedProfileJid = profileJid.trim();
-          final String? selfJid = trimmedProfileJid.isNotEmpty
+          final selfJid = trimmedProfileJid.isNotEmpty
               ? trimmedProfileJid
               : null;
           final selfIdentity = SelfAvatar(
@@ -9548,7 +9543,7 @@ class _ChatState extends State<_ChatSession> {
                         current.pendingOpenMessageReferenceId ||
                     previous.pendingOpenMessageChatJid !=
                         current.pendingOpenMessageChatJid,
-                listener: (context, state) {
+                listener: (_, state) {
                   _consumePendingOpenMessageSelection(state);
                 },
               ),
@@ -9681,27 +9676,24 @@ class _ChatState extends State<_ChatSession> {
                     'Chat ${chatEntity.chatId} has no owning account.',
                   );
                 }
-                final String? resolvedEmailSelfJid =
-                    currentUserId.isDeltaPlaceholderJid ? null : currentUserId;
+                final resolvedEmailSelfJid = currentUserId.isDeltaPlaceholderJid
+                    ? null
+                    : currentUserId;
                 final resolvedDirectChatDisplayName =
                     _resolvedDirectChatDisplayName(
                       chat: chatEntity,
                       items: chatItems,
                     );
                 final isWelcomeChat = chatEntity.isAxichatWelcomeThread;
-                final List<BlocklistEntry> blocklistEntries =
-                    _resolveBlocklistEntries(context);
-                final BlocklistEntry? chatBlocklistEntry =
-                    _resolveChatBlocklistEntry(
-                      chat: chatEntity,
-                      entries: blocklistEntries,
-                      canManageBlock: state.canManageBlock,
-                    );
-                final bool isChatBlocked = chatBlocklistEntry != null;
-                final String? blockAddress = _resolveChatBlockAddress(
+                final blocklistEntries = _resolveBlocklistEntries(context);
+                final chatBlocklistEntry = _resolveChatBlocklistEntry(
                   chat: chatEntity,
+                  entries: blocklistEntries,
+                  canManageBlock: state.canManageBlock,
                 );
-                final bool attachmentsBlockedForChat =
+                final isChatBlocked = chatBlocklistEntry != null;
+                final blockAddress = _resolveChatBlockAddress(chat: chatEntity);
+                final attachmentsBlockedForChat =
                     isChatBlocked ||
                     chatEntity.spam ||
                     chatEntity.isMessageRequest;
@@ -9711,19 +9703,17 @@ class _ChatState extends State<_ChatSession> {
                 final selfXmppJid = validatedAccountAddress(profile.jid);
                 final isLinkedChat =
                     selfXmppJid != null && chatEntity.isLinkedChat(selfXmppJid);
-                final String? normalizedXmppSelfJid = normalizedAddressKey(
-                  selfXmppJid,
-                );
-                final String? normalizedEmailSelfJid = normalizedAddressKey(
+                final normalizedXmppSelfJid = normalizedAddressKey(selfXmppJid);
+                final normalizedEmailSelfJid = normalizedAddressKey(
                   resolvedEmailSelfJid,
                 );
-                final String? normalizedPeerJid = normalizedAddressKey(
+                final normalizedPeerJid = normalizedAddressKey(
                   chatEntity.peerJid,
                 );
-                final String? normalizedChatAccountJid = normalizedAddressKey(
+                final normalizedChatAccountJid = normalizedAddressKey(
                   currentUserId,
                 );
-                final bool isSelfChat =
+                final isSelfChat =
                     normalizedPeerJid != null &&
                     (isDefaultEmail
                         ? normalizedEmailSelfJid != null &&
@@ -9735,7 +9725,7 @@ class _ChatState extends State<_ChatSession> {
                 final myOccupant = state.roomState?.selfOccupant;
                 final selfNick = (myOccupant?.nick ?? chatEntity.myNickname)
                     ?.trim();
-                final String? availabilityActorId = isGroupChat
+                final availabilityActorId = isGroupChat
                     ? state.roomState?.resolvedSelfJid(
                         fallbackJid: currentUserId,
                       )
@@ -9819,9 +9809,9 @@ class _ChatState extends State<_ChatSession> {
 
                 final storageManager = context.watch<CalendarStorageManager>();
                 final storage = storageManager.authStorage;
-                final bool personalCalendarAvailable =
+                final personalCalendarAvailable =
                     storageManager.isAuthStorageReady;
-                final bool chatCalendarAvailable =
+                final chatCalendarAvailable =
                     storageManager.isAuthStorageReady &&
                     storage != null &&
                     chatEntity.type != ChatType.note &&
@@ -9839,8 +9829,8 @@ class _ChatState extends State<_ChatSession> {
                       (isGroupChat ? myOccupant?.nick : null) ??
                       profile.username,
                 );
-                final bool canShowSettings = !readOnly;
-                final bool isSettingsRoute =
+                final canShowSettings = !readOnly;
+                final isSettingsRoute =
                     canShowSettings && _chatRoute.isSettings;
                 final isEmailBacked = chatEntity.defaultTransport.isEmail;
                 final canManagePins =
@@ -9855,47 +9845,46 @@ class _ChatState extends State<_ChatSession> {
                                   state.xmppCapabilities?.supportsAxichatPins ==
                                       true));
                 final canTogglePins = !readOnly && canManagePins;
-                final int pinnedCount = state.pinnedMessages.length;
+                final pinnedCount = state.pinnedMessages.length;
                 final mediaQuery = MediaQuery.sizeOf(context);
-                final bool isCompactChat = mediaQuery.width < smallScreen;
-                final bool showCloseButton =
+                final isCompactChat = mediaQuery.width < smallScreen;
+                final showCloseButton =
                     widget.onClose != null ||
                     ((!readOnly || widget.backController != null) &&
                         (!isWelcomeChat || isCompactChat));
-                final List<AppBarActionItem> navigationActions =
-                    <AppBarActionItem>[
-                      if (!readOnly && chats.navigation.forwardChatId != null)
-                        AppBarActionItem(
-                          key: 'restore-chat',
-                          label: context.l10n.chatMessageOpenChat,
-                          iconData: LucideIcons.arrowRight,
-                          onPressed: () {
-                            unawaited(_requestForward());
-                          },
-                        ),
-                      if (!readOnly &&
-                          !isGroupChat &&
-                          isLinkedChat &&
-                          selfXmppJid.trim().isNotEmpty)
-                        AppBarActionItem(
-                          key: 'continue-principal',
-                          label: context.l10n.chatLinkedContinueAs(selfXmppJid),
-                          iconData: LucideIcons.send,
-                          loading: _principalContinuation != null,
-                          enabled:
-                              _principalContinuation == null &&
+                final navigationActions = <AppBarActionItem>[
+                  if (!readOnly && chats.navigation.forwardChatId != null)
+                    AppBarActionItem(
+                      key: 'restore-chat',
+                      label: context.l10n.chatMessageOpenChat,
+                      iconData: LucideIcons.arrowRight,
+                      onPressed: () {
+                        unawaited(_requestForward());
+                      },
+                    ),
+                  if (!readOnly &&
+                      !isGroupChat &&
+                      isLinkedChat &&
+                      selfXmppJid.trim().isNotEmpty)
+                    AppBarActionItem(
+                      key: 'continue-principal',
+                      label: context.l10n.chatLinkedContinueAs(selfXmppJid),
+                      iconData: LucideIcons.send,
+                      loading: _principalContinuation != null,
+                      enabled:
+                          _principalContinuation == null &&
+                          !_inlineSendDispatching &&
+                          !state.composerSendStatus.isLoading,
+                      onPressed:
+                          _principalContinuation == null &&
                               !_inlineSendDispatching &&
-                              !state.composerSendStatus.isLoading,
-                          onPressed:
-                              _principalContinuation == null &&
-                                  !_inlineSendDispatching &&
-                                  !state.composerSendStatus.isLoading
-                              ? () => _continueFromLinkedChat(chatEntity.chatId)
-                              : null,
-                        ),
-                    ];
-                final int navigationActionCount = navigationActions.length;
-                final int chatActionCount =
+                              !state.composerSendStatus.isLoading
+                          ? () => _continueFromLinkedChat(chatEntity.chatId)
+                          : null,
+                    ),
+                ];
+                final navigationActionCount = navigationActions.length;
+                final chatActionCount =
                     _chatBaseActionCount +
                     (state.canInviteToAxichat &&
                             !readOnly &&
@@ -10013,7 +10002,7 @@ class _ChatState extends State<_ChatSession> {
       context: context,
       useRootNavigator: resolveCommandSurface(context) == CommandSurface.sheet,
       dialogMaxWidth: context.sizing.dialogMaxWidth,
-      surfacePadding: EdgeInsets.zero,
+      surfacePadding: .zero,
       builder: (sheetContext) {
         final picker = SizedBox(
           height: sheetContext.sizing.emojiPickerHeight,
@@ -10201,7 +10190,7 @@ class _ChatState extends State<_ChatSession> {
     final joined = await showFadeScaleDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => _RoomInviteDialog(
+      builder: (_) => _RoomInviteDialog(
         roomName: roomDisplayName,
         onJoin: () {
           if (!mounted ||
@@ -10308,7 +10297,7 @@ class _ChatState extends State<_ChatSession> {
     required Message model,
   }) async {
     final l10n = context.l10n;
-    final CalendarTask? calendarTask = model.calendarTaskIcs;
+    final calendarTask = model.calendarTaskIcs;
     if (calendarTask != null) {
       await _copyTaskToPersonalCalendar(
         calendarTask,
@@ -10319,21 +10308,21 @@ class _ChatState extends State<_ChatSession> {
     final calendarAvailable = context
         .read<CalendarStorageManager>()
         .isAuthStorageReady;
-    const bool demoEmailQuickAdd = kEnableDemoChats;
+    const demoEmailQuickAdd = kEnableDemoChats;
     if (demoEmailQuickAdd) {
       if (!calendarAvailable) {
         _showSnackbar(l10n.chatCalendarUnavailable);
         return;
       }
-      final DateTime baseDate = demoNow();
-      final DateTime scheduledTime = DateTime(
+      final baseDate = demoNow();
+      final scheduledTime = DateTime(
         baseDate.year,
         baseDate.month,
         baseDate.day + 1,
         13,
       );
-      const Duration duration = Duration(hours: 1);
-      const String title = 'hang out';
+      const duration = Duration(hours: 1);
+      const title = 'hang out';
       context.read<CalendarBloc>().add(
         CalendarEvent.taskAdded(
           title: title,
@@ -10386,8 +10375,7 @@ class _ChatState extends State<_ChatSession> {
     final selection = await showFadeScaleDialog<String>(
       context: context,
       barrierDismissible: true,
-      builder: (dialogContext) =>
-          _CalendarTextSelectionDialog(initialText: trimmed),
+      builder: (_) => _CalendarTextSelectionDialog(initialText: trimmed),
     );
     if (!mounted) return null;
     if (selection == null) return null;
@@ -10478,7 +10466,7 @@ class _ChatState extends State<_ChatSession> {
   Future<void> _addSelectedToCalendar(List<Message> messages) async {
     final l10n = context.l10n;
     if (messages.length == 1 && messages.single.calendarTaskIcs != null) {
-      final String? copiedTaskId = await _copyTaskToPersonalCalendar(
+      final copiedTaskId = await _copyTaskToPersonalCalendar(
         messages.single.calendarTaskIcs!,
         messages.single.calendarTaskIcsMessage?.collection,
       );
@@ -10629,7 +10617,7 @@ class _ChatState extends State<_ChatSession> {
 
   void _setChatRoute(ChatRouteIndex nextRoute) {
     if (!mounted) return;
-    final bool leavingCalendar = _chatRoute.isCalendar && !nextRoute.isCalendar;
+    final leavingCalendar = _chatRoute.isCalendar && !nextRoute.isCalendar;
     if (!nextRoute.allowsChatInteraction) {
       _dismissTextInputFocus();
     }
@@ -10727,7 +10715,7 @@ class _ChatState extends State<_ChatSession> {
 
   void _togglePinnedMessages() {
     if (!mounted) return;
-    final bool isChatCalendarOpen = context
+    final isChatCalendarOpen = context
         .read<ChatsCubit>()
         .state
         .openChatCalendar;
@@ -10745,7 +10733,7 @@ class _ChatState extends State<_ChatSession> {
 
   void _openPinnedMessages() {
     if (!mounted) return;
-    final bool isChatCalendarOpen = context
+    final isChatCalendarOpen = context
         .read<ChatsCubit>()
         .state
         .openChatCalendar;

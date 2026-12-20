@@ -73,11 +73,11 @@ class AxiMenuDismissScope extends InheritedWidget {
   const AxiMenuDismissScope({
     super.key,
     required this.dismiss,
+    required super.child,
     this.onTraverseOutside,
     this.autofocus = true,
     this.requestFocus = true,
     this.revealWithinMenu = false,
-    required super.child,
   });
 
   final VoidCallback dismiss;
@@ -234,7 +234,7 @@ class _AxiMenuState extends State<AxiMenu> {
         AxiCollectionItem(
           key: ValueKey(action.key),
           itemKey: action.key,
-          builder: (context, focusNode) => action.watchEnabled == null
+          builder: (_, focusNode) => action.watchEnabled == null
               ? _AxiMenuButton(
                   action: action,
                   focusNode: focusNode,
@@ -280,8 +280,8 @@ class _AxiMenuState extends State<AxiMenu> {
                   controller: _scrollController,
                   physics: const ClampingScrollPhysics(),
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: .min,
+                    crossAxisAlignment: .stretch,
                     children: [
                       ...items,
                       if (widget.footer != null) widget.footer!,
@@ -293,13 +293,13 @@ class _AxiMenuState extends State<AxiMenu> {
     );
     if (widget.isInline) return menu;
 
-    final double maxHeight =
+    final maxHeight =
         widget.maxHeight ??
         (dismissScope?.revealWithinMenu == true
             ? double.infinity
             : context.sizing.popupMenuMaxHeight);
-    final double minWidth = widget.minWidth ?? context.sizing.menuMinWidth;
-    final double maxWidth = widget.maxWidth ?? context.sizing.menuMaxWidth;
+    final minWidth = widget.minWidth ?? context.sizing.menuMinWidth;
+    final maxWidth = widget.maxWidth ?? context.sizing.menuMaxWidth;
     final surfacePadding = EdgeInsets.all(context.spacing.xs);
 
     return ConstrainedBox(
@@ -347,7 +347,7 @@ class _AxiMenuControlState extends State<_AxiMenuControl> {
   Widget build(BuildContext context) {
     return StreamBuilder<bool>(
       stream: _availability,
-      builder: (context, snapshot) => _AxiMenuButton(
+      builder: (_, snapshot) => _AxiMenuButton(
         action: widget.action,
         focusNode: widget.focusNode,
         inline: widget.inline,
@@ -466,13 +466,13 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
 
   @override
   Widget build(BuildContext context) {
-    final Duration pressDuration = Duration(
+    final pressDuration = Duration(
       milliseconds:
           (baseAnimationDuration.inMilliseconds *
                   context.motion.buttonPressDurationFactor)
               .round(),
     );
-    final Duration releaseDuration = Duration(
+    final releaseDuration = Duration(
       milliseconds:
           (baseAnimationDuration.inMilliseconds *
                   context.motion.buttonReleaseDurationFactor)
@@ -481,7 +481,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
     return ValueListenableBuilder<Set<WidgetState>>(
       valueListenable: _states,
       builder: (context, states, _) {
-        final bool enabled =
+        final enabled =
             widget.available &&
             widget.action.enabled &&
             widget.action.onPressed != null &&
@@ -494,18 +494,18 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
           widget.action.onPressed?.call();
         }
 
-        final bool hovered = states.contains(WidgetState.hovered);
-        final bool pressed = states.contains(WidgetState.pressed);
-        final bool focused = states.contains(WidgetState.focused);
-        final bool highlighted =
+        final hovered = states.contains(WidgetState.hovered);
+        final pressed = states.contains(WidgetState.pressed);
+        final focused = states.contains(WidgetState.focused);
+        final highlighted =
             widget.action.selected == true || hovered || pressed;
-        final Color baseForeground = widget.action.destructive
+        final baseForeground = widget.action.destructive
             ? context.colorScheme.destructive
             : context.colorScheme.foreground;
-        final Color foreground = highlighted
+        final foreground = highlighted
             ? context.colorScheme.accentForeground
             : baseForeground;
-        final Color background = highlighted
+        final background = highlighted
             ? context.colorScheme.accent
             : context.colorScheme.background.withValues(alpha: 0);
         final textStyle = (context.textTheme.menuLabel).copyWith(
@@ -578,7 +578,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
             minHeight: context.sizing.popupMenuItemHeight,
           ),
           child: Padding(
-            padding: EdgeInsets.symmetric(
+            padding: .symmetric(
               horizontal: context.spacing.s,
               vertical: context.spacing.s,
             ),
@@ -607,8 +607,8 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
                     leadingIcon,
                 Expanded(
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: .min,
+                    crossAxisAlignment: .stretch,
                     spacing: context.spacing.xxs,
                     children: [
                       DefaultTextStyle(

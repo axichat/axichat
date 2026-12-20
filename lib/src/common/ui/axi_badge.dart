@@ -31,7 +31,7 @@ class AxiStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final Color foreground = switch (tone) {
+    final foreground = switch (tone) {
       AxiStatusChipTone.info => colors.info,
       AxiStatusChipTone.success => colors.green,
       AxiStatusChipTone.warning => colors.warning,
@@ -71,8 +71,8 @@ class AxiAccountStatusLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
       spacing: context.spacing.xs,
       children: [
         Text(address, style: context.textTheme.accountLabel),
@@ -97,7 +97,7 @@ class AxiAccountConnectionDetails extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         spacing: context.spacing.xs,
         children: [
           status,
@@ -202,12 +202,12 @@ class AxiCountBadge extends StatelessWidget {
             ),
           ),
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: spacing.xs, vertical: 0),
+            padding: .symmetric(horizontal: spacing.xs, vertical: 0),
             child: Center(
               child: Text(
                 resolvedMetrics.displayText,
                 maxLines: 1,
-                textAlign: TextAlign.center,
+                textAlign: .center,
                 style: context.textTheme.countBadge.copyWith(
                   color: textColor ?? colors.destructiveForeground,
                 ),
@@ -224,8 +224,8 @@ class AxiBadge extends StatelessWidget {
   const AxiBadge({
     super.key,
     required this.count,
-    this.offset,
     required this.child,
+    this.offset,
   });
 
   final int count;
@@ -256,9 +256,9 @@ class AxiBottomNavBadgeIcon extends StatelessWidget {
   const AxiBottomNavBadgeIcon({
     required this.iconData,
     required this.badgeCount,
+    required this.iconSize,
     super.key,
     this.color,
-    required this.iconSize,
     this.badgeKey,
   });
 

@@ -427,13 +427,13 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     final accountKey = _accountKeyForJid(principalJid)!;
 
     final storedJson = _accountSettingsJsonByKey[accountKey];
-    Map<String, dynamic>? migratedAccountJson = storedJson;
+    var migratedAccountJson = storedJson;
     var hasStoredPendingPatch =
         storedJson?.containsKey('settings_sync_pending_patch') == true;
     var legacyConfirmed = hasStoredPendingPatch
         ? null
         : _legacyConfirmedSettingsFrom(storedJson);
-    final bool hadPendingDeviceSettingsMigration =
+    final hadPendingDeviceSettingsMigration =
         _deviceAppearanceMigrationPending ||
         _deviceCalendarViewMigrationPending;
     if (_deviceAppearanceMigrationPending) {
@@ -1579,12 +1579,12 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     Iterable<GlobalSettingId> changedSettingIds = const {},
   }) async {
     final changedSettingIdsSet = changedSettingIds.toSet();
-    final bool hadPendingDeviceAppearanceMigration =
+    final hadPendingDeviceAppearanceMigration =
         _deviceAppearanceMigrationPending;
-    final bool hadPendingDeviceCalendarViewMigration =
+    final hadPendingDeviceCalendarViewMigration =
         _deviceCalendarViewMigrationPending;
     nextState = _scopeNextState(nextState, changedSettingIdsSet);
-    final bool deviceSettingsMigrationCompleted =
+    final deviceSettingsMigrationCompleted =
         (hadPendingDeviceAppearanceMigration &&
             !_deviceAppearanceMigrationPending) ||
         (hadPendingDeviceCalendarViewMigration &&
@@ -2371,7 +2371,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     } catch (_) {
       _bootstrapState = _initialStateFor(
         _capability,
-      ).copyWith(themeMode: ThemeMode.system, shadColor: ShadColor.neutral);
+      ).copyWith(themeMode: .system, shadColor: .neutral);
       _accountSettingsJsonByKey.clear();
       _legacyAccountSettingsJson = null;
       _deviceAppearanceMigrationPending = false;
@@ -2500,9 +2500,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       if (migrated.containsKey('attachment_auto_download_settings')) {
         const defaultState = SettingsState();
         final settings = migrated['attachment_auto_download_settings'];
-        final Map<dynamic, dynamic> parsed = settings is Map
-            ? settings
-            : const {};
+        final parsed = settings is Map ? settings : const {};
         final imagesValue = parsed['images_enabled'];
         final videosValue = parsed['videos_enabled'];
         final documentsValue = parsed['documents_enabled'];
@@ -2550,7 +2548,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     } catch (_) {
       return _initialStateFor(
         _capability,
-      ).copyWith(themeMode: ThemeMode.system, shadColor: ShadColor.neutral);
+      ).copyWith(themeMode: .system, shadColor: .neutral);
     }
   }
 

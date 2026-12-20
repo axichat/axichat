@@ -89,7 +89,7 @@ class ProfileScreen extends StatelessWidget {
     final endpointConfig = context.watch<SettingsCubit>().state.endpointConfig;
     final emailEnabled = endpointConfig.smtpEnabled;
     final emailService = locate<EmailService>();
-    final EmailService? activeEmailService = emailEnabled ? emailService : null;
+    final activeEmailService = emailEnabled ? emailService : null;
     final principalJid = locate<XmppService>().myJid;
     final linkedXmppAccountsAvailable =
         endpointConfig.xmppEnabled && principalJid != null;
@@ -100,21 +100,21 @@ class ProfileScreen extends StatelessWidget {
           BlocProvider.value(value: locate<ProfileCubit>()),
           BlocProvider.value(value: locate<ConnectivityCubit>()),
           BlocProvider(
-            create: (context) =>
+            create: (_) =>
                 EmailEncryptionCubit(emailService: emailService)
                   ..refreshActiveAccount(),
           ),
           BlocProvider.value(value: locate<SettingsCubit>()),
           BlocProvider.value(value: locate<AuthenticationCubit>()),
           BlocProvider(
-            create: (context) => ProfileExportCubit(
+            create: (_) => ProfileExportCubit(
               xmppService: locate<XmppService>(),
               emailService: activeEmailService,
             ),
           ),
           if (linkedXmppAccountsAvailable)
             BlocProvider(
-              create: (context) => LinkedXmppAccountsCubit(
+              create: (_) => LinkedXmppAccountsCubit(
                 service: locate<LinkedXmppAccountService>(),
                 principalJid: principalJid,
               ),
@@ -265,7 +265,7 @@ class _ProfileBodyState extends State<_ProfileBody>
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<ProfileCubit, ProfileState>(
-      builder: (context, profileState) {
+      builder: (_, profileState) {
         return BlocBuilder<ConnectivityCubit, ConnectivityState>(
           builder: (context, connectivityState) {
             final colors = context.colorScheme;
@@ -441,7 +441,7 @@ class _ProfileBodyState extends State<_ProfileBody>
                     ),
                   ),
                 );
-                final Widget? routedSubpage = subpage == null
+                final routedSubpage = subpage == null
                     ? null
                     : {
                         ProfilePage.attachments,
@@ -561,12 +561,12 @@ class _ProfilePageScaffold extends StatelessWidget {
         actions: [
           if (onBack == null && !hideLogoutButton)
             Padding(
-              padding: EdgeInsets.only(right: spacing.m),
+              padding: .only(right: spacing.m),
               child: const LogoutButton(),
             ),
           if (kEnableDemoChats && demoOffline)
             Padding(
-              padding: EdgeInsets.only(right: spacing.m),
+              padding: .only(right: spacing.m),
               child: AxiIconButton.ghost(
                 iconData: LucideIcons.refreshCcw,
                 semanticLabel: context.l10n.authEndpointReset,
@@ -596,7 +596,7 @@ class _ProfileColumns extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     children: [
       if (sidebarWidth != null) ...[
         SizedBox(width: sidebarWidth, child: sidebar),
@@ -631,12 +631,12 @@ class _ProfileSidebar extends StatelessWidget {
         child: SingleChildScrollView(
           padding: EdgeInsetsDirectional.only(start: pageInset),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               Padding(
                 padding: sidebarPadding,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   children: [const UpdateStatusBanner(), card],
                 ),
               ),
@@ -711,13 +711,13 @@ class _ProfileMainView extends StatelessWidget {
             : EdgeInsets.zero,
         child: FocusTraversalGroup(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               if (!isWideLayout) ...[
                 ColoredBox(
                   color: sidebarColor,
                   child: Padding(
-                    padding: EdgeInsets.symmetric(
+                    padding: .symmetric(
                       horizontal: spacing.s,
                       vertical: spacing.s,
                     ),
@@ -728,7 +728,7 @@ class _ProfileMainView extends StatelessWidget {
                           maxWidth: sizing.profileCompactMaxWidth,
                         ),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          crossAxisAlignment: .stretch,
                           spacing: spacing.s,
                           children: [const UpdateStatusBanner(), card],
                         ),
@@ -820,8 +820,8 @@ class _ProfileCardSection extends StatelessWidget {
         final header = ConstrainedBox(
           constraints: BoxConstraints(maxWidth: statusFieldMaxWidth),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
+            mainAxisSize: .min,
+
             children: [
               _EditableAvatarButton(
                 onTap: () => onNavigate(ProfilePage.avatar),
@@ -829,7 +829,7 @@ class _ProfileCardSection extends StatelessWidget {
               SizedBox(width: spacing.m),
               Flexible(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: .start,
                   children: [
                     Hero(
                       tag: 'title',
@@ -852,7 +852,7 @@ class _ProfileCardSection extends StatelessWidget {
                           ),
                           child: Text(
                             l10n.profileJidDescription,
-                            textAlign: TextAlign.left,
+                            textAlign: .left,
                           ),
                         ),
                         child: Hero(
@@ -921,13 +921,13 @@ class _EditableAvatarButtonState extends State<_EditableAvatarButton> {
     final overlayTint = colors.background.withValues(
       alpha: motion.tapFocusAlpha + motion.tapHoverAlpha,
     );
-    final Duration pressDuration = Duration(
+    final pressDuration = Duration(
       milliseconds:
           (baseAnimationDuration.inMilliseconds *
                   motion.iconButtonPressDurationFactor)
               .round(),
     );
-    final Duration releaseDuration = Duration(
+    final releaseDuration = Duration(
       milliseconds:
           (baseAnimationDuration.inMilliseconds *
                   motion.iconButtonReleaseDurationFactor)
@@ -1075,12 +1075,12 @@ class _SettingsJumpMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<FocusNode?>(
       valueListenable: visibleSection,
-      builder: (context, current, child) {
+      builder: (context, current, _) {
         return Align(
           alignment: AlignmentDirectional.centerEnd,
           child: IntrinsicWidth(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               spacing: context.spacing.xs,
               children: [
                 for (final (node, label) in sections)
@@ -1088,7 +1088,7 @@ class _SettingsJumpMenu extends StatelessWidget {
                     selected:
                         node == (selected ?? current ?? sections.first.$1),
                     onPressed: () => onSelected(context, node),
-                    child: Text(label, textAlign: TextAlign.end),
+                    child: Text(label, textAlign: .end),
                   ),
               ],
             ),

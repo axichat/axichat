@@ -104,8 +104,8 @@ class AttachmentGalleryPanel extends StatelessWidget {
 class AttachmentGalleryView extends StatefulWidget {
   const AttachmentGalleryView({
     super.key,
-    this.chatOverride,
     required this.showChatLabel,
+    this.chatOverride,
   });
 
   final Chat? chatOverride;
@@ -166,7 +166,7 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
         );
       },
       child: BlocBuilder<AttachmentGalleryBloc, AttachmentGalleryState>(
-        builder: (context, state) {
+        builder: (_, state) {
           final itemKeys = <Object>[
             for (final entry in state.entries)
               (
@@ -203,12 +203,7 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
                     if (showControls) ...[
                       SliverToBoxAdapter(
                         child: Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            side,
-                            spacing.s,
-                            side,
-                            0,
-                          ),
+                          padding: .fromLTRB(side, spacing.s, side, 0),
                           child: AttachmentGalleryControls(
                             searchController: _searchController,
                             layout: state.layout,
@@ -249,7 +244,7 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
                     if (!showControls && includesEmail)
                       SliverToBoxAdapter(
                         child: Padding(
-                          padding: EdgeInsets.symmetric(horizontal: side),
+                          padding: .symmetric(horizontal: side),
                           child: const _GalleryEmailHistoryHint(),
                         ),
                       ),
@@ -291,19 +286,14 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
                                             ? context.l10n.chatEmptySearch
                                             : context.l10n.draftNoAttachments,
                                         style: context.textTheme.muted,
-                                        textAlign: TextAlign.center,
+                                        textAlign: .center,
                                       ),
                               ),
                             )
                           : SliverPadding(
-                              padding: EdgeInsets.fromLTRB(
-                                side,
-                                0,
-                                side,
-                                spacing.m,
-                              ),
+                              padding: .fromLTRB(side, 0, side, spacing.m),
                               sliver: SliverLayoutBuilder(
-                                builder: (context, constraints) {
+                                builder: (_, constraints) {
                                   final columns =
                                       state.layout ==
                                           AttachmentGalleryLayout.list
@@ -320,7 +310,7 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
                                     mainAxisSpacing: spacing.s,
                                     crossAxisSpacing: spacing.s,
                                     delegate: SliverChildBuilderDelegate(
-                                      (context, index) => AxiCollectionItem(
+                                      (_, index) => AxiCollectionItem(
                                         key: ValueKey(itemKeys[index]),
                                         itemKey: itemKeys[index],
                                         traverseChildren: true,
@@ -408,7 +398,7 @@ class AttachmentGalleryControls extends StatelessWidget {
               width: searchWidth,
               child: IntrinsicHeight(
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   spacing: spacing.s,
                   children: [
                     Expanded(
@@ -570,7 +560,7 @@ class AttachmentGalleryFilterRow extends StatelessWidget {
         AxiDropdown<AttachmentGallerySortOption>(
           value: sortOption,
           onChanged: onSortChanged,
-          selectedBuilder: (context, value) => Text(
+          selectedBuilder: (_, value) => Text(
             l10n.attachmentGalleryFilterTriggerLabel(
               l10n.attachmentGallerySortFilterLabel,
               value.label(l10n),
@@ -588,7 +578,7 @@ class AttachmentGalleryFilterRow extends StatelessWidget {
         AxiDropdown<AttachmentGalleryTypeFilter>(
           value: typeFilter,
           onChanged: onTypeFilterChanged,
-          selectedBuilder: (context, value) => Text(
+          selectedBuilder: (_, value) => Text(
             l10n.attachmentGalleryFilterTriggerLabel(
               l10n.attachmentGalleryTypeFilterLabel,
               value.label(l10n),
@@ -606,7 +596,7 @@ class AttachmentGalleryFilterRow extends StatelessWidget {
         AxiDropdown<AttachmentGallerySourceFilter>(
           value: sourceFilter,
           onChanged: onSourceFilterChanged,
-          selectedBuilder: (context, value) => Text(
+          selectedBuilder: (_, value) => Text(
             l10n.attachmentGalleryFilterTriggerLabel(
               l10n.attachmentGallerySourceFilterLabel,
               value.label(l10n),
@@ -1056,7 +1046,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
             controller: _actionsController,
             scrollableMenu: true,
             closeOnTapOutside: true,
-            padding: EdgeInsets.zero,
+            padding: .zero,
             decoration: ShadDecoration.none,
             shadows: const <BoxShadow>[],
             popover: (_) => AxiMenu(actions: menuActions),
@@ -1104,7 +1094,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
         : null;
     final tile = layout == null
         ? AxiModalSurface(
-            padding: EdgeInsets.all(context.spacing.s),
+            padding: .all(context.spacing.s),
             backgroundColor: colors.card,
             child: ConstrainedBox(
               constraints: BoxConstraints(
@@ -1113,8 +1103,8 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
               child: widget.metadataPending
                   ? const Center(child: AxiProgressIndicator())
                   : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: .min,
+                      crossAxisAlignment: .start,
                       spacing: context.spacing.xs,
                       children: [
                         Row(
@@ -1139,7 +1129,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
                           Text(meta, style: context.textTheme.metadata),
                         if (showDownload)
                           Padding(
-                            padding: EdgeInsets.only(top: context.spacing.xs),
+                            padding: .only(top: context.spacing.xs),
                             child: AxiButton.secondary(
                               leading: Icon(
                                 LucideIcons.download,
@@ -1164,8 +1154,8 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
                   : AttachmentDocumentIcon(kind: previewKind, layout: layout),
             ),
             caption: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: .min,
+              crossAxisAlignment: .start,
               spacing: context.spacing.xxs,
               children: [
                 filename,
@@ -1187,8 +1177,8 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
                 : (
                     width: sizing.compactControlTapTarget,
                     child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisSize: .min,
+                      crossAxisAlignment: .end,
                       children: [
                         ?actions,
                         if (showDownload)

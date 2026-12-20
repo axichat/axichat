@@ -252,7 +252,7 @@ class _DraftsListState extends State<DraftsList> {
               previous.draftSearchSnapshot != current.draftSearchSnapshot ||
               (previous.activeTab == HomeTab.drafts &&
                   current.activeTab != HomeTab.drafts),
-          listener: (context, searchState) {
+          listener: (_, searchState) {
             _syncSearchSnapshot(searchState);
             setState(_leaveView);
           },
@@ -272,8 +272,7 @@ class _DraftsListState extends State<DraftsList> {
           final cachedVisibleItems =
               context.watch<DraftCubit>()[DraftCubit.visibleItemsCacheKey]
                   as List<Draft>?;
-          final List<Draft>? items =
-              state.items ?? cachedItems ?? cachedVisibleItems;
+          final items = state.items ?? cachedItems ?? cachedVisibleItems;
 
           if (items == null) {
             return Center(
@@ -429,10 +428,7 @@ class _DraftsListBody extends StatelessWidget {
         footer: !showFooter
             ? null
             : Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: spacing.s,
-                  vertical: spacing.s,
-                ),
+                padding: .symmetric(horizontal: spacing.s, vertical: spacing.s),
                 child: _OlderDraftsFooter(
                   status: olderStatus,
                   searching: search.query.isNotEmpty,
@@ -440,7 +436,7 @@ class _DraftsListBody extends StatelessWidget {
                   unavailable: historyUnavailable,
                 ),
               ),
-        padding: EdgeInsets.only(
+        padding: .only(
           top: desktop ? 0 : spacing.m,
           bottom: showFooter
               ? 0
@@ -486,7 +482,7 @@ class _DraftsListBody extends StatelessWidget {
                 ? AxiSizing.listEndItemHeightFactor
                 : null,
             child: AxiMessageListItem(
-              mobilePadding: EdgeInsets.symmetric(
+              mobilePadding: .symmetric(
                 horizontal: spacing.s,
                 vertical: spacing.xs,
               ),
@@ -558,7 +554,7 @@ class _OlderDraftsFooter extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Padding(
-      padding: EdgeInsets.only(
+      padding: .only(
         bottom: EnvScope.of(context).isDesktopPlatform
             ? context.spacing.s
             : context.sizing.buttonHeightRegular + context.spacing.xl,
@@ -589,7 +585,7 @@ class _OlderDraftsFooter extends StatelessWidget {
           if (unavailable case final message?)
             Text(
               message,
-              textAlign: TextAlign.center,
+              textAlign: .center,
               style: context.textTheme.supporting,
             ),
         ],
@@ -740,7 +736,7 @@ class _DraftListTileState extends State<_DraftListTile> {
             controller: _actionsController,
             scrollableMenu: true,
             closeOnTapOutside: true,
-            padding: EdgeInsets.zero,
+            padding: .zero,
             decoration: ShadDecoration.none,
             shadows: const <BoxShadow>[],
             popover: (_) => AxiMenu(actions: widget.actions),
@@ -761,8 +757,8 @@ class _DraftListTileState extends State<_DraftListTile> {
       style: context.textTheme.chatTitle,
     );
     final preview = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
       children: [
         if (draft != null) _DraftPreview(draft: draft),
         if (issue != null) DraftSyncStatus(entry: issue),
@@ -845,8 +841,8 @@ class _DraftListTileState extends State<_DraftListTile> {
                   ),
                 ],
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
             children: [
               tile,
               AxiAnimatedSize(
@@ -887,8 +883,8 @@ class _DraftPreview extends StatelessWidget {
         draft.forwardedBlocks.any((block) => block.hasContent);
     final attachmentCount = draft.attachmentMetadata.values.length;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: .start,
+      mainAxisSize: .min,
       children: [
         if (draft.subject?.trim() case final String subject
             when subject.isNotEmpty)

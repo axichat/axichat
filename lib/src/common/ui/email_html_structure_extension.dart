@@ -54,8 +54,7 @@ class EmailHtmlStructureExtension extends HtmlExtension {
     List<StyledElement> children,
   ) {
     if (_tableTags.contains(context.elementName)) {
-      return super.prepare(context, children)
-        ..style = Style(display: Display.block);
+      return super.prepare(context, children)..style = Style(display: .block);
     }
     return context.parser.prepareFromExtension(
       context,
@@ -76,8 +75,8 @@ class EmailHtmlStructureExtension extends HtmlExtension {
             style: context.style!,
             shrinkWrap: context.parser.shrinkWrap,
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: .min,
+              crossAxisAlignment: .stretch,
               children: [
                 for (final span in context.builtChildrenMap!.values)
                   if (span is WidgetSpan) span.child else Text.rich(span),
@@ -92,8 +91,8 @@ class EmailHtmlStructureExtension extends HtmlExtension {
       if (const {'tbody', 'thead', 'tfoot'}.contains(context.elementName)) {
         return WidgetSpan(
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
             children: [
               for (final span in builtChildren.values)
                 if (span is WidgetSpan) span.child,
@@ -104,8 +103,8 @@ class EmailHtmlStructureExtension extends HtmlExtension {
       if (context.elementName == 'table') {
         return WidgetSpan(
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
             children: [
               for (final entry in builtChildren.entries)
                 if (entry.key.name == 'caption' && entry.value is WidgetSpan)
@@ -115,8 +114,8 @@ class EmailHtmlStructureExtension extends HtmlExtension {
                 scope: null,
                 imageAlternative: null,
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .stretch,
                   children: [
                     for (final entry in builtChildren.entries)
                       if (entry.key.name != 'caption' &&
@@ -142,8 +141,8 @@ class EmailHtmlStructureExtension extends HtmlExtension {
                 'tfoot',
               }.contains(context.elementName)
               ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .stretch,
                   children: [
                     for (final span in builtChildren.values)
                       if (span is WidgetSpan) span.child,

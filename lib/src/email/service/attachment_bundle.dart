@@ -168,11 +168,11 @@ final class EmailAttachmentBundler {
   }
 
   static void scheduleCleanup(EmailAttachment attachment) {
-    final String path = attachment.path.trim();
+    final path = attachment.path.trim();
     if (path.isEmpty) {
       return;
     }
-    final File file = File(path);
+    final file = File(path);
     if (!_isBundledAttachmentFile(file)) {
       return;
     }
@@ -367,11 +367,11 @@ final class _BundlePayloadEntry {
 }
 
 bool _isBundledAttachmentFile(File file) {
-  final String baseName = p.basename(file.path);
+  final baseName = p.basename(file.path);
   if (!baseName.startsWith(emailAttachmentBundleNamePrefix)) {
     return false;
   }
-  final String parentName = p.basename(p.dirname(file.path));
+  final parentName = p.basename(p.dirname(file.path));
   return parentName == emailAttachmentBundleDirName;
 }
 

@@ -214,8 +214,8 @@ class _EmailLinkParagraphState extends State<_EmailLinkParagraph> {
     return _EmailLinkLayout(
       links: _links,
       scrollPositions: Listenable.merge([
-        Scrollable.maybeOf(context, axis: Axis.horizontal)?.position,
-        Scrollable.maybeOf(context, axis: Axis.vertical)?.position,
+        Scrollable.maybeOf(context, axis: .horizontal)?.position,
+        Scrollable.maybeOf(context, axis: .vertical)?.position,
       ]),
       children: [
         _EmailLinkRichText(

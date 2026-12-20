@@ -240,12 +240,12 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
                   ),
                   child: _HomeListArea(
                     child: Padding(
-                      padding: EdgeInsets.symmetric(
+                      padding: .symmetric(
                         horizontal: spacing.m,
                         vertical: spacing.s,
                       ),
                       child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                        mainAxisSize: .min,
                         children: [
                           Row(
                             children: [
@@ -450,7 +450,7 @@ class _HomeSearchFocusSession extends StatefulWidget {
 class _HomeSearchFocusSessionState extends State<_HomeSearchFocusSession> {
   final FocusScopeNode _scope = FocusScopeNode(
     debugLabel: 'Home search',
-    traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+    traversalEdgeBehavior: .parentScope,
   );
 
   @override

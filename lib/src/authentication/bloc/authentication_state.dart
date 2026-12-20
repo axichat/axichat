@@ -207,8 +207,8 @@ enum PrincipalSessionAccess {
 
 final class AuthenticationComplete extends AuthenticationState {
   const AuthenticationComplete({
-    this.notice,
     required this.sessionAccess,
+    this.notice,
     this.savedLoginAvailability = SavedLoginAvailability.incomplete,
     this.foregroundRestoring = false,
     this.foregroundFailure,
@@ -360,8 +360,8 @@ final class AuthenticationComplete extends AuthenticationState {
 final class AuthenticationExplicitLogoutInProgress
     extends AuthenticationComplete {
   const AuthenticationExplicitLogoutInProgress({
-    super.externalEmailAccounts,
     required super.sessionAccess,
+    super.externalEmailAccounts,
     super.savedLoginAvailability,
     super.foregroundRestoring,
     super.foregroundFailure,
@@ -383,9 +383,9 @@ final class AuthenticationExplicitLogoutInProgress
 
 final class AuthenticationCompleteFromSignup extends AuthenticationComplete {
   const AuthenticationCompleteFromSignup({
+    required super.sessionAccess,
     super.notice,
     super.externalEmailAccounts,
-    required super.sessionAccess,
     super.savedLoginAvailability,
     super.foregroundRestoring,
     super.foregroundFailure,
@@ -419,8 +419,8 @@ final class AuthenticationCompleteFromSignup extends AuthenticationComplete {
 final class AuthenticationPasswordChangeSuccess extends AuthenticationComplete {
   const AuthenticationPasswordChangeSuccess(
     this.message, {
-    super.externalEmailAccounts,
     required super.sessionAccess,
+    super.externalEmailAccounts,
     super.savedLoginAvailability,
     super.foregroundRestoring,
     super.foregroundFailure,
@@ -456,8 +456,8 @@ final class AuthenticationPasswordChangeSuccess extends AuthenticationComplete {
 final class AuthenticationPasswordChangeInProgress
     extends AuthenticationComplete {
   const AuthenticationPasswordChangeInProgress({
-    super.externalEmailAccounts,
     required super.sessionAccess,
+    super.externalEmailAccounts,
     super.savedLoginAvailability,
     super.foregroundRestoring,
     super.foregroundFailure,
@@ -490,8 +490,8 @@ final class AuthenticationPasswordChangeInProgress
 final class AuthenticationPasswordChangeFailure extends AuthenticationComplete {
   const AuthenticationPasswordChangeFailure(
     this.message, {
-    super.externalEmailAccounts,
     required super.sessionAccess,
+    super.externalEmailAccounts,
     super.savedLoginAvailability,
     super.foregroundRestoring,
     super.foregroundFailure,
@@ -526,8 +526,8 @@ final class AuthenticationPasswordChangeFailure extends AuthenticationComplete {
 
 final class AuthenticationUnregisterInProgress extends AuthenticationComplete {
   const AuthenticationUnregisterInProgress({
-    super.externalEmailAccounts,
     required super.sessionAccess,
+    super.externalEmailAccounts,
     super.savedLoginAvailability,
     super.foregroundRestoring,
     super.foregroundFailure,
@@ -559,8 +559,8 @@ final class AuthenticationUnregisterInProgress extends AuthenticationComplete {
 final class AuthenticationUnregisterFailure extends AuthenticationComplete {
   const AuthenticationUnregisterFailure(
     this.message, {
-    super.externalEmailAccounts,
     required super.sessionAccess,
+    super.externalEmailAccounts,
     super.savedLoginAvailability,
     super.foregroundRestoring,
     super.foregroundFailure,

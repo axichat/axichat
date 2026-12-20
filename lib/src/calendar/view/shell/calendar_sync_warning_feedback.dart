@@ -52,12 +52,11 @@ class CalendarReminderPermissionFeedback<B extends BaseCalendarBloc>
                 current.hasNotificationDisplayPermission ||
             previous.hasReminderSchedulingPermission !=
                 current.hasReminderSchedulingPermission,
-        listener: (context, state) =>
+        listener: (context, _) =>
             context.read<B>().add(const CalendarEvent.dataChanged()),
         child: BlocSelector<B, CalendarState, ReminderAlertIssue?>(
           selector: (state) => state.reminderAlertIssue,
-          builder: (context, issue) =>
-              _ReminderNotice<B>(issue: issue, child: child),
+          builder: (_, issue) => _ReminderNotice<B>(issue: issue, child: child),
         ),
       );
 }

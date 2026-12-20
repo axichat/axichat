@@ -173,9 +173,9 @@ class _ComposeScreenState extends State<ComposeScreen> {
               leadingWidth: (sizing.iconButtonTapTarget * 2) + spacing.m,
               leading: Navigator.canPop(context)
                   ? Padding(
-                      padding: EdgeInsets.only(left: spacing.m),
+                      padding: .only(left: spacing.m),
                       child: Row(
-                        mainAxisSize: MainAxisSize.min,
+                        mainAxisSize: .min,
                         children: [
                           AxiIconButton.ghost(
                             iconData: LucideIcons.arrowLeft,
@@ -200,8 +200,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
                 data: titleMedia,
                 child: AxiSelectionArea(
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: .min,
+                    crossAxisAlignment: .start,
                     children: [
                       Text(
                         l10n.composeTitle,
@@ -222,7 +222,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
             body: SafeArea(
               top: false,
               child: LayoutBuilder(
-                builder: (context, constraints) {
+                builder: (_, constraints) {
                   final minimumContentHeight = defaultTargetPlatform.isMobile
                       ? constraints.maxHeight + keyboardOverlap
                       : null;

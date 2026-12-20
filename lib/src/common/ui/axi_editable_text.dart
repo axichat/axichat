@@ -45,7 +45,6 @@ import 'package:flutter/src/widgets/scroll_controller.dart';
 import 'package:flutter/src/widgets/scroll_notification.dart';
 import 'package:flutter/src/widgets/scroll_notification_observer.dart';
 import 'package:flutter/src/widgets/scroll_physics.dart';
-import 'package:flutter/src/widgets/scroll_position.dart';
 import 'package:flutter/src/widgets/scrollable.dart';
 import 'package:flutter/src/widgets/scrollable_helpers.dart';
 import 'package:flutter/src/widgets/shortcuts.dart';
@@ -121,7 +120,7 @@ extension _DurationScale on Duration {
     if (factor <= 0) {
       return Duration.zero;
     }
-    final double micros = inMicroseconds.toDouble() * factor;
+    final micros = inMicroseconds.toDouble() * factor;
     return Duration(microseconds: micros.round());
   }
 }
@@ -297,7 +296,7 @@ class _DiscreteKeyFrameSimulation extends Simulation {
     : assert(_keyFrames.isNotEmpty),
       assert(_keyFrames.last.time <= maxDuration),
       assert(() {
-        for (int i = 0; i < _keyFrames.length - 1; i += 1) {
+        for (var i = 0; i < _keyFrames.length - 1; i += 1) {
           if (_keyFrames[i].time > _keyFrames[i + 1].time) {
             return false;
           }
@@ -320,7 +319,7 @@ class _DiscreteKeyFrameSimulation extends Simulation {
 
   @override
   double x(double time) {
-    final int length = _keyFrames.length;
+    final length = _keyFrames.length;
 
     // Perform a linear search in the sorted key frame list, starting from the
     // last key frame found, since the input `time` usually monotonically
@@ -341,7 +340,7 @@ class _DiscreteKeyFrameSimulation extends Simulation {
     // (endIndex - 2) doesn't work we'll have to pick (endIndex - 1) anyways.
     while (searchIndex < endIndex - 1) {
       assert(_keyFrames[searchIndex].time <= time);
-      final _KeyFrame next = _keyFrames[searchIndex + 1];
+      final next = _keyFrames[searchIndex + 1];
       if (time < next.time) {
         break;
       }
@@ -1863,8 +1862,7 @@ class EditableText extends StatefulWidget {
     required VoidCallback? onShare,
     required VoidCallback? onLiveTextInput,
   }) {
-    final List<ContextMenuButtonItem> resultButtonItem =
-        <ContextMenuButtonItem>[];
+    final resultButtonItem = <ContextMenuButtonItem>[];
 
     // Configure button items with clipboard.
     if (onPaste == null || clipboardStatus != ClipboardStatus.unknown) {
@@ -1873,7 +1871,7 @@ class EditableText extends StatefulWidget {
       // shown.
 
       // On Android, the share button is before the select all button.
-      final bool showShareBeforeSelectAll =
+      final showShareBeforeSelectAll =
           defaultTargetPlatform == TargetPlatform.android;
 
       resultButtonItem.addAll(<ContextMenuButtonItem>[
@@ -1943,7 +1941,7 @@ class EditableText extends StatefulWidget {
       case TargetPlatform.iOS:
         // username, password and newPassword are password related hint.
         // newUsername is not supported on iOS.
-        final bool passwordRelatedHint = autofillHints.any(
+        final passwordRelatedHint = autofillHints.any(
           (String hint) =>
               hint == AutofillHints.username ||
               hint == AutofillHints.password ||
@@ -1974,7 +1972,7 @@ class EditableText extends StatefulWidget {
       return maxLines == 1 ? TextInputType.text : TextInputType.multiline;
     }
 
-    final String effectiveHint = autofillHints.first;
+    final effectiveHint = autofillHints.first;
 
     // On iOS oftentimes specifying a text content type is not enough to qualify
     // the input field for autofill. The keyboard type also needs to be compatible
@@ -1988,8 +1986,7 @@ class EditableText extends StatefulWidget {
       switch (defaultTargetPlatform) {
         case TargetPlatform.iOS:
         case TargetPlatform.macOS:
-          const Map<String, TextInputType>
-          iOSKeyboardType = <String, TextInputType>{
+          const iOSKeyboardType = <String, TextInputType>{
             AutofillHints.addressCity: TextInputType.name,
             AutofillHints.addressCityAndState:
                 TextInputType.name, // Autofill not working.
@@ -2028,7 +2025,7 @@ class EditableText extends StatefulWidget {
             AutofillHints.username: TextInputType.text,
           };
 
-          final TextInputType? keyboardType = iOSKeyboardType[effectiveHint];
+          final keyboardType = iOSKeyboardType[effectiveHint];
           if (keyboardType != null) {
             return keyboardType;
           }
@@ -2044,77 +2041,76 @@ class EditableText extends StatefulWidget {
       return TextInputType.multiline;
     }
 
-    const Map<String, TextInputType> inferKeyboardType =
-        <String, TextInputType>{
-          AutofillHints.addressCity: TextInputType.streetAddress,
-          AutofillHints.addressCityAndState: TextInputType.streetAddress,
-          AutofillHints.addressState: TextInputType.streetAddress,
-          AutofillHints.birthday: TextInputType.datetime,
-          AutofillHints.birthdayDay: TextInputType.datetime,
-          AutofillHints.birthdayMonth: TextInputType.datetime,
-          AutofillHints.birthdayYear: TextInputType.datetime,
-          AutofillHints.countryCode: TextInputType.number,
-          AutofillHints.countryName: TextInputType.text,
-          AutofillHints.creditCardExpirationDate: TextInputType.datetime,
-          AutofillHints.creditCardExpirationDay: TextInputType.datetime,
-          AutofillHints.creditCardExpirationMonth: TextInputType.datetime,
-          AutofillHints.creditCardExpirationYear: TextInputType.datetime,
-          AutofillHints.creditCardFamilyName: TextInputType.name,
-          AutofillHints.creditCardGivenName: TextInputType.name,
-          AutofillHints.creditCardMiddleName: TextInputType.name,
-          AutofillHints.creditCardName: TextInputType.name,
-          AutofillHints.creditCardNumber: TextInputType.number,
-          AutofillHints.creditCardSecurityCode: TextInputType.number,
-          AutofillHints.creditCardType: TextInputType.text,
-          AutofillHints.email: TextInputType.emailAddress,
-          AutofillHints.familyName: TextInputType.name,
-          AutofillHints.fullStreetAddress: TextInputType.streetAddress,
-          AutofillHints.gender: TextInputType.text,
-          AutofillHints.givenName: TextInputType.name,
-          AutofillHints.impp: TextInputType.url,
-          AutofillHints.jobTitle: TextInputType.text,
-          AutofillHints.language: TextInputType.text,
-          AutofillHints.location: TextInputType.streetAddress,
-          AutofillHints.middleInitial: TextInputType.name,
-          AutofillHints.middleName: TextInputType.name,
-          AutofillHints.name: TextInputType.name,
-          AutofillHints.namePrefix: TextInputType.name,
-          AutofillHints.nameSuffix: TextInputType.name,
-          AutofillHints.newPassword: TextInputType.text,
-          AutofillHints.newUsername: TextInputType.text,
-          AutofillHints.nickname: TextInputType.text,
-          AutofillHints.oneTimeCode: TextInputType.text,
-          AutofillHints.organizationName: TextInputType.text,
-          AutofillHints.password: TextInputType.text,
-          AutofillHints.photo: TextInputType.text,
-          AutofillHints.postalAddress: TextInputType.streetAddress,
-          AutofillHints.postalAddressExtended: TextInputType.streetAddress,
-          AutofillHints.postalAddressExtendedPostalCode: TextInputType.number,
-          AutofillHints.postalCode: TextInputType.number,
-          AutofillHints.streetAddressLevel1: TextInputType.streetAddress,
-          AutofillHints.streetAddressLevel2: TextInputType.streetAddress,
-          AutofillHints.streetAddressLevel3: TextInputType.streetAddress,
-          AutofillHints.streetAddressLevel4: TextInputType.streetAddress,
-          AutofillHints.streetAddressLine1: TextInputType.streetAddress,
-          AutofillHints.streetAddressLine2: TextInputType.streetAddress,
-          AutofillHints.streetAddressLine3: TextInputType.streetAddress,
-          AutofillHints.sublocality: TextInputType.streetAddress,
-          AutofillHints.telephoneNumber: TextInputType.phone,
-          AutofillHints.telephoneNumberAreaCode: TextInputType.phone,
-          AutofillHints.telephoneNumberCountryCode: TextInputType.phone,
-          AutofillHints.telephoneNumberDevice: TextInputType.phone,
-          AutofillHints.telephoneNumberExtension: TextInputType.phone,
-          AutofillHints.telephoneNumberLocal: TextInputType.phone,
-          AutofillHints.telephoneNumberLocalPrefix: TextInputType.phone,
-          AutofillHints.telephoneNumberLocalSuffix: TextInputType.phone,
-          AutofillHints.telephoneNumberNational: TextInputType.phone,
-          AutofillHints.transactionAmount: TextInputType.numberWithOptions(
-            decimal: true,
-          ),
-          AutofillHints.transactionCurrency: TextInputType.text,
-          AutofillHints.url: TextInputType.url,
-          AutofillHints.username: TextInputType.text,
-        };
+    const inferKeyboardType = <String, TextInputType>{
+      AutofillHints.addressCity: TextInputType.streetAddress,
+      AutofillHints.addressCityAndState: TextInputType.streetAddress,
+      AutofillHints.addressState: TextInputType.streetAddress,
+      AutofillHints.birthday: TextInputType.datetime,
+      AutofillHints.birthdayDay: TextInputType.datetime,
+      AutofillHints.birthdayMonth: TextInputType.datetime,
+      AutofillHints.birthdayYear: TextInputType.datetime,
+      AutofillHints.countryCode: TextInputType.number,
+      AutofillHints.countryName: TextInputType.text,
+      AutofillHints.creditCardExpirationDate: TextInputType.datetime,
+      AutofillHints.creditCardExpirationDay: TextInputType.datetime,
+      AutofillHints.creditCardExpirationMonth: TextInputType.datetime,
+      AutofillHints.creditCardExpirationYear: TextInputType.datetime,
+      AutofillHints.creditCardFamilyName: TextInputType.name,
+      AutofillHints.creditCardGivenName: TextInputType.name,
+      AutofillHints.creditCardMiddleName: TextInputType.name,
+      AutofillHints.creditCardName: TextInputType.name,
+      AutofillHints.creditCardNumber: TextInputType.number,
+      AutofillHints.creditCardSecurityCode: TextInputType.number,
+      AutofillHints.creditCardType: TextInputType.text,
+      AutofillHints.email: TextInputType.emailAddress,
+      AutofillHints.familyName: TextInputType.name,
+      AutofillHints.fullStreetAddress: TextInputType.streetAddress,
+      AutofillHints.gender: TextInputType.text,
+      AutofillHints.givenName: TextInputType.name,
+      AutofillHints.impp: TextInputType.url,
+      AutofillHints.jobTitle: TextInputType.text,
+      AutofillHints.language: TextInputType.text,
+      AutofillHints.location: TextInputType.streetAddress,
+      AutofillHints.middleInitial: TextInputType.name,
+      AutofillHints.middleName: TextInputType.name,
+      AutofillHints.name: TextInputType.name,
+      AutofillHints.namePrefix: TextInputType.name,
+      AutofillHints.nameSuffix: TextInputType.name,
+      AutofillHints.newPassword: TextInputType.text,
+      AutofillHints.newUsername: TextInputType.text,
+      AutofillHints.nickname: TextInputType.text,
+      AutofillHints.oneTimeCode: TextInputType.text,
+      AutofillHints.organizationName: TextInputType.text,
+      AutofillHints.password: TextInputType.text,
+      AutofillHints.photo: TextInputType.text,
+      AutofillHints.postalAddress: TextInputType.streetAddress,
+      AutofillHints.postalAddressExtended: TextInputType.streetAddress,
+      AutofillHints.postalAddressExtendedPostalCode: TextInputType.number,
+      AutofillHints.postalCode: TextInputType.number,
+      AutofillHints.streetAddressLevel1: TextInputType.streetAddress,
+      AutofillHints.streetAddressLevel2: TextInputType.streetAddress,
+      AutofillHints.streetAddressLevel3: TextInputType.streetAddress,
+      AutofillHints.streetAddressLevel4: TextInputType.streetAddress,
+      AutofillHints.streetAddressLine1: TextInputType.streetAddress,
+      AutofillHints.streetAddressLine2: TextInputType.streetAddress,
+      AutofillHints.streetAddressLine3: TextInputType.streetAddress,
+      AutofillHints.sublocality: TextInputType.streetAddress,
+      AutofillHints.telephoneNumber: TextInputType.phone,
+      AutofillHints.telephoneNumberAreaCode: TextInputType.phone,
+      AutofillHints.telephoneNumberCountryCode: TextInputType.phone,
+      AutofillHints.telephoneNumberDevice: TextInputType.phone,
+      AutofillHints.telephoneNumberExtension: TextInputType.phone,
+      AutofillHints.telephoneNumberLocal: TextInputType.phone,
+      AutofillHints.telephoneNumberLocalPrefix: TextInputType.phone,
+      AutofillHints.telephoneNumberLocalSuffix: TextInputType.phone,
+      AutofillHints.telephoneNumberNational: TextInputType.phone,
+      AutofillHints.transactionAmount: TextInputType.numberWithOptions(
+        decimal: true,
+      ),
+      AutofillHints.transactionCurrency: TextInputType.text,
+      AutofillHints.url: TextInputType.url,
+      AutofillHints.username: TextInputType.text,
+    };
 
     return inferKeyboardType[effectiveHint] ?? TextInputType.text;
   }
@@ -2473,8 +2469,8 @@ class EditableTextState extends State<EditableText>
   bool get wantKeepAlive => widget.focusNode.hasFocus;
 
   Color get _cursorColor {
-    final double cursorAlpha = widget.cursorColor.a;
-    final double effectiveOpacity = math.min(
+    final cursorAlpha = widget.cursorColor.a;
+    final effectiveOpacity = math.min(
       cursorAlpha,
       _cursorBlinkOpacityController.value,
     );
@@ -2482,9 +2478,9 @@ class EditableTextState extends State<EditableText>
   }
 
   Color get _typingCaretColor {
-    final Color baseColor = widget.typingCaretColor ?? widget.cursorColor;
-    final double baseAlpha = baseColor.a;
-    final double effectiveOpacity = math.min(
+    final baseColor = widget.typingCaretColor ?? widget.cursorColor;
+    final baseAlpha = baseColor.a;
+    final effectiveOpacity = math.min(
       baseAlpha,
       _cursorBlinkOpacityController.value,
     );
@@ -2595,7 +2591,7 @@ class EditableTextState extends State<EditableText>
   }
 
   TextEditingValue get _textEditingValueforTextLayoutMetrics {
-    final Widget? editableWidget = _editableKey.currentContext?.widget;
+    final editableWidget = _editableKey.currentContext?.widget;
     if (editableWidget is! _Editable) {
       throw StateError('_Editable must be mounted.');
     }
@@ -2605,11 +2601,11 @@ class EditableTextState extends State<EditableText>
   /// Copy current selection to [Clipboard].
   @override
   void copySelection(SelectionChangedCause cause) {
-    final TextSelection selection = textEditingValue.selection;
+    final selection = textEditingValue.selection;
     if (selection.isCollapsed || widget.obscureText) {
       return;
     }
-    final String text = textEditingValue.text;
+    final text = textEditingValue.text;
     Clipboard.setData(ClipboardData(text: selection.textInside(text)));
     if (cause == SelectionChangedCause.toolbar) {
       bringIntoView(textEditingValue.selection.extent);
@@ -2644,8 +2640,8 @@ class EditableTextState extends State<EditableText>
     if (widget.readOnly || widget.obscureText) {
       return;
     }
-    final TextSelection selection = textEditingValue.selection;
-    final String text = textEditingValue.text;
+    final selection = textEditingValue.selection;
+    final text = textEditingValue.text;
     if (selection.isCollapsed) {
       return;
     }
@@ -2690,15 +2686,14 @@ class EditableTextState extends State<EditableText>
 
     // After the paste, the cursor should be collapsed and located after the
     // pasted content.
-    final TextSelection selection = textEditingValue.selection;
-    final int lastSelectionIndex = math.max(
+    final selection = textEditingValue.selection;
+    final lastSelectionIndex = math.max(
       selection.baseOffset,
       selection.extentOffset,
     );
-    final TextEditingValue collapsedTextEditingValue = textEditingValue
-        .copyWith(
-          selection: TextSelection.collapsed(offset: lastSelectionIndex),
-        );
+    final collapsedTextEditingValue = textEditingValue.copyWith(
+      selection: TextSelection.collapsed(offset: lastSelectionIndex),
+    );
 
     userUpdateTextEditingValue(
       collapsedTextEditingValue.replaced(selection, text),
@@ -2766,9 +2761,7 @@ class EditableTextState extends State<EditableText>
   Future<void> lookUpSelection(SelectionChangedCause cause) async {
     assert(!widget.obscureText);
 
-    final String text = textEditingValue.selection.textInside(
-      textEditingValue.text,
-    );
+    final text = textEditingValue.selection.textInside(textEditingValue.text);
     if (widget.obscureText || text.isEmpty) {
       return;
     }
@@ -2788,9 +2781,7 @@ class EditableTextState extends State<EditableText>
       return;
     }
 
-    final String text = textEditingValue.selection.textInside(
-      textEditingValue.text,
-    );
+    final text = textEditingValue.selection.textInside(textEditingValue.text);
     if (text.isNotEmpty) {
       await SystemChannels.platform.invokeMethod('SearchWeb.invoke', text);
     }
@@ -2809,9 +2800,7 @@ class EditableTextState extends State<EditableText>
       return;
     }
 
-    final String text = textEditingValue.selection.textInside(
-      textEditingValue.text,
-    );
+    final text = textEditingValue.selection.textInside(textEditingValue.text);
     if (text.isNotEmpty) {
       await SystemChannels.platform.invokeMethod('Share.invoke', text);
     }
@@ -2845,16 +2834,15 @@ class EditableTextState extends State<EditableText>
       return null;
     }
 
-    final List<SuggestionSpan> suggestionSpans =
-        spellCheckResults!.suggestionSpans;
-    int leftIndex = 0;
-    int rightIndex = suggestionSpans.length - 1;
-    int midIndex = 0;
+    final suggestionSpans = spellCheckResults!.suggestionSpans;
+    var leftIndex = 0;
+    var rightIndex = suggestionSpans.length - 1;
+    var midIndex = 0;
 
     while (leftIndex <= rightIndex) {
       midIndex = ((leftIndex + rightIndex) / 2).floor();
-      final int currentSpanStart = suggestionSpans[midIndex].range.start;
-      final int currentSpanEnd = suggestionSpans[midIndex].range.end;
+      final currentSpanStart = suggestionSpans[midIndex].range.start;
+      final currentSpanEnd = suggestionSpans[midIndex].range.end;
 
       if (cursorIndex <= currentSpanEnd && cursorIndex >= currentSpanStart) {
         return suggestionSpans[midIndex];
@@ -2874,12 +2862,11 @@ class EditableTextState extends State<EditableText>
   static SpellCheckConfiguration _inferSpellCheckConfiguration(
     SpellCheckConfiguration? configuration,
   ) {
-    final SpellCheckService? spellCheckService =
-        configuration?.spellCheckService;
-    final bool spellCheckAutomaticallyDisabled =
+    final spellCheckService = configuration?.spellCheckService;
+    final spellCheckAutomaticallyDisabled =
         configuration == null ||
         configuration == const SpellCheckConfiguration.disabled();
-    final bool spellCheckServiceIsConfigured =
+    final spellCheckServiceIsConfigured =
         spellCheckService != null ||
         WidgetsBinding
             .instance
@@ -2924,7 +2911,7 @@ class EditableTextState extends State<EditableText>
   /// * [TextSelectionToolbarAnchors.getSelectionRect], which depends on this
   ///   information.
   ({double startGlyphHeight, double endGlyphHeight}) getGlyphHeights() {
-    final TextSelection selection = textEditingValue.selection;
+    final selection = textEditingValue.selection;
 
     // Only calculate handle rects if the text in the previous frame
     // is the same as the text in the current frame. This is done because
@@ -2933,9 +2920,9 @@ class EditableTextState extends State<EditableText>
     // widget.renderObject.getRectForComposingRange might fail. In cases where
     // the current frame is different from the previous we fall back to
     // renderObject.preferredLineHeight.
-    final InlineSpan span = renderEditable.text!;
-    final String prevText = span.toPlainText();
-    final String currText = textEditingValue.text;
+    final span = renderEditable.text!;
+    final prevText = span.toPlainText();
+    final currText = textEditingValue.text;
     if (prevText != currText || !selection.isValid || selection.isCollapsed) {
       return (
         startGlyphHeight: renderEditable.preferredLineHeight,
@@ -2943,18 +2930,17 @@ class EditableTextState extends State<EditableText>
       );
     }
 
-    final String selectedGraphemes = selection.textInside(currText);
-    final int firstSelectedGraphemeExtent =
+    final selectedGraphemes = selection.textInside(currText);
+    final firstSelectedGraphemeExtent =
         selectedGraphemes.characters.first.length;
-    final Rect? startCharacterRect = renderEditable.getRectForComposingRange(
+    final startCharacterRect = renderEditable.getRectForComposingRange(
       TextRange(
         start: selection.start,
         end: selection.start + firstSelectedGraphemeExtent,
       ),
     );
-    final int lastSelectedGraphemeExtent =
-        selectedGraphemes.characters.last.length;
-    final Rect? endCharacterRect = renderEditable.getRectForComposingRange(
+    final lastSelectedGraphemeExtent = selectedGraphemes.characters.last.length;
+    final endCharacterRect = renderEditable.getRectForComposingRange(
       TextRange(
         start: selection.end - lastSelectedGraphemeExtent,
         end: selection.end,
@@ -2987,9 +2973,8 @@ class EditableTextState extends State<EditableText>
       startGlyphHeight: double startGlyphHeight,
       endGlyphHeight: double endGlyphHeight,
     ) = getGlyphHeights();
-    final TextSelection selection = textEditingValue.selection;
-    final List<TextSelectionPoint> points = renderEditable
-        .getEndpointsForSelection(selection);
+    final selection = textEditingValue.selection;
+    final points = renderEditable.getEndpointsForSelection(selection);
     return TextSelectionToolbarAnchors.fromSelection(
       renderBox: renderEditable,
       startGlyphHeight: startGlyphHeight,
@@ -3047,8 +3032,8 @@ class EditableTextState extends State<EditableText>
   }
 
   List<ContextMenuButtonItem> get _textProcessingActionButtonItems {
-    final List<ContextMenuButtonItem> buttonItems = <ContextMenuButtonItem>[];
-    final TextSelection selection = textEditingValue.selection;
+    final buttonItems = <ContextMenuButtonItem>[];
+    final selection = textEditingValue.selection;
     if (widget.obscureText || !selection.isValid || selection.isCollapsed) {
       return buttonItems;
     }
@@ -3058,13 +3043,14 @@ class EditableTextState extends State<EditableText>
         ContextMenuButtonItem(
           label: action.label,
           onPressed: () async {
-            final String selectedText = selection.textInside(
-              textEditingValue.text,
-            );
+            final selectedText = selection.textInside(textEditingValue.text);
             if (selectedText.isNotEmpty) {
               final controller = widget.controller;
-              final String? processedText = await _processTextService
-                  .processTextAction(action.id, selectedText, widget.readOnly);
+              final processedText = await _processTextService.processTextAction(
+                action.id,
+                selectedText,
+                widget.readOnly,
+              );
               if (!mounted ||
                   !_hasFocus ||
                   !identical(controller, widget.controller)) {
@@ -3133,7 +3119,7 @@ class EditableTextState extends State<EditableText>
     _style = MediaQuery.boldTextOf(context)
         ? widget.style.merge(const TextStyle(fontWeight: FontWeight.bold))
         : widget.style;
-    final Color caretColor = _typingCaretColor;
+    final caretColor = _typingCaretColor;
     _typingCaretPainter ??= TypingCaretPainter(
       caretColor: caretColor,
       cursorWidth: widget.cursorWidth,
@@ -3146,7 +3132,7 @@ class EditableTextState extends State<EditableText>
       ..caretOffset = _typingCaretOffset;
     _handleTypingCursorVisibilityChanged();
 
-    final AutofillGroupState? newAutofillGroup = AutofillGroup.maybeOf(context);
+    final newAutofillGroup = AutofillGroup.maybeOf(context);
     if (currentAutofillScope != newAutofillGroup) {
       _currentAutofillScope?.unregister(autofillId);
       _currentAutofillScope = newAutofillGroup;
@@ -3164,7 +3150,7 @@ class EditableTextState extends State<EditableText>
     }
 
     // Restart or stop the blinking cursor when TickerMode changes.
-    final bool newTickerEnabled = TickerMode.of(context);
+    final newTickerEnabled = TickerMode.of(context);
     if (_tickersEnabled != newTickerEnabled) {
       _tickersEnabled = newTickerEnabled;
       if (_showBlinkingCursor) {
@@ -3176,7 +3162,7 @@ class EditableTextState extends State<EditableText>
 
     // Check for changes in viewId.
     if (_hasInputConnection) {
-      final int newViewId = View.of(context).viewId;
+      final newViewId = View.of(context).viewId;
       if (newViewId != _viewId) {
         _textInputConnection!.updateConfig(
           _effectiveAutofillClient.textInputConfiguration,
@@ -3237,8 +3223,8 @@ class EditableTextState extends State<EditableText>
             widget.dragStartBehavior != oldWidget.dragStartBehavior ||
             widget.magnifierConfiguration !=
                 oldWidget.magnifierConfiguration)) {
-      final bool shouldShowToolbar = _selectionOverlay!.toolbarIsVisible;
-      final bool shouldShowHandles = _selectionOverlay!.handlesVisible;
+      final shouldShowToolbar = _selectionOverlay!.toolbarIsVisible;
+      final shouldShowHandles = _selectionOverlay!.handlesVisible;
       _selectionOverlay!.dispose();
       _selectionOverlay = _createSelectionOverlay();
       if (shouldShowToolbar || shouldShowHandles) {
@@ -3333,8 +3319,7 @@ class EditableTextState extends State<EditableText>
     if (widget.showCursor != oldWidget.showCursor) {
       _startOrStopCursorTimerIfNeeded();
     }
-    final bool canPaste =
-        widget.selectionControls is TextSelectionHandleControls
+    final canPaste = widget.selectionControls is TextSelectionHandleControls
         ? pasteEnabled
         : widget.selectionControls?.canPaste(this) ?? false;
     if (widget.selectionEnabled && pasteEnabled && canPaste) {
@@ -3357,8 +3342,7 @@ class EditableTextState extends State<EditableText>
       _disposeFocusedScrollNotificationObserver();
       return;
     }
-    final ScrollNotificationObserverState? observer =
-        ScrollNotificationObserver.maybeOf(context);
+    final observer = ScrollNotificationObserver.maybeOf(context);
     if (identical(_focusedScrollNotificationObserver, observer)) {
       return;
     }
@@ -3497,7 +3481,7 @@ class EditableTextState extends State<EditableText>
       }
       _currentPromptRectRange = null;
 
-      final bool revealObscuredInput =
+      final revealObscuredInput =
           _hasInputConnection &&
           widget.obscureText &&
           WidgetsBinding.instance.platformDispatcher.brieflyShowPassword &&
@@ -3645,8 +3629,8 @@ class EditableTextState extends State<EditableText>
           _lastTextPosition!,
         );
       case FloatingCursorDragState.Update:
-        final Offset centeredPoint = point.offset! - _pointOffsetOrigin!;
-        final Offset rawCursorOffset =
+        final centeredPoint = point.offset! - _pointOffsetOrigin!;
+        final rawCursorOffset =
             _startCaretCenter! + centeredPoint - _floatingCursorOffset;
 
         _lastBoundedOffset = renderEditable
@@ -3679,7 +3663,7 @@ class EditableTextState extends State<EditableText>
   }
 
   void _onFloatingCursorResetTick() {
-    final Offset finalPosition =
+    final finalPosition =
         renderEditable.getLocalRectForCaret(_lastTextPosition!).centerLeft -
         _floatingCursorOffset;
     if (_floatingCursorResetController!.isCompleted) {
@@ -3716,13 +3700,13 @@ class EditableTextState extends State<EditableText>
       _pointOffsetOrigin = null;
       _lastBoundedOffset = null;
     } else {
-      final double lerpValue = _floatingCursorResetController!.value;
-      final double lerpX = ui.lerpDouble(
+      final lerpValue = _floatingCursorResetController!.value;
+      final lerpX = ui.lerpDouble(
         _lastBoundedOffset!.dx,
         finalPosition.dx,
         lerpValue,
       )!;
-      final double lerpY = ui.lerpDouble(
+      final lerpY = ui.lerpDouble(
         _lastBoundedOffset!.dy,
         finalPosition.dy,
         lerpValue,
@@ -3846,7 +3830,7 @@ class EditableTextState extends State<EditableText>
     if (_batchEditDepth > 0 || !_hasInputConnection) {
       return;
     }
-    final TextEditingValue localValue = _value;
+    final localValue = _value;
     if (localValue == _lastKnownRemoteTextEditingValue) {
       return;
     }
@@ -3884,7 +3868,7 @@ class EditableTextState extends State<EditableText>
       return RevealedOffset(offset: _scrollController.offset, rect: rect);
     }
 
-    final Size editableSize = renderEditable.size;
+    final editableSize = renderEditable.size;
     final double additionalOffset;
     final Offset unitOffset;
 
@@ -3900,7 +3884,7 @@ class EditableTextState extends State<EditableText>
       // The caret is vertically centered within the line. Expand the caret's
       // height so that it spans the line because we're going to ensure that the
       // entire expanded caret is scrolled into view.
-      final Rect expandedRect = Rect.fromCenter(
+      final expandedRect = Rect.fromCenter(
         center: rect.center,
         width: rect.width,
         height: math.max(rect.height, renderEditable.preferredLineHeight),
@@ -3918,13 +3902,13 @@ class EditableTextState extends State<EditableText>
 
     // No overscrolling when encountering tall fonts/scripts that extend past
     // the ascent.
-    final double targetOffset = clampDouble(
+    final targetOffset = clampDouble(
       additionalOffset + _scrollController.offset,
       _scrollController.position.minScrollExtent,
       _scrollController.position.maxScrollExtent,
     );
 
-    final double offsetDelta = _scrollController.offset - targetOffset;
+    final offsetDelta = _scrollController.offset - targetOffset;
     return RevealedOffset(
       rect: rect.shift(unitOffset * offsetDelta),
       offset: targetOffset,
@@ -3945,7 +3929,7 @@ class EditableTextState extends State<EditableText>
       return;
     }
     if (!_hasInputConnection) {
-      final TextEditingValue localValue = _value;
+      final localValue = _value;
 
       // When _needsAutofill == true && currentAutofillScope == null, autofill
       // is allowed but saving the user input from the text field is
@@ -4029,10 +4013,10 @@ class EditableTextState extends State<EditableText>
     _textInputConnection = null;
     _lastKnownRemoteTextEditingValue = null;
 
-    final AutofillScope? currentAutofillScope = _needsAutofill
+    final currentAutofillScope = _needsAutofill
         ? this.currentAutofillScope
         : null;
-    final TextInputConnection newConnection =
+    final newConnection =
         currentAutofillScope?.attach(this, textInputConfiguration) ??
         TextInput.attach(this, _effectiveAutofillClient.textInputConfiguration);
     _textInputConnection = newConnection;
@@ -4125,7 +4109,7 @@ class EditableTextState extends State<EditableText>
   };
 
   bool _isInternalScrollableNotification(BuildContext? notificationContext) {
-    final ScrollableState? scrollableState = notificationContext
+    final scrollableState = notificationContext
         ?.findAncestorStateOfType<ScrollableState>();
     return _scrollableKey.currentContext == scrollableState?.context;
   }
@@ -4140,13 +4124,13 @@ class EditableTextState extends State<EditableText>
     // The notification context of a ScrollNotification points to the RawGestureDetector
     // of the Scrollable. We get the ScrollableState associated with this notification
     // by looking up the tree.
-    final ScrollableState? notificationScrollableState = notificationContext
+    final notificationScrollableState = notificationContext
         .findAncestorStateOfType<ScrollableState>();
     if (notificationScrollableState == null) {
       return false;
     }
     while (currentContext != null) {
-      final ScrollableState? scrollableState = currentContext
+      final scrollableState = currentContext
           .findAncestorStateOfType<ScrollableState>();
       if (scrollableState == notificationScrollableState) {
         return true;
@@ -4178,14 +4162,14 @@ class EditableTextState extends State<EditableText>
   }
 
   Rect _calculateDeviceRect() {
-    final Size screenSize = MediaQuery.sizeOf(context);
-    final ui.FlutterView view = View.of(context);
-    final double obscuredVertical =
+    final screenSize = MediaQuery.sizeOf(context);
+    final view = View.of(context);
+    final obscuredVertical =
         (view.padding.top + view.padding.bottom + view.viewInsets.bottom) /
         view.devicePixelRatio;
-    final double obscuredHorizontal =
+    final obscuredHorizontal =
         (view.padding.left + view.padding.right) / view.devicePixelRatio;
-    final Size visibleScreenSize = Size(
+    final visibleScreenSize = Size(
       screenSize.width - obscuredHorizontal,
       screenSize.height - obscuredVertical,
     );
@@ -4217,17 +4201,17 @@ class EditableTextState extends State<EditableText>
       if (_dataWhenToolbarShowScheduled != null) {
         return;
       }
-      final bool toolbarIsVisible =
+      final toolbarIsVisible =
           _selectionOverlay != null &&
           _selectionOverlay!.toolbarIsVisible &&
           !_selectionOverlay!.spellCheckToolbarIsVisible;
       if (!toolbarIsVisible) {
         return;
       }
-      final List<TextBox> selectionBoxes = renderEditable.getBoxesForSelection(
+      final selectionBoxes = renderEditable.getBoxesForSelection(
         _value.selection,
       );
-      final Rect selectionBounds =
+      final selectionBounds =
           _value.selection.isCollapsed || selectionBoxes.isEmpty
           ? renderEditable.getLocalRectForCaret(_value.selection.extent)
           : selectionBoxes
@@ -4265,15 +4249,15 @@ class EditableTextState extends State<EditableText>
           _disposeScrollNotificationObserver();
           return;
         }
-        final Rect deviceRect = _calculateDeviceRect();
-        final bool selectionVisibleInEditable =
+        final deviceRect = _calculateDeviceRect();
+        final selectionVisibleInEditable =
             renderEditable.selectionStartInViewport.value ||
             renderEditable.selectionEndInViewport.value;
-        final Rect selectionBounds = MatrixUtils.transformRect(
+        final selectionBounds = MatrixUtils.transformRect(
           renderEditable.getTransformTo(null),
           _dataWhenToolbarShowScheduled!.selectionBounds,
         );
-        final bool selectionOverlapsWithDeviceRect =
+        final selectionOverlapsWithDeviceRect =
             !selectionBounds.hasNaN && deviceRect.overlaps(selectionBounds);
 
         if (selectionVisibleInEditable &&
@@ -4289,12 +4273,10 @@ class EditableTextState extends State<EditableText>
   }
 
   bool _selectionInViewport(Rect selectionBounds) {
-    RenderAbstractViewport? closestViewport = RenderAbstractViewport.maybeOf(
-      renderEditable,
-    );
+    var closestViewport = RenderAbstractViewport.maybeOf(renderEditable);
     while (closestViewport != null) {
       if (closestViewport case RenderBox(hasSize: false)) break;
-      final Rect selectionBoundsLocalToViewport = MatrixUtils.transformRect(
+      final selectionBoundsLocalToViewport = MatrixUtils.transformRect(
         renderEditable.getTransformTo(closestViewport),
         selectionBounds,
       );
@@ -4321,15 +4303,15 @@ class EditableTextState extends State<EditableText>
   }
 
   Rect? _selectionBoundsForViewportVisibility() {
-    final AxiRenderEditable? renderEditable = _availableRenderEditable;
+    final renderEditable = _availableRenderEditable;
     if (renderEditable == null || !renderEditable.hasSize) {
       return null;
     }
-    final TextSelection? selection = renderEditable.selection;
+    final selection = renderEditable.selection;
     if (selection == null || !selection.isValid) {
       return null;
     }
-    final List<TextBox> boxes = renderEditable.getBoxesForSelection(selection);
+    final boxes = renderEditable.getBoxesForSelection(selection);
     if (selection.isCollapsed || boxes.isEmpty) {
       return renderEditable.getLocalRectForCaret(selection.extent);
     }
@@ -4339,7 +4321,7 @@ class EditableTextState extends State<EditableText>
   }
 
   bool _selectionVisibleInViewports() {
-    final Rect? selectionBounds = _selectionBoundsForViewportVisibility();
+    final selectionBounds = _selectionBoundsForViewportVisibility();
     if (selectionBounds == null) {
       return true;
     }
@@ -4359,7 +4341,7 @@ class EditableTextState extends State<EditableText>
       _setTypingCaretSelectionVisible(true);
       return;
     }
-    final bool visible = _selectionVisibleInViewports();
+    final visible = _selectionVisibleInViewports();
     _setTypingCaretSelectionVisible(visible);
     if (!visible) {
       _selectionOverlay?.hide();
@@ -4369,7 +4351,7 @@ class EditableTextState extends State<EditableText>
   TextSelectionOverlay _createSelectionOverlay() {
     final EditableTextContextMenuBuilder? contextMenuBuilder =
         widget.contextMenuBuilder;
-    final TextSelectionOverlay selectionOverlay = TextSelectionOverlay(
+    final selectionOverlay = TextSelectionOverlay(
       clipboardStatus: clipboardStatus,
       context: context,
       value: _value,
@@ -4401,7 +4383,7 @@ class EditableTextState extends State<EditableText>
     // We return early if the selection is not valid. This can happen when the
     // text of [EditableText] is updated at the same time as the selection is
     // changed by a gesture event.
-    final String text = widget.controller.value.text;
+    final text = widget.controller.value.text;
     if (text.length < selection.end || text.length < selection.start) {
       return;
     }
@@ -4478,7 +4460,7 @@ class EditableTextState extends State<EditableText>
       if (!mounted || !_hasFocus) return;
       // Since we are in a post frame callback, check currentContext in case
       // RenderEditable has been disposed (in which case it will be null).
-      final RenderEditable? renderEditable =
+      final renderEditable =
           _editableKey.currentContext?.findRenderObject() as RenderEditable?;
       if (renderEditable == null ||
           !(renderEditable.selection?.isValid ?? false) ||
@@ -4486,44 +4468,43 @@ class EditableTextState extends State<EditableText>
         return;
       }
 
-      final double lineHeight = renderEditable.preferredLineHeight;
+      final lineHeight = renderEditable.preferredLineHeight;
 
       // Enlarge the target rect by scrollPadding to ensure that caret is not
       // positioned directly at the edge after scrolling.
-      double bottomSpacing = widget.scrollPadding.bottom;
+      var bottomSpacing = widget.scrollPadding.bottom;
       if (_selectionOverlay?.selectionControls != null) {
-        final double handleHeight = _selectionOverlay!.selectionControls!
+        final handleHeight = _selectionOverlay!.selectionControls!
             .getHandleSize(lineHeight)
             .height;
-        final double interactiveHandleHeight = math.max(
+        final interactiveHandleHeight = math.max(
           handleHeight,
           kMinInteractiveDimension,
         );
-        final Offset anchor = _selectionOverlay!.selectionControls!
-            .getHandleAnchor(TextSelectionHandleType.collapsed, lineHeight);
-        final double handleCenter = handleHeight / 2 - anchor.dy;
+        final anchor = _selectionOverlay!.selectionControls!.getHandleAnchor(
+          TextSelectionHandleType.collapsed,
+          lineHeight,
+        );
+        final handleCenter = handleHeight / 2 - anchor.dy;
         bottomSpacing = math.max(
           handleCenter + interactiveHandleHeight / 2,
           bottomSpacing,
         );
       }
 
-      final EdgeInsets caretPadding = widget.scrollPadding.copyWith(
-        bottom: bottomSpacing,
-      );
+      final caretPadding = widget.scrollPadding.copyWith(bottom: bottomSpacing);
 
-      final Rect caretRect = renderEditable.getLocalRectForCaret(
+      final caretRect = renderEditable.getLocalRectForCaret(
         renderEditable.selection!.extent,
       );
-      final RevealedOffset targetOffset = _getOffsetToRevealCaret(caretRect);
+      final targetOffset = _getOffsetToRevealCaret(caretRect);
 
       final Rect rectToReveal;
-      final TextSelection selection = textEditingValue.selection;
+      final selection = textEditingValue.selection;
       if (selection.isCollapsed) {
         rectToReveal = targetOffset.rect;
       } else {
-        final List<TextBox> selectionBoxes = renderEditable
-            .getBoxesForSelection(selection);
+        final selectionBoxes = renderEditable.getBoxesForSelection(selection);
         // selectionBoxes may be empty if, for example, the selection does not
         // encompass a full character, like if it only contained part of an
         // extended grapheme cluster.
@@ -4580,9 +4561,9 @@ class EditableTextState extends State<EditableText>
     if (!mounted) {
       return;
     }
-    final ui.FlutterView view = View.of(context);
-    final double nextBottomInset = view.viewInsets.bottom;
-    final Size nextViewPhysicalSize = view.physicalSize;
+    final view = View.of(context);
+    final nextBottomInset = view.viewInsets.bottom;
+    final nextViewPhysicalSize = view.physicalSize;
     if (_lastBottomViewInset != nextBottomInset) {
       SchedulerBinding.instance.addPostFrameCallback((Duration _) {
         _selectionOverlay?.updateForScroll();
@@ -4608,7 +4589,7 @@ class EditableTextState extends State<EditableText>
 
   Future<void> _performSpellCheck(String text) async {
     try {
-      final Locale? localeForSpellChecking =
+      final localeForSpellChecking =
           widget.locale ?? Localizations.maybeLocaleOf(context);
 
       assert(
@@ -4616,8 +4597,7 @@ class EditableTextState extends State<EditableText>
         'Locale must be specified in widget or Localization widget must be in scope',
       );
 
-      final List<SuggestionSpan>? suggestions = await _spellCheckConfiguration
-          .spellCheckService!
+      final suggestions = await _spellCheckConfiguration.spellCheckService!
           .fetchSpellCheckSuggestions(localeForSpellChecking!, text);
 
       if (suggestions == null) {
@@ -4645,11 +4625,11 @@ class EditableTextState extends State<EditableText>
     SelectionChangedCause? cause, {
     bool userInteraction = false,
   }) {
-    final TextEditingValue oldValue = _value;
-    final bool textChanged = oldValue.text != value.text;
-    final bool textCommitted =
+    final oldValue = _value;
+    final textChanged = oldValue.text != value.text;
+    final textCommitted =
         !oldValue.composing.isCollapsed && value.composing.isCollapsed;
-    final bool selectionChanged = oldValue.selection != value.selection;
+    final selectionChanged = oldValue.selection != value.selection;
 
     if (textChanged || textCommitted) {
       // Only apply input formatters if the text has changed (including uncommitted
@@ -4686,7 +4666,7 @@ class EditableTextState extends State<EditableText>
       }
     }
 
-    final TextSelection oldTextSelection = textEditingValue.selection;
+    final oldTextSelection = textEditingValue.selection;
 
     // Put all optional user callback invocations in a batch edit to prevent
     // sending multiple `TextInput.updateEditingValue` messages.
@@ -4703,7 +4683,7 @@ class EditableTextState extends State<EditableText>
       _handleSelectionChanged(_value.selection, cause);
       _bringIntoViewBySelectionState(oldTextSelection, value.selection, cause);
     }
-    final String currentText = _value.text;
+    final currentText = _value.text;
     if (oldValue.text != currentText) {
       try {
         widget.onChanged?.call(currentText);
@@ -4748,8 +4728,8 @@ class EditableTextState extends State<EditableText>
   }
 
   void _onCursorColorTick() {
-    final double cursorAlpha = widget.cursorColor.a;
-    final double effectiveOpacity = math.min(
+    final cursorAlpha = widget.cursorColor.a;
+    final effectiveOpacity = math.min(
       cursorAlpha,
       _cursorBlinkOpacityController.value,
     );
@@ -4817,7 +4797,7 @@ class EditableTextState extends State<EditableText>
           .animateWith(_iosBlinkCursorSimulation)
           .whenComplete(_onCursorTick);
     } else {
-      _cursorTimer = Timer.periodic(_kCursorBlinkHalfPeriod, (Timer timer) {
+      _cursorTimer = Timer.periodic(_kCursorBlinkHalfPeriod, (Timer _) {
         _onCursorTick();
       });
     }
@@ -4850,7 +4830,7 @@ class EditableTextState extends State<EditableText>
       );
     } else {
       if (!(_cursorTimer?.isActive ?? false) && _tickersEnabled) {
-        _cursorTimer = Timer.periodic(_kCursorBlinkHalfPeriod, (Timer timer) {
+        _cursorTimer = Timer.periodic(_kCursorBlinkHalfPeriod, (Timer _) {
           _onCursorTick();
         });
       }
@@ -4918,7 +4898,7 @@ class EditableTextState extends State<EditableText>
     if (_typingAnimationDuration == duration) {
       return;
     }
-    final bool animationsWereEnabled = _typingAnimationDuration > Duration.zero;
+    final animationsWereEnabled = _typingAnimationDuration > Duration.zero;
     _typingAnimationDuration = duration;
     _typingGlyphDuration = duration.scale(_typingGlyphDurationScale);
     _typingCaretMinDuration = duration.scale(_typingCaretMinDurationScale);
@@ -4938,28 +4918,24 @@ class EditableTextState extends State<EditableText>
     if (_suppressTypingControllerNotifications) {
       return;
     }
-    final TypingTextEditingController? typingController = _typingController;
+    final typingController = _typingController;
     if (typingController == null) {
       _previousTypingValue = widget.controller.value;
       return;
     }
-    final TextEditingValue nextValue = typingController.value;
-    final TypingTextChange change = _describeTypingChange(
-      _previousTypingValue,
-      nextValue,
-    );
+    final nextValue = typingController.value;
+    final change = _describeTypingChange(_previousTypingValue, nextValue);
     _previousTypingValue = nextValue;
     if (change.kind == TypingTextChangeKind.none) {
       return;
     }
-    final TypingTextChange? lastPending = _pendingTypingChanges.isNotEmpty
+    final lastPending = _pendingTypingChanges.isNotEmpty
         ? _pendingTypingChanges.last
         : null;
-    final bool hasPendingInsertion =
+    final hasPendingInsertion =
         lastPending?.isSingleCharacterInsertion ?? false;
-    final bool isSelectionOnlyUpdate =
-        change.kind == TypingTextChangeKind.selection;
-    final bool preservesPendingText =
+    final isSelectionOnlyUpdate = change.kind == TypingTextChangeKind.selection;
+    final preservesPendingText =
         lastPending != null &&
         lastPending.currentValue.text == change.currentValue.text;
     if (hasPendingInsertion && isSelectionOnlyUpdate && preservesPendingText) {
@@ -4984,15 +4960,15 @@ class EditableTextState extends State<EditableText>
       return;
     }
     _pendingTypingChanges.add(change);
-    final bool shouldAnimateTyping =
+    final shouldAnimateTyping =
         _hasFocus && !widget.readOnly && _typingAnimationsEnabled;
     if (shouldAnimateTyping && change.isSingleCharacterInsertion) {
-      final TextRange? insertedRange = change.insertedRange;
+      final insertedRange = change.insertedRange;
       if (insertedRange != null) {
         _pendingTypingHiddenRanges.add(insertedRange);
         _updateTypingHiddenRanges();
       }
-      final AxiRenderEditable? renderEditable = _typingRenderEditable;
+      final renderEditable = _typingRenderEditable;
       if (renderEditable != null && renderEditable.hasSize) {
         _startPredictiveTypingCaret(change, renderEditable);
       }
@@ -5004,7 +4980,7 @@ class EditableTextState extends State<EditableText>
     if (!mounted) {
       return;
     }
-    final AxiRenderEditable? renderEditable = _typingRenderEditable;
+    final renderEditable = _typingRenderEditable;
     if (renderEditable != null && renderEditable.hasSize) {
       _refreshTypingGlyphRects(renderEditable);
       if (_typingGlyphEntries.isNotEmpty) {
@@ -5015,7 +4991,7 @@ class EditableTextState extends State<EditableText>
   }
 
   void _attachTypingCaretScrollListener() {
-    final ScrollController controller = _scrollController;
+    final controller = _scrollController;
     if (identical(_typingCaretScrollController, controller)) {
       return;
     }
@@ -5025,7 +5001,7 @@ class EditableTextState extends State<EditableText>
   }
 
   void _handleTypingCaretScroll() {
-    final AxiRenderEditable? renderEditable = _typingRenderEditable;
+    final renderEditable = _typingRenderEditable;
     if (renderEditable != null && renderEditable.hasSize) {
       _refreshTypingGlyphRects(renderEditable);
       if (_typingGlyphEntries.isNotEmpty) {
@@ -5059,25 +5035,22 @@ class EditableTextState extends State<EditableText>
     if (_pendingTypingChanges.isEmpty) {
       return;
     }
-    final AxiRenderEditable? renderEditable = _typingRenderEditable;
+    final renderEditable = _typingRenderEditable;
     if (renderEditable == null || !renderEditable.hasSize) {
       return;
     }
-    final String? renderText = renderEditable.text?.toPlainText();
+    final renderText = renderEditable.text?.toPlainText();
     if (renderText == null) {
       return;
     }
-    final List<TypingTextChange> deferredChanges = <TypingTextChange>[];
-    bool deferRemaining = false;
+    final deferredChanges = <TypingTextChange>[];
+    var deferRemaining = false;
     for (final TypingTextChange change in _pendingTypingChanges) {
       if (deferRemaining) {
         deferredChanges.add(change);
         continue;
       }
-      final _TypingChangeApplyState applyState = _evaluateTypingChange(
-        change,
-        renderText,
-      );
+      final applyState = _evaluateTypingChange(change, renderText);
       if (applyState == _TypingChangeApplyState.defer) {
         deferredChanges.add(change);
         deferRemaining = true;
@@ -5099,13 +5072,13 @@ class EditableTextState extends State<EditableText>
     AxiRenderEditable renderEditable,
   ) {
     _pruneTypingGlyphsForValue(change.currentValue);
-    final bool hasFocus = renderEditable.hasFocus;
-    final Offset? endOffset = _typingCaretOffsetForSelection(
+    final hasFocus = renderEditable.hasFocus;
+    final endOffset = _typingCaretOffsetForSelection(
       change.currentValue.selection,
       renderEditable,
       updatePainter: true,
     );
-    final Offset? startOffset = _typingCaretOffsetForSelection(
+    final startOffset = _typingCaretOffsetForSelection(
       change.previousValue.selection,
       renderEditable,
     );
@@ -5118,13 +5091,12 @@ class EditableTextState extends State<EditableText>
       return;
     }
 
-    final bool shouldAnimateTyping =
-        _typingAnimationsEnabled && !widget.readOnly;
-    final TypingTextChange? insertionChange = change.isSingleCharacterInsertion
+    final shouldAnimateTyping = _typingAnimationsEnabled && !widget.readOnly;
+    final insertionChange = change.isSingleCharacterInsertion
         ? change
         : _fallbackSingleCharacterInsertion(change);
     if (shouldAnimateTyping && insertionChange != null) {
-      final Offset animationStart = startOffset ?? _typingCaretOffset;
+      final animationStart = startOffset ?? _typingCaretOffset;
       _animateTypingCaret(animationStart, endOffset, renderEditable);
       _startTypingGlyphMorph(insertionChange, renderEditable);
       return;
@@ -5136,15 +5108,15 @@ class EditableTextState extends State<EditableText>
     if (_typingGlyphEntries.isEmpty) {
       return;
     }
-    final String text = value.text;
-    final List<_TypingGlyphEntry> invalidEntries = <_TypingGlyphEntry>[];
+    final text = value.text;
+    final invalidEntries = <_TypingGlyphEntry>[];
     for (final _TypingGlyphEntry entry in _typingGlyphEntries) {
-      final TextRange range = entry.animation.range;
+      final range = entry.animation.range;
       if (!_isTypingRangeValid(range, text)) {
         invalidEntries.add(entry);
         continue;
       }
-      final String currentText = text.substring(range.start, range.end);
+      final currentText = text.substring(range.start, range.end);
       if (currentText != entry.animation.text) {
         invalidEntries.add(entry);
       }
@@ -5176,10 +5148,10 @@ class EditableTextState extends State<EditableText>
   }
 
   void _updateTypingHiddenRanges() {
-    final Set<TextRange> ranges = <TextRange>{}
+    final ranges = <TextRange>{}
       ..addAll(_pendingTypingHiddenRanges)
       ..addAll(_activeTypingGlyphRanges());
-    final List<TextRange> hiddenRanges = ranges.toList()
+    final hiddenRanges = ranges.toList()
       ..sort((TextRange a, TextRange b) => a.start.compareTo(b.start));
     _applyHiddenRanges(hiddenRanges);
   }
@@ -5188,7 +5160,7 @@ class EditableTextState extends State<EditableText>
     if (_typingGlyphEntries.isEmpty) {
       return const <TextRange>[];
     }
-    final List<TextRange> ranges = <TextRange>[];
+    final ranges = <TextRange>[];
     for (final _TypingGlyphEntry entry in _typingGlyphEntries) {
       ranges.add(entry.animation.range);
     }
@@ -5199,7 +5171,7 @@ class EditableTextState extends State<EditableText>
     TypingTextChange change,
     String renderText,
   ) {
-    final TextSelection selection = change.currentValue.selection;
+    final selection = change.currentValue.selection;
     if (!selection.isValid ||
         selection.extentOffset < 0 ||
         selection.extentOffset > renderText.length) {
@@ -5208,8 +5180,8 @@ class EditableTextState extends State<EditableText>
     if (!change.isSingleCharacterInsertion) {
       return _TypingChangeApplyState.apply;
     }
-    final TextRange? range = change.insertedRange;
-    final String? text = change.insertedText;
+    final range = change.insertedRange;
+    final text = change.insertedText;
     if (range == null || text == null || range.isCollapsed) {
       return _TypingChangeApplyState.drop;
     }
@@ -5219,7 +5191,7 @@ class EditableTextState extends State<EditableText>
     if (range.start < 0) {
       return _TypingChangeApplyState.drop;
     }
-    final String currentText = renderText.substring(range.start, range.end);
+    final currentText = renderText.substring(range.start, range.end);
     if (currentText != text) {
       return _TypingChangeApplyState.drop;
     }
@@ -5237,7 +5209,7 @@ class EditableTextState extends State<EditableText>
         currentValue: currentValue,
       );
     }
-    final int delta = currentValue.text.length - previousValue.text.length;
+    final delta = currentValue.text.length - previousValue.text.length;
     if (delta == 0) {
       return TypingTextChange(
         kind: TypingTextChangeKind.selection,
@@ -5248,17 +5220,17 @@ class EditableTextState extends State<EditableText>
     if (delta == 1 &&
         previousValue.selection.isCollapsed &&
         currentValue.selection.isCollapsed) {
-      final int insertionOffset = currentValue.selection.baseOffset - 1;
-      final bool offsetValid =
+      final insertionOffset = currentValue.selection.baseOffset - 1;
+      final offsetValid =
           insertionOffset >= 0 && insertionOffset < currentValue.text.length;
-      final bool matchesCaret =
+      final matchesCaret =
           previousValue.selection.baseOffset == insertionOffset;
       if (offsetValid && matchesCaret) {
-        final TextRange range = TextRange(
+        final range = TextRange(
           start: insertionOffset,
           end: insertionOffset + 1,
         );
-        final String text = currentValue.text.substring(range.start, range.end);
+        final text = currentValue.text.substring(range.start, range.end);
         return TypingTextChange(
           kind: TypingTextChangeKind.insert,
           previousValue: previousValue,
@@ -5290,12 +5262,12 @@ class EditableTextState extends State<EditableText>
     if (!selection.isValid) {
       return null;
     }
-    final TextPosition position = TextPosition(offset: selection.extentOffset);
-    final Rect caretRect = renderEditable.getLocalRectForCaret(position);
+    final position = TextPosition(offset: selection.extentOffset);
+    final caretRect = renderEditable.getLocalRectForCaret(position);
     if (updatePainter) {
       _typingCaretPainter?.caretHeight = caretRect.height;
     }
-    final Offset adjusted = caretRect.center;
+    final adjusted = caretRect.center;
     return _snapTypingOffset(adjusted, renderEditable.devicePixelRatio);
   }
 
@@ -5303,9 +5275,9 @@ class EditableTextState extends State<EditableText>
     if (devicePixelRatio == 0) {
       return offset;
     }
-    final double snappedDx =
+    final snappedDx =
         (offset.dx * devicePixelRatio).roundToDouble() / devicePixelRatio;
-    final double snappedDy =
+    final snappedDy =
         (offset.dy * devicePixelRatio).roundToDouble() / devicePixelRatio;
     return Offset(snappedDx, snappedDy);
   }
@@ -5319,9 +5291,8 @@ class EditableTextState extends State<EditableText>
       _jumpTypingCaret(end);
       return;
     }
-    final bool isAnimating = _typingCaretController.isAnimating;
-    final Duration elapsed =
-        _typingCaretController.lastElapsedDuration ?? Duration.zero;
+    final isAnimating = _typingCaretController.isAnimating;
+    final elapsed = _typingCaretController.lastElapsedDuration ?? Duration.zero;
     final Offset effectiveStart;
     if (!isAnimating) {
       effectiveStart = start;
@@ -5334,11 +5305,8 @@ class EditableTextState extends State<EditableText>
       _jumpTypingCaret(end);
       return;
     }
-    final double distance = (end - effectiveStart).distance;
-    final Duration duration = _typingCaretDurationForDistance(
-      distance,
-      renderEditable,
-    );
+    final distance = (end - effectiveStart).distance;
+    final duration = _typingCaretDurationForDistance(distance, renderEditable);
     _typingCaretAnimationStart = effectiveStart;
     _typingCaretAnimationEnd = end;
     _typingCaretController
@@ -5354,7 +5322,7 @@ class EditableTextState extends State<EditableText>
     if (!_canPredictTypingCaret(change, renderEditable)) {
       return;
     }
-    final Offset? predictedEnd = _predictedTypingCaretOffset(
+    final predictedEnd = _predictedTypingCaretOffset(
       change: change,
       renderEditable: renderEditable,
     );
@@ -5368,10 +5336,10 @@ class EditableTextState extends State<EditableText>
     TypingTextChange change,
     AxiRenderEditable renderEditable,
   ) {
-    final TextSelection selection = change.previousValue.selection;
-    final String? insertedText = change.insertedText;
-    final TextAlign textAlign = widget.textAlign;
-    final bool usesLeadingLtrAlignment =
+    final selection = change.previousValue.selection;
+    final insertedText = change.insertedText;
+    final textAlign = widget.textAlign;
+    final usesLeadingLtrAlignment =
         renderEditable.textDirection == TextDirection.ltr &&
         (textAlign == TextAlign.left ||
             textAlign == TextAlign.start ||
@@ -5405,28 +5373,28 @@ class EditableTextState extends State<EditableText>
     required TypingTextChange change,
     required AxiRenderEditable renderEditable,
   }) {
-    final TextSelection selection = change.previousValue.selection;
+    final selection = change.previousValue.selection;
     if (!selection.isValid) {
       return null;
     }
-    final Size? glyphSize = _predictedTypingGlyphSize(
+    final glyphSize = _predictedTypingGlyphSize(
       change: change,
       renderEditable: renderEditable,
     );
     if (glyphSize == null || glyphSize.width <= 0) {
       return null;
     }
-    final Offset? selectionOffset = _typingCaretOffsetForSelection(
+    final selectionOffset = _typingCaretOffsetForSelection(
       selection,
       renderEditable,
     );
-    final Offset startOffset = _typingCaretOffset == Offset.zero
+    final startOffset = _typingCaretOffset == Offset.zero
         ? (selectionOffset ?? Offset.zero)
         : _typingCaretOffset;
     if (startOffset == Offset.zero) {
       return null;
     }
-    final double predictedDx = startOffset.dx + glyphSize.width;
+    final predictedDx = startOffset.dx + glyphSize.width;
     if (predictedDx > renderEditable.size.width) {
       return null;
     }
@@ -5443,27 +5411,24 @@ class EditableTextState extends State<EditableText>
     required TypingTextChange change,
     required AxiRenderEditable renderEditable,
   }) {
-    final TextRange? range = change.insertedRange;
-    final String? insertedText = change.insertedText;
+    final range = change.insertedRange;
+    final insertedText = change.insertedText;
     if (range == null || insertedText == null) {
       return null;
     }
-    final TextStyle style = _typingTextStyleForOffset(
-      renderEditable,
-      range.start,
-    );
-    final _TypingGlyphAdvanceCacheKey cacheKey = _TypingGlyphAdvanceCacheKey(
+    final style = _typingTextStyleForOffset(renderEditable, range.start);
+    final cacheKey = _TypingGlyphAdvanceCacheKey(
       text: insertedText,
       style: style,
       locale: renderEditable.locale,
       textDirection: renderEditable.textDirection,
       textScaler: renderEditable.textScaler,
     );
-    final Size? cachedSize = _typingGlyphAdvanceCache[cacheKey];
+    final cachedSize = _typingGlyphAdvanceCache[cacheKey];
     if (cachedSize != null) {
       return cachedSize;
     }
-    final TextPainter painter = TextPainter(
+    final painter = TextPainter(
       text: TextSpan(text: insertedText, style: style),
       textDirection: renderEditable.textDirection,
       textScaler: renderEditable.textScaler,
@@ -5471,7 +5436,7 @@ class EditableTextState extends State<EditableText>
       strutStyle: widget.strutStyle,
       textHeightBehavior: widget.textHeightBehavior,
     )..layout();
-    final Size size = painter.size;
+    final size = painter.size;
     if (size.width <= 0 || size.height <= 0) {
       return null;
     }
@@ -5492,12 +5457,12 @@ class EditableTextState extends State<EditableText>
     if (distance <= 0) {
       return _typingCaretMinDuration;
     }
-    final double lineHeight = _effectiveTypingLineHeight(renderEditable);
-    final double normalizedLines = (distance / lineHeight).clamp(
+    final lineHeight = _effectiveTypingLineHeight(renderEditable);
+    final normalizedLines = (distance / lineHeight).clamp(
       _typingCaretDistanceMinLines,
       _typingCaretDistanceMaxLines,
     );
-    final double t = (normalizedLines / _typingCaretDistanceMaxLines).clamp(
+    final t = (normalizedLines / _typingCaretDistanceMaxLines).clamp(
       _typingGlyphStartOpacity,
       _typingGlyphEndOpacity,
     );
@@ -5505,11 +5470,11 @@ class EditableTextState extends State<EditableText>
   }
 
   double _effectiveTypingLineHeight(AxiRenderEditable renderEditable) {
-    final double preferredLineHeight = renderEditable.preferredLineHeight;
+    final preferredLineHeight = renderEditable.preferredLineHeight;
     if (preferredLineHeight > 0) {
       return preferredLineHeight;
     }
-    final double cursorHeight = renderEditable.cursorHeight;
+    final cursorHeight = renderEditable.cursorHeight;
     if (cursorHeight > 0) {
       return cursorHeight;
     }
@@ -5517,11 +5482,11 @@ class EditableTextState extends State<EditableText>
   }
 
   double _effectiveTypingCaretHeight(AxiRenderEditable renderEditable) {
-    final double cursorHeight = renderEditable.cursorHeight;
+    final cursorHeight = renderEditable.cursorHeight;
     if (cursorHeight > 0) {
       return cursorHeight;
     }
-    final double preferredLineHeight = renderEditable.preferredLineHeight;
+    final preferredLineHeight = renderEditable.preferredLineHeight;
     if (preferredLineHeight > 0) {
       return preferredLineHeight;
     }
@@ -5529,34 +5494,31 @@ class EditableTextState extends State<EditableText>
   }
 
   Duration _lerpDuration(Duration start, Duration end, double t) {
-    final double clamped = t.clamp(
-      _typingGlyphStartOpacity,
-      _typingGlyphEndOpacity,
-    );
-    final double startMicros = start.inMicroseconds.toDouble();
-    final double endMicros = end.inMicroseconds.toDouble();
-    final double micros =
+    final clamped = t.clamp(_typingGlyphStartOpacity, _typingGlyphEndOpacity);
+    final startMicros = start.inMicroseconds.toDouble();
+    final endMicros = end.inMicroseconds.toDouble();
+    final micros =
         ui.lerpDouble(startMicros, endMicros, clamped) ?? startMicros;
     return Duration(microseconds: micros.round());
   }
 
   TypingTextChange? _fallbackSingleCharacterInsertion(TypingTextChange change) {
-    final int delta =
+    final delta =
         change.currentValue.text.length - change.previousValue.text.length;
     if (delta != 1) {
       return null;
     }
-    final TextSelection selection = change.currentValue.selection;
+    final selection = change.currentValue.selection;
     if (!selection.isValid || !selection.isCollapsed) {
       return null;
     }
-    final int end = selection.extentOffset;
-    final int start = end - 1;
-    final String text = change.currentValue.text;
+    final end = selection.extentOffset;
+    final start = end - 1;
+    final text = change.currentValue.text;
     if (start < 0 || end > text.length) {
       return null;
     }
-    final TextRange range = TextRange(start: start, end: end);
+    final range = TextRange(start: start, end: end);
     return TypingTextChange(
       kind: TypingTextChangeKind.insert,
       previousValue: change.previousValue,
@@ -5591,15 +5553,15 @@ class EditableTextState extends State<EditableText>
   }
 
   void _syncTypingCaretToSelection({bool animate = false}) {
-    final AxiRenderEditable? renderEditable = _typingRenderEditable;
+    final renderEditable = _typingRenderEditable;
     if (renderEditable == null || !renderEditable.hasSize) {
       return;
     }
-    final TextSelection? selection = renderEditable.selection;
+    final selection = renderEditable.selection;
     if (selection == null || !selection.isValid) {
       return;
     }
-    final Offset? caretOffset = _typingCaretOffsetForSelection(
+    final caretOffset = _typingCaretOffsetForSelection(
       selection,
       renderEditable,
       updatePainter: true,
@@ -5607,7 +5569,7 @@ class EditableTextState extends State<EditableText>
     if (caretOffset == null) {
       return;
     }
-    final bool shouldAnimate =
+    final shouldAnimate =
         animate &&
         _hasFocus &&
         !widget.readOnly &&
@@ -5626,9 +5588,9 @@ class EditableTextState extends State<EditableText>
     TypingTextChange change,
     AxiRenderEditable renderEditable,
   ) {
-    final TypingCaretPainter? painter = _typingCaretPainter;
-    final TextRange? range = change.insertedRange;
-    final String? text = change.insertedText;
+    final painter = _typingCaretPainter;
+    final range = change.insertedRange;
+    final text = change.insertedText;
     if (painter == null) {
       _removePendingHiddenRange(range);
       return;
@@ -5637,16 +5599,13 @@ class EditableTextState extends State<EditableText>
       _removePendingHiddenRange(range);
       return;
     }
-    final Rect? glyphRect = _typingGlyphRectForRange(renderEditable, range);
+    final glyphRect = _typingGlyphRectForRange(renderEditable, range);
     if (glyphRect == null) {
       _removePendingHiddenRange(range);
       return;
     }
-    final TextStyle style = _typingTextStyleForOffset(
-      renderEditable,
-      range.start,
-    );
-    final TypingGlyphAnimation animation = TypingGlyphAnimation(
+    final style = _typingTextStyleForOffset(renderEditable, range.start);
+    final animation = TypingGlyphAnimation(
       text: text,
       range: range,
       style: style,
@@ -5660,7 +5619,7 @@ class EditableTextState extends State<EditableText>
     if (!_typingGlyphTicker.isActive) {
       _typingGlyphElapsed = Duration.zero;
     }
-    final Duration startTime = _typingGlyphElapsed;
+    final startTime = _typingGlyphElapsed;
     _typingGlyphEntries.add(
       _TypingGlyphEntry(animation: animation, startTime: startTime, rect: rect),
     );
@@ -5688,15 +5647,15 @@ class EditableTextState extends State<EditableText>
       _updateTypingHiddenRanges();
       return;
     }
-    final List<_TypingGlyphEntry> completedEntries = <_TypingGlyphEntry>[];
-    final List<TypingGlyphFrame> frames = <TypingGlyphFrame>[];
+    final completedEntries = <_TypingGlyphEntry>[];
+    final frames = <TypingGlyphFrame>[];
     for (final _TypingGlyphEntry entry in _typingGlyphEntries) {
-      final double progress = _typingGlyphProgress(elapsed, entry.startTime);
+      final progress = _typingGlyphProgress(elapsed, entry.startTime);
       if (removeCompleted && progress >= _typingGlyphEndOpacity) {
         completedEntries.add(entry);
         continue;
       }
-      final Rect? rect = entry.rect;
+      final rect = entry.rect;
       if (rect == null) {
         continue;
       }
@@ -5719,15 +5678,15 @@ class EditableTextState extends State<EditableText>
   }
 
   double _typingGlyphProgress(Duration elapsed, Duration startTime) {
-    final Duration delta = elapsed - startTime;
+    final delta = elapsed - startTime;
     if (delta <= Duration.zero) {
       return _typingGlyphStartOpacity;
     }
-    final double totalMicros = _typingGlyphDuration.inMicroseconds.toDouble();
+    final totalMicros = _typingGlyphDuration.inMicroseconds.toDouble();
     if (totalMicros <= 0) {
       return _typingGlyphEndOpacity;
     }
-    final double progress = (delta.inMicroseconds / totalMicros).clamp(
+    final progress = (delta.inMicroseconds / totalMicros).clamp(
       _typingGlyphStartOpacity,
       _typingGlyphEndOpacity,
     );
@@ -5765,7 +5724,7 @@ class EditableTextState extends State<EditableText>
   }
 
   void _applyHiddenRanges(List<TextRange> ranges) {
-    final TypingTextEditingController? typingController = _typingController;
+    final typingController = _typingController;
     if (typingController == null) {
       return;
     }
@@ -5781,7 +5740,7 @@ class EditableTextState extends State<EditableText>
     if (renderEditable == null) {
       return null;
     }
-    final List<ui.TextBox> boxes = renderEditable.getBoxesForSelection(
+    final boxes = renderEditable.getBoxesForSelection(
       TextSelection(baseOffset: range.start, extentOffset: range.end),
     );
     if (boxes.isEmpty) {
@@ -5794,14 +5753,12 @@ class EditableTextState extends State<EditableText>
     AxiRenderEditable renderEditable,
     int offset,
   ) {
-    final InlineSpan? span = renderEditable.text;
+    final span = renderEditable.text;
     if (span == null) {
       return DefaultTextStyle.of(context).style;
     }
-    final InlineSpan? resolvedSpan = span.getSpanForPosition(
-      TextPosition(offset: offset),
-    );
-    final TextStyle? resolvedStyle = resolvedSpan is TextSpan
+    final resolvedSpan = span.getSpanForPosition(TextPosition(offset: offset));
+    final resolvedStyle = resolvedSpan is TextSpan
         ? resolvedSpan.style
         : span is TextSpan
         ? span.style
@@ -5816,13 +5773,13 @@ class EditableTextState extends State<EditableText>
     if (_hasFocus) {
       // Listen for changing viewInsets, which indicates keyboard showing up.
       WidgetsBinding.instance.addObserver(this);
-      final ui.FlutterView view = View.of(context);
+      final view = View.of(context);
       _lastBottomViewInset = view.viewInsets.bottom;
       _lastViewPhysicalSize = view.physicalSize;
       if (!widget.readOnly) {
         _scheduleShowCaretOnScreen(withAnimation: true);
       }
-      final TextSelection? updatedSelection = _adjustedSelectionWhenFocused();
+      final updatedSelection = _adjustedSelectionWhenFocused();
       if (updatedSelection != null) {
         _handleSelectionChanged(updatedSelection, null);
       }
@@ -5840,7 +5797,7 @@ class EditableTextState extends State<EditableText>
 
   TextSelection? _adjustedSelectionWhenFocused() {
     TextSelection? selection;
-    final bool shouldSelectAll =
+    final shouldSelectAll =
         widget.selectAllOnFocus &&
         widget.selectionEnabled &&
         !_isMultiline &&
@@ -5883,8 +5840,8 @@ class EditableTextState extends State<EditableText>
     if (resolvedRenderEditable == null || !_canUpdateTextInputGeometry) {
       return;
     }
-    final Size size = resolvedRenderEditable.size;
-    final Matrix4 transform = resolvedRenderEditable.getTransformTo(null);
+    final size = resolvedRenderEditable.size;
+    final transform = resolvedRenderEditable.getTransformTo(null);
     _textInputConnection!.setEditableSizeAndTransform(size, transform);
   }
 
@@ -5919,14 +5876,13 @@ class EditableTextState extends State<EditableText>
       return;
     }
 
-    final ScrollDirection scrollDirection =
-        _scrollController.position.userScrollDirection;
+    final scrollDirection = _scrollController.position.userScrollDirection;
     if (scrollDirection != ScrollDirection.idle) {
       return;
     }
 
-    final InlineSpan inlineSpan = renderEditable.text!;
-    final TextScaler effectiveTextScaler = switch ((
+    final inlineSpan = renderEditable.text!;
+    final effectiveTextScaler = switch ((
       widget.textScaler,
       widget.textScaleFactor,
     )) {
@@ -5937,7 +5893,7 @@ class EditableTextState extends State<EditableText>
       (null, null) => MediaQuery.textScalerOf(context),
     };
 
-    final _ScribbleCacheKey newCacheKey = _ScribbleCacheKey(
+    final newCacheKey = _ScribbleCacheKey(
       inlineSpan: inlineSpan,
       textAlign: widget.textAlign,
       textDirection: _textDirection,
@@ -5951,7 +5907,7 @@ class EditableTextState extends State<EditableText>
       size: renderEditable.size,
     );
 
-    final RenderComparison comparison = force
+    final comparison = force
         ? RenderComparison.layout
         : _scribbleCacheKey?.compare(newCacheKey) ?? RenderComparison.layout;
     if (comparison.index < RenderComparison.layout.index) {
@@ -5959,23 +5915,21 @@ class EditableTextState extends State<EditableText>
     }
     _scribbleCacheKey = newCacheKey;
 
-    final List<SelectionRect> rects = <SelectionRect>[];
-    int graphemeStart = 0;
+    final rects = <SelectionRect>[];
+    var graphemeStart = 0;
     // Can't use _value.text here: the controller value could change between
     // frames.
-    final String plainText = inlineSpan.toPlainText(
-      includeSemanticsLabels: false,
-    );
-    final CharacterRange characterRange = CharacterRange(plainText);
+    final plainText = inlineSpan.toPlainText(includeSemanticsLabels: false);
+    final characterRange = CharacterRange(plainText);
     while (characterRange.moveNext()) {
-      final int graphemeEnd = graphemeStart + characterRange.current.length;
-      final List<TextBox> boxes = renderEditable.getBoxesForSelection(
+      final graphemeEnd = graphemeStart + characterRange.current.length;
+      final boxes = renderEditable.getBoxesForSelection(
         TextSelection(baseOffset: graphemeStart, extentOffset: graphemeEnd),
       );
 
-      final TextBox? box = boxes.isEmpty ? null : boxes.first;
+      final box = boxes.isEmpty ? null : boxes.first;
       if (box != null) {
-        final Rect paintBounds = renderEditable.paintBounds;
+        final paintBounds = renderEditable.paintBounds;
         // Stop early when characters are already below the bottom edge of the
         // RenderEditable, regardless of its clipBehavior.
         if (paintBounds.bottom <= box.top) {
@@ -6011,14 +5965,12 @@ class EditableTextState extends State<EditableText>
     if (!_canUpdateTextInputGeometry) {
       return;
     }
-    final TextRange composingRange = _value.composing;
+    final composingRange = _value.composing;
     assert(mounted);
-    Rect? composingRect = renderEditable.getRectForComposingRange(
-      composingRange,
-    );
+    var composingRect = renderEditable.getRectForComposingRange(composingRange);
     // Send the caret location instead if there's no marked text yet.
     if (composingRect == null) {
-      final int offset = composingRange.isValid ? composingRange.start : 0;
+      final offset = composingRange.isValid ? composingRange.start : 0;
       composingRect = renderEditable.getLocalRectForCaret(
         TextPosition(offset: offset),
       );
@@ -6042,16 +5994,12 @@ class EditableTextState extends State<EditableText>
     if (!_canUpdateTextInputGeometry) {
       return;
     }
-    final TextSelection? selection = renderEditable.selection;
+    final selection = renderEditable.selection;
     if (selection == null || !selection.isValid) {
       return;
     }
-    final TextPosition currentTextPosition = TextPosition(
-      offset: selection.start,
-    );
-    final Rect caretRect = renderEditable.getLocalRectForCaret(
-      currentTextPosition,
-    );
+    final currentTextPosition = TextPosition(offset: selection.start);
+    final caretRect = renderEditable.getLocalRectForCaret(currentTextPosition);
     _textInputConnection!.setCaretRect(caretRect);
   }
 
@@ -6086,7 +6034,7 @@ class EditableTextState extends State<EditableText>
   ) {
     // Compare the current TextEditingValue with the pre-format new
     // TextEditingValue value, in case the formatter would reject the change.
-    final bool shouldShowCaret = widget.readOnly
+    final shouldShowCaret = widget.readOnly
         ? _value.selection != value.selection
         : _value != value;
     if (shouldShowCaret) {
@@ -6110,8 +6058,8 @@ class EditableTextState extends State<EditableText>
 
   @override
   void bringIntoView(TextPosition position) {
-    final Rect localRect = renderEditable.getLocalRectForCaret(position);
-    final RevealedOffset targetOffset = _getOffsetToRevealCaret(localRect);
+    final localRect = renderEditable.getLocalRectForCaret(position);
+    final targetOffset = _getOffsetToRevealCaret(localRect);
 
     _scrollController.jumpTo(targetOffset.offset);
     renderEditable.showOnScreen(rect: targetOffset.rect);
@@ -6171,8 +6119,7 @@ class EditableTextState extends State<EditableText>
 
   /// Toggles the visibility of the toolbar.
   void toggleToolbar([bool hideHandles = true]) {
-    final TextSelectionOverlay selectionOverlay = _selectionOverlay ??=
-        _createSelectionOverlay();
+    final selectionOverlay = _selectionOverlay ??= _createSelectionOverlay();
     if (selectionOverlay.toolbarIsVisible) {
       hideToolbar(hideHandles);
     } else {
@@ -6282,10 +6229,10 @@ class EditableTextState extends State<EditableText>
 
   @override
   void performSelector(String selectorName) {
-    final Intent? intent = intentForMacOSSelector(selectorName);
+    final intent = intentForMacOSSelector(selectorName);
 
     if (intent != null) {
-      final BuildContext? primaryContext = primaryFocus?.context;
+      final primaryContext = primaryFocus?.context;
       if (primaryContext != null) {
         Actions.invoke(primaryContext, intent);
       }
@@ -6299,10 +6246,8 @@ class EditableTextState extends State<EditableText>
 
   @override
   TextInputConfiguration get textInputConfiguration {
-    final List<String>? autofillHints = widget.autofillHints?.toList(
-      growable: false,
-    );
-    final AutofillConfiguration autofillConfiguration = autofillHints != null
+    final autofillHints = widget.autofillHints?.toList(growable: false);
+    final autofillConfiguration = autofillHints != null
         ? AutofillConfiguration(
             uniqueIdentifier: autofillId,
             autofillHints: autofillHints,
@@ -6402,7 +6347,7 @@ class EditableTextState extends State<EditableText>
     TextBoundary textBoundary,
   ) {
     assert(extent.offset >= 0);
-    final int newOffset = forward
+    final newOffset = forward
         ? textBoundary.getTrailingTextBoundaryAt(extent.offset) ??
               _value.text.length
         // if x is a boundary defined by `textBoundary`, most textBoundaries (except
@@ -6494,13 +6439,10 @@ class EditableTextState extends State<EditableText>
       return;
     }
 
-    final String text = _value.text;
-    final TextSelection selection = _value.selection;
-    final bool atEnd = selection.baseOffset == text.length;
-    final CharacterRange transposing = CharacterRange.at(
-      text,
-      selection.baseOffset,
-    );
+    final text = _value.text;
+    final selection = _value.selection;
+    final atEnd = selection.baseOffset == text.length;
+    final transposing = CharacterRange.at(text, selection.baseOffset);
     if (atEnd) {
       transposing.moveBack(2);
     } else {
@@ -6529,8 +6471,8 @@ class EditableTextState extends State<EditableText>
       CallbackAction<TransposeCharactersIntent>(onInvoke: _transposeCharacters);
 
   void _replaceText(ReplaceTextIntent intent) {
-    final TextEditingValue oldValue = _value;
-    final TextEditingValue newValue = intent.currentTextEditingValue.replaced(
+    final oldValue = _value;
+    final newValue = intent.currentTextEditingValue.replaced(
       intent.replacementRange,
       intent.replacementText,
     );
@@ -6565,7 +6507,7 @@ class EditableTextState extends State<EditableText>
       return;
     }
 
-    final ScrollPosition position = _scrollController.position;
+    final position = _scrollController.position;
     if (widget.maxLines == 1) {
       _scrollController.jumpTo(position.maxScrollExtent);
       return;
@@ -6577,13 +6519,9 @@ class EditableTextState extends State<EditableText>
       return;
     }
 
-    final ScrollableState? state =
-        _scrollableKey.currentState as ScrollableState?;
-    final double increment = ScrollAction.getDirectionalIncrement(
-      state!,
-      intent,
-    );
-    final double destination = clampDouble(
+    final state = _scrollableKey.currentState as ScrollableState?;
+    final increment = ScrollAction.getDirectionalIncrement(state!, intent);
+    final destination = clampDouble(
       position.pixels + increment,
       position.minScrollExtent,
       position.maxScrollExtent,
@@ -6836,8 +6774,8 @@ class EditableTextState extends State<EditableText>
     assert(debugCheckHasMediaQuery(context));
     super.build(context); // See AutomaticKeepAliveClientMixin.
 
-    final TextSelectionControls? controls = widget.selectionControls;
-    final TextScaler effectiveTextScaler = switch ((
+    final controls = widget.selectionControls;
+    final effectiveTextScaler = switch ((
       widget.textScaler,
       widget.textScaleFactor,
     )) {
@@ -7070,19 +7008,19 @@ class EditableTextState extends State<EditableText>
   /// Descendants can override this method to customize appearance of text.
   TextSpan buildTextSpan() {
     if (widget.obscureText) {
-      String text = _value.text;
+      var text = _value.text;
       text = widget.obscuringCharacter * text.length;
       // Reveal the latest character in an obscured field only on mobile.
-      const Set<TargetPlatform> mobilePlatforms = <TargetPlatform>{
+      const mobilePlatforms = <TargetPlatform>{
         TargetPlatform.android,
         TargetPlatform.fuchsia,
         TargetPlatform.iOS,
       };
-      final bool brieflyShowPassword =
+      final brieflyShowPassword =
           WidgetsBinding.instance.platformDispatcher.brieflyShowPassword &&
           mobilePlatforms.contains(defaultTargetPlatform);
       if (brieflyShowPassword) {
-        final int? o = _obscureShowCharTicksPending > 0
+        final o = _obscureShowCharTicksPending > 0
             ? _obscureLatestCharIndex
             : null;
         if (o != null && o >= 0 && o < text.length) {
@@ -7093,8 +7031,8 @@ class EditableTextState extends State<EditableText>
     }
     if (_placeholderLocation >= 0 &&
         _placeholderLocation <= _value.text.length) {
-      final List<_ScribblePlaceholder> placeholders = <_ScribblePlaceholder>[];
-      final int placeholderLocation = _value.text.length - _placeholderLocation;
+      final placeholders = <_ScribblePlaceholder>[];
+      final placeholderLocation = _value.text.length - _placeholderLocation;
       if (_isMultiline) {
         // The zero size placeholder here allows the line to break and keep the caret on the first line.
         placeholders.add(
@@ -7123,7 +7061,7 @@ class EditableTextState extends State<EditableText>
         ],
       );
     }
-    final bool withComposing = !widget.readOnly && _hasFocus;
+    final withComposing = !widget.readOnly && _hasFocus;
     if (_spellCheckResultsReceived) {
       // If the composing range is out of range for the current text, ignore it to
       // preserve the tree integrity, otherwise in release mode a RangeError will
@@ -7134,7 +7072,7 @@ class EditableTextState extends State<EditableText>
             _value.isComposingRangeValid,
       );
 
-      final bool composingRegionOutOfRange =
+      final composingRegionOutOfRange =
           !_value.isComposingRangeValid || !withComposing;
 
       return buildTextSpanWithSpellCheckSuggestions(
@@ -7162,42 +7100,42 @@ class _Editable extends MultiChildRenderObjectWidget {
     required this.value,
     required this.startHandleLayerLink,
     required this.endHandleLayerLink,
-    this.cursorColor,
-    this.backgroundCursorColor,
     required this.showCursor,
     required this.forceLine,
     required this.readOnly,
-    this.textHeightBehavior,
     required this.textWidthBasis,
     required this.hasFocus,
     required this.maxLines,
-    this.minLines,
     required this.expands,
-    this.strutStyle,
-    this.selectionColor,
     required this.textScaler,
     required this.textAlign,
     required this.textDirection,
-    this.locale,
     required this.obscuringCharacter,
     required this.obscureText,
     required this.offset,
-    this.rendererIgnoresPointer = false,
     required this.cursorWidth,
-    this.cursorHeight,
-    this.cursorRadius,
     required this.cursorOffset,
     required this.paintCursorAboveText,
+    required this.textSelectionDelegate,
+    required this.devicePixelRatio,
+    required this.clipBehavior,
+    this.cursorColor,
+    this.backgroundCursorColor,
+    this.textHeightBehavior,
+    this.minLines,
+    this.strutStyle,
+    this.selectionColor,
+    this.locale,
+    this.rendererIgnoresPointer = false,
+    this.cursorHeight,
+    this.cursorRadius,
     ui.BoxHeightStyle? selectionHeightStyle,
     ui.BoxWidthStyle? selectionWidthStyle,
     this.enableInteractiveSelection = true,
-    required this.textSelectionDelegate,
-    required this.devicePixelRatio,
     this.promptRectRange,
     this.promptRectColor,
     this.foregroundPainter,
     this.onLayout,
-    required this.clipBehavior,
   }) : selectionHeightStyle =
            selectionHeightStyle ?? EditableText.defaultSelectionHeightStyle,
        selectionWidthStyle =
@@ -7344,15 +7282,17 @@ class _Editable extends MultiChildRenderObjectWidget {
 
 class AxiRenderEditable extends RenderEditable {
   AxiRenderEditable({
-    super.text,
     required super.textDirection,
+    required super.startHandleLayerLink,
+    required super.endHandleLayerLink,
+    required super.offset,
+    required super.textSelectionDelegate,
+    super.text,
     super.textAlign,
     super.cursorColor,
     super.backgroundCursorColor,
     super.showCursor,
     super.hasFocus,
-    required super.startHandleLayerLink,
-    required super.endHandleLayerLink,
     super.maxLines,
     super.minLines,
     super.expands,
@@ -7360,7 +7300,6 @@ class AxiRenderEditable extends RenderEditable {
     super.selectionColor,
     super.textScaler,
     super.selection,
-    required super.offset,
     super.ignorePointer,
     super.readOnly,
     super.forceLine,
@@ -7382,7 +7321,6 @@ class AxiRenderEditable extends RenderEditable {
     super.promptRectRange,
     super.promptRectColor,
     super.clipBehavior,
-    required super.textSelectionDelegate,
     super.painter,
     super.foregroundPainter,
     super.children,
@@ -7440,7 +7378,7 @@ class _ScribbleCacheKey {
     if (identical(other, this)) {
       return RenderComparison.identical;
     }
-    final bool needsLayout =
+    final needsLayout =
         textAlign != other.textAlign ||
         textDirection != other.textDirection ||
         textScaler != other.textScaler ||
@@ -7528,7 +7466,7 @@ class _ScribbleFocusableState extends State<_ScribbleFocusable>
 
   @override
   bool isInScribbleRect(Rect rect) {
-    final Rect calculatedBounds = bounds;
+    final calculatedBounds = bounds;
     if (renderEditable?.readOnly ?? false) {
       return false;
     }
@@ -7538,8 +7476,8 @@ class _ScribbleFocusableState extends State<_ScribbleFocusable>
     if (!calculatedBounds.overlaps(rect)) {
       return false;
     }
-    final Rect intersection = calculatedBounds.intersect(rect);
-    final HitTestResult result = HitTestResult();
+    final intersection = calculatedBounds.intersect(rect);
+    final result = HitTestResult();
     WidgetsBinding.instance.hitTestInView(
       result,
       intersection.center,
@@ -7552,11 +7490,11 @@ class _ScribbleFocusableState extends State<_ScribbleFocusable>
 
   @override
   Rect get bounds {
-    final RenderBox? box = context.findRenderObject() as RenderBox?;
+    final box = context.findRenderObject() as RenderBox?;
     if (box == null || !mounted || !box.attached) {
       return Rect.zero;
     }
-    final Matrix4 transform = box.getTransformTo(null);
+    final transform = box.getTransformTo(null);
     return MatrixUtils.transformRect(
       transform,
       Rect.fromLTWH(0, 0, box.size.width, box.size.height),
@@ -7582,7 +7520,7 @@ class _ScribblePlaceholder extends WidgetSpan {
     List<PlaceholderDimensions>? dimensions,
   }) {
     assert(debugAssertIsValid());
-    final bool hasStyle = style != null;
+    final hasStyle = style != null;
     if (hasStyle) {
       builder.pushStyle(style!.getTextStyle(textScaler: textScaler));
     }
@@ -7675,8 +7613,8 @@ class _DeleteTextAction<T extends DirectionalTextEditingIntent>
         !state.selectionOverlay!.toolbarIsVisible) {
       return;
     }
-    final TextEditingValue oldValue = intent.currentTextEditingValue;
-    final TextEditingValue newValue = intent.currentTextEditingValue.replaced(
+    final oldValue = intent.currentTextEditingValue;
+    final newValue = intent.currentTextEditingValue.replaced(
       intent.replacementRange,
       intent.replacementText,
     );
@@ -7690,22 +7628,22 @@ class _DeleteTextAction<T extends DirectionalTextEditingIntent>
 
   @override
   Object? invoke(T intent, [BuildContext? context]) {
-    final TextSelection selection = state._value.selection;
+    final selection = state._value.selection;
     if (!selection.isValid) {
       return null;
     }
     assert(selection.isValid);
     // Expands the selection to ensure the range covers full graphemes.
-    final TextBoundary atomicBoundary = state._characterBoundary();
+    final atomicBoundary = state._characterBoundary();
     if (!selection.isCollapsed) {
       // Expands the selection to ensure the range covers full graphemes.
-      final TextRange range = TextRange(
+      final range = TextRange(
         start:
             atomicBoundary.getLeadingTextBoundaryAt(selection.start) ??
             state._value.text.length,
         end: atomicBoundary.getTrailingTextBoundaryAt(selection.end - 1) ?? 0,
       );
-      final ReplaceTextIntent replaceTextIntent = ReplaceTextIntent(
+      final replaceTextIntent = ReplaceTextIntent(
         state._value,
         '',
         range,
@@ -7715,7 +7653,7 @@ class _DeleteTextAction<T extends DirectionalTextEditingIntent>
       return Actions.invoke(context!, replaceTextIntent);
     }
 
-    final int target = _applyTextBoundary(
+    final target = _applyTextBoundary(
       selection.base,
       intent.forward,
       getTextBoundary(),
@@ -7731,7 +7669,7 @@ class _DeleteTextAction<T extends DirectionalTextEditingIntent>
                 0,
       extentOffset: target,
     );
-    final ReplaceTextIntent replaceTextIntent = ReplaceTextIntent(
+    final replaceTextIntent = ReplaceTextIntent(
       state._value,
       '',
       rangeToDelete,
@@ -7769,7 +7707,7 @@ class _UpdateTextSelectionAction<T extends DirectionalCaretMovementIntent>
   // Returns true iff the given position is at a wordwrap boundary in the
   // upstream position.
   bool _isAtWordwrapUpstream(TextPosition position) {
-    final TextPosition end = TextPosition(
+    final end = TextPosition(
       offset: state.renderEditable.getLineAtOffset(position).end,
       affinity: TextAffinity.upstream,
     );
@@ -7782,7 +7720,7 @@ class _UpdateTextSelectionAction<T extends DirectionalCaretMovementIntent>
   // Returns true if the given position at a wordwrap boundary in the
   // downstream position.
   bool _isAtWordwrapDownstream(TextPosition position) {
-    final TextPosition start = TextPosition(
+    final start = TextPosition(
       offset: state.renderEditable.getLineAtOffset(position).start,
     );
     return start == position &&
@@ -7793,10 +7731,10 @@ class _UpdateTextSelectionAction<T extends DirectionalCaretMovementIntent>
 
   @override
   Object? invoke(T intent, [BuildContext? context]) {
-    final TextSelection selection = state._value.selection;
+    final selection = state._value.selection;
     assert(selection.isValid);
 
-    final bool collapseSelection =
+    final collapseSelection =
         intent.collapseSelection || !state.widget.selectionEnabled;
     if (!selection.isCollapsed &&
         !ignoreNonCollapsedSelection &&
@@ -7813,7 +7751,7 @@ class _UpdateTextSelectionAction<T extends DirectionalCaretMovementIntent>
       );
     }
 
-    TextPosition extent = selection.extent;
+    var extent = selection.extent;
     // If continuesAtWrap is true extent and is at the relevant wordwrap, then
     // move it just to the other side of the wordwrap.
     if (intent.continuesAtWrap) {
@@ -7827,17 +7765,17 @@ class _UpdateTextSelectionAction<T extends DirectionalCaretMovementIntent>
       }
     }
 
-    final bool shouldTargetBase =
+    final shouldTargetBase =
         isExpand &&
         (intent.forward
             ? selection.baseOffset > selection.extentOffset
             : selection.baseOffset < selection.extentOffset);
-    final TextPosition newExtent = applyTextBoundary(
+    final newExtent = applyTextBoundary(
       shouldTargetBase ? selection.base : extent,
       intent.forward,
       getTextBoundary(),
     );
-    final TextSelection newSelection =
+    final newSelection =
         collapseSelection ||
             (!isExpand && newExtent.offset == selection.baseOffset)
         ? TextSelection.fromPosition(newExtent)
@@ -7845,12 +7783,12 @@ class _UpdateTextSelectionAction<T extends DirectionalCaretMovementIntent>
         ? selection.expandTo(newExtent, extentAtIndex || selection.isCollapsed)
         : selection.extendTo(newExtent);
 
-    final bool shouldCollapseToBase =
+    final shouldCollapseToBase =
         intent.collapseAtReversal &&
         (selection.baseOffset - selection.extentOffset) *
                 (selection.baseOffset - newSelection.extentOffset) <
             0;
-    final TextSelection newRange = shouldCollapseToBase
+    final newRange = shouldCollapseToBase
         ? TextSelection.fromPosition(selection.base)
         : newSelection;
     return Actions.invoke(
@@ -7887,14 +7825,14 @@ class _UpdateTextSelectionVerticallyAction<
   TextSelection? _runSelection;
 
   void stopCurrentVerticalRunIfSelectionChanges() {
-    final TextSelection? runSelection = _runSelection;
+    final runSelection = _runSelection;
     if (runSelection == null) {
       assert(_verticalMovementRun == null);
       return;
     }
     _runSelection = state._value.selection;
-    final TextSelection currentSelection = state.widget.controller.selection;
-    final bool continueCurrentRun =
+    final currentSelection = state.widget.controller.selection;
+    final continueCurrentRun =
         currentSelection.isValid &&
         currentSelection.isCollapsed &&
         currentSelection.baseOffset == runSelection.baseOffset &&
@@ -7909,9 +7847,9 @@ class _UpdateTextSelectionVerticallyAction<
   void invoke(T intent, [BuildContext? context]) {
     assert(state._value.selection.isValid);
 
-    final bool collapseSelection =
+    final collapseSelection =
         intent.collapseSelection || !state.widget.selectionEnabled;
-    final TextEditingValue value = state._textEditingValueforTextLayoutMetrics;
+    final value = state._textEditingValueforTextLayoutMetrics;
     if (!value.selection.isValid) {
       return;
     }
@@ -7921,26 +7859,25 @@ class _UpdateTextSelectionVerticallyAction<
       _runSelection = null;
     }
 
-    final VerticalCaretMovementRun currentRun =
+    final currentRun =
         _verticalMovementRun ??
         state.renderEditable.startVerticalCaretMovement(
           state.renderEditable.selection!.extent,
         );
 
-    final bool shouldMove =
-        intent is ExtendSelectionVerticallyToAdjacentPageIntent
+    final shouldMove = intent is ExtendSelectionVerticallyToAdjacentPageIntent
         ? currentRun.moveByOffset(
             (intent.forward ? 1.0 : -1.0) * state.renderEditable.size.height,
           )
         : intent.forward
         ? currentRun.moveNext()
         : currentRun.movePrevious();
-    final TextPosition newExtent = shouldMove
+    final newExtent = shouldMove
         ? currentRun.current
         : intent.forward
         ? TextPosition(offset: value.text.length)
         : const TextPosition(offset: 0);
-    final TextSelection newSelection = collapseSelection
+    final newSelection = collapseSelection
         ? TextSelection.fromPosition(newExtent)
         : value.selection.extendTo(newExtent);
 

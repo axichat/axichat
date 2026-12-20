@@ -32,7 +32,7 @@ class JidInput extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Autocomplete<String>(
-      optionsViewOpenDirection: OptionsViewOpenDirection.mostSpace,
+      optionsViewOpenDirection: .mostSpace,
       initialValue: initialValue == null
           ? null
           : TextEditingValue(text: initialValue!),
@@ -48,7 +48,7 @@ class JidInput extends StatelessWidget {
           requireEmailAddress: false,
         );
       },
-      optionsViewBuilder: (context, onSelected, options) =>
+      optionsViewBuilder: (_, onSelected, options) =>
           AddressAutocompleteOptions(options: options, onSelected: onSelected),
       fieldViewBuilder: (context, controller, focus, selectHighlighted) {
         final input = AxiTextInput(
@@ -77,8 +77,8 @@ class JidInput extends StatelessWidget {
                 ? context.l10n.jidInputInvalid
                 : null);
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: .start,
+          mainAxisSize: .min,
           children: [
             ExcludeSemantics(
               child: Text(

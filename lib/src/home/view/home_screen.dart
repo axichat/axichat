@@ -577,7 +577,7 @@ class _FolderNavigation extends StatelessWidget {
       key: shell.folderPaneKey,
       child: ValueListenableBuilder(
         valueListenable: shell.foldersSection,
-        builder: (context, selection, _) => Navigator(
+        builder: (_, selection, _) => Navigator(
           pages: [
             MaterialPage<void>(
               child: split
@@ -681,7 +681,7 @@ class _FoldersOverviewPage extends StatelessWidget {
                   index > 0 &&
                   folder.kind != folders[index - 1].kind)
                 Padding(
-                  padding: EdgeInsets.symmetric(vertical: spacing.s),
+                  padding: .symmetric(vertical: spacing.s),
                   child: const AxiModalEdgeDivider(),
                 ),
               Padding(
@@ -714,7 +714,7 @@ class _FoldersActions extends StatelessWidget {
     }
     return BlocSelector<FoldersCubit, FoldersState, bool>(
       selector: (state) => state.collections != null,
-      builder: (context, foldersLoaded) => ValueListenableBuilder(
+      builder: (_, foldersLoaded) => ValueListenableBuilder(
         valueListenable: foldersSection,
 
         builder: (context, section, _) {
@@ -725,7 +725,7 @@ class _FoldersActions extends StatelessWidget {
           }
           final spacing = context.spacing;
           return Padding(
-            padding: EdgeInsets.fromLTRB(
+            padding: .fromLTRB(
               spacing.m,
               spacing.s,
               spacing.m,
@@ -794,7 +794,7 @@ class _FoldersListItem extends StatelessWidget {
     final shell = _HomeShellScope.maybeOf(context)!;
     return ValueListenableBuilder(
       valueListenable: shell.foldersSection,
-      builder: (context, current, _) => _FolderListRow(
+      builder: (_, current, _) => _FolderListRow(
         selected: current == folder,
         folder: folder,
         badgeCount: badgeCount,
@@ -875,7 +875,7 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
       child: ColoredBox(
         color: context.colorScheme.background,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             if (env.isDesktopPlatform)
               LayoutBuilder(
@@ -892,7 +892,7 @@ class _FoldersDetailPageState extends State<_FoldersDetailPage> {
               )
             else ...[
               Padding(
-                padding: EdgeInsets.symmetric(
+                padding: .symmetric(
                   horizontal: spacing.s,
                   vertical: env.usesMobileControls ? spacing.s : spacing.xs,
                 ),
@@ -982,7 +982,7 @@ class _FolderListRow extends StatelessWidget {
       trailing: isBack && !mobile
           ? null
           : Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               children: [
                 if (mobile) ...[
                   ?badge,
@@ -1153,7 +1153,7 @@ class HomeRouteHost extends StatelessWidget {
     );
     return RepositoryProvider<MeetingSchedulingService>(
       key: ValueKey(storage),
-      create: (context) => MeetingSchedulingService(
+      create: (_) => MeetingSchedulingService(
         databaseBuilder: () => locate<XmppService>().database,
         emailService: locate<EmailService>(),
         reminderService: locate<XmppService>(),
@@ -1162,7 +1162,7 @@ class HomeRouteHost extends StatelessWidget {
       ),
       dispose: (service) => service.close(),
       child: Builder(
-        builder: (context) => BlocProvider<MeetingBloc>(
+        builder: (_) => BlocProvider<MeetingBloc>(
           lazy: false,
           create: (context) => MeetingBloc(
             schedulingService: context.read<MeetingSchedulingService>(),
@@ -1170,7 +1170,7 @@ class HomeRouteHost extends StatelessWidget {
             displayTimeZone: locate<SettingsCubit>().state.displayTimeZone,
           )..add(const MeetingStarted()),
           child: Builder(
-            builder: (context) {
+            builder: (_) {
               final Widget content;
               if (storage == null) {
                 content = shell;
@@ -1310,7 +1310,7 @@ class _HomeShellTopFrame extends StatelessWidget {
           child: SafeArea(
             top: false,
             child: Padding(
-              padding: EdgeInsets.only(
+              padding: .only(
                 top: context.sizing.appBarHeight,
                 bottom: MediaQuery.viewInsetsOf(context).bottom,
               ),
@@ -1325,7 +1325,7 @@ class _HomeShellTopFrame extends StatelessWidget {
     return ColoredBox(
       color: context.colorScheme.background,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           const ConnectivityIndicator(reserveTopInsetWhenHidden: true),
           Expanded(
@@ -1752,7 +1752,7 @@ class _HomeShellState extends State<HomeShell> {
         tabs: tabs,
         initialFilters: initialTabFilters,
         child: HomeBadgeCoordinator(
-          builder: (context, badgeCounts) {
+          builder: (_, badgeCounts) {
             final layout = ListenableBuilder(
               listenable: Listenable.merge([_bottomNavIndex, _homeTabIndex]),
               child: _HomeShellTopFrame(
@@ -2087,7 +2087,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     try {
-      final String body = payload.text ?? _emptyShareBody;
+      final body = payload.text ?? _emptyShareBody;
       final conversationId = payload.conversationIdentifier;
       if (conversationId != null) {
         final chat = await locate<ChatsCubit>().resolveSystemShareTarget(
@@ -2229,10 +2229,10 @@ class _HomeScreenState extends State<HomeScreen> {
           listenWhen: (previous, current) =>
               !previous.allowsForegroundAccess &&
               current.allowsForegroundAccess,
-          listener: (context, _) => _queueShareIntentHandling(),
+          listener: (_, _) => _queueShareIntentHandling(),
         ),
         BlocListener<ShareIntentCubit, ShareIntentState>(
-          listener: (context, _) => _queueShareIntentHandling(),
+          listener: (_, _) => _queueShareIntentHandling(),
         ),
       ],
       child: _HomeContent(
@@ -2318,7 +2318,7 @@ class _HomeExitPopGuardState extends State<_HomeExitPopGuard>
         widget.calendarCanHandleBack,
         widget.chatCalendarBackChatId,
       ]),
-      builder: (context, _) {
+      builder: (_, _) {
         final activeIndex = homeNotifier.value;
         return BlocSelector<
           ChatsCubit,
@@ -2664,8 +2664,8 @@ class _HomeContentState extends State<_HomeContent> {
     final router = GoRouter.maybeOf(context);
     final env = EnvScope.of(context);
     final navPlacement = env.navPlacement;
-    final bool hasCalendarBloc = storageManager.isAuthStorageReady;
-    final String? openJid = context.select<ChatsCubit, String?>(
+    final hasCalendarBloc = storageManager.isAuthStorageReady;
+    final openJid = context.select<ChatsCubit, String?>(
       (cubit) => cubit.state.openJid,
     );
     final chatItems = context.select<ChatsCubit, List<m.Chat>>(
@@ -2716,7 +2716,7 @@ class _HomeContentState extends State<_HomeContent> {
           child: KeyboardPopScope(
             child: BlocSelector<ChatsCubit, ChatsState, ChatRouteIndex>(
               selector: (state) => state.openChatRoute,
-              builder: (context, chatRoute) {
+              builder: (_, chatRoute) {
                 Widget chatLayout({
                   required bool showChatCalendar,
                   required bool homeActive,
@@ -2827,7 +2827,7 @@ class _HomeContentState extends State<_HomeContent> {
                   required bool surfacePopEnabled,
                 }) {
                   return Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    crossAxisAlignment: .stretch,
                     children: [
                       Expanded(
                         child: NotificationListener<NavigationNotification>(
@@ -2877,12 +2877,12 @@ class _HomeContentState extends State<_HomeContent> {
                 }) {
                   final destination =
                       HomeDestination.values[selectedBottomIndex];
-                  final bool openCalendar =
+                  final openCalendar =
                       hasCalendarBloc && destination.isCalendar;
-                  final int? calendarTabIndex = openCalendar
+                  final calendarTabIndex = openCalendar
                       ? HomeDestination.values[selectedBottomIndex].calendarTab
                       : null;
-                  final bool showChatCalendar =
+                  final showChatCalendar =
                       pane.syncWithOpenChatRoute && chatRoute.isCalendar;
                   final body = AxiDirectionalIndexedStack(
                     index: destination == HomeDestination.drafts
@@ -2944,7 +2944,7 @@ class _HomeContentState extends State<_HomeContent> {
                     bottomNavIndex,
                     router?.routerDelegate,
                   ]),
-                  builder: (context, _) => contentForBottomIndex(
+                  builder: (_, _) => contentForBottomIndex(
                     selectedBottomIndex: _normalizeBottomNavIndex(
                       bottomNavIndex?.value ?? 0,
                     ),
@@ -2955,7 +2955,7 @@ class _HomeContentState extends State<_HomeContent> {
           ),
         );
 
-        final Widget calendarAwareContent = hasCalendarBloc
+        final calendarAwareContent = hasCalendarBloc
             ? Builder(
                 builder: (context) {
                   final locate = context.read;
@@ -3430,7 +3430,7 @@ class _HomeActionLayer extends StatelessWidget {
             onInvoke: (_) {
               if (!hasCalendarBloc) return null;
               final scope = _HomeShellScope.maybeOf(context);
-              final int currentIndex = (scope?.bottomNavIndex.value ?? 0)
+              final currentIndex = (scope?.bottomNavIndex.value ?? 0)
                   .clamp(0, HomeDestination.values.length - 1)
                   .toInt();
               if (HomeDestination.values[currentIndex].isCalendar) {

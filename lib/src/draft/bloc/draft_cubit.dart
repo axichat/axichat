@@ -135,8 +135,8 @@ final class DraftSendOutcome {
   );
 
   factory DraftSendOutcome.blocked({
-    bool localPersistenceFailed = false,
     required DraftSendFailureType failureType,
+    bool localPersistenceFailed = false,
     Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes =
         const {},
     Map<ComposerRecipientKey, FanOutRecipientState>
@@ -151,9 +151,9 @@ final class DraftSendOutcome {
   );
 
   factory DraftSendOutcome.incomplete({
-    bool localPersistenceFailed = false,
     required DraftSendFailureType failureType,
     required Set<ComposerRecipientKey> incompleteRecipients,
+    bool localPersistenceFailed = false,
     DraftSendCheckpoint? draftCheckpoint,
     Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes =
         const {},
@@ -1292,11 +1292,11 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       _messageService.closeDraftEditor(ownerId);
 
   Future<Draft> saveDraft({
-    String? editorId,
     required int? id,
-    DraftCausalToken? baseCausalToken,
     required List<DraftRecipientSelection> recipients,
     required String body,
+    String? editorId,
+    DraftCausalToken? baseCausalToken,
     String? subject,
     DraftQuoteTarget? quoteTarget,
     List<Attachment> attachments = const [],
@@ -1470,10 +1470,10 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   _prepareEmailDraftContent({
     required List<EmailRecipientIntent> targets,
     required String body,
-    String? subject,
-    DraftQuoteTarget? quoteTarget,
     required List<Attachment> attachments,
     required List<DraftForwardedBlock> forwardedBlocks,
+    String? subject,
+    DraftQuoteTarget? quoteTarget,
   }) async {
     final emailService = _emailService;
     if (emailService == null) {
@@ -1483,7 +1483,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       throw const DraftSendNoRecipientsException();
     }
     final snapshot = quoteTarget?.snapshot;
-    Message? quotedMessage = quoteTarget == null
+    var quotedMessage = quoteTarget == null
         ? null
         : await _messageService.loadMessageByDraftQuoteTarget(
             quoteTarget,
@@ -1654,7 +1654,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     final caption = trimmedBody.isNotEmpty ? trimmedBody : null;
     final htmlCaption = caption == null ? null : htmlBody;
     if (attachments.isNotEmpty) {
-      final bool shouldBundle =
+      final shouldBundle =
           attachments.length >= _emailAttachmentBundleMinimumCount;
       final attachmentsToSend = await _bundleEmailAttachments(
         attachments: attachments,
@@ -1696,10 +1696,10 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     required Draft? draft,
     required List<XmppRecipientIntent> targets,
     required String body,
-    String? subject,
-    DraftQuoteTarget? quoteTarget,
     required List<Attachment> attachments,
     required List<DraftForwardedBlock> forwardedBlocks,
+    String? subject,
+    DraftQuoteTarget? quoteTarget,
   }) async {
     final assembled = DraftForwardedContent.compose(
       introText: body,
@@ -1712,7 +1712,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     ).trim();
     final htmlBody = assembled.htmlBody;
     final hasBody = trimmedBody.isNotEmpty;
-    final List<Attachment> attachmentsForSend = attachments;
+    final attachmentsForSend = attachments;
     final hasAttachments = attachmentsForSend.isNotEmpty;
     if (!hasBody && !hasAttachments) {
       throw const DraftSendNoContentException();

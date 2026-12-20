@@ -65,8 +65,6 @@ class _InlineExpandedDraftComposerSection extends StatefulWidget {
     required this.latestStatuses,
     required this.pendingAttachments,
     required this.selfJid,
-    this.sendingFromAddress,
-    this.onSelectAccount,
     required this.selfIdentity,
     required this.tapRegionGroup,
     required this.hasDraftContent,
@@ -80,13 +78,8 @@ class _InlineExpandedDraftComposerSection extends StatefulWidget {
     required this.onSubjectChanged,
     required this.onMinimize,
     required this.onRecipientAdded,
-    this.deliveryModes = const {},
-    this.deliveryMode,
-    this.onDeliveryModeChanged,
-    this.onRecipientMoved,
     required this.onRecipientRemoved,
     required this.onAddAttachment,
-    this.onAttachmentsDropped,
     required this.onAttachmentRetry,
     required this.onAttachmentRemove,
     required this.onPendingAttachmentPressed,
@@ -95,6 +88,13 @@ class _InlineExpandedDraftComposerSection extends StatefulWidget {
     required this.onSave,
     required this.onDiscard,
     required this.onTaskDropped,
+    this.sendingFromAddress,
+    this.onSelectAccount,
+    this.deliveryModes = const {},
+    this.deliveryMode,
+    this.onDeliveryModeChanged,
+    this.onRecipientMoved,
+    this.onAttachmentsDropped,
   });
 
   final bool enabled;
@@ -578,7 +578,6 @@ abstract class _InlineComposerBinding {
 class _ChatComposerSection extends StatefulWidget {
   const _ChatComposerSection({
     super.key,
-    this.enabled = true,
     required this.isEmailComposer,
     required this.showRecipientBar,
     required this.hintText,
@@ -593,8 +592,6 @@ class _ChatComposerSection extends StatefulWidget {
     required this.sendEnabled,
     required this.sending,
     required this.selfJid,
-    this.sendingFromAddress,
-    this.onSelectAccount,
     required this.selfIdentity,
     required this.tapRegionGroup,
     required this.onTextChanged,
@@ -604,12 +601,7 @@ class _ChatComposerSection extends StatefulWidget {
     required this.expandDraftEnabled,
     required this.onExpandDraftPressed,
     required this.onRecipientAdded,
-    this.deliveryModes = const {},
-    this.deliveryMode,
-    this.onDeliveryModeChanged,
-    this.onRecipientMoved,
     required this.onRecipientRemoved,
-    this.onAttachmentsDropped,
     required this.onAttachmentRetry,
     required this.onAttachmentRemove,
     required this.onPendingAttachmentPressed,
@@ -617,6 +609,14 @@ class _ChatComposerSection extends StatefulWidget {
     required this.buildComposerAccessories,
     required this.sendOnEnter,
     required this.onSend,
+    this.enabled = true,
+    this.sendingFromAddress,
+    this.onSelectAccount,
+    this.deliveryModes = const {},
+    this.deliveryMode,
+    this.onDeliveryModeChanged,
+    this.onRecipientMoved,
+    this.onAttachmentsDropped,
     this.composerError,
     this.onComposerErrorCleared,
     this.showAttachmentWarning = false,
@@ -901,22 +901,22 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
           child: ColoredBox(
             color: colors.background,
             child: Padding(
-              padding: EdgeInsets.fromLTRB(
+              padding: .fromLTRB(
                 leftPadding,
                 spacing.xs,
                 rightPadding,
                 spacing.s,
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: .stretch,
+                mainAxisSize: .min,
                 children: [
                   if (attachmentTray != null) ...[
                     attachmentTray,
                     SizedBox(height: spacing.m),
                   ],
                   Padding(
-                    padding: EdgeInsets.symmetric(horizontal: spacing.s),
+                    padding: .symmetric(horizontal: spacing.s),
                     child: Row(
                       children: [
                         for (final accessory in accessories)
@@ -973,7 +973,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
                                         )
                                       : AccountAddressLabel(
                                           address: sendingFromAddress,
-                                          textAlign: TextAlign.end,
+                                          textAlign: .end,
                                         )
                                 : const SizedBox.shrink(),
                           ),
@@ -1090,10 +1090,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
         groupId: widget.tapRegionGroup,
         child: Container(
           decoration: BoxDecoration(border: Border(top: context.borderSide)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: children,
-          ),
+          child: Column(crossAxisAlignment: .start, children: children),
         ),
       ),
     );
@@ -1121,7 +1118,7 @@ class _ComposerTaskDropRegion extends StatelessWidget {
     return DragTarget<CalendarDragPayload>(
       onWillAcceptWithDetails: (_) => onTaskDropped != null,
       onAcceptWithDetails: (details) => onTaskDropped?.call(details.data),
-      builder: (context, candidate, rejected) {
+      builder: (context, candidate, _) {
         final hovering = onTaskDropped != null && candidate.isNotEmpty;
         return AnimatedContainer(
           duration: context.reduceOrnamentalMotion
@@ -1211,8 +1208,8 @@ class _SubjectTextField extends StatelessWidget {
                   focusNode: focusNode,
                   readOnly: !enabled,
                   retainInputConnectionOnReadOnly: true,
-                  textInputAction: TextInputAction.next,
-                  textCapitalization: TextCapitalization.sentences,
+                  textInputAction: .next,
+                  textCapitalization: .sentences,
                   onSubmitted: enabled ? (_) => onSubmitted() : null,
                   onEditingComplete: enabled ? onSubmitted : null,
                   onPressedOutside: (_) {},
@@ -1222,8 +1219,8 @@ class _SubjectTextField extends StatelessWidget {
                   strutStyle: subjectStrutStyle,
                   cursorHeight: subjectStyle.fontSize,
                   decoration: inputDecoration,
-                  padding: EdgeInsets.zero,
-                  inputPadding: EdgeInsets.zero,
+                  padding: .zero,
+                  inputPadding: .zero,
                   constraints: const BoxConstraints(minHeight: 0),
                 ),
               ),
@@ -1262,10 +1259,9 @@ class _ReadOnlyComposerBanner extends StatelessWidget {
     final textTheme = context.textTheme;
     return _ComposerAttachedBannerSurface(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               _ComposerBannerLeading(
                 child: Icon(
@@ -1285,7 +1281,7 @@ class _ReadOnlyComposerBanner extends StatelessWidget {
           ),
           SizedBox(height: spacing.xxs),
           Padding(
-            padding: EdgeInsets.only(left: titleIndent),
+            padding: .only(left: titleIndent),
             child: Text(
               l10n.chatUnarchivePrompt,
               style: textTheme.p.copyWith(color: colors.mutedForeground),
@@ -1304,7 +1300,6 @@ class _BlockedContactComposerBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     return _ComposerAttachedBannerSurface(
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           _ComposerBannerLeading(
             child: Icon(
@@ -1338,10 +1333,9 @@ class _RoomBootstrapComposerBanner extends StatelessWidget {
     final textTheme = context.textTheme;
     return _ComposerAttachedBannerSurface(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               _ComposerBannerLeading(
                 child: AxiProgressIndicator(
@@ -1360,7 +1354,7 @@ class _RoomBootstrapComposerBanner extends StatelessWidget {
           ),
           SizedBox(height: spacing.xxs),
           Padding(
-            padding: EdgeInsets.only(left: titleIndent),
+            padding: .only(left: titleIndent),
             child: Text(
               l10n.chatMembersLoadingEllipsis,
               style: textTheme.p.copyWith(color: colors.mutedForeground),
@@ -1391,10 +1385,9 @@ class _RoomJoinFailureComposerBanner extends StatelessWidget {
         colors.card,
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               _ComposerBannerLeading(
                 child: Icon(
@@ -1418,7 +1411,7 @@ class _RoomJoinFailureComposerBanner extends StatelessWidget {
           if (normalizedDetail?.isNotEmpty == true) ...[
             SizedBox(height: spacing.xxs),
             Padding(
-              padding: EdgeInsets.only(left: titleIndent),
+              padding: .only(left: titleIndent),
               child: Text(
                 normalizedDetail!,
                 style: textTheme.p.copyWith(color: colors.mutedForeground),
@@ -1449,7 +1442,6 @@ class _PinnedMessageComposerBanner extends StatelessWidget {
     final textTheme = context.textTheme;
     return _ComposerAttachedBannerSurface(
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           _ComposerBannerLeading(
             child: Icon(
@@ -1552,7 +1544,7 @@ class _LinkedEmailComposerBanner extends StatelessWidget {
       liveRegion: true,
       child: _ComposerAttachedBannerSurface(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             Text(
               context.l10n.chatExternalMailboxReadOnlyTitle(linkedAccountJid),
@@ -1866,7 +1858,6 @@ class _ComposerNotice extends StatelessWidget {
       backgroundColor: background,
       borderColor: colors.border,
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           _ComposerBannerLeading(
             child: Icon(
@@ -1985,8 +1976,8 @@ class _ComposerNotices extends StatelessWidget {
       return const SizedBox.shrink();
     }
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: notices,
     );
   }
@@ -2008,7 +1999,7 @@ class AxichatInvitePrompt extends StatelessWidget {
     final spacing = context.spacing;
 
     return _ComposerAttachedBannerSurface(
-      padding: EdgeInsets.symmetric(horizontal: spacing.m),
+      padding: .symmetric(horizontal: spacing.m),
       child: Row(
         children: [
           Expanded(
@@ -2045,8 +2036,8 @@ class _DebugComposerNotices extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         _ComposerNotice(
           type: _ComposerNoticeType.error,
@@ -2075,8 +2066,8 @@ class _DebugComposerOverlayBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         const _ReadOnlyComposerBanner(),
         SizedBox(height: spacing.s),
@@ -2344,7 +2335,6 @@ class _DebugComposerBannerCycleState extends State<_DebugComposerBannerCycle> {
       _ComposerAttachedBannerSurface(
         key: const ValueKey<String>('debug-email-sync-banner'),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             _ComposerBannerLeading(
               child: Icon(
@@ -2422,8 +2412,8 @@ class _ComposerBottomOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final motion = context.motion;
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         _ComposerBannerVisibility(
           visible: sourceBanner != null,

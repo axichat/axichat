@@ -15,7 +15,6 @@ import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 class CalendarItemReminderField<B extends BaseCalendarBloc>
     extends StatelessWidget {
@@ -53,7 +52,7 @@ class CalendarItemReminderField<B extends BaseCalendarBloc>
               presentation.failed?.preferences ?? presentation.preferences;
           final alarms = presentation.failed?.alarms ?? presentation.alarms;
           return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
               ReminderPreferencesField(
                 value: preferences,
@@ -187,8 +186,8 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final bool enabled = widget.enabled;
-    final ReminderPreferences resolvedValue = widget.value.normalized();
+    final enabled = widget.enabled;
+    final resolvedValue = widget.value.normalized();
     void onChanged(ReminderPreferences preferences, ReminderAnchor anchor) {
       if (enabled) {
         if (widget.onOffsetsChanged case final onOffsetsChanged?) {
@@ -204,26 +203,23 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
       }
     }
 
-    final bool usesDeadline = widget.anchor.isDeadline;
-    final List<Duration> options = usesDeadline
+    final usesDeadline = widget.anchor.isDeadline;
+    final options = usesDeadline
         ? widget.deadlineOptions
         : calendarReminderStartOptions;
-    final List<Duration> selected = usesDeadline
+    final selected = usesDeadline
         ? resolvedValue.deadlineOffsets
         : resolvedValue.startOffsets;
-    final String zeroLabel = usesDeadline
+    final zeroLabel = usesDeadline
         ? l10n.calendarReminderAtDeadlineLabel
         : l10n.calendarReminderAtStartLabel;
-    final List<CalendarAlarm>? advancedAlarms = widget.advancedAlarms;
-    final bool allowAdvanced =
-        widget.showAdvancedAlarms && advancedAlarms != null;
-    final List<CalendarAlarm> resolvedAdvancedAlarms =
-        advancedAlarms ?? const <CalendarAlarm>[];
-    final bool hasAdvancedData =
-        allowAdvanced && resolvedAdvancedAlarms.isNotEmpty;
+    final advancedAlarms = widget.advancedAlarms;
+    final allowAdvanced = widget.showAdvancedAlarms && advancedAlarms != null;
+    final resolvedAdvancedAlarms = advancedAlarms ?? const <CalendarAlarm>[];
+    final hasAdvancedData = allowAdvanced && resolvedAdvancedAlarms.isNotEmpty;
 
     final Widget content = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         if (widget.showHeader) ...[
           TaskSectionHeader(
@@ -257,7 +253,7 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
                 ? l10n.calendarReminderInactiveDeadline
                 : l10n.calendarReminderInactiveStart,
             zeroLabel: zeroLabel,
-            chipPadding: EdgeInsets.symmetric(
+            chipPadding: .symmetric(
               horizontal: context.spacing.m,
               vertical: context.spacing.s,
             ),
@@ -282,7 +278,7 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
                 ? null
                 : l10n.calendarReminderInactiveStart,
             zeroLabel: l10n.calendarReminderAtStartLabel,
-            chipPadding: EdgeInsets.symmetric(
+            chipPadding: .symmetric(
               horizontal: context.spacing.m,
               vertical: context.spacing.s,
             ),
@@ -311,7 +307,7 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
                 ? null
                 : l10n.calendarReminderInactiveDeadline,
             zeroLabel: l10n.calendarReminderAtDeadlineLabel,
-            chipPadding: EdgeInsets.symmetric(
+            chipPadding: .symmetric(
               horizontal: context.spacing.m,
               vertical: context.spacing.s,
             ),
@@ -371,13 +367,9 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
     Duration offset, {
     required ReminderAnchor anchor,
   }) {
-    final List<Duration> nextStart = List<Duration>.from(prefs.startOffsets);
-    final List<Duration> nextDeadline = List<Duration>.from(
-      prefs.deadlineOffsets,
-    );
-    final List<Duration> targetOffsets = anchor.isDeadline
-        ? nextDeadline
-        : nextStart;
+    final nextStart = List<Duration>.from(prefs.startOffsets);
+    final nextDeadline = List<Duration>.from(prefs.deadlineOffsets);
+    final targetOffsets = anchor.isDeadline ? nextDeadline : nextStart;
 
     if (targetOffsets.contains(offset)) {
       targetOffsets.remove(offset);
@@ -426,7 +418,7 @@ class _AdvancedReminderEditorState extends State<_AdvancedReminderEditor> {
     return Form(
       key: _formKey,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           FormField<List<CalendarAlarm>>(
             validator: (_) =>
@@ -437,7 +429,7 @@ class _AdvancedReminderEditorState extends State<_AdvancedReminderEditor> {
                 ? null
                 : context.l10n.calendarErrorInputInvalid,
             builder: (field) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 CalendarAlarmsField(
                   alarms: widget.alarms,
@@ -492,9 +484,9 @@ class _ReminderAdvancedActiveBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ShadColorScheme colors = context.colorScheme;
+    final colors = context.colorScheme;
     return Container(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: context.spacing.xxs,
         vertical: context.spacing.xxs,
       ),
@@ -515,13 +507,13 @@ class _ReminderAdvancedActiveBadge extends StatelessWidget {
 class _ReminderSection extends StatelessWidget {
   const _ReminderSection({
     required this.enabled,
-    this.label,
     required this.options,
     required this.selected,
-    this.onPermissionRequested,
-    this.inactiveLabel,
     required this.onOptionToggled,
     required this.zeroLabel,
+    this.label,
+    this.onPermissionRequested,
+    this.inactiveLabel,
     this.mixed = false,
     this.chipPadding,
   });
@@ -540,12 +532,12 @@ class _ReminderSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final ShadColorScheme colors = context.colorScheme;
-    final TextStyle labelStyle = context.textTheme.labelSm.strong;
+    final colors = context.colorScheme;
+    final labelStyle = context.textTheme.labelSm.strong;
     final spacing = context.spacing;
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -555,7 +547,7 @@ class _ReminderSection extends StatelessWidget {
             if (label != null) Text(label!.toUpperCase(), style: labelStyle),
             if (mixed)
               Container(
-                padding: EdgeInsets.symmetric(
+                padding: .symmetric(
                   horizontal: spacing.s,
                   vertical: spacing.xs,
                 ),
@@ -582,7 +574,7 @@ class _ReminderSection extends StatelessWidget {
           runSpacing: spacing.s,
           children: <Duration>{...options, ...selected}
               .map((Duration option) {
-                final bool optionSelected = selected.contains(option);
+                final optionSelected = selected.contains(option);
                 return AxiButton(
                   variant: optionSelected
                       ? AxiButtonVariant.primary

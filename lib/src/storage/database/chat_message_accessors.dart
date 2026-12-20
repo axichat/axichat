@@ -683,7 +683,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
                 originID: row.read(message.originID),
               )
             : null;
-        final Object key = switch (group) {
+        final key = switch (group) {
           null => (rowId: id),
           final String value => value,
         };
@@ -713,7 +713,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       for (final row in payloads) {
         final messagePart = row.readTable(message);
         final group = messagePart.emailRfcGroupKey;
-        final Object key = switch (group) {
+        final key = switch (group) {
           null => (chatId: messagePart.chatId, stanzaId: messagePart.stanzaID),
           final String group => group,
         };
@@ -749,8 +749,8 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       _orderedRangeQuery(start: start, end: end).get();
 
   Stream<List<Chat>> watchHome({
-    int? archiveLimit,
     required int recentLimit,
+    int? archiveLimit,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
     Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
@@ -821,9 +821,9 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
 
   Expression<bool> _requestExpression({
     required UnknownSenderPolicy unknownSenderPolicy,
-    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
   }) {
     final placements = <String, Map<String, String>>{};
     for (final entry in requestPlacements.entries) {
@@ -880,11 +880,11 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
       _hasNonSpamMessages;
 
   Stream<List<Chat>> watchMessageRequests({
-    int? limit,
     required UnknownSenderPolicy unknownSenderPolicy,
-    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
+    int? limit,
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
   }) {
     final query = _orderedQuery(
       limit: limit,
@@ -928,9 +928,9 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
 
   Stream<ChatUnreadCounts> watchUnreadCounts({
     required UnknownSenderPolicy unknownSenderPolicy,
-    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
   }) {
     final request = _requestExpression(
       unknownSenderPolicy: unknownSenderPolicy,
@@ -1006,13 +1006,13 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   }
 
   Selectable<Chat> _homeQuery({
-    int? archiveLimit,
-    bool preparePreviews = false,
     required int recentLimit,
     required UnknownSenderPolicy unknownSenderPolicy,
-    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
+    int? archiveLimit,
+    bool preparePreviews = false,
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
   }) {
     final eligible =
         _requestExpression(

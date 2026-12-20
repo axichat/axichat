@@ -134,8 +134,8 @@ class _RoomInviteDialogState extends State<_RoomInviteDialog> {
       canPop: _submission == null,
       autofocusCancel: widget.revoking,
       content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         spacing: context.spacing.s,
         children: [
           if (widget.revoking) ...[
@@ -237,7 +237,7 @@ class _InviteAttachmentCard extends StatelessWidget {
           ),
         ),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             SizedBox(
               width: accentWidth,
@@ -249,12 +249,12 @@ class _InviteAttachmentCard extends StatelessWidget {
               child: Padding(
                 padding: padding,
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .start,
                   spacing: contentSpacing,
                   children: [
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: .start,
                       children: [
                         Icon(
                           icon,
@@ -277,7 +277,7 @@ class _InviteAttachmentCard extends StatelessWidget {
                     ),
                     if (showDetailLabel)
                       Padding(
-                        padding: EdgeInsets.only(left: leadingInset),
+                        padding: .only(left: leadingInset),
                         child: _InviteAttachmentText(
                           text: trimmedDetailLabel,
                           maxLines: 2,
@@ -289,7 +289,7 @@ class _InviteAttachmentCard extends StatelessWidget {
                       ),
                     if (enabled)
                       Padding(
-                        padding: EdgeInsets.only(left: leadingInset),
+                        padding: .only(left: leadingInset),
                         child: SizedBox(
                           width: double.infinity,
                           child: AxiButton.outline(
@@ -298,7 +298,7 @@ class _InviteAttachmentCard extends StatelessWidget {
                               actionLabel,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
+                              textAlign: .center,
                             ),
                           ),
                         ),
@@ -487,7 +487,7 @@ class _MessageExtrasColumn extends StatelessWidget {
       return child;
     }).toList();
     return Column(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       crossAxisAlignment: crossAxisAlignment,
       textDirection:
           context.watch<SettingsCubit>().state.messageAlignment ==
@@ -1117,7 +1117,7 @@ class _ReactionStrip extends StatelessWidget {
           }
           children.add(const _ReactionOverflowGlyph());
         }
-        return Row(mainAxisSize: MainAxisSize.min, children: children);
+        return Row(mainAxisSize: .min, children: children);
       },
     );
   }
@@ -1228,7 +1228,7 @@ class _RecipientAvatarBadge extends StatelessWidget {
       child: DecoratedBox(
         decoration: ShapeDecoration(color: colors.card, shape: shape),
         child: Padding(
-          padding: EdgeInsets.all(borderWidth),
+          padding: .all(borderWidth),
           child: HydratedAxiAvatar(
             avatar: AvatarPresentation.avatar(
               label: chat.avatarLabel,
@@ -1291,12 +1291,9 @@ class _TypingIndicatorPill extends StatelessWidget {
         border: Border.fromBorderSide(context.borderSide),
       ),
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: spacing.m,
-          vertical: spacing.s,
-        ),
+        padding: .symmetric(horizontal: spacing.m, vertical: spacing.s),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             if (participants.isNotEmpty) ...[
               Flexible(
@@ -1400,7 +1397,7 @@ class _TypingAvatar extends StatelessWidget {
     return Container(
       width: recipientAvatarSize,
       height: recipientAvatarSize,
-      padding: EdgeInsets.all(borderWidth),
+      padding: .all(borderWidth),
       decoration: ShapeDecoration(color: borderColor, shape: shape),
       child: HydratedAxiAvatar(
         avatar: AvatarPresentation.avatar(
@@ -1444,16 +1441,13 @@ class _ReactionChip extends StatelessWidget {
       child: Padding(
         padding: chipPadding,
         child: Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: .min,
+          crossAxisAlignment: .start,
           children: [
             Text(data.emoji, style: emojiStyle),
             if (data.count > 1)
               Padding(
-                padding: EdgeInsets.only(
-                  left: subscriptPadding,
-                  top: spacing.xxs,
-                ),
+                padding: .only(left: subscriptPadding, top: spacing.xxs),
                 child: Text(data.count.toString(), style: countStyle),
               ),
           ],
@@ -1499,7 +1493,7 @@ class _UnreadDivider extends StatelessWidget {
       child: Container(height: borderSide.width, color: colors.destructive),
     );
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: spacing.m, vertical: spacing.s),
+      padding: .symmetric(horizontal: spacing.m, vertical: spacing.s),
       child: Row(
         children: [
           line,
@@ -1585,9 +1579,9 @@ class _ReactionManagerState extends State<ChatReactionManager> {
     final sorted = _sorted;
     final hasReactions = sorted.isNotEmpty;
     return AxiModalSurface(
-      padding: EdgeInsets.all(spacing.m),
+      padding: .all(spacing.m),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         spacing: spacing.s,
         children: [
           if (widget.disabled)
@@ -1678,7 +1672,7 @@ class _ReactionManagerChip extends StatelessWidget {
           semanticLabel: context.l10n.notificationReactionLabel(data.emoji),
           onPressed: onToggle,
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             spacing: context.spacing.xs,
             children: [
               Text(data.emoji, style: context.textTheme.p),
@@ -1962,23 +1956,23 @@ class _RenderReplyPreviewBubbleColumn extends RenderBox
 
   @override
   void performLayout() {
-    final RenderBox? senderLabelChild = hasSenderLabel ? firstChild : null;
-    final RenderBox? forwardedPreviewChild = hasForwardedPreview
+    final senderLabelChild = hasSenderLabel ? firstChild : null;
+    final forwardedPreviewChild = hasForwardedPreview
         ? (hasSenderLabel ? childAfter(senderLabelChild!) : firstChild)
         : null;
-    final RenderBox? quotedPreviewChild = hasQuotedPreview
+    final quotedPreviewChild = hasQuotedPreview
         ? (hasForwardedPreview
               ? childAfter(forwardedPreviewChild!)
               : (hasSenderLabel ? childAfter(senderLabelChild!) : firstChild))
         : null;
-    final RenderBox? bubbleChild = lastChild;
+    final bubbleChild = lastChild;
     if (bubbleChild == null) {
       size = constraints.smallest;
       return;
     }
     bubbleChild.layout(constraints.loosen(), parentUsesSize: true);
     final bubbleSize = bubbleChild.size;
-    final double bubbleWidth = bubbleSize.width;
+    final bubbleWidth = bubbleSize.width;
     var forwardedPreviewHeight = 0.0;
     var forwardedPreviewWidth = 0.0;
     var quotedPreviewHeight = 0.0;

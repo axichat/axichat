@@ -384,8 +384,8 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
     ];
     if (widget.collapseQuotes && widget.footer != null) {
       return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: .min,
+        crossAxisAlignment: .start,
         spacing: context.spacing.xs,
         children: [...children, widget.footer!],
       );

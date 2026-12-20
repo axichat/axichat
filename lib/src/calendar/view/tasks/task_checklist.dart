@@ -74,10 +74,8 @@ class _TaskChecklistState extends State<TaskChecklist> {
   }
 
   void _syncControllers() {
-    final Set<String> activeIds = widget.controller.items
-        .map((item) => item.id)
-        .toSet();
-    final List<String> staleIds = _itemControllers.keys
+    final activeIds = widget.controller.items.map((item) => item.id).toSet();
+    final staleIds = _itemControllers.keys
         .where((id) => !activeIds.contains(id))
         .toList(growable: false);
     for (final id in staleIds) {
@@ -121,15 +119,15 @@ class _TaskChecklistState extends State<TaskChecklist> {
       animation: widget.controller,
       builder: (context, _) {
         final items = widget.controller.items;
-        final int total = items.length;
-        final int completed = widget.controller.completedCount;
-        final double progress = widget.controller.progress;
+        final total = items.length;
+        final completed = widget.controller.completedCount;
+        final progress = widget.controller.progress;
 
         final colors = context.colorScheme;
         final textTheme = context.textTheme;
 
         final Widget content = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             if (widget.showHeader)
               TaskSectionHeader(
@@ -161,7 +159,7 @@ class _TaskChecklistState extends State<TaskChecklist> {
                 child: items.isEmpty
                     ? const SizedBox.shrink()
                     : Padding(
-                        padding: EdgeInsets.only(
+                        padding: .only(
                           top: context.spacing.s,
                           bottom: context.spacing.xxs,
                         ),
@@ -221,7 +219,7 @@ class _TaskChecklistState extends State<TaskChecklist> {
               ),
             ),
             Padding(
-              padding: EdgeInsets.only(top: context.spacing.xxs),
+              padding: .only(top: context.spacing.xxs),
               child: _ChecklistAddField(
                 enabled: widget.enabled,
                 controller: _newItemController,
@@ -286,13 +284,13 @@ class _TaskChecklistProgressBarState extends State<TaskChecklistProgressBar> {
       builder: (context, value, _) {
         final borderRadius = context.radius;
         final colors = context.colorScheme;
-        const double trackMix = 0.08;
-        final Color trackColor = Color.lerp(
+        const trackMix = 0.08;
+        final trackColor = Color.lerp(
           widget.backgroundColor,
           colors.foreground,
           trackMix,
         )!;
-        final double barHeight = context.sizing.progressIndicatorBarHeight;
+        final barHeight = context.sizing.progressIndicatorBarHeight;
         return ShadProgress(
           value: value,
           minHeight: barHeight,
@@ -333,15 +331,14 @@ class _ChecklistItemRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final double iconSize = context.sizing.inputSuffixIconSize;
-    final double buttonSize = context.sizing.inputSuffixButtonSize;
-    final double tapTargetSize = context.sizing.compactControlTapTarget;
-    final double cornerRadius = context.radii.container;
+    final iconSize = context.sizing.inputSuffixIconSize;
+    final buttonSize = context.sizing.inputSuffixButtonSize;
+    final tapTargetSize = context.sizing.compactControlTapTarget;
+    final cornerRadius = context.radii.container;
     return Padding(
       key: key,
-      padding: EdgeInsets.symmetric(vertical: context.spacing.xxs),
+      padding: .symmetric(vertical: context.spacing.xxs),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           AxiActionContextMenuRegion(
             actions: enabled ? orderActions : const [],
@@ -406,8 +403,8 @@ class _ChecklistAddField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final double iconSize = context.sizing.inputSuffixIconSize;
-    final double buttonSize = context.sizing.compactControlSize;
+    final iconSize = context.sizing.inputSuffixIconSize;
+    final buttonSize = context.sizing.compactControlSize;
     return Row(
       children: [
         AxiIconButton.ghost(
@@ -427,7 +424,7 @@ class _ChecklistAddField extends StatelessWidget {
             focusNode: focusNode,
             onSubmitted: enabled ? (_) => onSubmitted() : null,
             readOnly: !enabled,
-            textInputAction: TextInputAction.done,
+            textInputAction: .done,
             placeholder: placeholder,
             variant: inputVariant,
           ),
@@ -474,7 +471,7 @@ class _ChecklistTextInput extends StatelessWidget {
       placeholder: Text(placeholder),
       style: context.textTheme.fieldInput,
       variant: variant,
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: context.spacing.m,
         vertical: context.spacing.s,
       ),

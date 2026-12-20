@@ -411,8 +411,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
     required this.resolveViewData,
     required this.resolveInteractionData,
     required this.composeBubbleContent,
-    this.replyResolving = false,
-    this.replyEnabled = true,
     required this.onReplyRequested,
     required this.onForwardRequested,
     required this.onCopyRequested,
@@ -433,6 +431,8 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
     required this.onReactionSelectionRequested,
     required this.onBubbleSizeChanged,
     required this.onBubbleLayoutAnimationEnd,
+    this.replyResolving = false,
+    this.replyEnabled = true,
   });
 
   final ChatTimelineItem currentItem;
@@ -868,8 +868,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
     required this.viewData,
     required this.interactionData,
     required this.bubbleContentData,
-    this.replyResolving = false,
-    this.replyEnabled = true,
     required this.onReplyRequested,
     required this.onForwardRequested,
     required this.onCopyRequested,
@@ -891,6 +889,8 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
     required this.onReactionSelectionRequested,
     required this.onBubbleSizeChanged,
     required this.onBubbleLayoutAnimationEnd,
+    this.replyResolving = false,
+    this.replyEnabled = true,
   });
 
   final ChatTimelineItem currentItem;
@@ -1333,7 +1333,7 @@ _resolveTimelineMessageCutoutData({
   CutoutStyle? selectionStyle;
   if (multiSelectActive) {
     selectionOverlay = Padding(
-      padding: EdgeInsets.only(left: selectionIndicatorInset),
+      padding: .only(left: selectionIndicatorInset),
       child: SelectionIndicator(
         visible: true,
         selected: isSingleSelection,
@@ -1618,7 +1618,7 @@ _resolveTimelineMessageBubbleContent({
       ? Padding(
           padding: bubblePadding,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             spacing: spacing.xs,
             children: bubbleTextChildren,
           ),
@@ -1907,7 +1907,6 @@ _resolveTimelineMessageActionCallbacks({
   required bool isPinActionActive,
   required bool canTogglePin,
   required String detailId,
-  bool replyResolving = false,
   required void Function(Message message, {bool replyAll}) onReplyRequested,
   required Future<void> Function(Message message) onForwardRequested,
   required Future<void> Function({
@@ -1947,6 +1946,7 @@ _resolveTimelineMessageActionCallbacks({
   required void Function(Message message, String emoji)
   onToggleQuickReactionRequested,
   required Future<void> Function(Message message) onReactionSelectionRequested,
+  bool replyResolving = false,
 }) {
   final canSendAgain = timelineMessageItem.canSendAgain;
   final canShowReactionManager = !readOnly && canReact && isSingleSelection;

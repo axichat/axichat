@@ -116,8 +116,8 @@ class TaskDraftController extends ChangeNotifier {
       return;
     }
 
-    final DateTime? previousStart = _startTime;
-    final DateTime? previousEnd = _endTime;
+    final previousStart = _startTime;
+    final previousEnd = _endTime;
     _startTime = value;
     _endTime = shiftEndTimeWithStart(
       previousStart: previousStart,
@@ -143,7 +143,7 @@ class TaskDraftController extends ChangeNotifier {
     if (value?.copyWith(isUtc: true) == _endTime?.copyWith(isUtc: true)) {
       return;
     }
-    final DateTime? clamped = clampEndTime(
+    final clamped = clampEndTime(
       start: _startTime,
       end: value,
       timeZone: timeZone,
@@ -156,7 +156,7 @@ class TaskDraftController extends ChangeNotifier {
   }
 
   void clearSchedule() {
-    final bool scheduleChanged = _startTime != null || _endTime != null;
+    final scheduleChanged = _startTime != null || _endTime != null;
     _startTime = null;
     _endTime = null;
     if (scheduleChanged) {
@@ -173,7 +173,7 @@ class TaskDraftController extends ChangeNotifier {
   }
 
   void setRecurrence(RecurrenceFormValue value) {
-    final RecurrenceFormValue normalized = value.normalizeLimitFields();
+    final normalized = value.normalizeLimitFields();
     if (_recurrence == normalized) return;
     if (_recurrence.frequency != normalized.frequency ||
         (_recurrence.interval != normalized.interval &&
@@ -195,7 +195,7 @@ class TaskDraftController extends ChangeNotifier {
   }
 
   void setReminders(ReminderPreferences value, {List<CalendarAlarm>? alarms}) {
-    final ReminderPreferences normalized = value.normalized();
+    final normalized = value.normalized();
     if (_reminders == normalized &&
         (alarms == null || listEquals(_advancedAlarms, alarms))) {
       return;
@@ -269,11 +269,11 @@ class TaskDraftController extends ChangeNotifier {
     DateTime? start,
     String? recurrenceTimeZone,
   }) {
-    final DateTime? reference = start ?? _startTime;
+    final reference = start ?? _startTime;
     if (reference == null) {
       return null;
     }
-    final RecurrenceFormValue normalized = _recurrence.normalizeLimitFields();
+    final normalized = _recurrence.normalizeLimitFields();
     return normalized.toRule(
       start: reference,
       recurrenceTimeZone: recurrenceTimeZone,
@@ -281,7 +281,7 @@ class TaskDraftController extends ChangeNotifier {
   }
 
   bool reset() {
-    final bool didChange =
+    final didChange =
         _isImportant ||
         _isUrgent ||
         _startTime != null ||

@@ -219,7 +219,7 @@ String? sanitizeEmailMimeType(String? value) {
   if (!_emailMimeTypePattern.hasMatch(contentType.mimeType)) {
     return null;
   }
-  final String normalized = ContentType(
+  final normalized = ContentType(
     contentType.primaryType.toLowerCase(),
     contentType.subType.toLowerCase(),
     parameters: contentType.parameters,

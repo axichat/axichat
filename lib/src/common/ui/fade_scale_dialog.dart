@@ -52,10 +52,10 @@ Future<T?> showFadeScaleDialog<T>({
 Route<T> createFadeScaleDialogRoute<T>({
   required BuildContext context,
   required WidgetBuilder builder,
+  required NavigatorState navigator,
   bool barrierDismissible = true,
   Color? barrierColor,
   String? barrierLabel,
-  required NavigatorState navigator,
   RouteSettings? routeSettings,
   Offset? anchorPoint,
   bool useSafeArea = true,
@@ -64,19 +64,19 @@ Route<T> createFadeScaleDialogRoute<T>({
   FocusNode? initialFocusNode,
   String? semanticsLabel,
 }) {
-  final Color resolvedBarrierColor = barrierColor ?? context.dialogBarrierColor;
-  final String resolvedBarrierLabel =
+  final resolvedBarrierColor = barrierColor ?? context.dialogBarrierColor;
+  final resolvedBarrierLabel =
       barrierLabel ??
       MaterialLocalizations.of(context).modalBarrierDismissLabel;
-  final Duration resolvedDuration = context.reduceOrnamentalMotion
+  final resolvedDuration = context.reduceOrnamentalMotion
       ? Duration.zero
       : transitionDuration ?? baseAnimationDuration;
-  final ShadThemeData shadTheme = ShadTheme.of(context, listen: false);
-  final bool shouldRequestFocus = requestFocus ?? navigator.widget.requestFocus;
+  final shadTheme = ShadTheme.of(context, listen: false);
+  final shouldRequestFocus = requestFocus ?? navigator.widget.requestFocus;
   final settingsCubit = context.read<SettingsCubit>();
 
   return RawDialogRoute<T>(
-    pageBuilder: (dialogContext, animation, secondaryAnimation) {
+    pageBuilder: (dialogContext, _, _) {
       final Widget child = BlocProvider<SettingsCubit>.value(
         value: settingsCubit,
         child: ShadTheme(
@@ -99,7 +99,7 @@ Route<T> createFadeScaleDialogRoute<T>({
     anchorPoint: anchorPoint,
     requestFocus: requestFocus,
     transitionDuration: resolvedDuration,
-    transitionBuilder: (context, animation, secondaryAnimation, child) {
+    transitionBuilder: (context, animation, _, child) {
       return FadeScaleTransition(
         animation: context.reduceOrnamentalMotion
             ? const AlwaysStoppedAnimation<double>(1)

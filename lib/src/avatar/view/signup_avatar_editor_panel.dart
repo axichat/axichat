@@ -21,8 +21,8 @@ class SignupAvatarEditorPanel extends StatefulWidget {
     required this.onUpload,
     required this.canShuffleBackground,
     required this.showRotationTimer,
-    this.rotationStartedAt,
     required this.rotationDuration,
+    this.rotationStartedAt,
     this.onUseCurrent,
     this.useActionEnabled = false,
     this.onShuffleBackground,
@@ -167,9 +167,9 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
 
     Widget? cropper;
     if (canEditCrop) {
-      final Uint8List safeBytes = cropBytes;
-      final double safeImageWidth = imageWidth;
-      final double safeImageHeight = imageHeight;
+      final safeBytes = cropBytes;
+      final safeImageWidth = imageWidth;
+      final safeImageHeight = imageHeight;
       final onCropCommitted = widget.onCropCommitted;
       final cropFallback = AxiImageCropper.fallbackCropRect(
         imageWidth: safeImageWidth,
@@ -177,7 +177,7 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
         minCropSide: AvatarEditorCubit.minCropSide,
       );
       cropper = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: spacing.s,
         children: [
           Text(
@@ -185,7 +185,7 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
             style: context.textTheme.small.copyWith(color: colors.foreground),
           ),
           Padding(
-            padding: EdgeInsets.all(spacing.s),
+            padding: .all(spacing.s),
             child: Center(
               child: AxiImageCropper(
                 busy: busy,
@@ -229,8 +229,8 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
     final buttonWidthBehavior = AxiButtonWidth.expand;
     final buttonSize = AxiButtonSize.regular;
     Widget preview = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       spacing: spacing.s,
       children: [
         Align(
@@ -246,7 +246,7 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
           ),
         ),
         Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           spacing: avatarActionSpacing,
           children: [
             AxiButton.primary(
@@ -309,15 +309,12 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
 
     final previewAndCrop = showCrop && cropper != null
         ? Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             spacing: spacing.s,
             children: [preview, cropper],
           )
         : preview;
 
-    return AxiModalSurface(
-      padding: EdgeInsets.all(spacing.m),
-      child: previewAndCrop,
-    );
+    return AxiModalSurface(padding: .all(spacing.m), child: previewAndCrop);
   }
 }

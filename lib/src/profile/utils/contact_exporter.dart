@@ -56,13 +56,10 @@ class ContactExporter {
     void Function(int completed, int total)? onProgress,
   }) async {
     onProgress?.call(0, contacts.length);
-    final String exportBody = format.isCsv
+    final exportBody = format.isCsv
         ? _buildCsv(contacts, labels, onProgress)
         : _buildVcard(contacts, onProgress);
-    final String sanitizedLabel = _sanitizeLabel(
-      fileLabel,
-      labels.fallbackLabel,
-    );
+    final sanitizedLabel = _sanitizeLabel(fileLabel, labels.fallbackLabel);
     return _writeExportFile(exportBody, sanitizedLabel, format.fileExtension);
   }
 }
@@ -72,13 +69,13 @@ String _buildCsv(
   ContactExportLabels labels,
   void Function(int, int)? onProgress,
 ) {
-  final String csvHeaderLine =
+  final csvHeaderLine =
       '${_escapeCsvField(labels.csvHeaderName)},${_escapeCsvField(labels.csvHeaderAddress)}';
-  final StringBuffer buffer = StringBuffer()..writeln(csvHeaderLine);
+  final buffer = StringBuffer()..writeln(csvHeaderLine);
   for (var index = 0; index < contacts.length; index++) {
     final contact = contacts[index];
-    final String name = contact.displayName?.trim() ?? '';
-    final String address = contact.address.trim();
+    final name = contact.displayName?.trim() ?? '';
+    final address = contact.address.trim();
     buffer
       ..write(_escapeCsvField(name))
       ..write(',')
@@ -92,16 +89,16 @@ String _buildVcard(
   List<ContactExportEntry> contacts,
   void Function(int, int)? onProgress,
 ) {
-  final StringBuffer buffer = StringBuffer();
+  final buffer = StringBuffer();
   for (var index = 0; index < contacts.length; index++) {
     final contact = contacts[index];
-    final String address = contact.address.trim();
-    final String name = (contact.displayName?.trim() ?? '').isNotEmpty
+    final address = contact.address.trim();
+    final name = (contact.displayName?.trim() ?? '').isNotEmpty
         ? contact.displayName!.trim()
         : address;
-    final String escapedName = _escapeVcardValue(name);
-    final String escapedAddress = _escapeVcardValue(address);
-    final String addressLine = contact.transport.isXmpp
+    final escapedName = _escapeVcardValue(name);
+    final escapedAddress = _escapeVcardValue(address);
+    final addressLine = contact.transport.isXmpp
         ? 'IMPP:xmpp:$escapedAddress'
         : 'EMAIL:$escapedAddress';
     buffer
@@ -117,9 +114,9 @@ String _buildVcard(
 }
 
 String _escapeCsvField(String value) {
-  final bool needsQuotes =
+  final needsQuotes =
       value.contains(',') || value.contains('"') || value.contains('\n');
-  final String escaped = value.replaceAll('"', '""');
+  final escaped = value.replaceAll('"', '""');
   if (!needsQuotes) {
     return escaped;
   }
@@ -136,9 +133,9 @@ String _escapeVcardValue(String value) {
 }
 
 String _sanitizeLabel(String input, String fallbackLabel) {
-  final String trimmed = input.trim().toLowerCase();
-  final RegExp pattern = RegExp(r'[^a-z0-9_-]');
-  final String sanitized = trimmed.replaceAll(pattern, '_');
+  final trimmed = input.trim().toLowerCase();
+  final pattern = RegExp(r'[^a-z0-9_-]');
+  final sanitized = trimmed.replaceAll(pattern, '_');
   if (sanitized.isEmpty) {
     return fallbackLabel;
   }
@@ -150,15 +147,15 @@ Future<File> _writeExportFile(
   String label,
   String extension,
 ) async {
-  final Directory tempDir = await appOwnedTemporaryDirectory(
+  final tempDir = await appOwnedTemporaryDirectory(
     contactExportTempDirectoryName,
   );
   if (!await tempDir.exists()) {
     await tempDir.create(recursive: true);
   }
-  final String exportToken = const Uuid().v4();
-  final String fileName = '$label-$exportToken.$extension';
-  final File file = File('${tempDir.path}/$fileName');
+  final exportToken = const Uuid().v4();
+  final fileName = '$label-$exportToken.$extension';
+  final file = File('${tempDir.path}/$fileName');
   var encoded = false;
   try {
     await file.writeAsString(text, flush: true);

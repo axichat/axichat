@@ -108,7 +108,7 @@ class _AxiAttachmentDropTargetState extends State<AxiAttachmentDropTarget> {
                 ),
                 child: Center(
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize: .min,
                     children: [
                       Icon(
                         LucideIcons.upload,
@@ -121,7 +121,7 @@ class _AxiAttachmentDropTargetState extends State<AxiAttachmentDropTarget> {
                         style: context.textTheme.large.copyWith(
                           color: colors.primary,
                         ),
-                        textAlign: TextAlign.center,
+                        textAlign: .center,
                       ),
                     ],
                   ),

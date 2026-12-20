@@ -28,23 +28,23 @@ class PriorityCheckboxTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isEnabled = onChanged != null;
-    final bool isActive = value || isIndeterminate;
-    final bool showActiveChrome = highlightWhenActive && isActive;
-    final Color backgroundColor = highlightWhenActive
+    final isEnabled = onChanged != null;
+    final isActive = value || isIndeterminate;
+    final showActiveChrome = highlightWhenActive && isActive;
+    final backgroundColor = highlightWhenActive
         ? showActiveChrome
               ? color.withValues(alpha: context.motion.tapHoverAlpha)
               : calendarContainerColor
         : Colors.transparent;
-    final Color borderColor = showActiveChrome ? color : calendarBorderColor;
-    final Color checkboxBorderColor = isActive ? color : calendarBorderColor;
-    final Color textColor = showActiveChrome ? color : calendarTitleColor;
-    final double baseBorderWidth = context.borderSide.width;
-    final double borderWidth = showActiveChrome
+    final borderColor = showActiveChrome ? color : calendarBorderColor;
+    final checkboxBorderColor = isActive ? color : calendarBorderColor;
+    final textColor = showActiveChrome ? color : calendarTitleColor;
+    final baseBorderWidth = context.borderSide.width;
+    final borderWidth = showActiveChrome
         ? baseBorderWidth + baseBorderWidth
         : baseBorderWidth;
-    final bool? checkboxValue = isIndeterminate ? null : value;
-    final RoundedSuperellipseBorder decoratedShape = RoundedSuperellipseBorder(
+    final checkboxValue = isIndeterminate ? null : value;
+    final decoratedShape = RoundedSuperellipseBorder(
       borderRadius: BorderRadius.circular(context.radii.squircle),
       side: BorderSide(color: borderColor, width: borderWidth),
     );
@@ -74,7 +74,7 @@ class PriorityCheckboxTile extends StatelessWidget {
                 child: AnimatedContainer(
                   duration: calendarSidebarToggleDuration,
                   curve: Curves.easeOut,
-                  padding: EdgeInsets.symmetric(
+                  padding: .symmetric(
                     horizontal: context.spacing.s,
                     vertical: context.spacing.xs,
                   ),

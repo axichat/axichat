@@ -15,10 +15,9 @@ class AxiFadePageRoute<T> extends PageRouteBuilder<T> {
   }) : super(
          transitionDuration: duration,
          reverseTransitionDuration: duration,
-         pageBuilder: (context, animation, secondaryAnimation) =>
-             builder(context),
-         transitionsBuilder: (context, animation, secondaryAnimation, child) {
-           final CurvedAnimation curved = CurvedAnimation(
+         pageBuilder: (context, _, _) => builder(context),
+         transitionsBuilder: (_, animation, _, child) {
+           final curved = CurvedAnimation(
              parent: animation,
              curve: _fadePageCurve,
              reverseCurve: _fadePageCurve,

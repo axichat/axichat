@@ -179,8 +179,8 @@ class _ChatCalendarWidgetState
     if (showingPrimary) {
       Widget navContent = CalendarNavSurface(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: .stretch,
+          mainAxisSize: .min,
           children: [navigation, ?errorBanner],
         ),
       );
@@ -203,8 +203,8 @@ class _ChatCalendarWidgetState
       return const SizedBox.shrink();
     }
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: .stretch,
+      mainAxisSize: .min,
       children: headerChildren,
     );
   }
@@ -247,8 +247,8 @@ class _ChatCalendarWidgetState
       builder: (context) {
         final settings = context.watch<SettingsCubit>().state;
         final overflowScope = CalendarNavigationOverflowScope.maybeOf(context);
-        final bool showViewActions = overflowScope?.showViewActions ?? false;
-        final bool includeWeekViewAction =
+        final showViewActions = overflowScope?.showViewActions ?? false;
+        final includeWeekViewAction =
             overflowScope?.includeWeekViewAction ??
             calendarOverflowViewActionsIncludeWeek(context);
         return CalendarTransferMenu<ChatCalendarBloc>(

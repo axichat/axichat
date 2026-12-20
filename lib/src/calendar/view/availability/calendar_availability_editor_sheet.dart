@@ -30,13 +30,13 @@ Future<CalendarAvailability?> showCalendarAvailabilityEditorSheet({
   required CalendarModel model,
   CalendarAvailability? availability,
 }) {
-  final BuildContext modalContext = context.calendarModalContext;
+  final modalContext = context.calendarModalContext;
   return showAdaptiveBottomSheet<CalendarAvailability>(
     context: modalContext,
     isScrollControlled: true,
     useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
-    surfacePadding: EdgeInsets.zero,
-    builder: (sheetContext) => CalendarAvailabilityEditorSheet(
+    surfacePadding: .zero,
+    builder: (_) => CalendarAvailabilityEditorSheet(
       model: model,
       availability: availability,
     ),
@@ -125,11 +125,11 @@ class _CalendarAvailabilityEditorSheetState
           )
         else
           Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
               for (final _AvailabilityWindowDraft draft in _windowDrafts)
                 Padding(
-                  padding: EdgeInsets.only(bottom: spacing.m),
+                  padding: .only(bottom: spacing.m),
                   child: _AvailabilityWindowCard(
                     key: ValueKey<String>(draft.id),
                     enabled: !_isSaving,
@@ -174,7 +174,7 @@ class _CalendarAvailabilityEditorSheetState
   ) {
     setState(() {
       draft.start = value;
-      final DateTime? end = draft.end;
+      final end = draft.end;
       if (value != null && end != null && !end.isAfter(value)) {
         draft.end = value.add(calendarDefaultTaskDuration);
       }
@@ -250,7 +250,7 @@ class _CalendarAvailabilityEditorSheetState
       return CalendarDateTime(value: value, tzid: tzid);
     }
 
-    final List<CalendarAvailabilityWindow> windows = drafts
+    final windows = drafts
         .map(
           (draft) => CalendarAvailabilityWindow(
             start: endpoint(draft.start!, draft.original?.start),
@@ -260,11 +260,11 @@ class _CalendarAvailabilityEditorSheetState
           ),
         )
         .toList(growable: false);
-    DateTime rangeStart = drafts.first.start!;
-    DateTime rangeEnd = drafts.first.end!;
+    var rangeStart = drafts.first.start!;
+    var rangeEnd = drafts.first.end!;
     for (final draft in drafts.skip(1)) {
-      final DateTime start = draft.start!;
-      final DateTime end = draft.end!;
+      final start = draft.start!;
+      final end = draft.end!;
       if (start.isBefore(rangeStart)) {
         rangeStart = start;
       }
@@ -272,9 +272,7 @@ class _CalendarAvailabilityEditorSheetState
         rangeEnd = end;
       }
     }
-    final CalendarIcsMeta nextMeta = _updatedAvailabilityMeta(
-      _baseAvailability?.icsMeta,
-    );
+    final nextMeta = _updatedAvailabilityMeta(_baseAvailability?.icsMeta);
     return CalendarAvailability(
       id: _availabilityId,
       start: endpoint(rangeStart, _baseAvailability?.start),
@@ -288,7 +286,7 @@ class _CalendarAvailabilityEditorSheetState
 
   CalendarIcsMeta _updatedAvailabilityMeta(CalendarIcsMeta? meta) {
     final now = DateTime.now();
-    final CalendarIcsMeta base =
+    final base =
         meta ??
         CalendarIcsMeta(
           uid: _availabilityId,
@@ -327,7 +325,7 @@ class _AvailabilityWindowCard extends StatelessWidget {
     final l10n = context.l10n;
     final spacing = context.spacing;
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: spacing.m, vertical: spacing.m),
+      padding: .symmetric(horizontal: spacing.m, vertical: spacing.m),
       decoration: BoxDecoration(
         color: calendarContainerColor,
         borderRadius: BorderRadius.circular(context.radii.container),
@@ -337,7 +335,7 @@ class _AvailabilityWindowCard extends StatelessWidget {
         ),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           TaskSectionHeader(
             title: l10n.calendarAvailabilityWindowLabel,
@@ -436,12 +434,12 @@ class _AvailabilityEditorActionRow extends StatelessWidget {
 
 class _AvailabilityWindowDraft {
   _AvailabilityWindowDraft({
-    this.original,
     required this.id,
     required this.start,
     required this.end,
     required this.summaryController,
     required this.descriptionController,
+    this.original,
   });
 
   factory _AvailabilityWindowDraft.create(DateTime now) {
@@ -479,12 +477,12 @@ class _AvailabilityWindowDraft {
   final TextEditingController descriptionController;
 
   String? get summary {
-    final String value = summaryController.text.trim();
+    final value = summaryController.text.trim();
     return value.isEmpty ? null : value;
   }
 
   String? get description {
-    final String value = descriptionController.text.trim();
+    final value = descriptionController.text.trim();
     return value.isEmpty ? null : value;
   }
 
@@ -500,7 +498,7 @@ CalendarAvailability? _resolvePrimaryAvailability(
   if (availability.isEmpty) {
     return null;
   }
-  final List<String> ids = availability.keys.toList()..sort();
+  final ids = availability.keys.toList()..sort();
   return availability[ids.first];
 }
 

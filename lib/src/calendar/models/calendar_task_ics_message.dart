@@ -29,7 +29,7 @@ class CalendarTaskIcsMessage {
     }
     final taskPayload = raw[_calendarTaskIcsMessageTaskKey];
     if (taskPayload is Map<String, dynamic>) {
-      final CalendarTask? task = _parseTaskMap(taskPayload);
+      final task = _parseTaskMap(taskPayload);
       if (task == null) {
         return null;
       }
@@ -46,7 +46,7 @@ class CalendarTaskIcsMessage {
       }
       return CalendarTaskIcsMessage(task: task, collection: collection);
     }
-    final CalendarTask? legacyTask = _parseTaskMap(raw);
+    final legacyTask = _parseTaskMap(raw);
     if (legacyTask == null) {
       return null;
     }

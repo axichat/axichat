@@ -1176,7 +1176,7 @@ final class ForegroundSocketNotificationResolver {
   bool _reserveDedupeKeys(List<String> dedupeKeys) {
     final now = _now();
     _recentNotificationKeys.removeWhere(
-      (key, createdAt) => now.difference(createdAt) > _dedupeTtl,
+      (_, createdAt) => now.difference(createdAt) > _dedupeTtl,
     );
     for (final key in dedupeKeys) {
       if (_recentNotificationKeys.containsKey(key)) {

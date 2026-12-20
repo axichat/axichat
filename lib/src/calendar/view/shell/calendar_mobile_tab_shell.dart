@@ -30,9 +30,9 @@ class CalendarMobileTabShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final Color effectiveBackground = backgroundColor ?? colors.background;
-    final Color effectiveBorder = borderColor ?? colors.border;
-    final Color effectiveDivider = dividerColor ?? effectiveBorder;
+    final effectiveBackground = backgroundColor ?? colors.background;
+    final effectiveBorder = borderColor ?? colors.border;
+    final effectiveDivider = dividerColor ?? effectiveBorder;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -47,7 +47,7 @@ class CalendarMobileTabShell extends StatelessWidget {
             : null,
       ),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           if (showDivider)
             ShadSeparator.horizontal(
@@ -82,7 +82,7 @@ class TasksTabLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final spacing = context.spacing;
-    final TextStyle resolvedStyle = textStyle ?? context.textTheme.small.strong;
+    final resolvedStyle = textStyle ?? context.textTheme.small.strong;
     if (!highlight || animation == null) {
       return Text(text, style: resolvedStyle);
     }
@@ -90,20 +90,20 @@ class TasksTabLabel extends StatelessWidget {
     return AnimatedBuilder(
       animation: animation!,
       builder: (context, _) {
-        final double t = animation!.value;
-        final double scale = 0.85 + (0.25 * t);
-        final Color primary = baseColor ?? colors.primary;
-        final Color badgeColor = Color.lerp(
+        final t = animation!.value;
+        final scale = 0.85 + (0.25 * t);
+        final primary = baseColor ?? colors.primary;
+        final badgeColor = Color.lerp(
           primary.withValues(alpha: 0.55),
           primary,
           t,
         )!;
-        final bool isRtl = Directionality.of(context) == TextDirection.rtl;
+        final isRtl = Directionality.of(context) == TextDirection.rtl;
         return Stack(
           clipBehavior: Clip.none,
           children: [
             Padding(
-              padding: EdgeInsets.symmetric(
+              padding: .symmetric(
                 horizontal: spacing.xs,
                 vertical: spacing.xxs,
               ),

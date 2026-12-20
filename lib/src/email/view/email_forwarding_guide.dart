@@ -72,7 +72,7 @@ class EmailForwardingGuideTile extends StatelessWidget {
     );
     await showFadeScaleDialog<void>(
       context: context,
-      builder: (dialogContext) => EmailForwardingGuideDialog(
+      builder: (_) => EmailForwardingGuideDialog(
         title: l10n.emailForwardingGuideTitle,
         forwardingAddress: forwardingAddress,
       ),
@@ -108,7 +108,7 @@ class EmailForwardingGuideActionButton extends StatelessWidget {
     );
     await showFadeScaleDialog<void>(
       context: context,
-      builder: (dialogContext) => EmailForwardingGuideDialog(
+      builder: (_) => EmailForwardingGuideDialog(
         title: context.l10n.emailForwardingGuideTitle,
         forwardingAddress: forwardingAddress,
       ),
@@ -235,8 +235,8 @@ class _AccountWelcomePageState extends State<AccountWelcomePage> {
     final l10n = context.l10n;
     final spacing = context.spacing;
     return BlocListener<AuthenticationCubit, AuthenticationState>(
-      listenWhen: (previous, current) => !current.allowsForegroundAccess,
-      listener: (context, state) => Navigator.of(context).pop(),
+      listenWhen: (_, current) => !current.allowsForegroundAccess,
+      listener: (context, _) => Navigator.of(context).pop(),
       child: AxiSurfacePopScope(
         canPop: _saveFailed && !_saving,
         onBlockedPop: _saving ? null : _close,
@@ -252,11 +252,11 @@ class _AccountWelcomePageState extends State<AccountWelcomePage> {
                   fillViewport:
                       EnvScope.of(context).formFactor != FormFactor.desktop,
                   header: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: .min,
+                    crossAxisAlignment: .stretch,
                     children: [
                       Padding(
-                        padding: EdgeInsets.symmetric(horizontal: spacing.xs),
+                        padding: .symmetric(horizontal: spacing.xs),
                         child: AxiSheetHeader(
                           title: Text(l10n.emailForwardingWelcomeTitle),
                           onClose: _saving ? null : _close,
@@ -268,14 +268,14 @@ class _AccountWelcomePageState extends State<AccountWelcomePage> {
                     ],
                   ),
                   footer: Padding(
-                    padding: EdgeInsets.all(spacing.m),
+                    padding: .all(spacing.m),
                     child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: .min,
+                      crossAxisAlignment: .stretch,
                       children: [
                         if (_saveFailed)
                           Padding(
-                            padding: EdgeInsets.only(bottom: spacing.s),
+                            padding: .only(bottom: spacing.s),
                             child: Semantics(
                               liveRegion: true,
                               child: Text(
@@ -298,24 +298,24 @@ class _AccountWelcomePageState extends State<AccountWelcomePage> {
                     ),
                   ),
                   body: Padding(
-                    padding: EdgeInsets.only(bottom: spacing.m),
+                    padding: .only(bottom: spacing.m),
                     child: ExcludeFocus(
                       excluding: _saving,
                       child: IgnorePointer(
                         ignoring: _saving,
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          crossAxisAlignment: .stretch,
                           children: [
                             OfflineAccessSetting(enabled: !_saving),
                             if (widget.showNotifications)
                               const NotificationRequest(),
                             BlocBuilder<SettingsCubit, SettingsState>(
-                              builder: (context, state) =>
+                              builder: (_, state) =>
                                   ThemeAndColorSettings(state: state),
                             ),
                             if (widget.showRecoveryPrompt)
                               Padding(
-                                padding: EdgeInsets.fromLTRB(
+                                padding: .fromLTRB(
                                   spacing.m,
                                   spacing.l,
                                   spacing.m,
@@ -349,7 +349,7 @@ class EmailOnboardingWelcomeContent extends StatelessWidget {
     final l10n = context.l10n;
     final spacing = context.spacing;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Text(
           l10n.emailForwardingWelcomeSetupFrom,
@@ -413,7 +413,7 @@ class AccountRecoveryWelcomeContent extends StatelessWidget {
     }
     final spacing = context.spacing;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Text(context.l10n.recoveryWelcomeTitle, style: context.textTheme.large),
         SizedBox(height: spacing.s),
@@ -458,7 +458,7 @@ class EmailForwardingGuideContent extends StatelessWidget {
     final paragraphStyle = context.textTheme.muted;
     final subheaderStyle = context.textTheme.large;
     final topSection = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         SizedBox(height: spacing.m),
         Text(
@@ -476,8 +476,8 @@ class EmailForwardingGuideContent extends StatelessWidget {
       ],
     );
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
       children: [topSection],
     );
   }
@@ -520,10 +520,7 @@ class EmailForwardingAddressCard extends StatelessWidget {
     );
     return AxiModalSurface(
       backgroundColor: colors.muted,
-      padding: EdgeInsets.symmetric(
-        horizontal: spacing.m,
-        vertical: spacing.xs,
-      ),
+      padding: .symmetric(horizontal: spacing.m, vertical: spacing.xs),
       child: Row(
         children: [
           Expanded(child: SelectableText(addressLabel, style: textStyle)),
@@ -566,17 +563,17 @@ class EmailForwardingProviderLinkList extends StatelessWidget {
     final sizing = context.sizing;
     final colors = context.colorScheme;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         for (final provider in EmailForwardingProvider.values)
           Padding(
-            padding: EdgeInsets.only(
+            padding: .only(
               bottom: provider == EmailForwardingProvider.values.last
                   ? 0
                   : spacing.s,
             ),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               children: [
                 FaIcon(
                   provider.iconData,
@@ -622,7 +619,7 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
     return BlocListener<AuthenticationCubit, AuthenticationState>(
       listenWhen: (previous, current) =>
           current.allowsForegroundAccess && !previous.allowsForegroundAccess,
-      listener: (context, state) => _scheduleWelcomeDialog(),
+      listener: (_, _) => _scheduleWelcomeDialog(),
       child: widget.child,
     );
   }
@@ -727,7 +724,7 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
 }
 
 String _resolveForwardingAddress(XmppService service) {
-  final String? jid = service.myJid;
+  final jid = service.myJid;
   final bare = jid?.bareJid?.trim();
   if (bare == null || bare.isEmpty) {
     return '';
@@ -741,7 +738,7 @@ Future<void> showEmailForwardingGuideDialog(BuildContext context) async {
   );
   await showFadeScaleDialog<void>(
     context: context,
-    builder: (dialogContext) => EmailForwardingGuideDialog(
+    builder: (_) => EmailForwardingGuideDialog(
       title: context.l10n.emailForwardingGuideTitle,
       forwardingAddress: forwardingAddress,
     ),

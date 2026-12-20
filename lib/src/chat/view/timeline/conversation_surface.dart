@@ -166,7 +166,6 @@ class _ChatComposerBottomPane extends StatelessWidget {
 
 class _ChatMainConversationSection extends StatelessWidget {
   const _ChatMainConversationSection({
-    this.searchPanel,
     required this.searchFiltering,
     required this.chatEntity,
     required this.state,
@@ -261,8 +260,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.resolveViewData,
     required this.resolveInteractionData,
     required this.composeBubbleContent,
-    this.replyResolving = false,
-    this.replyEnabled = true,
     required this.onReplyRequested,
     required this.onForwardRequested,
     required this.onCopyRequested,
@@ -285,6 +282,9 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.onBubbleLayoutAnimationEnd,
     required this.onCopyCriticalPathToPersonalCalendar,
     required this.profileJid,
+    this.searchPanel,
+    this.replyResolving = false,
+    this.replyEnabled = true,
   });
 
   final Widget? searchPanel;

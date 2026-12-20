@@ -22,7 +22,6 @@ import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_exceptions.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
-import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
@@ -136,7 +135,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         : null;
     on<CalendarStarted>(_onStarted);
     on<CalendarDataChanged>(_onDataChanged);
-    on<_CalendarQueueBarrier>((event, emit) => event.reached.complete());
+    on<_CalendarQueueBarrier>((event, _) => event.reached.complete());
     on<CalendarReminderPermissionsRequested>(_onReminderPermissionsRequested);
     on<CalendarItemRemindersChanged>(_onItemRemindersChanged);
     on<_CalendarReminderRulesSubscriptionRequested>(
@@ -796,7 +795,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   }
 
   void commitTaskInteraction(CalendarTask snapshot) {
-    final DateTime? scheduled = snapshot.scheduledTime;
+    final scheduled = snapshot.scheduledTime;
     if (scheduled == null) {
       logError(
         'commitTaskInteraction requires a scheduledTime',
@@ -805,9 +804,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       return;
     }
 
-    final CalendarTask normalized = snapshot.withScheduled(
-      scheduledTime: scheduled,
-    );
+    final normalized = snapshot.withScheduled(scheduledTime: scheduled);
     final target = state.model.resolveTaskTarget(normalized.id);
     if (target == null) return;
     final storedTask = target.stored;
@@ -818,17 +815,17 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         return;
       }
 
-      final Duration? previousDuration = directTask.effectiveDuration;
-      final Duration? nextDuration = normalized.effectiveDuration;
-      final bool startChanged =
+      final previousDuration = directTask.effectiveDuration;
+      final nextDuration = normalized.effectiveDuration;
+      final startChanged =
           !(directTask.scheduledTime?.isAtSameMomentAs(scheduled) ?? false);
-      final bool durationChanged =
+      final durationChanged =
           previousDuration != null &&
           nextDuration != null &&
           previousDuration.inMinutes != nextDuration.inMinutes;
       final previousEnd = directTask.effectiveEndDate;
       final nextEnd = normalized.effectiveEndDate;
-      final bool endChanged = switch ((previousEnd, nextEnd)) {
+      final endChanged = switch ((previousEnd, nextEnd)) {
         (null, null) => false,
         (final previous?, final next?) => !previous.isAtSameMomentAs(next),
         _ => true,
@@ -970,12 +967,12 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     required bool isSelectionMode,
     required Set<String> selectedTaskIds,
   }) {
-    final Set<String> sanitizedSelection = _filterSelectionForFocus(
+    final sanitizedSelection = _filterSelectionForFocus(
       focusedPathId: state.focusedCriticalPathId,
       model: state.model,
       selection: selectedTaskIds,
     );
-    final bool nextMode = isSelectionMode && sanitizedSelection.isNotEmpty;
+    final nextMode = isSelectionMode && sanitizedSelection.isNotEmpty;
     emit(
       state.copyWith(
         isSelectionMode: nextMode,
@@ -1306,11 +1303,10 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     Emitter<CalendarState> emit,
   ) async {
     try {
-      final CalendarTaskCreationError? validationError =
-          _taskTextValidationError(
-            title: event.title,
-            description: event.description,
-          );
+      final validationError = _taskTextValidationError(
+        title: event.title,
+        description: event.description,
+      );
       if (validationError != null) {
         _emitTaskCreationValidationError(validationError, emit);
         event.result?.complete(CalendarTaskCreationRejected(validationError));
@@ -1351,24 +1347,20 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       );
 
       final now = _now();
-      final String? description = _normalizeOptionalText(event.description);
-      final DateTime? scheduledTime = event.scheduledTime;
-      final Duration? duration = event.duration;
-      final DateTime? deadline = event.deadline;
-      final String? location = _normalizeOptionalText(event.location);
-      final RecurrenceRule? recurrence = event.recurrence?.nonEmpty;
-      final ReminderPreferences parsedReminders = _normalizeReminders(
-        event.reminders,
-      );
-      final DateTime? computedEndDate =
+      final description = _normalizeOptionalText(event.description);
+      final scheduledTime = event.scheduledTime;
+      final duration = event.duration;
+      final deadline = event.deadline;
+      final location = _normalizeOptionalText(event.location);
+      final recurrence = event.recurrence?.nonEmpty;
+      final parsedReminders = _normalizeReminders(event.reminders);
+      final computedEndDate =
           event.endDate ??
           (scheduledTime != null && duration != null
               ? scheduledTime.add(duration)
               : null);
 
-      final List<TaskChecklistItem> checklist = _normalizedChecklist(
-        event.checklist,
-      );
+      final checklist = _normalizedChecklist(event.checklist);
 
       final draft = CalendarTask.create(
         title: event.title,
@@ -1472,23 +1464,18 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         throw CalendarTaskNotFoundException(event.task.id);
       }
       emit(state.copyWith(isLoading: true, error: null));
-      final List<TaskChecklistItem> checklist = _normalizedChecklist(
-        event.task.checklist,
-      );
+      final checklist = _normalizedChecklist(event.task.checklist);
 
-      final String? description = _normalizeOptionalText(
-        event.task.description,
-      );
-      final DateTime? scheduledTime = event.task.scheduledTime;
-      final Duration? duration = event.task.duration;
-      final DateTime? deadline = event.task.deadline;
-      final String? location = _normalizeOptionalText(event.task.location);
-      final RecurrenceRule? recurrence =
-          event.task.recurrence == existingTask.recurrence
+      final description = _normalizeOptionalText(event.task.description);
+      final scheduledTime = event.task.scheduledTime;
+      final duration = event.task.duration;
+      final deadline = event.task.deadline;
+      final location = _normalizeOptionalText(event.task.location);
+      final recurrence = event.task.recurrence == existingTask.recurrence
           ? existingTask.recurrence
           : event.task.recurrence?.nonEmpty;
-      final TaskPriority? priority = _normalizePriority(event.task.priority);
-      final DateTime? computedEndDate =
+      final priority = _normalizePriority(event.task.priority);
+      final computedEndDate =
           event.task.endDate ??
           (scheduledTime != null && duration != null
               ? scheduledTime.add(duration)
@@ -1566,11 +1553,11 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     CalendarAlertBadgesAcknowledged event,
     Emitter<CalendarState> emit,
   ) async {
-    final Set<String> dueKeys = state.dueCalendarAlertKeys(
+    final dueKeys = state.dueCalendarAlertKeys(
       bucket: event.bucket,
       now: event.now,
     );
-    final Set<String> nextKeys = state.retainedCalendarAlertAcknowledgmentKeys(
+    final nextKeys = state.retainedCalendarAlertAcknowledgmentKeys(
       event.now,
       keys: {...state.acknowledgedCalendarAlertKeys, ...dueKeys},
     );
@@ -1589,7 +1576,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     Emitter<CalendarState> emit,
   ) async {
     try {
-      final DateTime now = _now();
+      final now = _now();
       final target = state.model.resolveTaskTarget(event.taskId);
       if (target == null) throw CalendarTaskNotFoundException(event.taskId);
       final taskToDelete = target.stored;
@@ -1601,9 +1588,8 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         final overrides = Map<String, TaskOccurrenceOverride>.from(
           taskToDelete.occurrenceOverrides,
         );
-        final TaskOccurrenceOverride? existing = overrides[occurrenceKey];
-        final TaskOccurrenceOverride baseOverride =
-            existing ?? const TaskOccurrenceOverride();
+        final existing = overrides[occurrenceKey];
+        final baseOverride = existing ?? const TaskOccurrenceOverride();
         overrides[occurrenceKey] = baseOverride.copyWith(isCancelled: true);
 
         final updatedTask = taskToDelete.copyWith(
@@ -1619,12 +1605,12 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
 
       emit(state.copyWith(isLoading: true, error: null));
 
-      final CalendarTask deletedTask = taskToDelete.copyWith(modifiedAt: now);
-      final CalendarModel updatedModel = state.model.deleteTask(targetTaskId);
+      final deletedTask = taskToDelete.copyWith(modifiedAt: now);
+      final updatedModel = state.model.deleteTask(targetTaskId);
       final remainingSelection = state.selectedTaskIds
           .where((id) => id != targetTaskId)
           .toSet();
-      final bool nextSelectionMode =
+      final nextSelectionMode =
           state.isSelectionMode && remainingSelection.isNotEmpty;
 
       await emitModel(
@@ -1670,7 +1656,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
 
       emit(state.copyWith(isLoading: true, error: null));
 
-      final DateTime now = _now();
+      final now = _now();
       final updatedTask = existingTask.copyWith(
         isCompleted: event.completed,
         modifiedAt: now,
@@ -1700,20 +1686,20 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       }
 
       final resolvedTask = _resolveTaskTimes(task);
-      final DateTime? scheduled = resolvedTask.scheduledTime;
+      final scheduled = resolvedTask.scheduledTime;
       if (scheduled == null) {
-        final DateTime newStart = event.time;
-        final Duration preservedDuration =
+        final newStart = event.time;
+        final preservedDuration =
             task.duration ??
             (task.endDate != null && task.scheduledTime != null
                 ? task.endDate!.difference(task.scheduledTime!)
                 : _taskDuration(task));
-        final Duration ensuredDuration = preservedDuration.inMinutes > 0
+        final ensuredDuration = preservedDuration.inMinutes > 0
             ? preservedDuration
             : const Duration(hours: 1);
-        final DateTime newEndDate = newStart.add(ensuredDuration);
+        final newEndDate = newStart.add(ensuredDuration);
 
-        final DateTime now = _now();
+        final now = _now();
         final scheduledTask = _withUpdatedSchedulingDates(
           task,
           task.copyWith(
@@ -1724,24 +1710,20 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
           ),
         );
 
-        final CalendarModel updatedModel = _prepareTaskUpdate(scheduledTask);
+        final updatedModel = _prepareTaskUpdate(scheduledTask);
         await emitModel(updatedModel, emit);
 
         await onTaskUpdated(scheduledTask);
         return;
       }
 
-      final Duration startDelta = event.time.difference(scheduled);
-      final CalendarTask? shifted = _shiftTaskTiming(
-        resolvedTask,
-        startDelta,
-        Duration.zero,
-      );
+      final startDelta = event.time.difference(scheduled);
+      final shifted = _shiftTaskTiming(resolvedTask, startDelta, Duration.zero);
       if (shifted == null || identical(shifted, resolvedTask)) {
         return;
       }
 
-      final DateTime now = _now();
+      final now = _now();
       final updatedTask = _withUpdatedSchedulingDates(
         task,
         shifted.copyWith(modifiedAt: now),
@@ -1766,7 +1748,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         throw CalendarTaskNotFoundException(event.taskId);
       }
       final task = _resolveTaskTimes(storedTask);
-      final DateTime? scheduled = task.scheduledTime;
+      final scheduled = task.scheduledTime;
       if (scheduled == null) {
         throw const CalendarValidationException(
           'scheduledTime',
@@ -1774,9 +1756,9 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         );
       }
 
-      final DateTime newStart = event.scheduledTime ?? scheduled;
+      final newStart = event.scheduledTime ?? scheduled;
       final resizedEnd = event.endDate;
-      Duration newDuration = resizedEnd == null
+      var newDuration = resizedEnd == null
           ? event.duration ?? _taskDuration(task)
           : resizedEnd.difference(newStart);
       if (newDuration.inMinutes < 15) {
@@ -1784,7 +1766,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       }
       final newEndDate = newStart.add(newDuration);
 
-      final DateTime now = _now();
+      final now = _now();
       final updatedTask = _withUpdatedSchedulingDates(
         storedTask,
         task.copyWith(
@@ -1904,20 +1886,18 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       if (target == null) throw CalendarTaskNotFoundException(targetId);
       final effectiveTarget = _resolveTaskTimes(target.instance);
       final baseTask = target.stored;
-      final DateTime? start = effectiveTarget.scheduledTime;
+      final start = effectiveTarget.scheduledTime;
       if (start == null) {
         return;
       }
 
-      final Duration totalDuration = _taskDuration(effectiveTarget);
+      final totalDuration = _taskDuration(effectiveTarget);
       if (totalDuration.inMinutes <= 0) {
         return;
       }
 
-      final DateTime end = start.add(totalDuration);
-      final DateTime splitTime = start.isUtc
-          ? event.splitTime.toUtc()
-          : event.splitTime;
+      final end = start.add(totalDuration);
+      final splitTime = start.isUtc ? event.splitTime.toUtc() : event.splitTime;
       if (!splitTime.isAfter(start) || !splitTime.isBefore(end)) {
         return;
       }
@@ -1987,16 +1967,16 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     Emitter<CalendarState> emit,
   ) async {
     try {
-      final CalendarTask template = event.template;
-      final String baseId = template.baseId;
-      final CalendarTask? baseTask = state.model.tasks[baseId];
+      final template = event.template;
+      final baseId = template.baseId;
+      final baseTask = state.model.tasks[baseId];
       final source = state.model.resolveTaskSchedule(template);
 
       final now = _now();
-      final String newId = const Uuid().v4();
-      final DateTime newStart = event.scheduledTime;
+      final newId = const Uuid().v4();
+      final newStart = event.scheduledTime;
 
-      Duration appliedDuration =
+      var appliedDuration =
           source.effectiveDuration ??
           baseTask?.effectiveDuration ??
           _taskDuration(source);
@@ -2004,9 +1984,9 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       if (appliedDuration.inMinutes <= 0) {
         appliedDuration = const Duration(hours: 1);
       }
-      final DateTime newEndDate = newStart.add(appliedDuration);
+      final newEndDate = newStart.add(appliedDuration);
 
-      final CalendarTask newTask = _withUpdatedSchedulingDates(
+      final newTask = _withUpdatedSchedulingDates(
         template,
         source.copyWith(
           id: newId,
@@ -2069,7 +2049,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         );
       }
 
-      final DayEvent dayEvent = DayEvent.create(
+      final dayEvent = DayEvent.create(
         title: event.title,
         startDate: event.startDate,
         endDate: event.endDate,
@@ -2120,7 +2100,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         );
       }
 
-      final DateTime now = _now();
+      final now = _now();
       late final DayEvent normalized;
       historyEntry = await _commitReversible((model) {
         final existing = model.dayEvents[event.event.id];
@@ -2171,7 +2151,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   ) async {
     _CalendarHistoryEntry? historyEntry;
     try {
-      final CalendarAvailability availability = event.availability;
+      final availability = event.availability;
       if (!availability.end.value.isAfter(availability.start.value)) {
         throw const CalendarValidationException(
           'availability',
@@ -2197,7 +2177,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   ) async {
     _CalendarHistoryEntry? historyEntry;
     try {
-      final String overlayId = event.overlayId.trim();
+      final overlayId = event.overlayId.trim();
       if (overlayId.isEmpty) {
         throw const CalendarValidationException(
           'availabilityOverlay',
@@ -2226,7 +2206,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   ) async {
     _CalendarHistoryEntry? historyEntry;
     try {
-      final String overlayId = event.overlayId.trim();
+      final overlayId = event.overlayId.trim();
       if (overlayId.isEmpty) {
         throw const CalendarValidationException(
           'availabilityOverlay',
@@ -2254,11 +2234,10 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     Emitter<CalendarState> emit,
   ) async {
     try {
-      final CalendarTaskCreationError? validationError =
-          _taskTextValidationError(
-            title: event.text,
-            description: event.description,
-          );
+      final validationError = _taskTextValidationError(
+        title: event.text,
+        description: event.description,
+      );
       if (validationError != null) {
         _emitTaskCreationValidationError(validationError, emit);
         return;
@@ -2280,9 +2259,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       );
 
       final now = _now();
-      final ReminderPreferences resolvedReminders = _normalizeReminders(
-        event.reminders,
-      );
+      final resolvedReminders = _normalizeReminders(event.reminders);
       final task = CalendarTask.create(
         title: event.text.trim(),
         description: _normalizeOptionalText(event.description),
@@ -2346,7 +2323,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     if (group.isEmpty) {
       return;
     }
-    final bool groupSelected =
+    final groupSelected =
         group.isNotEmpty && group.every((id) => currentSelection.contains(id));
     if (groupSelected) {
       currentSelection.removeAll(group);
@@ -2409,7 +2386,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     }
     final updated = <String>{...state.selectedTaskIds}
       ..removeAll(event.taskIds);
-    final bool nextMode = updated.isNotEmpty;
+    final nextMode = updated.isNotEmpty;
     _emitSelectionState(
       emit: emit,
       isSelectionMode: nextMode,
@@ -2669,9 +2646,9 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   Set<String> _selectionGroupFor(String id) => <String>{id};
 
   List<TaskChecklistItem> _normalizedChecklist(List<TaskChecklistItem> source) {
-    final List<TaskChecklistItem> normalized = <TaskChecklistItem>[];
+    final normalized = <TaskChecklistItem>[];
     for (final TaskChecklistItem item in source) {
-      final String label = item.label.trim();
+      final label = item.label.trim();
       if (label.isEmpty) {
         continue;
       }
@@ -2681,7 +2658,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   }
 
   String? _normalizeOptionalText(String? value) {
-    final String? trimmed = value?.trim();
+    final trimmed = value?.trim();
     return trimmed == null || trimmed.isEmpty ? null : trimmed;
   }
 
@@ -2699,14 +2676,14 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     if (identical(a, b)) {
       return true;
     }
-    final List<TaskChecklistItem> normalizedA = _normalizedChecklist(a);
-    final List<TaskChecklistItem> normalizedB = _normalizedChecklist(b);
+    final normalizedA = _normalizedChecklist(a);
+    final normalizedB = _normalizedChecklist(b);
     if (normalizedA.length != normalizedB.length) {
       return false;
     }
     for (var i = 0; i < normalizedA.length; i++) {
-      final TaskChecklistItem left = normalizedA[i];
-      final TaskChecklistItem right = normalizedB[i];
+      final left = normalizedA[i];
+      final right = normalizedB[i];
       if (left.label != right.label || left.isCompleted != right.isCompleted) {
         return false;
       }
@@ -2715,15 +2692,15 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   }
 
   Duration _taskDuration(CalendarTask task) {
-    final DateTime? start = task.scheduledTime;
+    final start = task.scheduledTime;
     if (start == null) {
       return const Duration(hours: 1);
     }
-    final Duration? explicit = task.duration;
+    final explicit = task.duration;
     if (explicit != null && explicit.inMinutes > 0) {
       return explicit;
     }
-    final DateTime? end = task.effectiveEndDate;
+    final end = task.effectiveEndDate;
     if (end != null && end.isAfter(start)) {
       return end.difference(start);
     }
@@ -2738,19 +2715,19 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     if (startDelta == Duration.zero && endDelta == Duration.zero) {
       return task;
     }
-    final DateTime? start = task.scheduledTime;
+    final start = task.scheduledTime;
     if (start == null) {
       return null;
     }
 
-    final Duration originalDuration = _taskDuration(task);
-    Duration newDuration = originalDuration + endDelta;
+    final originalDuration = _taskDuration(task);
+    var newDuration = originalDuration + endDelta;
     if (newDuration.inMinutes < 15) {
       newDuration = const Duration(minutes: 15);
     }
 
-    final DateTime newStart = start.add(startDelta);
-    final DateTime newEnd = newStart.add(newDuration);
+    final newStart = start.add(startDelta);
+    final newEnd = newStart.add(newDuration);
 
     DateTime? newEndDate = newEnd;
     if (task.endDate == null && task.duration == null) {
@@ -2768,7 +2745,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     CalendarTasksImported event,
     Emitter<CalendarState> emit,
   ) async {
-    final List<CalendarTask> incoming = event.tasks;
+    final incoming = event.tasks;
     if (incoming.isEmpty) {
       return;
     }
@@ -2789,7 +2766,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       final existingIds = state.model.tasks.keys.toSet();
       final additions = <String, CalendarTask>{};
       for (final original in incoming) {
-        CalendarTask next = original;
+        var next = original;
         if (next.id.isEmpty || existingIds.contains(next.id)) {
           next = next.copyWith(id: const Uuid().v4());
         }
@@ -2835,9 +2812,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
           lastImportedModelChecksum: null,
         ),
       );
-      final CalendarModel importModel = _modelWithNormalizedTaskReminders(
-        event.model,
-      );
+      final importModel = _modelWithNormalizedTaskReminders(event.model);
       final merged = state.model.importCalendar(importModel);
       await emitModel(
         merged,
@@ -2860,7 +2835,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     Emitter<CalendarState> emit,
   ) async {
     try {
-      final String trimmedName = event.name.trim();
+      final trimmedName = event.name.trim();
       if (trimmedName.isEmpty) {
         throw const CalendarValidationException(
           'criticalPath',
@@ -2877,7 +2852,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
           lastCriticalPathTaskAddedTaskId: null,
         ),
       );
-      final DateTime now = _now();
+      final now = _now();
       final model = state.model;
       final ids = <String>{
         if (event.taskId case final id?) model.criticalPathTaskId(id),
@@ -2913,25 +2888,22 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     Emitter<CalendarState> emit,
   ) async {
     try {
-      final CalendarCriticalPath? existing =
-          state.model.criticalPaths[event.pathId];
+      final existing = state.model.criticalPaths[event.pathId];
       if (existing == null) {
         throw const CalendarValidationException(
           'criticalPath',
           'Critical path not found',
         );
       }
-      final String trimmedName = event.name.trim();
+      final trimmedName = event.name.trim();
       if (trimmedName.isEmpty) {
         throw const CalendarValidationException(
           'criticalPath',
           'Path name cannot be empty',
         );
       }
-      final CalendarCriticalPath renamed = existing.rename(trimmedName);
-      final CalendarModel updatedModel = state.model.updateCriticalPath(
-        renamed,
-      );
+      final renamed = existing.rename(trimmedName);
+      final updatedModel = state.model.updateCriticalPath(renamed);
       await emitModel(
         updatedModel,
         emit,
@@ -2953,10 +2925,8 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       if (existingPath == null) {
         return;
       }
-      final CalendarModel updatedModel = state.model.removeCriticalPath(
-        event.pathId,
-      );
-      final bool shouldClearFocus = state.focusedCriticalPathId == event.pathId;
+      final updatedModel = state.model.removeCriticalPath(event.pathId);
+      final shouldClearFocus = state.focusedCriticalPathId == event.pathId;
       await emitModel(
         updatedModel,
         emit,
@@ -2965,8 +2935,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
             : state.focusedCriticalPathId,
         focusedCriticalPathSpecified: true,
       );
-      final CalendarCriticalPath? archivedPath =
-          updatedModel.criticalPaths[event.pathId];
+      final archivedPath = updatedModel.criticalPaths[event.pathId];
       await onCriticalPathDeleted(archivedPath ?? existingPath);
     } catch (error) {
       await _handleError(error, 'Failed to delete critical path', emit);
@@ -2988,8 +2957,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
           lastCriticalPathTaskAddedTaskId: null,
         ),
       );
-      final CalendarCriticalPath? path =
-          state.model.criticalPaths[event.pathId];
+      final path = state.model.criticalPaths[event.pathId];
       if (path == null || path.isArchived) {
         throw const CalendarValidationException(
           'criticalPath',
@@ -2998,7 +2966,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       }
 
       final taskId = state.model.criticalPathTaskId(event.taskId);
-      final CalendarModel updatedModel = state.model.addTaskToCriticalPath(
+      final updatedModel = state.model.addTaskToCriticalPath(
         pathId: path.id,
         taskId: taskId,
         index: event.index,
@@ -3035,7 +3003,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       if (!state.model.criticalPaths.containsKey(event.pathId)) {
         return;
       }
-      final CalendarModel updatedModel = state.model.removeTaskFromCriticalPath(
+      final updatedModel = state.model.removeTaskFromCriticalPath(
         pathId: event.pathId,
         taskId: event.taskId,
       );
@@ -3061,8 +3029,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     Emitter<CalendarState> emit,
   ) async {
     try {
-      final CalendarCriticalPath? path =
-          state.model.criticalPaths[event.pathId];
+      final path = state.model.criticalPaths[event.pathId];
       if (path == null || path.isArchived) {
         throw const CalendarValidationException(
           'criticalPath',
@@ -3070,7 +3037,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         );
       }
 
-      final CalendarModel updatedModel = state.model.reorderCriticalPath(
+      final updatedModel = state.model.reorderCriticalPath(
         pathId: event.pathId,
         orderedTaskIds: event.orderedTaskIds,
       );
@@ -3105,13 +3072,13 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   }
 
   void _emitFocusedCriticalPath(String? pathId, Emitter<CalendarState> emit) {
-    final String? normalized = _normalizeFocusedPath(pathId, state.model);
-    final Set<String> filteredSelection = _filterSelectionForFocus(
+    final normalized = _normalizeFocusedPath(pathId, state.model);
+    final filteredSelection = _filterSelectionForFocus(
       focusedPathId: normalized,
       model: state.model,
       selection: state.selectedTaskIds,
     );
-    final bool nextSelectionMode =
+    final nextSelectionMode =
         state.isSelectionMode && filteredSelection.isNotEmpty;
     emit(
       state.copyWith(
@@ -3172,7 +3139,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
 
     final updatedBases = <String, CalendarTask>{};
     for (final entry in occurrencesByBase.entries) {
-      final CalendarTask? baseTask = state.model.tasks[entry.key];
+      final baseTask = state.model.tasks[entry.key];
       if (baseTask == null) {
         continue;
       }
@@ -3180,9 +3147,8 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         baseTask.occurrenceOverrides,
       );
       for (final occurrenceKey in entry.value) {
-        final TaskOccurrenceOverride? existing = overrides[occurrenceKey];
-        final TaskOccurrenceOverride baseOverride =
-            existing ?? const TaskOccurrenceOverride();
+        final existing = overrides[occurrenceKey];
+        final baseOverride = existing ?? const TaskOccurrenceOverride();
         overrides[occurrenceKey] = baseOverride.copyWith(isCancelled: true);
       }
       updatedBases[entry.key] = baseTask.copyWith(
@@ -3191,7 +3157,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       );
     }
 
-    CalendarModel model = state.model;
+    var model = state.model;
 
     if (updatedBases.isNotEmpty) {
       model = model.replaceTasks(updatedBases);
@@ -3282,11 +3248,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     CalendarDayViewSelected event,
     Emitter<CalendarState> emit,
   ) async {
-    final DateTime dayDate = DateTime(
-      event.date.year,
-      event.date.month,
-      event.date.day,
-    );
+    final dayDate = DateTime(event.date.year, event.date.month, event.date.day);
     emit(
       _stateWithDerived(
         state.copyWith(
@@ -3392,14 +3354,14 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         rangeStart = state.weekStart;
         rangeEnd = rangeStart.add(const Duration(days: 7));
       case CalendarView.month:
-        final DateTime monthStart = DateTime(
+        final monthStart = DateTime(
           state.selectedDate.year,
           state.selectedDate.month,
         );
         rangeStart = monthStart.subtract(
           Duration(days: monthStart.weekday - DateTime.monday),
         );
-        final DateTime monthEnd = DateTime(
+        final monthEnd = DateTime(
           state.selectedDate.year,
           state.selectedDate.month + 1,
         ).subtract(const Duration(days: 1));
@@ -3411,7 +3373,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   }
 
   CalendarTask _taskWithNormalizedReminders(CalendarTask task) {
-    final ReminderPreferences normalized = task.effectiveReminders;
+    final normalized = task.effectiveReminders;
     if (task.reminders == null &&
         normalized == ReminderPreferences.defaults()) {
       return task;
@@ -3424,9 +3386,9 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
 
   CalendarModel _modelWithNormalizedTaskReminders(CalendarModel model) {
     var changed = false;
-    final Map<String, CalendarTask> normalizedTasks = <String, CalendarTask>{};
+    final normalizedTasks = <String, CalendarTask>{};
     for (final MapEntry<String, CalendarTask> entry in model.tasks.entries) {
-      final CalendarTask normalized = _taskWithNormalizedReminders(entry.value);
+      final normalized = _taskWithNormalizedReminders(entry.value);
       normalizedTasks[entry.key] = normalized;
       if (normalized != entry.value) {
         changed = true;
@@ -3435,7 +3397,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     if (!changed) {
       return model;
     }
-    final CalendarModel normalizedModel = model.copyWith(
+    final normalizedModel = model.copyWith(
       tasks: normalizedTasks,
       checksum: '',
     );
@@ -3446,8 +3408,8 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
 
   @protected
   DateTime nextSyncTimestamp() {
-    final DateTime now = _now();
-    final DateTime? previous = state.lastSyncTime;
+    final now = _now();
+    final previous = state.lastSyncTime;
     if (previous == null || now.isAfter(previous)) {
       return now;
     }
@@ -3624,7 +3586,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     String defaultMessage,
     Emitter<CalendarState> emit,
   ) {
-    final String errorMessage = error is CalendarException
+    final errorMessage = error is CalendarException
         ? error.message
         : '$defaultMessage: $error';
     logError(errorMessage, error);
@@ -3757,7 +3719,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     String defaultMessage,
     Emitter<CalendarState> emit,
   ) {
-    final String errorMessage = error is CalendarException
+    final errorMessage = error is CalendarException
         ? error.message
         : '$defaultMessage: $error';
     logError(errorMessage, error);
@@ -3782,7 +3744,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     Emitter<CalendarState> emit, {
     CalendarFailure fallback = CalendarFailure.unknown,
   }) {
-    final String errorMessage = error is CalendarException
+    final errorMessage = error is CalendarException
         ? error.message
         : '$defaultMessage: $error';
     logError(errorMessage, error);
@@ -3803,7 +3765,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     if (candidate == null) {
       return null;
     }
-    final CalendarCriticalPath? path = model.criticalPaths[candidate];
+    final path = model.criticalPaths[candidate];
     if (path == null || path.isArchived) {
       return null;
     }
@@ -3815,10 +3777,10 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     required CalendarTask task,
     required List<String> pathIds,
   }) {
-    CalendarModel updatedModel = model;
+    var updatedModel = model;
     final updatedPaths = <CalendarCriticalPath>[];
     for (final String pathId in pathIds) {
-      final CalendarCriticalPath? path = updatedModel.criticalPaths[pathId];
+      final path = updatedModel.criticalPaths[pathId];
       if (path == null || path.isArchived) {
         throw const CalendarValidationException(
           'criticalPath',
@@ -3828,7 +3790,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       if (path.taskIds.contains(task.id)) {
         continue;
       }
-      final CalendarModel nextModel = updatedModel.addTaskToCriticalPath(
+      final nextModel = updatedModel.addTaskToCriticalPath(
         pathId: path.id,
         taskId: task.id,
       );
@@ -3847,7 +3809,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       return selection;
     }
 
-    final CalendarCriticalPath? focus = focusedPathId == null
+    final focus = focusedPathId == null
         ? null
         : model.criticalPaths[focusedPathId];
 

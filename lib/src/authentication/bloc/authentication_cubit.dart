@@ -264,10 +264,10 @@ Never _terminateCurrentProcess() => exit(0);
 class AuthenticationCubit extends Cubit<AuthenticationState> {
   AuthenticationCubit({
     required CredentialStore credentialStore,
-    HostedAccountService? hostedAccountService,
     required LogoutBarrierStore logoutBarrierStore,
     required bool credentialStorageAvailable,
     required XmppService xmppService,
+    HostedAccountService? hostedAccountService,
     LinkedXmppAccountService? linkedXmppAccountService,
     EmailService? emailService,
     ForegroundRuntimeController? foregroundRuntimeController,
@@ -688,8 +688,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
   Future<bool> connectExternalEmailAccount({
     required String address,
-    String? correctingAddress,
     required String appPassword,
+    String? correctingAddress,
     ExternalEmailSettings? settings,
     String? outgoingPassword,
   }) => _runExternalEmailAccountAction(
@@ -1145,8 +1145,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
   Future<http.Response> _postRegisterForm({
     required Uri primary,
-    Uri? fallback,
     required Map<String, String> body,
+    Uri? fallback,
   }) async {
     final response = await _httpClient
         .post(primary, body: body)
@@ -1975,10 +1975,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   Future<void> _resumeEmailReconnectIfPossible({
     required String? jid,
     required bool requireStoredCredentials,
+    required int emailReconnectGeneration,
     bool waitForNetworkAvailable = true,
     _EmailReconnectRecovery recovery = _EmailReconnectRecovery.normal,
     bool allowAutoLogout = true,
-    required int emailReconnectGeneration,
   }) async {
     if (state is! AuthenticationLogInInProgress &&
         !state.allowsAuthenticatedOperations) {
@@ -1987,11 +1987,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (!_emailReconnectGenerationIsCurrent(emailReconnectGeneration)) {
       return;
     }
-    final EndpointConfig config = endpointConfig;
+    final config = endpointConfig;
     if (!config.smtpEnabled) {
       return;
     }
-    final EmailService? emailService = _emailService;
+    final emailService = _emailService;
     if (emailService == null) {
       return;
     }
@@ -2675,7 +2675,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         generation == _emailReconnectGeneration &&
         state.allowsAuthenticatedOperations &&
         _xmppService.myJid == principal;
-    final subscription = stream.listen((value) {
+    final subscription = stream.listen((_) {
       if (!isCurrent()) attempt.cancel();
     });
     try {
@@ -3055,7 +3055,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       'smtpEnabled: ${currentConfig.smtpEnabled})',
     );
     _lastEmailProvisioningError = null;
-    final AuthenticationState previousState = state;
+    final previousState = state;
     final wasAuthenticated = previousState is AuthenticationComplete;
     final fromSignup = previousState is AuthenticationSignUpInProgress;
     final loginState = AuthenticationLogInInProgress(
@@ -3137,8 +3137,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (backoffMessage != null) {
       return AuthenticationFailure(backoffMessage, config: currentConfig);
     }
-    final EndpointConfig config = currentConfig;
-    final bool shouldSkipLogin =
+    final config = currentConfig;
+    final shouldSkipLogin =
         usingStoredCredentials &&
         previousState is AuthenticationComplete &&
         _xmppService.connected &&
@@ -3146,8 +3146,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (shouldSkipLogin) {
       return null;
     }
-    final bool xmppEnabled = config.xmppEnabled;
-    final bool smtpEnabled = config.smtpEnabled;
+    final xmppEnabled = config.xmppEnabled;
+    final smtpEnabled = config.smtpEnabled;
     if (!xmppEnabled && !smtpEnabled) {
       return AuthenticationFailure(
         const AuthKeyMessage(AuthMessageKey.enableXmppOrSmtp),
@@ -3165,7 +3165,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
     late final String accountJid;
     late final String provisioningPasswordCandidate;
-    bool passwordPreHashed = false;
+    var passwordPreHashed = false;
     if (usingStoredCredentials) {
       final loginFromStore = storedLogin;
       accountJid = loginFromStore.jid!;
@@ -3222,7 +3222,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         config: currentConfig,
       );
     }
-    final bool hasStoredDatabaseSecrets = storedSecrets.hasSecrets;
+    final hasStoredDatabaseSecrets = storedSecrets.hasSecrets;
     if (usingStoredCredentials) _checkStoredLoginCurrent?.call();
     if (!hasStoredDatabaseSecrets &&
         (usingStoredCredentials ||
@@ -3270,10 +3270,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
 
     final interruptedSignup = attempt.signupVerification;
-    final String? fallbackEmailPassword = passwordPreHashed
+    final fallbackEmailPassword = passwordPreHashed
         ? null
         : provisioningPasswordCandidate;
-    String? emailPassword = emailCredentials?.password ?? fallbackEmailPassword;
+    var emailPassword = emailCredentials?.password ?? fallbackEmailPassword;
     final String ensuredDatabasePrefix;
     final String ensuredDatabasePassphrase;
     if (hasStoredDatabaseSecrets) {
@@ -3772,7 +3772,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           attempt: attempt,
           principalJid: kDemoSelfJid,
           sessionAccess: PrincipalSessionAccess.demo,
-          savedLoginAvailability: SavedLoginAvailability.rememberMeOff,
+          savedLoginAvailability: .rememberMeOff,
           config: demoConfig,
         ),
       );
@@ -4140,11 +4140,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required EndpointConfig config,
     required String jid,
     required bool rememberMe,
-    bool fromSignup = false,
     required bool reportRememberMePersistenceFailure,
     required String? password,
     required bool passwordPreHashed,
     required AvatarUploadPayload? pendingAvatar,
+    bool fromSignup = false,
     String? signupWelcomeTitle,
     String? signupWelcomeBody,
   }) async {
@@ -4562,7 +4562,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }
 
   Future<void> signup({
-    EndpointConfig? endpointConfigOverride,
     required String username,
     required String password,
     required String confirmPassword,
@@ -4571,6 +4570,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required bool rememberMe,
     required String welcomeTitle,
     required String welcomeBody,
+    EndpointConfig? endpointConfigOverride,
     AvatarUploadPayload? avatar,
   }) async {
     if (state is AuthenticationInProgress) return;
@@ -4594,7 +4594,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
   Future<void> _signup({
     required _AuthenticationAttempt attempt,
-    EndpointConfig? endpointConfigOverride,
     required String username,
     required String password,
     required String confirmPassword,
@@ -4603,6 +4602,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required bool rememberMe,
     required String welcomeTitle,
     required String welcomeBody,
+    EndpointConfig? endpointConfigOverride,
     AvatarUploadPayload? avatar,
   }) async {
     if (!_credentialStorageAvailable) {
@@ -4882,7 +4882,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       if (response.statusCode != 200) {
         return PasswordBreachCheckResult.unavailable;
       }
-      final bool isBreached = response.body.split('\r\n').any((entry) {
+      final isBreached = response.body.split('\r\n').any((entry) {
         final pwned = '$subhash${entry.split(':')[0]}';
         return pwned == hash;
       });
@@ -5056,10 +5056,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required String? expectedJid,
   }) async {
     _invalidateEmailReconnectGeneration();
-    final Future<
-      ({bool durableCleanupSucceeded, bool runtimeOwnershipReleased})
-    >?
-    explicitLogoutServiceShutdownFuture =
+    final explicitLogoutServiceShutdownFuture =
         reason.severity == LogoutSeverity.normal
         ? _shutdownExplicitLogoutServices(jid: expectedJid)
         : null;
@@ -6364,9 +6361,9 @@ class _AxiV1DeleteRequest extends Equatable {
 
 class _AuthTransaction {
   const _AuthTransaction({
-    this.id,
     required this.jid,
     required this.clearCredentialsOnFailure,
+    this.id,
     this.xmppConnected = false,
     this.smtpProvisioned = false,
     this.committed = false,

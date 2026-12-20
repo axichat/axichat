@@ -93,7 +93,7 @@ class _CalendarMobilePane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
-      builder: (context, constraints) => AnimatedBuilder(
+      builder: (_, constraints) => AnimatedBuilder(
         animation: tabController.animation!,
         builder: (context, child) {
           final delta = index - tabController.animation!.value;
@@ -113,7 +113,7 @@ class _CalendarMobilePane extends StatelessWidget {
           );
         },
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             header,
             Expanded(child: child),
@@ -141,7 +141,7 @@ class CalendarDesktopSplitScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         ?topHeader,
         Expanded(
@@ -150,7 +150,7 @@ class CalendarDesktopSplitScaffold extends StatelessWidget {
               sidebar,
               Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   children: [
                     ?bodyHeader,
                     Expanded(child: content),

@@ -26,7 +26,7 @@ class AxiSwitch extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final env = EnvScope.of(context);
-    Widget control = switch (env.platform) {
+    var control = switch (env.platform) {
       TargetPlatform.iOS => CupertinoSwitch(
         value: value,
         onChanged: enabled ? onChanged : null,
@@ -43,7 +43,7 @@ class AxiSwitch extends StatelessWidget {
           child: Container(
             width: context.sizing.switchWidth,
             height: context.sizing.switchHeight,
-            padding: EdgeInsets.all(context.spacing.xs),
+            padding: .all(context.spacing.xs),
             decoration: ShapeDecoration(
               color: enabled
                   ? (value ? colors.primary : colors.muted)
@@ -96,15 +96,12 @@ class AxiSwitch extends StatelessWidget {
         enabled: enabled && onChanged != null,
         child: AxiButton.ghost(
           focusNode: focusNode,
-          padding: EdgeInsets.zero,
+          padding: .zero,
           onPressed: enabled && onChanged != null
               ? () => onChanged!(!value)
               : null,
           child: includeLabels
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [control, ...labels],
-                )
+              ? Row(mainAxisSize: .min, children: [control, ...labels])
               : control,
         ),
       );
@@ -112,7 +109,7 @@ class AxiSwitch extends StatelessWidget {
     return MergeSemantics(
       child: includeLabels
           ? control
-          : Row(mainAxisSize: MainAxisSize.min, children: [control, ...labels]),
+          : Row(mainAxisSize: .min, children: [control, ...labels]),
     );
   }
 }

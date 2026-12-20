@@ -27,13 +27,8 @@ class CalendarMonthHost<B extends BaseCalendarBloc> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final _MonthViewport viewport = _MonthViewport.forAnchor(
-      state.selectedDate,
-    );
-    final List<DayEvent> visibleEvents = state.dayEventsInRange(
-      viewport.start,
-      viewport.end,
-    );
+    final viewport = _MonthViewport.forAnchor(state.selectedDate);
+    final visibleEvents = state.dayEventsInRange(viewport.start, viewport.end);
     return CalendarMonthView(
       state: state,
       visibleEvents: visibleEvents,
@@ -59,16 +54,16 @@ class CalendarMonthHost<B extends BaseCalendarBloc> extends StatelessWidget {
     DayEvent? existing,
   }) async {
     onEvent(CalendarEvent.dateSelected(date: initialDate));
-    final bool editSeries =
+    final editSeries =
         existing?.recurrence != null && !existing!.recurrence!.isNone;
-    final DayEvent? persistedEvent = existing == null
+    final persistedEvent = existing == null
         ? null
         : state.model.resolveDayEventEditorTarget(
             existing,
             editSeries: editSeries,
           );
     if (existing != null && persistedEvent == null) return;
-    final DayEventEditorResult? result = await showDayEventEditor<B>(
+    final result = await showDayEventEditor<B>(
       context: context,
       initialDate: initialDate,
       existing: persistedEvent,
@@ -82,7 +77,7 @@ class CalendarMonthHost<B extends BaseCalendarBloc> extends StatelessWidget {
       onEvent(CalendarEvent.dayEventDeleted(eventId: persistedEvent.id));
       return;
     }
-    final DayEventDraft? draft = result.draft;
+    final draft = result.draft;
     if (draft == null) {
       return;
     }
@@ -101,7 +96,7 @@ class CalendarMonthHost<B extends BaseCalendarBloc> extends StatelessWidget {
       return;
     }
 
-    final DayEvent updated = persistedEvent.normalizedCopy(
+    final updated = persistedEvent.normalizedCopy(
       title: draft.title,
       startDate: draft.startDate,
       endDate: draft.endDate,
@@ -121,13 +116,13 @@ class _MonthViewport {
   final DateTime end;
 
   factory _MonthViewport.forAnchor(DateTime anchor) {
-    final DateTime monthStart = DateTime(anchor.year, anchor.month, 1);
-    final DateTime leading = DateUtils.addDaysToDate(
+    final monthStart = DateTime(anchor.year, anchor.month, 1);
+    final leading = DateUtils.addDaysToDate(
       monthStart,
       DateTime.monday - monthStart.weekday,
     );
-    final DateTime monthEnd = DateTime(anchor.year, anchor.month + 1, 0);
-    final DateTime trailing = DateUtils.addDaysToDate(
+    final monthEnd = DateTime(anchor.year, anchor.month + 1, 0);
+    final trailing = DateUtils.addDaysToDate(
       monthEnd,
       DateTime.sunday - monthEnd.weekday,
     );

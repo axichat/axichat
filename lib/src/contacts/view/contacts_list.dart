@@ -95,7 +95,7 @@ Future<void> showContactDetailsSheet({
             context: context,
             useRootNavigator: true,
             isScrollControlled: true,
-            surfacePadding: EdgeInsets.zero,
+            surfacePadding: .zero,
             showDragHandle: true,
             builder: (_) => details,
           );
@@ -193,10 +193,10 @@ class _LinkedRosterContactDetails extends StatelessWidget {
         accountJid: accountJid,
       );
       final details = Padding(
-        padding: EdgeInsets.all(context.spacing.m),
+        padding: .all(context.spacing.m),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
           spacing: context.spacing.s,
           children: [
             Text(entry.displayName, style: context.textTheme.sectionTitle),
@@ -267,7 +267,7 @@ class _LinkedRosterContactDetails extends StatelessWidget {
       );
       if (!inPane) return details;
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           HomeDetailHeader(
             label: context.l10n.contactsDetailsSectionTitle,
@@ -321,7 +321,7 @@ class _ContactsListState extends State<ContactsList> {
     return MultiBlocListener(
       listeners: [
         BlocListener<HomeBloc, HomeState>(
-          listener: (context, searchState) => _syncCriteria(searchState),
+          listener: (_, searchState) => _syncCriteria(searchState),
         ),
         BlocListener<ChatsCubit, ChatsState>(
           listenWhen: (previous, current) =>
@@ -446,7 +446,7 @@ class _ContactsSortControlState extends State<ContactsSortControl> {
           return AxiPopover(
             controller: _controller,
             closeOnTapOutside: true,
-            padding: EdgeInsets.zero,
+            padding: .zero,
             decoration: ShadDecoration.none,
             shadows: const [],
             popover: (_) => AxiMenu(
@@ -491,7 +491,7 @@ class ContactsRequestsButton extends StatelessWidget {
             context: context,
             useRootNavigator: true,
             isScrollControlled: true,
-            surfacePadding: EdgeInsets.zero,
+            surfacePadding: .zero,
 
             semanticsLabel: l10n.contactsRequestsTitle,
             builder: (_) => sheet,
@@ -631,7 +631,7 @@ class _ContactsListBody extends StatelessWidget {
                   ),
             child: failed
                 ? Column(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize: .min,
                     children: [
                       const ContactsRequestsButton(),
                       Semantics(
@@ -652,7 +652,7 @@ class _ContactsListBody extends StatelessWidget {
               : Align(
                   alignment: filtered ? Alignment.topCenter : Alignment.center,
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize: .min,
                     children: [
                       ExcludeSemantics(
                         child: Text(
@@ -672,14 +672,14 @@ class _ContactsListBody extends StatelessWidget {
                     ],
                   ),
                 ),
-          padding: EdgeInsets.only(
+          padding: .only(
             top: desktop ? 0 : spacing.m,
             bottom: desktop
                 ? spacing.m
                 : context.sizing.buttonHeightRegular + spacing.m * 2,
           ),
           itemKeys: [for (final contact in items) contact.directoryKey],
-          itemBuilder: (context, index, focusNode) =>
+          itemBuilder: (_, index, focusNode) =>
               _ContactListTile(contact: items[index], focusNode: focusNode),
         ),
       ),
@@ -752,7 +752,7 @@ class _ContactListTileState extends State<_ContactListTile> {
     ).isNotEmpty;
     final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     return ListItemPadding(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: desktop ? spacing.s : spacing.m,
         vertical: spacing.xs,
       ),
@@ -825,7 +825,7 @@ class _ContactListTileState extends State<_ContactListTile> {
                     },
             ),
         ],
-        contentPadding: EdgeInsets.symmetric(
+        contentPadding: .symmetric(
           horizontal: spacing.s,
           vertical: spacing.xxs,
         ),
@@ -1247,8 +1247,8 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
           ),
         ),
         content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
           spacing: spacing.s,
           children: [
             Text(
@@ -1258,7 +1258,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
             AxiTextFormField(
               semanticsLabel: l10n.contactsDisplayNameLabel,
               enabled: !busy,
-              textInputAction: TextInputAction.done,
+              textInputAction: .done,
               onChanged: (value) {
                 _displayName = value;
                 if (_confirmingSavedName) {
@@ -1458,7 +1458,7 @@ class _ContactDetailsSheetState extends State<_ContactDetailsSheet> {
               sections: [
                 AxiSheetSection(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    crossAxisAlignment: .stretch,
                     children: [
                       _ContactSummaryCard(
                         contact: currentContact,
@@ -1527,7 +1527,7 @@ class _ContactDetailsSheetState extends State<_ContactDetailsSheet> {
                         'contact-email-encryption-${currentContact.address}',
                       ),
                       borderColor: context.borderSide.color,
-                      padding: EdgeInsets.all(spacing.m),
+                      padding: .all(spacing.m),
                       child: _ContactEmailEncryptionContent(
                         contact: currentContact,
                         state: emailContactKeyState,
@@ -1636,9 +1636,9 @@ class _ContactSummaryCard extends StatelessWidget {
     return AxiModalSurface(
       key: ValueKey('contact-summary-$address'),
       borderColor: context.borderSide.color,
-      padding: EdgeInsets.all(spacing.m),
+      padding: .all(spacing.m),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           HydratedAxiAvatar(
             avatar: AvatarPresentation.avatar(
@@ -1682,7 +1682,7 @@ class _ContactIdentityContent extends StatelessWidget {
     final spacing = context.spacing;
     final l10n = context.l10n;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Text(contact.displayName, style: context.modalHeaderTextStyle),
         if (contact.displayName != contact.address) ...[
@@ -1745,7 +1745,7 @@ class _ContactDetailsInfoCard extends StatelessWidget {
     return AxiModalSurface(
       key: ValueKey('contact-details-${contact.address}'),
       borderColor: context.borderSide.color,
-      padding: EdgeInsets.all(context.spacing.m),
+      padding: .all(context.spacing.m),
       child: Column(
         children: [
           for (var index = 0; index < rows.length; index += 1) ...[
@@ -1876,10 +1876,10 @@ class _ContactEmailEncryptionContentState
     final trustedKey = idle.trustedKey;
     final busy = widget.state.isBusy || _operation != null;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             Icon(
               LucideIcons.keyRound,
@@ -1976,7 +1976,7 @@ class _ContactEmailEncryptionKeyDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Text(
           context.l10n.contactEmailEncryptionFingerprint(keyData.fingerprint),
@@ -2045,10 +2045,10 @@ class _ContactDetailRow extends StatelessWidget {
     final currentField = field;
     final editable = currentField != null || kind != null;
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Padding(
-          padding: EdgeInsets.only(top: context.spacing.xxs),
+          padding: .only(top: context.spacing.xxs),
           child: Icon(
             icon,
             size: context.sizing.menuItemIconSize,
@@ -2058,7 +2058,7 @@ class _ContactDetailRow extends StatelessWidget {
         SizedBox(width: context.spacing.s),
         Expanded(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
               Text(
                 label,
@@ -2213,7 +2213,7 @@ class _ContactRuleButtonLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       _contactFolderRuleActionLabel(context.l10n, contact),
-      textAlign: TextAlign.start,
+      textAlign: .start,
     );
   }
 }
@@ -2284,7 +2284,7 @@ class _ContactDetailsActions extends StatelessWidget {
             title: Text(dialogContext.l10n.blocklistManage),
             child: SingleChildScrollView(
               child: Column(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: .min,
                 children: [
                   AxiListButton(
                     onPressed: busy
@@ -2446,7 +2446,7 @@ class _ContactDetailsActions extends StatelessWidget {
           address: addressKey,
         );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: switch (group) {
         _ContactDetailsActionGroup.messaging => [
           Wrap(
@@ -2682,8 +2682,8 @@ class _ContactDetailFieldDialogState extends State<_ContactDetailFieldDialog> {
       callback: _canSubmit && _save == null ? _submit : null,
       callbackText: l10n.commonSave,
       content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         spacing: context.spacing.s,
         children: [
           AxiTextFormField(
@@ -2730,7 +2730,7 @@ Future<void> _showContactDetailFieldDialog({
 }) {
   return showFadeScaleDialog<void>(
     context: context,
-    builder: (context) => _ContactDetailFieldDialog(
+    builder: (_) => _ContactDetailFieldDialog(
       kind: kind,
       initialValue: initialValue,
       onSave: onSave,

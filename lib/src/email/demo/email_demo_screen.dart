@@ -39,7 +39,7 @@ class _EmailDemoScreenState extends State<EmailDemoScreen> {
   }
 
   String _statusLabel(BuildContext context, EmailDemoState state) {
-    const String empty = '';
+    const empty = '';
     switch (state.status) {
       case EmailDemoStatus.idle:
         return context.l10n.emailDemoStatusIdle;
@@ -52,7 +52,7 @@ class _EmailDemoScreenState extends State<EmailDemoScreen> {
       case EmailDemoStatus.provisioning:
         return context.l10n.emailDemoStatusProvisioning;
       case EmailDemoStatus.provisioned:
-        final String address = state.account?.address ?? empty;
+        final address = state.account?.address ?? empty;
         return context.l10n.emailDemoStatusProvisioned(address);
       case EmailDemoStatus.provisionFailed:
         return context.l10n.emailDemoStatusProvisionFailed(
@@ -74,7 +74,7 @@ class _EmailDemoScreenState extends State<EmailDemoScreen> {
   }
 
   String _provisionFailureLabel(BuildContext context, EmailDemoState state) {
-    const String empty = '';
+    const empty = '';
     switch (state.failure) {
       case EmailDemoFailure.missingProfile:
         return context.l10n.emailDemoErrorMissingProfile;
@@ -102,15 +102,15 @@ class _EmailDemoScreenState extends State<EmailDemoScreen> {
         credentialStore: context.read<CredentialStore>(),
       )..loadAccount(),
       child: Builder(
-        builder: (context) {
+        builder: (_) {
           return BlocBuilder<EmailDemoCubit, EmailDemoState>(
             builder: (context, state) {
-              const String empty = '';
-              final bool isBusy =
+              const empty = '';
+              final isBusy =
                   state.status == EmailDemoStatus.provisioning ||
                   state.status == EmailDemoStatus.sending;
-              final String statusLabel = _statusLabel(context, state);
-              final String accountLabel = state.account?.address ?? empty;
+              final statusLabel = _statusLabel(context, state);
+              final accountLabel = state.account?.address ?? empty;
               return Scaffold(
                 backgroundColor: context.colorScheme.background,
                 appBar: AppBar(
@@ -121,7 +121,7 @@ class _EmailDemoScreenState extends State<EmailDemoScreen> {
                   leadingWidth: sizing.iconButtonTapTarget + spacing.m,
                   leading: Navigator.canPop(context)
                       ? Padding(
-                          padding: EdgeInsets.only(left: spacing.s),
+                          padding: .only(left: spacing.s),
                           child: Align(
                             alignment: Alignment.centerLeft,
                             child: SizedBox(
@@ -140,9 +140,9 @@ class _EmailDemoScreenState extends State<EmailDemoScreen> {
                   title: Text(context.l10n.emailDemoTitle),
                 ),
                 body: Padding(
-                  padding: EdgeInsets.all(spacing.m),
+                  padding: .all(spacing.m),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: .start,
                     children: [
                       Text(context.l10n.emailDemoStatusLabel(statusLabel)),
                       SizedBox(height: spacing.s),
@@ -155,7 +155,7 @@ class _EmailDemoScreenState extends State<EmailDemoScreen> {
                       ),
                       SizedBox(height: spacing.m),
                       Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: .start,
                         children: [
                           Text(
                             context.l10n.emailDemoMessageLabel,

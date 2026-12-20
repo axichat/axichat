@@ -39,7 +39,6 @@ class _RoomMembersDrawerContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AxiModalSurface(
-      padding: EdgeInsets.zero,
       borderColor: Colors.transparent,
       shadows: const <BoxShadow>[],
       child: BlocBuilder<ChatBloc, ChatState>(
@@ -63,16 +62,16 @@ class _RoomMembersDrawerContent extends StatelessWidget {
               ),
               body: Center(
                 child: Padding(
-                  padding: EdgeInsets.all(context.spacing.m),
+                  padding: .all(context.spacing.m),
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize: .min,
                     spacing: context.spacing.s,
                     children: [
                       Text(
                         loading
                             ? l10n.chatMembersLoadingEllipsis
                             : l10n.messageErrorServiceUnavailable,
-                        textAlign: TextAlign.center,
+                        textAlign: .center,
                         style: context.textTheme.muted,
                       ),
                       if (canRefresh)
@@ -173,7 +172,7 @@ class _ChatSubrouteShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         _ChatIndexedHeader(title: title, onClose: onCloseRoute),
         Expanded(child: child),
@@ -458,7 +457,7 @@ class _ChatCalendarOverlayVisibilityState
   }
 
   void syncVisibility() {
-    final double target = widget.visible
+    final target = widget.visible
         ? _chatCalendarTransitionVisibleValue
         : _chatCalendarTransitionHiddenValue;
     if (widget.duration == Duration.zero) {
@@ -482,8 +481,8 @@ class _ChatCalendarOverlayVisibilityState
 
   @override
   Widget build(BuildContext context) {
-    final bool visible = widget.visible;
-    final Widget transitionChild = widget.useDesktopFade
+    final visible = widget.visible;
+    final transitionChild = widget.useDesktopFade
         ? FadeTransition(opacity: opacity, child: widget.child)
         : SlideTransition(
             position: slide,

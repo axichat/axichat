@@ -28,19 +28,16 @@ String? parseEmailMessageId(String? rawHeaders) {
   final sanitized = sanitizeRawEmailHeaders(rawHeaders);
   if (sanitized == null) return null;
   final lines = sanitized.split(_emailHeaderLineBreak);
-  for (int index = _emailStartIndex; index < lines.length; index++) {
-    final String line = lines[index];
+  for (var index = _emailStartIndex; index < lines.length; index++) {
+    final line = lines[index];
     if (line.trim().isEmpty) continue;
     final separatorIndex = line.indexOf(_emailHeaderSeparator);
     if (separatorIndex <= _emailHeaderSeparatorMissingIndex) continue;
-    final String headerName = line
-        .substring(0, separatorIndex)
-        .trim()
-        .toLowerCase();
+    final headerName = line.substring(0, separatorIndex).trim().toLowerCase();
     if (headerName != emailMessageIdHeaderName) {
       continue;
     }
-    String value = line
+    var value = line
         .substring(separatorIndex + _emailHeaderSeparatorOffset)
         .trim();
     while (index + _emailNextLineOffset < lines.length &&

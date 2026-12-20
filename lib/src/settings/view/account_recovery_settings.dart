@@ -304,10 +304,10 @@ class _AccountRecoverySettingsPageState
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: context.sizing.authFormMaxWidth),
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: spacing.s),
+          padding: .symmetric(horizontal: spacing.s),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisAlignment: .center,
+            crossAxisAlignment: .stretch,
             children: [
               Focus(
                 focusNode: _statusHeadingFocus,
@@ -315,7 +315,7 @@ class _AccountRecoverySettingsPageState
                   header: true,
                   child: Text(
                     AccountRecoverySettingsPage.title(context.l10n),
-                    textAlign: TextAlign.start,
+                    textAlign: .start,
                     style: context.textTheme.authTitle,
                   ),
                 ),
@@ -325,7 +325,7 @@ class _AccountRecoverySettingsPageState
                 status == null
                     ? context.l10n.recoverySettingsPasswordDescription
                     : context.l10n.recoverySettingsDescription,
-                textAlign: TextAlign.start,
+                textAlign: .start,
                 style: context.textTheme.supporting,
               ),
               SizedBox(height: spacing.l),
@@ -411,12 +411,12 @@ class _RecoveryStatusPasswordForm extends StatelessWidget {
     return Form(
       key: formKey,
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         children: [
           _RecoverySettingsErrorText(errorText: errorText),
           Padding(
-            padding: EdgeInsets.zero,
+            padding: .zero,
             child: PasswordInput(
               maxLength: null,
               controller: controller,
@@ -425,13 +425,13 @@ class _RecoveryStatusPasswordForm extends StatelessWidget {
               autofocus: autofocus,
               placeholder: context.l10n.authPasswordPlaceholder,
               autofillHints: const [AutofillHints.password],
-              textInputAction: TextInputAction.done,
+              textInputAction: .done,
               onEditingComplete: () async => await onSubmit(),
             ),
           ),
           SizedBox(height: spacing.l),
           Padding(
-            padding: EdgeInsets.zero,
+            padding: .zero,
             child: AxiFormActions(
               primaryAction: AxiButton.primary(
                 widthBehavior: context.dialogSubmitWidth,
@@ -469,13 +469,13 @@ class _RecoverySettingsMethodButton extends StatelessWidget {
     return AxiListButton(
       onPressed: onPressed,
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           Icon(iconData, size: sizing.menuItemIconSize),
           SizedBox(width: spacing.s),
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 Text(title, style: context.textTheme.small),
                 SizedBox(height: spacing.xs),
@@ -545,7 +545,7 @@ class _RecoveryPasswordPromptDialogState
           autofocus: false,
           placeholder: context.l10n.authPasswordPlaceholder,
           autofillHints: const [AutofillHints.password],
-          textInputAction: TextInputAction.done,
+          textInputAction: .done,
           onEditingComplete: _submit,
         ),
       ),
@@ -556,10 +556,10 @@ class _RecoveryPasswordPromptDialogState
 class _RecoveryEmailSetupDialog extends StatefulWidget {
   const _RecoveryEmailSetupDialog({
     required this.accountJid,
-    this.currentPassword,
-    this.currentRecoveryEmail,
     required this.recoveryEmailConfigured,
     required this.allowPasswordPrompt,
+    this.currentPassword,
+    this.currentRecoveryEmail,
   });
 
   final String accountJid;
@@ -849,8 +849,8 @@ class _RecoveryEmailSetupFields extends StatelessWidget {
     return Form(
       key: formKey,
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         children: [
           if (!challengeStarted) ...[
             if (showPasswordField) ...[
@@ -871,7 +871,7 @@ class _RecoveryEmailSetupFields extends StatelessWidget {
             AxiTextFormField(
               focusNode: emailFocusNode,
               autofocus: autofocus && !showPasswordField,
-              textInputAction: TextInputAction.done,
+              textInputAction: .done,
               onSubmitted: (_) => onSubmit?.call(),
               enabled: true,
               readOnly: !enabled,
@@ -923,9 +923,9 @@ class _RecoveryEmailSetupFields extends StatelessWidget {
 class _RecoveryTotpSetupDialog extends StatefulWidget {
   const _RecoveryTotpSetupDialog({
     required this.accountJid,
-    this.currentPassword,
     required this.totpConfigured,
     required this.allowPasswordPrompt,
+    this.currentPassword,
   });
 
   final String accountJid;
@@ -1195,8 +1195,8 @@ class _RecoveryTotpSetupFields extends StatelessWidget {
     return Form(
       key: formKey,
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         children: [
           if (currentSetup == null)
             if (showPasswordField) ...[
@@ -1305,7 +1305,7 @@ class _RecoveryCopyButtonState extends State<_RecoveryCopyButton> {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: .start,
     children: [
       AxiButton.outline(
         busy: _copying,
@@ -1339,12 +1339,12 @@ class _RecoveryTotpQrCode extends StatelessWidget {
         ),
         child: AxiModalSurface(
           backgroundColor: colors.background,
-          padding: EdgeInsets.all(context.spacing.s),
+          padding: .all(context.spacing.s),
           child: AspectRatio(
             aspectRatio: 1,
             child: QrImageView(
               data: otpauthUri,
-              padding: EdgeInsets.zero,
+              padding: .zero,
               backgroundColor: colors.background,
               eyeStyle: QrEyeStyle(
                 eyeShape: QrEyeShape.square,
@@ -1375,7 +1375,7 @@ class _RecoverySettingsErrorText extends StatelessWidget {
     }
     final spacing = context.spacing;
     return Padding(
-      padding: EdgeInsets.only(bottom: spacing.s),
+      padding: .only(bottom: spacing.s),
       child: Semantics(
         liveRegion: true,
         child: Text(

@@ -166,10 +166,10 @@ class AttachmentGalleryBloc
     extends Bloc<AttachmentGalleryEvent, AttachmentGalleryState> {
   AttachmentGalleryBloc({
     required XmppService xmppService,
-    EmailService? emailService,
-    String? chatId,
     required bool showChatLabel,
     required bool autoLoadEmailImages,
+    EmailService? emailService,
+    String? chatId,
   }) : _xmppService = xmppService,
        _emailService = emailService,
        _showChatLabel = showChatLabel,
@@ -188,7 +188,7 @@ class AttachmentGalleryBloc
         .attachmentGalleryStream(chatId: chatId)
         .listen(
           (items) => add(AttachmentGalleryItemsUpdated(items: items)),
-          onError: (Object error, StackTrace stackTrace) =>
+          onError: (Object error, StackTrace _) =>
               add(AttachmentGalleryLoadFailed(error: error.toString())),
         );
   }

@@ -34,7 +34,7 @@ final class AxiSurfaceController extends ChangeNotifier {
     required VoidCallback onDismiss,
     bool notify = true,
   }) {
-    final bool alreadyRegistered = _dismissCallbacks.containsKey(owner);
+    final alreadyRegistered = _dismissCallbacks.containsKey(owner);
     _dismissCallbacks[owner] = onDismiss;
     if (alreadyRegistered) {
       return;
@@ -47,8 +47,8 @@ final class AxiSurfaceController extends ChangeNotifier {
   }
 
   void unregisterSurface(Object owner, {bool notify = true}) {
-    final bool removedCallback = _dismissCallbacks.remove(owner) != null;
-    final bool removedOrder = _surfaceOrder.remove(owner);
+    final removedCallback = _dismissCallbacks.remove(owner) != null;
+    final removedOrder = _surfaceOrder.remove(owner);
     if (removedCallback || removedOrder) {
       _canPopNotifier.value = !hasOpenSurface;
       if (notify) notifyListeners();
@@ -59,7 +59,7 @@ final class AxiSurfaceController extends ChangeNotifier {
     if (!FocusManager.instance.isTextInputFocused) {
       return false;
     }
-    final FocusNode? focusNode = FocusManager.instance.primaryFocus;
+    final focusNode = FocusManager.instance.primaryFocus;
     if (focusNode == null) {
       return false;
     }
@@ -85,7 +85,7 @@ final class AxiSurfaceController extends ChangeNotifier {
     if (!hasFocusedTextInput()) {
       return false;
     }
-    final BuildContext? context = FocusManager.instance.primaryFocus?.context;
+    final context = FocusManager.instance.primaryFocus?.context;
     if (context == null) return false;
     return (MediaQuery.maybeViewInsetsOf(context)?.bottom ?? 0) > 0 ||
         View.of(context).viewInsets.bottom > 0;
@@ -103,7 +103,7 @@ final class AxiSurfaceController extends ChangeNotifier {
     if (_surfaceOrder.isEmpty) {
       return false;
     }
-    final Object owner = _surfaceOrder.last;
+    final owner = _surfaceOrder.last;
     final VoidCallback? dismiss = _dismissCallbacks[owner];
     if (dismiss == null) {
       _surfaceOrder.removeLast();
@@ -147,7 +147,6 @@ class _AxiModalFocusScopeState extends State<AxiModalFocusScope>
   ValueListenable<bool> get canPopNotifier => _surfaceController.canPopNotifier;
   final FocusScopeNode _focusScopeNode = FocusScopeNode(
     debugLabel: 'Axi modal',
-    traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
   );
   final AxiSurfaceController _surfaceController = AxiSurfaceController();
 
@@ -241,7 +240,7 @@ class _AxiSurfacePopScopeState extends State<AxiSurfacePopScope> {
     final controller = parent ?? _local;
     return ValueListenableBuilder<bool>(
       valueListenable: controller.canPopNotifier,
-      builder: (context, menusClosed, child) => PopScope(
+      builder: (_, menusClosed, child) => PopScope(
         canPop: menusClosed && widget.canPop,
         onPopInvokedWithResult: (didPop, _) {
           if (didPop) return;
@@ -276,7 +275,7 @@ class AxiSurfaceScope extends InheritedWidget {
   }
 
   static AxiSurfaceController controllerOf(BuildContext context) {
-    final AxiSurfaceController? controller = maybeControllerOf(context);
+    final controller = maybeControllerOf(context);
     assert(controller != null, 'No AxiSurfaceScope found in context');
     return controller!;
   }
@@ -301,7 +300,7 @@ mixin AxiSurfaceRegistration<T extends StatefulWidget> on State<T> {
 
   @protected
   void syncAxiSurfaceRegistration({bool notify = true}) {
-    final AxiSurfaceController? surfaceController = axiSurfaceController;
+    final surfaceController = axiSurfaceController;
     if (_registeredAxiSurfaceController != null &&
         _registeredAxiSurfaceController != surfaceController) {
       unregisterAxiSurfaceRegistration(notify: false);

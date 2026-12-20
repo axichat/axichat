@@ -93,9 +93,7 @@ class AxiAvatar extends StatelessWidget {
                     clipper: ShapeBorderClipper(shape: avatarShape),
                     child: resolvedAvatarBytes != null
                         ? Padding(
-                            padding: EdgeInsets.all(
-                              size * AxiAvatar.paddingFraction,
-                            ),
+                            padding: .all(size * AxiAvatar.paddingFraction),
                             child: Image(
                               image: resizeImageProviderToFit(
                                 provider: MemoryImage(resolvedAvatarBytes),
@@ -235,7 +233,7 @@ class AccountAxiAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocBuilder<ProfileCubit, ProfileState>(
-    builder: (context, state) => HydratedAxiAvatar(
+    builder: (_, state) => HydratedAxiAvatar(
       avatar: AvatarPresentation.avatar(
         label: accountJid,
         colorSeed: accountJid,
@@ -266,7 +264,7 @@ class SelfAxiAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<ProfileCubit, ProfileState>(
-      builder: (context, state) {
+      builder: (_, state) {
         return HydratedAxiAvatar(
           avatar: AvatarPresentation.avatar(
             label: state.jid,
@@ -277,7 +275,7 @@ class SelfAxiAvatar extends StatelessWidget {
             ),
             loading: state.avatarHydrating,
           ),
-          subscription: Subscription.both,
+          subscription: .both,
           active: active,
           shape: shape,
           size: size,

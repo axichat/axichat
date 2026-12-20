@@ -36,7 +36,7 @@ class AxiDisclosureButton extends StatelessWidget {
           size: AxiButtonSize.sm,
           onPressed: onPressed,
           constrainChild: true,
-          padding: EdgeInsets.all(context.spacing.s),
+          padding: .all(context.spacing.s),
           leading: AnimatedRotation(
             turns: expanded ? 0.5 : 0,
             duration: context.reduceOrnamentalMotion

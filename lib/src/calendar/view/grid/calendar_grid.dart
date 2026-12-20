@@ -17,7 +17,6 @@ import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/bloc/chat_calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
-import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/schedule_range_utils.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
@@ -146,12 +145,12 @@ class CalendarGrid<T extends BaseCalendarBloc> extends StatefulWidget {
   const CalendarGrid({
     super.key,
     required this.state,
+    required this.onDateSelected,
+    required this.onViewChanged,
     this.onEmptySlotTapped,
     this.onQuickAddTask,
     this.onQuickAddMeeting,
     this.onTaskDragEnd,
-    required this.onDateSelected,
-    required this.onViewChanged,
     this.focusRequest,
     this.onFocusRequestHandled,
     this.onDragSessionStarted,
@@ -210,7 +209,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       AxiCollectionFocusController();
   final FocusScopeNode _taskEditorFocus = FocusScopeNode(
     debugLabel: 'Calendar task editor',
-    traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
   );
   Timer? _clockTimer;
   bool _hasAutoScrolled = false;
@@ -434,12 +432,12 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   double _offsetToMinutes(double offset, double hourHeight) {
-    final int subdivisions = _slotSubdivisions;
+    final subdivisions = _slotSubdivisions;
     if (subdivisions <= 0 || hourHeight == 0) {
       return 0;
     }
-    final double slotHeight = hourHeight / subdivisions;
-    final double slotMinutes = 60 / subdivisions;
+    final slotHeight = hourHeight / subdivisions;
+    final slotMinutes = 60 / subdivisions;
     if (slotHeight == 0) {
       return 0;
     }
@@ -447,12 +445,12 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   double _minutesToOffset(double minutes, double hourHeight) {
-    final int subdivisions = _slotSubdivisions;
+    final subdivisions = _slotSubdivisions;
     if (subdivisions <= 0) {
       return 0;
     }
-    final double slotHeight = hourHeight / subdivisions;
-    final double slotMinutes = 60 / subdivisions;
+    final slotHeight = hourHeight / subdivisions;
+    final slotMinutes = 60 / subdivisions;
     return (minutes / slotMinutes) * slotHeight;
   }
 
@@ -492,14 +490,14 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (!position.hasViewportDimension || position.viewportDimension <= 0) {
       return;
     }
-    const double maxMinutes = 24 * 60.0;
-    final double anchorMinutes = _pendingAnchorMinutes!
+    const maxMinutes = 24 * 60.0;
+    final anchorMinutes = _pendingAnchorMinutes!
         .clamp(0.0, maxMinutes)
         .toDouble();
-    final double targetOffset =
+    final targetOffset =
         _minutesToOffset(anchorMinutes, _resolvedHourHeight) -
         (position.viewportDimension / 2.0);
-    final double clampedTarget = targetOffset
+    final clampedTarget = targetOffset
         .clamp(0.0, position.maxScrollExtent)
         .toDouble();
 
@@ -531,7 +529,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       return;
     }
     _syncingHorizontalScroll = true;
-    final double targetOffset = _horizontalHeaderController.offset.clamp(
+    final targetOffset = _horizontalHeaderController.offset.clamp(
       0.0,
       _horizontalGridController.position.maxScrollExtent,
     );
@@ -547,7 +545,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       return;
     }
     _syncingHorizontalScroll = true;
-    final double targetOffset = _horizontalGridController.offset.clamp(
+    final targetOffset = _horizontalGridController.offset.clamp(
       0.0,
       _horizontalHeaderController.position.maxScrollExtent,
     );
@@ -595,7 +593,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       return;
     }
     if (_pendingScrollSlot != null) {
-      final DateTime target = _pendingScrollSlot!;
+      final target = _pendingScrollSlot!;
       _pendingScrollSlot = null;
       _scrollToSlot(target, allowDeferral: false);
     }
@@ -639,8 +637,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _onEdgeAutoScrollTick(Duration elapsed) {
-    final CalendarInteractionSession? session =
-        _taskInteractionController.activeInteractionSession;
+    final session = _taskInteractionController.activeInteractionSession;
     if (session == null) {
       _stopEdgeAutoScroll();
       return;
@@ -648,10 +645,12 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (_edgeAutoScrollOffsetPerFrame.abs() >= 0.01 &&
         _verticalController.hasClients) {
       final position = _verticalController.position;
-      final double currentOffset = _verticalController.offset;
-      final double nextOffset = (currentOffset + _edgeAutoScrollOffsetPerFrame)
-          .clamp(position.minScrollExtent, position.maxScrollExtent);
-      final double appliedDelta = nextOffset - currentOffset;
+      final currentOffset = _verticalController.offset;
+      final nextOffset = (currentOffset + _edgeAutoScrollOffsetPerFrame).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
+      final appliedDelta = nextOffset - currentOffset;
       if (appliedDelta.abs() > 0.1) {
         _verticalController.jumpTo(nextOffset);
         if (session.isResize) {
@@ -706,8 +705,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     CalendarInteractionHorizontalIntent intent, {
     bool startRepeat = false,
   }) {
-    final CalendarInteractionSession? session =
-        _taskInteractionController.activeInteractionSession;
+    final session = _taskInteractionController.activeInteractionSession;
     if (_isAnyNonGridDragRegionHovering ||
         session == null ||
         !session.isDrag ||
@@ -720,9 +718,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         _edgeAutoPageIntent == intent) {
       return;
     }
-    final CalendarLayoutTheme layoutTheme = CalendarLayoutTheme.fromContext(
-      context,
-    );
+    final layoutTheme = CalendarLayoutTheme.fromContext(context);
     _startEdgeAutoPageTimer(
       intent: intent,
       delay: layoutTheme.edgeAutoPageDebounceDelay,
@@ -739,7 +735,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (intent == CalendarInteractionHorizontalIntent.neutral) {
       return;
     }
-    final int steps = intent == CalendarInteractionHorizontalIntent.backward
+    final steps = intent == CalendarInteractionHorizontalIntent.backward
         ? -1
         : 1;
     widget.onDateSelected(shiftedCalendarDate(widget.state, steps));
@@ -756,11 +752,11 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       return;
     }
 
-    final double currentWidth =
+    final currentWidth =
         _taskInteractionController.activeDragWidth ??
         _taskInteractionController.draggingTaskWidth ??
         width;
-    final double diff = width - currentWidth;
+    final diff = width - currentWidth;
 
     if (forceApply) {
       _cancelPendingDragWidth();
@@ -771,7 +767,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       return;
     }
 
-    bool applyImmediately = forceCenterPointer;
+    var applyImmediately = forceCenterPointer;
     if (!applyImmediately) {
       if (diff < 0) {
         applyImmediately = true;
@@ -786,7 +782,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       return;
     }
 
-    final bool widthChanged = diff.abs() > 0.5;
+    final widthChanged = diff.abs() > 0.5;
     if (!widthChanged) {
       return;
     }
@@ -798,9 +794,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       return;
     }
 
-    final CalendarLayoutTheme layoutTheme = CalendarLayoutTheme.fromContext(
-      context,
-    );
+    final layoutTheme = CalendarLayoutTheme.fromContext(context);
     _taskInteractionController.schedulePendingWidth(
       width: width,
       forceCenter: forceCenterPointer,
@@ -825,15 +819,15 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     double width, {
     bool forceCenterPointer = false,
   }) {
-    final double currentWidth =
+    final currentWidth =
         _taskInteractionController.activeDragWidth ??
         _taskInteractionController.draggingTaskWidth ??
         width;
-    final bool widthChanged = (currentWidth - width).abs() > 0.5;
-    final bool shouldCenter = forceCenterPointer || widthChanged;
-    double normalizedPointer = _taskInteractionController.dragPointerNormalized
+    final widthChanged = (currentWidth - width).abs() > 0.5;
+    final shouldCenter = forceCenterPointer || widthChanged;
+    var normalizedPointer = _taskInteractionController.dragPointerNormalized
         .clamp(0.0, 1.0);
-    final double pointerGlobalX =
+    final pointerGlobalX =
         _taskInteractionController.dragPointerGlobalX ??
         (_taskInteractionController.dragStartGlobalLeft ?? 0.0) +
             (currentWidth * normalizedPointer);
@@ -841,7 +835,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       normalizedPointer = 0.5;
       _taskInteractionController.setDragPointerNormalized(normalizedPointer);
     }
-    final double adjustedLeft = width > 0
+    final adjustedLeft = width > 0
         ? pointerGlobalX - (width * normalizedPointer)
         : pointerGlobalX;
     _taskInteractionController.dragStartGlobalLeft = adjustedLeft;
@@ -923,7 +917,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _detachTaskDragPointerRoute() {
-    final int? pointerId = _activeTaskDragPointerId;
+    final pointerId = _activeTaskDragPointerId;
     if (pointerId == null) {
       return;
     }
@@ -935,7 +929,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _handleTaskDragPointerRoute(PointerEvent event) {
-    final int? pointerId = _activeTaskDragPointerId;
+    final pointerId = _activeTaskDragPointerId;
     if (pointerId == null || event.pointer != pointerId) {
       return;
     }
@@ -949,11 +943,10 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _updateDragPreview(DateTime start, Duration duration) {
-    final DragPreview? current = _taskInteractionController.preview.value;
-    final bool startChanged =
+    final current = _taskInteractionController.preview.value;
+    final startChanged =
         current == null || !current.start.isAtSameMomentAs(start);
-    final bool durationChanged =
-        current == null || current.duration != duration;
+    final durationChanged = current == null || current.duration != duration;
     if (!startChanged && !durationChanged) {
       return;
     }
@@ -980,12 +973,10 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _handleInteractionSessionChanged() {
-    final CalendarInteractionSession? session =
-        _taskInteractionController.activeInteractionSession;
-    final CalendarInteractionSession? previous =
-        _lastNotifiedTaskSurfaceDragSession;
-    final bool wasActive = previous != null;
-    final bool isActive =
+    final session = _taskInteractionController.activeInteractionSession;
+    final previous = _lastNotifiedTaskSurfaceDragSession;
+    final wasActive = previous != null;
+    final isActive =
         session != null &&
         session.isDrag &&
         session.source == CalendarInteractionSource.taskSurface;
@@ -1040,8 +1031,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       _cancelBucketHoverNotifier.value || _nonGridDragRegionHoverNotifier.value;
 
   void _clearActiveInteractionEdgeIntent({bool clearPreview = false}) {
-    final CalendarInteractionSession? session =
-        _taskInteractionController.activeInteractionSession;
+    final session = _taskInteractionController.activeInteractionSession;
     if (session != null &&
         (session.verticalIntent != CalendarInteractionVerticalIntent.neutral ||
             session.horizontalIntent !=
@@ -1059,13 +1049,13 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _handleDragCompletionRevisionChanged() {
-    final int revision = _dragCompletionRevision.value;
+    final revision = _dragCompletionRevision.value;
     if (revision == _lastDragCompletionRevision) {
       return;
     }
     _lastDragCompletionRevision = revision;
     _stopEdgeAutoScroll();
-    final bool hasLingeringDrag =
+    final hasLingeringDrag =
         _taskInteractionController.draggingTaskId != null ||
         _taskInteractionController.draggingTaskBaseId != null ||
         _taskInteractionController.preview.value != null ||
@@ -1079,20 +1069,20 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _copyTaskInstance(CalendarTask task) {
-    final CalendarTask template = task.forClipboardInstance();
+    final template = task.forClipboardInstance();
     _taskInteractionController.setClipboardTemplate(template);
     FeedbackSystem.showTaskCopiedForPaste(context);
   }
 
   void _copyTaskTemplate(CalendarTask task) {
-    final CalendarTask template = task.forClipboardTemplate();
+    final template = task.forClipboardTemplate();
     _taskInteractionController.setClipboardTemplate(template);
     FeedbackSystem.showTaskCopiedForPaste(context);
   }
 
   Future<void> _copyTaskToClipboard(CalendarTask task) async {
     final schedule = widget.state.displayTask(task);
-    final String payload = schedule.toShareText(context.l10n);
+    final payload = schedule.toShareText(context.l10n);
     await Clipboard.setData(ClipboardData(text: payload));
     if (!mounted) {
       return;
@@ -1175,7 +1165,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       context: context.calendarModalContext,
       isScrollControlled: true,
       preferDialogOnMobile: true,
-      surfacePadding: EdgeInsets.zero,
+      surfacePadding: .zero,
       useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
       builder: (_) => CalendarTaskPasteSheet(
         taskTitle: template.title,
@@ -1207,12 +1197,11 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (scheduled == null) {
       return null;
     }
-    final int minutesPerSlot = _minutesPerSlot;
+    final minutesPerSlot = _minutesPerSlot;
     if (minutesPerSlot <= 0) {
       return scheduled;
     }
-    final int slotMinutes =
-        (scheduled.minute ~/ minutesPerSlot) * minutesPerSlot;
+    final slotMinutes = (scheduled.minute ~/ minutesPerSlot) * minutesPerSlot;
     return DateTime(
       scheduled.year,
       scheduled.month,
@@ -1231,8 +1220,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   Future<void> _promptSplitTask(CalendarTask stored) async {
     final task = widget.state.model.resolveTaskSchedule(stored);
     final l10n = context.l10n;
-    final DateTime? start = task.scheduledTime;
-    DateTime? end =
+    final start = task.scheduledTime;
+    var end =
         task.effectiveEndDate ??
         (start != null && task.duration != null
             ? start.add(task.duration!)
@@ -1241,29 +1230,29 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       _showSplitError(l10n.calendarTaskSplitRequiresSchedule);
       return;
     }
-    final int totalMinutes = end.difference(start).inMinutes;
-    final int minimumStep = math.max(_minutesPerStep, 15);
+    final totalMinutes = end.difference(start).inMinutes;
+    final minimumStep = math.max(_minutesPerStep, 15);
     if (totalMinutes < minimumStep * 2) {
       _showSplitError(l10n.calendarTaskSplitTooShort);
       return;
     }
-    final DateTime minSelectable = start.add(Duration(minutes: minimumStep));
-    final DateTime maxSelectable = end.subtract(Duration(minutes: minimumStep));
+    final minSelectable = start.add(Duration(minutes: minimumStep));
+    final maxSelectable = end.subtract(Duration(minutes: minimumStep));
     if (!maxSelectable.isAfter(minSelectable)) {
       _showSplitError(l10n.calendarTaskSplitTooShort);
       return;
     }
-    final DateTime midpoint = start.add(Duration(minutes: totalMinutes ~/ 2));
-    final DateTime initialCandidate = midpoint.isBefore(minSelectable)
+    final midpoint = start.add(Duration(minutes: totalMinutes ~/ 2));
+    final initialCandidate = midpoint.isBefore(minSelectable)
         ? minSelectable
         : (midpoint.isAfter(maxSelectable) ? maxSelectable : midpoint);
-    final BuildContext modalContext = context.calendarModalContext;
-    final DateTime? picked = await showAdaptiveBottomSheet<DateTime>(
+    final modalContext = context.calendarModalContext;
+    final picked = await showAdaptiveBottomSheet<DateTime>(
       context: modalContext,
       isScrollControlled: true,
       useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
-      surfacePadding: EdgeInsets.zero,
-      builder: (sheetContext) {
+      surfacePadding: .zero,
+      builder: (_) {
         return _SplitTaskPickerSheet(
           timeZone: widget.state.displayTimeZone.forSchedule(
             floating: task.hasFloatingSchedule,
@@ -1277,11 +1266,9 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (picked == null) {
       return;
     }
-    final int elapsedMinutes = picked.difference(start).inMinutes;
-    final double fraction = totalMinutes <= 0
-        ? 0.5
-        : elapsedMinutes / totalMinutes;
-    final DateTime? splitTime = task.splitTimeForFraction(
+    final elapsedMinutes = picked.difference(start).inMinutes;
+    final fraction = totalMinutes <= 0 ? 0.5 : elapsedMinutes / totalMinutes;
+    final splitTime = task.splitTimeForFraction(
       fraction: fraction,
       minutesPerStep: _minutesPerStep,
     );
@@ -1318,8 +1305,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     Offset globalPosition, {
     bool markDragMoved = true,
   }) {
-    final CalendarTask? draggingTask =
-        _taskInteractionController.draggingTaskSnapshot;
+    final draggingTask = _taskInteractionController.draggingTaskSnapshot;
     if (draggingTask == null) {
       return;
     }
@@ -1328,25 +1314,25 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       _clearActiveInteractionEdgeIntent(clearPreview: true);
       return;
     }
-    final double? startLeft = _taskInteractionController.dragStartGlobalLeft;
-    final double baseWidth =
+    final startLeft = _taskInteractionController.dragStartGlobalLeft;
+    final baseWidth =
         _taskInteractionController.dragInitialWidth ??
         _taskInteractionController.draggingTaskWidth ??
         0.0;
     if (startLeft == null || baseWidth <= 0) {
       return;
     }
-    final double widthForNormalization =
+    final widthForNormalization =
         _taskInteractionController.activeDragWidth ??
         _taskInteractionController.draggingTaskWidth ??
         baseWidth;
-    final double normalized = widthForNormalization <= 0
+    final normalized = widthForNormalization <= 0
         ? 0.5
         : ((globalPosition.dx - startLeft) / widthForNormalization).clamp(
             0.0,
             1.0,
           );
-    const double movementThreshold = 0.001;
+    const movementThreshold = 0.001;
     if (markDragMoved &&
         (_taskInteractionController.dragPointerNormalized - normalized).abs() >
             movementThreshold) {
@@ -1359,7 +1345,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
           _taskInteractionController.dragPointerNormalized;
     }
     _isSyntheticDragRefresh = !markDragMoved;
-    final bool handled = _surfaceController.dispatchActiveDragUpdate(
+    final handled = _surfaceController.dispatchActiveDragUpdate(
       globalPosition,
       markDragMoved: markDragMoved,
     );
@@ -1430,17 +1416,17 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       oldWidget.state.selectedDate,
       widget.state.selectedDate,
     )) {
-      final DateTime previous = DateTime(
+      final previous = DateTime(
         oldWidget.state.selectedDate.year,
         oldWidget.state.selectedDate.month,
         oldWidget.state.selectedDate.day,
       );
-      final DateTime next = DateTime(
+      final next = DateTime(
         widget.state.selectedDate.year,
         widget.state.selectedDate.month,
         widget.state.selectedDate.day,
       );
-      final int deltaDays = next.difference(previous).inDays;
+      final deltaDays = next.difference(previous).inDays;
       _dateSlideDirection = deltaDays == 0
           ? 0
           : (deltaDays.isNegative ? -1 : 1);
@@ -1512,11 +1498,9 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     CalendarTask task, {
     EditTaskInitialFocus initialFocus = EditTaskInitialFocus.title,
   }) async {
-    final CalendarTask? displayTask = context
-        .read<T>()
-        .state
-        .model
-        .resolveTaskInstance(task.id);
+    final displayTask = context.read<T>().state.model.resolveTaskInstance(
+      task.id,
+    );
     if (displayTask == null || displayTask.id != task.id) {
       return;
     }
@@ -1526,7 +1510,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
 
     final scaffoldMessenger = ScaffoldMessenger.maybeOf(context);
     final locate = context.read;
-    final List<TaskContextAction> inlineActions = _taskContextActions(
+    final inlineActions = _taskContextActions(
       task: displayTask,
       state: locate<T>().state,
       includeDeleteAction: false,
@@ -1535,24 +1519,24 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       includeSplitAction: true,
       stripTaskKeyword: true,
     );
-    final LocationAutocompleteHelper locationHelper =
-        LocationAutocompleteHelper.fromState(locate<T>().state);
-    final CalendarMethod? collectionMethod =
-        locate<T>().state.model.collection?.method;
+    final locationHelper = LocationAutocompleteHelper.fromState(
+      locate<T>().state,
+    );
+    final collectionMethod = locate<T>().state.model.collection?.method;
     final calendarBloc = locate<T>();
 
     try {
-      final BuildContext modalContext = context.calendarModalContext;
+      final modalContext = context.calendarModalContext;
       await showAdaptiveBottomSheet<void>(
         context: modalContext,
         enableDrag: false,
         isScrollControlled: true,
         useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
-        surfacePadding: EdgeInsets.zero,
+        surfacePadding: .zero,
         showCloseButton: false,
         builder: (sheetContext) {
           final mediaQuery = MediaQuery.of(sheetContext);
-          final double maxHeight =
+          final maxHeight =
               mediaQuery.size.height - mediaQuery.viewPadding.vertical;
           return BlocProvider.value(
             value: calendarBloc,
@@ -1586,8 +1570,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _updateCompactState(BuildContext context) {
-    final CalendarResponsiveSpec spec = ResponsiveHelper.spec(context);
-    final bool isCompactWidth = spec.sizeClass == CalendarSizeClass.compact;
+    final spec = ResponsiveHelper.spec(context);
+    final isCompactWidth = spec.sizeClass == CalendarSizeClass.compact;
     if (_isCompactActive != isCompactWidth) {
       _isCompactActive = isCompactWidth;
       if (CalendarZoomScope.maybeOf(context) == null) {
@@ -1627,7 +1611,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _handleHeaderNavigate(int steps) {
-    final DateTime nextDate = shiftedCalendarDate(widget.state, steps);
+    final nextDate = shiftedCalendarDate(widget.state, steps);
     widget.onDateSelected(nextDate);
   }
 
@@ -1702,13 +1686,12 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       allowDayViewZoom: _shouldUseCompactZoom,
     );
     if (_shouldUseCompactZoom && _zoomIndex == 0) {
-      final double compactHourHeight = math.max(
+      final compactHourHeight = math.max(
         layoutTheme.minimumSlotHeight * metrics.slotsPerHour,
         math.min(metrics.hourHeight, _mobileCompactHourHeight),
       );
       if (compactHourHeight != metrics.hourHeight) {
-        final double compactSlotHeight =
-            compactHourHeight / metrics.slotsPerHour;
+        final compactSlotHeight = compactHourHeight / metrics.slotsPerHour;
         metrics = CalendarLayoutMetrics(
           hourHeight: compactHourHeight,
           slotHeight: compactSlotHeight,
@@ -1722,21 +1705,19 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   double _effectiveHourHeight(CalendarLayoutMetrics? metrics) {
-    final double resolved =
-        metrics?.hourHeight ?? _currentLayoutMetrics.hourHeight;
+    final resolved = metrics?.hourHeight ?? _currentLayoutMetrics.hourHeight;
     return resolved > 0 ? resolved : _currentLayoutMetrics.hourHeight;
   }
 
   double _effectiveStepHeight(CalendarLayoutMetrics? metrics) {
-    final CalendarLayoutMetrics resolved = metrics ?? _currentLayoutMetrics;
-    final double slotHeight = resolved.slotHeight;
-    final int minutesPerSlot = resolved.minutesPerSlot;
+    final resolved = metrics ?? _currentLayoutMetrics;
+    final slotHeight = resolved.slotHeight;
+    final minutesPerSlot = resolved.minutesPerSlot;
     if (slotHeight > 0 && minutesPerSlot > 0) {
-      final double ratio =
-          _minutesPerStep.toDouble() / minutesPerSlot.toDouble();
+      final ratio = _minutesPerStep.toDouble() / minutesPerSlot.toDouble();
       return slotHeight * ratio;
     }
-    final double hourHeight = _effectiveHourHeight(metrics);
+    final hourHeight = _effectiveHourHeight(metrics);
     return (hourHeight / 60.0) * _minutesPerStep.toDouble();
   }
 
@@ -1748,12 +1729,12 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _handleEmptySurfaceTapUp(TapUpDetails details) {
-    final DateTime? slotStart = _slotForGlobalPosition(details.globalPosition);
+    final slotStart = _slotForGlobalPosition(details.globalPosition);
     if (slotStart == null) {
       return;
     }
     if (widget.state.viewMode == CalendarView.day) {
-      final DateTime normalized = DateTime(
+      final normalized = DateTime(
         slotStart.year,
         slotStart.month,
         slotStart.day,
@@ -1767,13 +1748,12 @@ class _CalendarGridState<T extends BaseCalendarBloc>
 
   void _handleGridPointerDown(PointerDownEvent event) {
     _clearSurfaceHover();
-    final RenderObject? renderObject = _surfaceKey.currentContext
-        ?.findRenderObject();
+    final renderObject = _surfaceKey.currentContext?.findRenderObject();
     if (renderObject is! RenderCalendarSurface) {
       _hideGridContextMenu();
       return;
     }
-    final bool isSecondaryClick =
+    final isSecondaryClick =
         event.kind == PointerDeviceKind.mouse &&
         (event.buttons & kSecondaryButton) != 0;
     if (!isSecondaryClick) {
@@ -1791,18 +1771,17 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _showGridContextMenuAt(Offset globalPosition) {
-    final RenderObject? renderObject = _surfaceKey.currentContext
-        ?.findRenderObject();
+    final renderObject = _surfaceKey.currentContext?.findRenderObject();
     if (renderObject is! RenderCalendarSurface) {
       _hideGridContextMenu();
       return;
     }
-    final Offset localPosition = renderObject.globalToLocal(globalPosition);
+    final localPosition = renderObject.globalToLocal(globalPosition);
     if (_surfaceController.containsCalendarItemAt(localPosition)) {
       _hideGridContextMenu();
       return;
     }
-    final DateTime? slot = renderObject.slotForOffset(localPosition);
+    final slot = renderObject.slotForOffset(localPosition);
     if (slot == null) {
       _hideGridContextMenu();
       return;
@@ -1827,7 +1806,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (event.kind != PointerDeviceKind.mouse) {
       return;
     }
-    final DateTime? slot = _slotForGlobalPosition(event.position);
+    final slot = _slotForGlobalPosition(event.position);
     _updateHoveredSlot(slot);
   }
 
@@ -1835,7 +1814,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (!_shouldTrackTouchHighlight(event.kind)) {
       return;
     }
-    final DateTime? slot = _slotForGlobalPosition(event.position);
+    final slot = _slotForGlobalPosition(event.position);
     _updateHoveredSlot(slot);
   }
 
@@ -1843,7 +1822,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (!_shouldTrackTouchHighlight(event.kind)) {
       return;
     }
-    final DateTime? slot = _slotForGlobalPosition(event.position);
+    final slot = _slotForGlobalPosition(event.position);
     _updateHoveredSlot(slot);
   }
 
@@ -1867,30 +1846,29 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   DateTime? _slotForGlobalPosition(Offset globalPosition) {
-    final RenderObject? renderObject = _surfaceKey.currentContext
-        ?.findRenderObject();
+    final renderObject = _surfaceKey.currentContext?.findRenderObject();
     if (renderObject is! RenderCalendarSurface) {
       return null;
     }
-    final Offset localPosition = renderObject.globalToLocal(globalPosition);
+    final localPosition = renderObject.globalToLocal(globalPosition);
     if (localPosition.dx <= renderObject.layoutTheme.timeColumnWidth ||
         _surfaceController.containsCalendarItemAt(localPosition)) {
       return null;
     }
-    final DateTime? slot = _surfaceController.slotForOffset(localPosition);
+    final slot = _surfaceController.slotForOffset(localPosition);
     if (slot == null) {
       return null;
     }
-    final int step = _minutesPerStep;
-    final int snappedMinute = (slot.minute ~/ step) * step;
+    final step = _minutesPerStep;
+    final snappedMinute = (slot.minute ~/ step) * step;
     return widget.state.displayTimeZone.resolveSlot(
       DateTime.utc(slot.year, slot.month, slot.day, slot.hour, snappedMinute),
     );
   }
 
   void _updateHoveredSlot(DateTime? slot) {
-    final DateTime? current = _hoveredSlot;
-    final bool unchanged =
+    final current = _hoveredSlot;
+    final unchanged =
         (current == null && slot == null) ||
         (current != null && slot != null && current.isAtSameMomentAs(slot));
     if (unchanged) {
@@ -1921,25 +1899,24 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _handleSurfaceDragUpdate(CalendarSurfaceDragUpdateDetails details) {
-    final CalendarTask? dragging =
-        _taskInteractionController.draggingTaskSnapshot;
+    final dragging = _taskInteractionController.draggingTaskSnapshot;
     if (dragging == null) {
       return;
     }
     _updateDragPreview(details.previewStart, details.previewDuration);
 
-    final double? columnWidth =
+    final columnWidth =
         details.columnWidth ??
         _surfaceController.columnWidthForOffset(details.localPosition);
-    final double baselineWidth =
+    final baselineWidth =
         _taskInteractionController.dragInitialWidth ??
         _taskInteractionController.draggingTaskWidth ??
         columnWidth ??
         0;
 
-    double targetWidth = baselineWidth;
-    bool forceApply = !details.shouldNarrowWidth;
-    bool forceCenterPointer = details.forceCenterPointer;
+    var targetWidth = baselineWidth;
+    var forceApply = !details.shouldNarrowWidth;
+    var forceCenterPointer = details.forceCenterPointer;
 
     if (details.shouldNarrowWidth) {
       if (details.narrowedWidth != null && details.narrowedWidth! > 0) {
@@ -1967,8 +1944,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _handleSurfaceDragEnd(CalendarSurfaceDragEndDetails details) {
-    final CalendarTask? dragging =
-        _taskInteractionController.draggingTaskSnapshot;
+    final dragging = _taskInteractionController.draggingTaskSnapshot;
     if (dragging == null) {
       return;
     }
@@ -1994,8 +1970,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         return;
       }
       _refreshPopoverAnchor();
-      final CalendarInteractionSession? session =
-          _taskInteractionController.activeInteractionSession;
+      final session = _taskInteractionController.activeInteractionSession;
       if (session?.isDrag == true) {
         _refreshActiveInteractionFromSession();
       }
@@ -2018,8 +1993,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _refreshActiveInteractionFromSession() {
-    final CalendarInteractionSession? session =
-        _taskInteractionController.activeInteractionSession;
+    final session = _taskInteractionController.activeInteractionSession;
     if (session == null) {
       return;
     }
@@ -2053,10 +2027,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     required int dragTipOrder,
     MeetingOccurrence? meeting,
   }) {
-    final CalendarLayoutTheme layoutTheme = CalendarLayoutTheme.fromContext(
-      context,
-    );
-    final bool hasMouse = _hasMouseInput;
+    final layoutTheme = CalendarLayoutTheme.fromContext(context);
+    final hasMouse = _hasMouseInput;
     return CalendarTaskEntryBindings(
       isSelectionMode: meeting == null && _isSelectionMode,
       isSelected: meeting == null && _isTaskSelected(task),
@@ -2273,16 +2245,16 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       );
       return;
     }
-    final DateTime? scheduled = task.scheduledTime;
+    final scheduled = task.scheduledTime;
     if (widget.onTaskDragEnd != null && scheduled != null) {
-      final CalendarTask? original = widget.state.model.tasks[task.baseId];
-      final Duration? taskDuration =
+      final original = widget.state.model.tasks[task.baseId];
+      final taskDuration =
           task.duration ?? task.effectiveEndDate?.difference(scheduled);
-      final DateTime? taskEnd = task.effectiveEndDate;
+      final taskEnd = task.effectiveEndDate;
 
       if (original != null) {
-        final DateTime? originalEnd = original.effectiveEndDate;
-        final Duration? originalDuration =
+        final originalEnd = original.effectiveEndDate;
+        final originalDuration =
             original.duration ??
             (originalEnd != null && original.scheduledTime != null
                 ? originalEnd.difference(original.scheduledTime!)
@@ -2295,7 +2267,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         }
       }
 
-      final CalendarTask normalized = task.copyWith(
+      final normalized = task.copyWith(
         duration: taskDuration,
         endDate: taskEnd,
       );
@@ -2358,7 +2330,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (intent == CalendarInteractionVerticalIntent.neutral) {
       return 0;
     }
-    final bool isUp = intent == CalendarInteractionVerticalIntent.up;
+    final isUp = intent == CalendarInteractionVerticalIntent.up;
     if (y < 0 || y > height) {
       return isUp ? -fastOffsetPerFrame : fastOffsetPerFrame;
     }
@@ -2369,8 +2341,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _handleAutoScrollForGlobal(Offset globalPosition) {
-    final CalendarInteractionSession? session =
-        _taskInteractionController.activeInteractionSession;
+    final session = _taskInteractionController.activeInteractionSession;
     if (session == null) {
       _cancelEdgeAutoPageTimer();
       _stopEdgeAutoScroll();
@@ -2384,71 +2355,68 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       _cancelEdgeAutoPageTimer();
       return;
     }
-    final BuildContext? scrollContext = _scrollableKey.currentContext;
+    final scrollContext = _scrollableKey.currentContext;
     if (scrollContext == null) {
       _cancelEdgeAutoPageTimer();
       return;
     }
 
-    final RenderObject? renderObject = scrollContext.findRenderObject();
+    final renderObject = scrollContext.findRenderObject();
     if (renderObject is! RenderBox) {
       _cancelEdgeAutoPageTimer();
       return;
     }
 
-    final Size viewportSize = renderObject.size;
-    final double height = viewportSize.height;
+    final viewportSize = renderObject.size;
+    final height = viewportSize.height;
     if (!height.isFinite || height <= 0) {
       _cancelEdgeAutoPageTimer();
       return;
     }
 
-    final double width = viewportSize.width;
+    final width = viewportSize.width;
     if (!width.isFinite || width <= 0) {
       _cancelEdgeAutoPageTimer();
       _stopEdgeAutoScroll();
       return;
     }
 
-    final CalendarLayoutTheme layoutTheme = CalendarLayoutTheme.fromContext(
-      context,
-    );
-    final Offset localPosition = renderObject.globalToLocal(globalPosition);
-    final double pointerX = localPosition.dx;
-    final double y = localPosition.dy;
-    final bool isResizing = session.isResize;
-    const double resizeBandFactor = 0.55;
-    const double resizeFastSpeedFactor = 0.4;
-    const double resizeSlowSpeedFactor = 0.55;
-    final double fastBandHeight = isResizing
+    final layoutTheme = CalendarLayoutTheme.fromContext(context);
+    final localPosition = renderObject.globalToLocal(globalPosition);
+    final pointerX = localPosition.dx;
+    final y = localPosition.dy;
+    final isResizing = session.isResize;
+    const resizeBandFactor = 0.55;
+    const resizeFastSpeedFactor = 0.4;
+    const resizeSlowSpeedFactor = 0.55;
+    final fastBandHeight = isResizing
         ? (layoutTheme.edgeScrollFastBandHeight * resizeBandFactor)
         : layoutTheme.edgeScrollFastBandHeight;
-    final double slowBandHeight = isResizing
+    final slowBandHeight = isResizing
         ? (layoutTheme.edgeScrollSlowBandHeight * resizeBandFactor)
         : layoutTheme.edgeScrollSlowBandHeight;
-    final double fastOffsetPerFrame = isResizing
+    final fastOffsetPerFrame = isResizing
         ? (layoutTheme.edgeScrollFastOffsetPerFrame * resizeFastSpeedFactor)
         : layoutTheme.edgeScrollFastOffsetPerFrame;
-    final double slowOffsetPerFrame = isResizing
+    final slowOffsetPerFrame = isResizing
         ? (layoutTheme.edgeScrollSlowOffsetPerFrame * resizeSlowSpeedFactor)
         : layoutTheme.edgeScrollSlowOffsetPerFrame;
-    final double horizontalBandWidth = fastBandHeight + slowBandHeight;
+    final horizontalBandWidth = fastBandHeight + slowBandHeight;
 
-    final CalendarInteractionVerticalIntent verticalIntent =
-        _verticalIntentForPosition(
-          y: y,
-          height: height,
-          fastBandHeight: fastBandHeight,
-          slowBandHeight: slowBandHeight,
-        );
-    final CalendarInteractionHorizontalIntent horizontalIntent =
-        _horizontalIntentForPosition(
-          x: pointerX,
-          width: width,
-          bandWidth: horizontalBandWidth,
-        );
-    final CalendarInteractionHorizontalIntent effectiveHorizontalIntent =
-        _isSyntheticDragRefresh ? session.horizontalIntent : horizontalIntent;
+    final verticalIntent = _verticalIntentForPosition(
+      y: y,
+      height: height,
+      fastBandHeight: fastBandHeight,
+      slowBandHeight: slowBandHeight,
+    );
+    final horizontalIntent = _horizontalIntentForPosition(
+      x: pointerX,
+      width: width,
+      bandWidth: horizontalBandWidth,
+    );
+    final effectiveHorizontalIntent = _isSyntheticDragRefresh
+        ? session.horizontalIntent
+        : horizontalIntent;
     _taskInteractionController.updateInteractionEdgeIntent(
       verticalIntent: verticalIntent,
       horizontalIntent: effectiveHorizontalIntent,
@@ -2457,7 +2425,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       _updateEdgeAutoPageTimer(horizontalIntent, startRepeat: false);
     }
 
-    final double offsetPerFrame = _offsetPerFrameForVerticalIntent(
+    final offsetPerFrame = _offsetPerFrameForVerticalIntent(
       intent: verticalIntent,
       y: y,
       height: height,
@@ -2495,7 +2463,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     }
 
     final subdivisions = _slotSubdivisions;
-    final double slotMinutes = _minutesPerSlot.toDouble();
+    final slotMinutes = _minutesPerSlot.toDouble();
     final minutesFromStart =
         (slotTime.hour * 60 + slotTime.minute) - (startHour * 60);
     if (minutesFromStart < 0) {
@@ -2504,7 +2472,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
 
     final hourHeight = _resolvedHourHeight;
     final slotHeight = hourHeight / subdivisions;
-    final double offset = (minutesFromStart / slotMinutes) * slotHeight;
+    final offset = (minutesFromStart / slotMinutes) * slotHeight;
 
     final viewport = position.viewportDimension;
     final target = (offset - viewport / 2)
@@ -2521,7 +2489,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   CalendarTask? _resolveTaskForId(String id, CalendarState state) {
-    final CalendarTask? visibleTask = _visibleTasks[id];
+    final visibleTask = _visibleTasks[id];
     if (visibleTask != null) {
       return visibleTask;
     }
@@ -2534,23 +2502,23 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       return false;
     }
 
-    final bool anchorSelected =
+    final anchorSelected =
         _selectedTaskIds.contains(anchorTask.id) ||
         _selectedTaskIds.contains(anchorTask.baseId);
     if (!anchorSelected) {
       return false;
     }
 
-    final DateTime? origin =
+    final origin =
         _visibleTasks[anchorTask.id]?.scheduledTime ?? anchorTask.scheduledTime;
     if (origin == null) {
       return false;
     }
 
-    final Duration delta = dropTime
+    final delta = dropTime
         .copyWith(isUtc: true)
         .difference(origin.copyWith(isUtc: true));
-    final CalendarState state = widget.state;
+    final state = widget.state;
 
     if (delta.inMinutes == 0) {
       return true;
@@ -2558,7 +2526,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
 
     final tasks = <String, CalendarTask>{anchorTask.id: anchorTask};
     for (final id in _selectedTaskIds) {
-      final CalendarTask? taskInstance = _resolveTaskForId(id, state);
+      final taskInstance = _resolveTaskForId(id, state);
       if (taskInstance != null) tasks[taskInstance.id] = taskInstance;
     }
     final updates = <CalendarTask>[];
@@ -2643,14 +2611,14 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       );
       return;
     }
-    final CalendarTask? resolved = _resolveTaskForId(task.id, widget.state);
+    final resolved = _resolveTaskForId(task.id, widget.state);
     if (resolved == null || resolved.id != task.id) {
       FeedbackSystem.showError(context, context.l10n.calendarTaskNotFound);
       _handleTaskDragEnded(task);
       return;
     }
     _handleTaskDragEnded(resolved);
-    final bool handled = _applySelectionDrag(resolved, dropTime);
+    final handled = _applySelectionDrag(resolved, dropTime);
     if (!handled) {
       final duration = resolved.effectiveDuration;
       widget.onTaskDragEnd?.call(
@@ -2720,11 +2688,11 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     _autoScrollPending = false;
 
     final now = widget.state.displayNow;
-    final bool isDayView = widget.state.viewMode == CalendarView.day;
-    final List<DateTime> weekDates = _getWeekDates(widget.state.selectedDate);
-    final bool compact = ResponsiveHelper.isCompact(context);
+    final isDayView = widget.state.viewMode == CalendarView.day;
+    final weekDates = _getWeekDates(widget.state.selectedDate);
+    final compact = ResponsiveHelper.isCompact(context);
 
-    final bool shouldScroll = isDayView
+    final shouldScroll = isDayView
         ? _isSameDay(widget.state.selectedDate, now)
         : weekDates.any((date) => _isSameDay(date, now));
 
@@ -2742,11 +2710,11 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     final hourHeight = _getHourHeight(context, compact);
     final subdivisions = _slotSubdivisions;
     final slotHeight = hourHeight / subdivisions;
-    final double slotMinutes = 60 / subdivisions;
-    final double offset = (minutesFromStart / slotMinutes) * slotHeight;
+    final slotMinutes = 60 / subdivisions;
+    final offset = (minutesFromStart / slotMinutes) * slotHeight;
 
     final viewport = position.viewportDimension;
-    double target = offset - viewport / 2;
+    var target = offset - viewport / 2;
     target = target.clamp(0.0, position.maxScrollExtent).toDouble();
     _jumpToSafely(target);
     _hasAutoScrolled = true;
@@ -2779,10 +2747,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     required bool important,
     required bool urgent,
   }) {
-    final TaskPriority next = _priorityFromFlags(
-      important: important,
-      urgent: urgent,
-    );
+    final next = _priorityFromFlags(important: important, urgent: urgent);
     context.read<T>().add(
       CalendarEvent.taskPriorityChanged(taskId: task.id, priority: next),
     );
@@ -2815,7 +2780,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     bool stripTaskKeyword = false,
   }) {
     final l10n = context.l10n;
-    final List<TaskContextAction> actions = <TaskContextAction>[
+    final actions = <TaskContextAction>[
       TaskContextAction(
         key: (task.id, 'copy'),
         icon: Icons.copy_outlined,
@@ -2865,8 +2830,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     }
 
     if (includePriorityActions) {
-      final bool importantFlag = _taskHasImportantFlag(task);
-      final bool urgentFlag = _taskHasUrgentFlag(task);
+      final importantFlag = _taskHasImportantFlag(task);
+      final urgentFlag = _taskHasUrgentFlag(task);
 
       actions.add(
         TaskContextAction(
@@ -2899,8 +2864,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       );
     }
 
-    final CalendarTask? clipboardTemplate =
-        _taskInteractionController.clipboardTemplate;
+    final clipboardTemplate = _taskInteractionController.clipboardTemplate;
     if (clipboardTemplate != null && task.scheduledTime != null) {
       actions.add(
         TaskContextAction(
@@ -2912,19 +2876,19 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       );
     }
 
-    final Set<String> seriesIds = _seriesIdsForTask(task, stateSnapshot: state);
-    final bool selectionModeActive = state.isSelectionMode;
-    final Set<String> selectedIds = state.selectedTaskIds;
-    final bool hasSeriesGroup = seriesIds.length > 1;
-    final bool isSeriesTask =
+    final seriesIds = _seriesIdsForTask(task, stateSnapshot: state);
+    final selectionModeActive = state.isSelectionMode;
+    final selectedIds = state.selectedTaskIds;
+    final hasSeriesGroup = seriesIds.length > 1;
+    final isSeriesTask =
         hasSeriesGroup || task.isOccurrence || task.hasRecurrenceData;
-    final bool isOccurrenceSelected = selectedIds.contains(task.id);
-    final bool isSeriesSelected =
+    final isOccurrenceSelected = selectedIds.contains(task.id);
+    final isSeriesSelected =
         hasSeriesGroup && seriesIds.every(selectedIds.contains);
-    final bool isSelected = selectedIds.contains(task.id);
+    final isSelected = selectedIds.contains(task.id);
 
     if (isSeriesTask) {
-      final String occurrenceLabel = selectionModeActive
+      final occurrenceLabel = selectionModeActive
           ? (isOccurrenceSelected
                 ? l10n.calendarDeselectTask
                 : l10n.calendarAddTaskToSelection)
@@ -2946,7 +2910,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         ),
       );
 
-      final String seriesLabel = selectionModeActive
+      final seriesLabel = selectionModeActive
           ? (isSeriesSelected
                 ? l10n.calendarDeselectAllRepeats
                 : l10n.calendarAddAllRepeats)
@@ -2972,7 +2936,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         ),
       );
     } else {
-      final String selectionLabel = selectionModeActive
+      final selectionLabel = selectionModeActive
           ? (isSelected
                 ? l10n.calendarDeselectTask
                 : l10n.calendarAddToSelection)
@@ -3073,8 +3037,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   String _stripTaskKeyword(String label) {
-    final RegExp keyword = RegExp(r'\b[Tt]ask\b');
-    final String stripped = label
+    final keyword = RegExp(r'\b[Tt]ask\b');
+    final stripped = label
         .replaceAll(keyword, '')
         .replaceAll(RegExp(r'\s{2,}'), ' ')
         .trim();
@@ -3083,7 +3047,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
 
   TaskContextMenuBuilder _taskContextMenuBuilder({required CalendarTask task}) {
     return (context, request) {
-      final List<TaskContextAction> actions = [
+      final actions = [
         TaskContextAction(
           key: (task.id, 'edit-schedule'),
           icon: Icons.event_outlined,
@@ -3104,11 +3068,11 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         ),
         ..._taskContextActions(task: task, state: widget.state),
       ];
-      final List<Widget> menuItems = actions
+      final menuItems = actions
           .map<Widget>(
             (action) => ListenableBuilder(
               listenable: Listenable.merge([action.enabledListenable]),
-              builder: (context, _) => AxiMenuItem(
+              builder: (_, _) => AxiMenuItem(
                 action: AxiMenuAction(
                   key: action.key,
                   label: action.label,
@@ -3122,7 +3086,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
           )
           .toList();
 
-      final DateTime? splitTime = request.splitTime;
+      final splitTime = request.splitTime;
       if (splitTime != null) {
         menuItems.add(
           AxiMenuItem(
@@ -3188,9 +3152,9 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (weekDates.isEmpty) {
       return const <DateTime, List<CalendarTask>>{};
     }
-    final DateTime weekStart = _dayKey(weekDates.first);
-    final DateTime lastDate = weekDates.last;
-    final DateTime weekEnd = DateTime(
+    final weekStart = _dayKey(weekDates.first);
+    final lastDate = weekDates.last;
+    final weekEnd = DateTime(
       lastDate.year,
       lastDate.month,
       lastDate.day,
@@ -3200,25 +3164,22 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       999,
       999,
     );
-    final Map<DateTime, List<CalendarTask>> bucketed = {
+    final bucketed = {
       for (final date in weekDates) _dayKey(date): <CalendarTask>[],
     };
-    final List<CalendarTask> tasks = widget.state.tasksInRange(
-      weekStart,
-      weekEnd,
-    );
+    final tasks = widget.state.tasksInRange(weekStart, weekEnd);
     for (final CalendarTask task in tasks) {
       if (!_isTaskVisible(task) || task.scheduledTime == null) {
         continue;
       }
-      final CalendarTask preview =
+      final preview =
           _taskInteractionController.resizePreviews[task.id] ?? task;
-      final DateTime? scheduled = preview.scheduledTime;
+      final scheduled = preview.scheduledTime;
       if (scheduled == null) {
         continue;
       }
-      final DateTime key = _dayKey(scheduled);
-      final List<CalendarTask>? bucket = bucketed[key];
+      final key = _dayKey(scheduled);
+      final bucket = bucketed[key];
       if (bucket != null) {
         bucket.add(preview);
       }
@@ -3239,13 +3200,11 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   List<CalendarAvailabilityWindow> _resolveAvailabilityWindows() {
-    final Map<String, CalendarAvailability> availability =
-        widget.state.model.availability;
+    final availability = widget.state.model.availability;
     if (availability.isEmpty) {
       return const <CalendarAvailabilityWindow>[];
     }
-    final List<CalendarAvailabilityWindow> windows =
-        <CalendarAvailabilityWindow>[];
+    final windows = <CalendarAvailabilityWindow>[];
     for (final CalendarAvailability entry in availability.values) {
       if (entry.windows.isEmpty) {
         windows.add(
@@ -3289,9 +3248,9 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     required DateTime date,
     DayEvent? existing,
   }) async {
-    final bool editSeries =
+    final editSeries =
         existing?.recurrence != null && !existing!.recurrence!.isNone;
-    final DayEvent? persistedEvent = existing == null
+    final persistedEvent = existing == null
         ? null
         : widget.state.model.resolveDayEventEditorTarget(
             existing,
@@ -3299,7 +3258,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
           );
     if (existing != null && persistedEvent == null) return;
     final calendarBloc = context.read<T>();
-    final DayEventEditorResult? result = await showDayEventEditor<T>(
+    final result = await showDayEventEditor<T>(
       context: context,
       initialDate: date,
       existing: persistedEvent,
@@ -3315,7 +3274,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       );
       return;
     }
-    final DayEventDraft? draft = result.draft;
+    final draft = result.draft;
     if (draft == null) {
       return;
     }
@@ -3333,7 +3292,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       return;
     }
 
-    final DayEvent updated = persistedEvent.normalizedCopy(
+    final updated = persistedEvent.normalizedCopy(
       title: draft.title,
       description: draft.description,
       startDate: draft.startDate,
@@ -3448,7 +3407,7 @@ class _CalendarTaskPopoverOverlay<T extends BaseCalendarBloc>
             .shift(-origin)
             .intersect(Offset.zero & overlay.size);
         return Padding(
-          padding: EdgeInsets.fromLTRB(
+          padding: .fromLTRB(
             safeBounds.left,
             safeBounds.top,
             overlay.size.width - safeBounds.right,
@@ -3471,23 +3430,18 @@ class _CalendarTaskPopoverOverlay<T extends BaseCalendarBloc>
           color: Colors.transparent,
           child: BlocBuilder<T, CalendarState>(
             builder: (context, state) {
-              final CalendarTask? displayTask = state.model.resolveTaskInstance(
-                taskId,
-              );
+              final displayTask = state.model.resolveTaskInstance(taskId);
               if (displayTask == null || displayTask.id != taskId) {
                 return const SizedBox.shrink();
               }
 
-              final List<TaskContextAction> inlineActions = inlineActionsFor(
-                displayTask,
-                state,
-              );
+              final inlineActions = inlineActionsFor(displayTask, state);
 
               return FocusScope(
                 key: ValueKey(taskId),
                 node: editorFocus,
                 autofocus: true,
-                onKeyEvent: (node, event) {
+                onKeyEvent: (_, event) {
                   if (event.logicalKey != LogicalKeyboardKey.escape ||
                       (event is! KeyDownEvent && event is! KeyRepeatEvent)) {
                     return KeyEventResult.ignored;
@@ -3557,7 +3511,7 @@ class _CalendarWeekView extends StatelessWidget {
         final weekDates = gridState._getWeekDates(
           gridState.widget.state.selectedDate,
         );
-        final bool isWeekView =
+        final isWeekView =
             gridState.widget.state.viewMode == CalendarView.week &&
             (!compact || allowWeekViewInCompact);
         final mobileControls = ResponsiveHelper.usesMobileControls(context);
@@ -3573,7 +3527,7 @@ class _CalendarWeekView extends StatelessWidget {
         final headerDates = isWeekView
             ? weekDates
             : [gridState.widget.state.selectedDate];
-        final List<DayEvent> selectedDayEvents = isWeekView
+        final selectedDayEvents = isWeekView
             ? const <DayEvent>[]
             : gridState.widget.state.dayEventsForDate(
                 gridState.widget.state.selectedDate,
@@ -3600,8 +3554,8 @@ class _CalendarWeekView extends StatelessWidget {
 
         final gridBody = LayoutBuilder(
           builder: (context, outerConstraints) {
-            final double viewportWidth = outerConstraints.maxWidth;
-            final bool showHeaderNavigation =
+            final viewportWidth = outerConstraints.maxWidth;
+            final showHeaderNavigation =
                 compact &&
                 calendarNavigationUsesHeaderDateControls(
                   context: context,
@@ -3609,15 +3563,15 @@ class _CalendarWeekView extends StatelessWidget {
                   sidebarVisible: !compact,
                   viewMode: isWeekView ? CalendarView.week : CalendarView.day,
                 );
-            final double? navigationColumnWidth = showHeaderNavigation
+            final navigationColumnWidth = showHeaderNavigation
                 ? context.sizing.iconButtonTapTarget + calendarBorderStroke
                 : null;
             final layoutTheme = CalendarLayoutTheme.fromContext(
               context,
               minimumTimeColumnWidth: navigationColumnWidth ?? 0,
             );
-            final double timeColumnWidth = layoutTheme.timeColumnWidth;
-            final double minimumDayColumnWidth = math.max(
+            final timeColumnWidth = layoutTheme.timeColumnWidth;
+            final minimumDayColumnWidth = math.max(
               layoutTheme.minimumDayColumnWidth,
               context.sizing.iconButtonTapTarget,
             );
@@ -3625,14 +3579,14 @@ class _CalendarWeekView extends StatelessWidget {
               0.0,
               viewportWidth - horizontalPadding * 2 - timeColumnWidth,
             );
-            final bool enableHorizontalScroll =
+            final enableHorizontalScroll =
                 availableForColumns / headerDates.length <
                 minimumDayColumnWidth;
-            final double? dayColumnWidth = enableHorizontalScroll
+            final dayColumnWidth = enableHorizontalScroll
                 ? minimumDayColumnWidth
                 : null;
 
-            final Border border =
+            final border =
                 gridState._isChatCalendar(context) &&
                     responsive.sizeClass != CalendarSizeClass.expanded
                 ? const Border()
@@ -3654,9 +3608,7 @@ class _CalendarWeekView extends StatelessWidget {
                     child: Column(
                       children: [
                         Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: horizontalPadding,
-                          ),
+                          padding: .symmetric(horizontal: horizontalPadding),
                           child: _CalendarPeriodHeading(
                             focusNode: gridState._focusNode,
                             label: periodLabel,
@@ -3680,9 +3632,7 @@ class _CalendarWeekView extends StatelessWidget {
                                 .clipboardTemplate !=
                             null)
                           Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: horizontalPadding,
-                            ),
+                            padding: .symmetric(horizontal: horizontalPadding),
                             child: Align(
                               alignment: AlignmentDirectional.centerStart,
                               child: AxiButton.outline(
@@ -3699,14 +3649,14 @@ class _CalendarWeekView extends StatelessWidget {
                           child: gridState._inlineErrorMessage == null
                               ? const SizedBox.shrink()
                               : Padding(
-                                  padding: EdgeInsets.fromLTRB(
+                                  padding: .fromLTRB(
                                     horizontalPadding,
                                     context.spacing.s,
                                     horizontalPadding,
                                     0,
                                   ),
                                   child: Container(
-                                    padding: EdgeInsets.symmetric(
+                                    padding: .symmetric(
                                       horizontal: context.spacing.m,
                                       vertical: context.spacing.s,
                                     ),
@@ -3750,9 +3700,7 @@ class _CalendarWeekView extends StatelessWidget {
                         ),
                         if (!isWeekView)
                           Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: horizontalPadding,
-                            ),
+                            padding: .symmetric(horizontal: horizontalPadding),
                             child: _DayEventsHeader(
                               onAdd: () => gridState._openDayEventEditor(
                                 date: gridState.widget.state.selectedDate,
@@ -3771,8 +3719,8 @@ class _CalendarWeekView extends StatelessWidget {
                           (entry.kind, entry.id, entry.date),
                       ],
                       child: LayoutBuilder(
-                        builder: (context, scheduleConstraints) => Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                        builder: (_, scheduleConstraints) => Column(
+                          crossAxisAlignment: .stretch,
                           children: [
                             if (!isWeekView)
                               ConstrainedBox(
@@ -3784,7 +3732,7 @@ class _CalendarWeekView extends StatelessWidget {
                                 ),
                                 child: SingleChildScrollView(
                                   child: Padding(
-                                    padding: EdgeInsets.fromLTRB(
+                                    padding: .fromLTRB(
                                       horizontalPadding,
                                       0,
                                       horizontalPadding,
@@ -3821,9 +3769,9 @@ class _CalendarWeekView extends StatelessWidget {
                             if (!isWeekView) const AxiModalEdgeDivider(),
                             Expanded(
                               child: LayoutBuilder(
-                                builder: (context, constraints) {
+                                builder: (_, constraints) {
                                   final availableHeight = constraints.maxHeight;
-                                  final bool isDayView =
+                                  final isDayView =
                                       compact ||
                                       gridState.widget.state.viewMode ==
                                           CalendarView.day;
@@ -3943,7 +3891,7 @@ class _CalendarWeekView extends StatelessWidget {
                               context.spacing.m,
                             ),
                             child: Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
+                              mainAxisAlignment: .end,
                               spacing: context.spacing.s,
                               children: [
                                 Flexible(
@@ -3998,7 +3946,7 @@ class _DayEventsHeader extends StatelessWidget {
     final textTheme = context.textTheme;
     return Container(
       color: colors.card,
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: context.spacing.m,
         vertical: context.spacing.xxs,
       ),
@@ -4044,12 +3992,12 @@ class DayEventsStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ShadColorScheme colors = context.colorScheme;
-    final ShadTextTheme textTheme = context.textTheme;
-    final bool hasEvents = events.isNotEmpty || meetings.isNotEmpty;
+    final colors = context.colorScheme;
+    final textTheme = context.textTheme;
+    final hasEvents = events.isNotEmpty || meetings.isNotEmpty;
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.fromLTRB(
+      padding: .fromLTRB(
         context.spacing.m,
         0,
         context.spacing.m,
@@ -4057,7 +4005,7 @@ class DayEventsStrip extends StatelessWidget {
       ),
       color: colors.card,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           if (!hasEvents)
             Text(
@@ -4101,7 +4049,7 @@ class _AllDayMeetingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(bottom: context.spacing.xxs),
+      padding: .only(bottom: context.spacing.xxs),
       child: _CalendarScheduleEntryFocus(
         kind: CalendarScheduleEntryKind.meeting,
         id: meeting.id,
@@ -4147,7 +4095,7 @@ class _DayEventBulletRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: context.spacing.xxs),
+    padding: .only(bottom: context.spacing.xxs),
     child: _CalendarScheduleEntryFocus(
       kind: CalendarScheduleEntryKind.dayEvent,
       id: event.id,
@@ -4262,11 +4210,11 @@ class _CalendarDateSlideTransition extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool hasDirection = direction != 0;
-    final Offset begin = hasDirection
+    final hasDirection = direction != 0;
+    final begin = hasDirection
         ? Offset(direction.isNegative ? -0.12 : 0.12, 0.0)
         : Offset.zero;
-    final Animation<Offset> offsetAnimation = Tween<Offset>(
+    final offsetAnimation = Tween<Offset>(
       begin: begin,
       end: Offset.zero,
     ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic));
@@ -4309,47 +4257,39 @@ class _CalendarGridContent extends StatelessWidget {
         RendererBinding.instance.mouseTracker,
       ]),
       builder: (context, _) {
-        final bool allowHorizontalScroll =
+        final allowHorizontalScroll =
             enableHorizontalScroll && dayColumnWidth != null;
         final responsive = ResponsiveHelper.spec(context);
-        final List<DateTime> columns = isWeekView
+        final columns = isWeekView
             ? weekDates
             : <DateTime>[gridState.widget.state.selectedDate];
-        final bool isDayView = !isWeekView;
-        final Map<DateTime, List<CalendarTask>>? weekTasks = isWeekView
+        final isDayView = !isWeekView;
+        final weekTasks = isWeekView
             ? gridState._buildWeekTaskMap(weekDates)
             : null;
         gridState._visibleTasks.clear();
-        final CalendarLayoutMetrics? resolvedMetrics =
-            gridState._surfaceController.resolvedMetrics;
-        final double resolvedHourHeight = gridState._effectiveHourHeight(
+        final resolvedMetrics = gridState._surfaceController.resolvedMetrics;
+        final resolvedHourHeight = gridState._effectiveHourHeight(
           resolvedMetrics,
         );
-        final double stepHeight = gridState._effectiveStepHeight(
-          resolvedMetrics,
-        );
-        final List<Widget> taskEntries = <Widget>[];
+        final stepHeight = gridState._effectiveStepHeight(resolvedMetrics);
+        final taskEntries = <Widget>[];
         gridState._visibleMeetingsByTaskId.clear();
         for (final DateTime date in columns) {
-          final List<CalendarTask> tasks = weekTasks == null
+          final tasks = weekTasks == null
               ? gridState._getTasksForDay(date)
               : (weekTasks[gridState._dayKey(date)] ?? const <CalendarTask>[]);
           for (final CalendarTask task in tasks) {
             gridState._visibleTasks[task.id] = task;
-            final CalendarTaskEntryBindings bindings = gridState
-                ._createTaskBindings(
-                  task: task,
-                  stepHeight: stepHeight,
-                  hourHeight: resolvedHourHeight,
-                  dragTipOrder: taskEntries.length,
-                );
-
-            final DateTime columnDate = DateTime(
-              date.year,
-              date.month,
-              date.day,
+            final bindings = gridState._createTaskBindings(
+              task: task,
+              stepHeight: stepHeight,
+              hourHeight: resolvedHourHeight,
+              dragTipOrder: taskEntries.length,
             );
-            final String keyId =
+
+            final columnDate = DateTime(date.year, date.month, date.day);
+            final keyId =
                 'calendar-task-${task.id}-${columnDate.toIso8601String()}';
             taskEntries.add(
               CalendarSurfaceTaskEntry(
@@ -4417,7 +4357,7 @@ class _CalendarGridContent extends StatelessWidget {
                 id: meeting.id,
                 date: date,
                 controller: gridState._scheduleFocus,
-                builder: (context, focusNode) => _CalendarMeetingSurface(
+                builder: (_, focusNode) => _CalendarMeetingSurface(
                   meeting: meeting,
                   date: date,
                   focusNode: focusNode,
@@ -4484,7 +4424,7 @@ class _CalendarGridContent extends StatelessWidget {
                   selector: (state) => state.endedMeetingKeys.contains(
                     meeting.details.key.value,
                   ),
-                  builder: (context, ended) => ended ? readOnly : interactive,
+                  builder: (_, ended) => ended ? readOnly : interactive,
                 ),
               );
             } else {
@@ -4493,25 +4433,23 @@ class _CalendarGridContent extends StatelessWidget {
           }
         }
 
-        final List<CalendarDayColumn> columnSpecs = columns
+        final columnSpecs = columns
             .map((date) => CalendarDayColumn(date: date))
             .toList();
 
-        final DateTime weekStartDate = DateTime(
+        final weekStartDate = DateTime(
           gridState.widget.state.weekStart.year,
           gridState.widget.state.weekStart.month,
           gridState.widget.state.weekStart.day,
         );
-        final DateTime weekEndDate = DateTime(
+        final weekEndDate = DateTime(
           gridState.widget.state.weekEnd.year,
           gridState.widget.state.weekEnd.month,
           gridState.widget.state.weekEnd.day,
         );
 
-        final List<CalendarAvailabilityWindow> availabilityWindows = gridState
-            ._resolveAvailabilityWindows();
-        final List<CalendarAvailabilityOverlay> availabilityOverlays = gridState
-            ._resolveAvailabilityOverlays();
+        final availabilityWindows = gridState._resolveAvailabilityWindows();
+        final availabilityOverlays = gridState._resolveAvailabilityOverlays();
 
         final Widget renderSurface = CalendarRenderSurface(
           key: gridState._surfaceKey,
@@ -4559,10 +4497,10 @@ class _CalendarGridContent extends StatelessWidget {
           child: interactiveSurface,
         );
 
-        Widget surface = dragAwareSurface;
+        var surface = dragAwareSurface;
         if (allowHorizontalScroll) {
-          final double dayWidth = dayColumnWidth!;
-          final double totalWidth =
+          final dayWidth = dayColumnWidth!;
+          final totalWidth =
               layoutTheme.timeColumnWidth + (dayWidth * columnSpecs.length);
           surface = SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -4609,7 +4547,7 @@ class _CalendarGridContent extends StatelessWidget {
         );
 
         return Padding(
-          padding: EdgeInsets.symmetric(
+          padding: .symmetric(
             horizontal: compact ? 0 : responsive.gridHorizontalPadding,
           ),
           child: touchAwareSurface,
@@ -4700,7 +4638,7 @@ class _MeetingRescheduleDialogState extends State<_MeetingRescheduleDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final String meetingKey = meeting.details.key.value;
+    final meetingKey = meeting.details.key.value;
     final l10n = context.l10n;
     final materialLocalizations = MaterialLocalizations.of(context);
     final currentTime = l10n.commonRangeLabel(
@@ -4752,7 +4690,7 @@ class _MeetingRescheduleDialogState extends State<_MeetingRescheduleDialog> {
         }
         if (action?.status.isFailure == true) {
           _submittedRoute = null;
-          final Set<ComposerRecipientKey> visibleKeys = visibleRecipients
+          final visibleKeys = visibleRecipients
               .map((recipient) => recipient.recipientKey)
               .toSet();
           setState(
@@ -4774,7 +4712,7 @@ class _MeetingRescheduleDialogState extends State<_MeetingRescheduleDialog> {
             ? state.actionFor(meetingKey)
             : null;
         final sending = action?.status.isSending == true;
-        final List<EmailRecipientIntent> sendRecipients = visibleRecipients
+        final sendRecipients = visibleRecipients
             .where(
               (recipient) =>
                   _selectedRecipientKeys.contains(recipient.recipientKey),
@@ -4829,8 +4767,8 @@ class _MeetingRescheduleDialogState extends State<_MeetingRescheduleDialog> {
             ),
           ],
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
             spacing: context.spacing.m,
             children: [
               Text(
@@ -4889,7 +4827,7 @@ class _MeetingRescheduleTime extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       spacing: context.spacing.xxs,
       children: [
         Text(label, style: context.textTheme.label),
@@ -4902,9 +4840,9 @@ class _MeetingRescheduleTime extends StatelessWidget {
 class _CalendarEmptySurfaceGestureLayer extends StatefulWidget {
   const _CalendarEmptySurfaceGestureLayer({
     required this.hitTestEmptySurface,
+    required this.child,
     this.onEmptySurfaceTapUp,
     this.onEmptySurfaceLongPressStart,
-    required this.child,
   });
 
   final DateTime? Function(Offset globalPosition) hitTestEmptySurface;
@@ -4967,7 +4905,7 @@ class _CalendarEmptySurfaceGestureLayerState
     if (event.buttons != 0) {
       return false;
     }
-    final PointerDeviceKind kind = event.kind;
+    final kind = event.kind;
     return kind != PointerDeviceKind.mouse &&
         kind != PointerDeviceKind.trackpad;
   }
@@ -4992,9 +4930,9 @@ class _CalendarGridContextMenu extends StatelessWidget {
     required this.onPointerDown,
     required this.onHide,
     required this.onPasteTask,
+    required this.child,
     this.onQuickAddTask,
     this.onQuickAddMeeting,
-    required this.child,
   });
 
   final AxiPopoverController controller;
@@ -5091,14 +5029,11 @@ class _CalendarDayHeaderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool useScrollableHeader =
+    final useScrollableHeader =
         enableHorizontalScroll && dayColumnWidth != null;
-    final double devicePixelRatio = MediaQuery.of(context).devicePixelRatio;
+    final devicePixelRatio = MediaQuery.of(context).devicePixelRatio;
     final l10n = context.l10n;
-    final String unitLabel = calendarUnitLabel(
-      gridState.widget.state.viewMode,
-      l10n,
-    );
+    final unitLabel = calendarUnitLabel(gridState.widget.state.viewMode, l10n);
     final Widget? leadingNav = navigationColumnWidth != null
         ? _HeaderNavButton(
             icon: Icons.chevron_left,
@@ -5115,9 +5050,9 @@ class _CalendarDayHeaderRow extends StatelessWidget {
         : null;
 
     final Widget columns = Row(
-      textDirection: TextDirection.ltr,
+      textDirection: .ltr,
       mainAxisSize: useScrollableHeader ? MainAxisSize.min : MainAxisSize.max,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Container(
           width: timeColumnWidth,
@@ -5148,8 +5083,8 @@ class _CalendarDayHeaderRow extends StatelessWidget {
       ],
     );
     final Widget headerRow = Row(
-      textDirection: TextDirection.ltr,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      textDirection: .ltr,
+      crossAxisAlignment: .stretch,
       children: [
         Expanded(
           child: useScrollableHeader
@@ -5211,7 +5146,7 @@ class _HeaderNavButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ShadColorScheme colors = context.colorScheme;
+    final colors = context.colorScheme;
     final Widget button = AxiIconButton.ghost(
       iconData: icon,
       onPressed: onPressed,
@@ -5259,17 +5194,17 @@ class _CalendarDayHeaderState extends State<_CalendarDayHeader> {
 
   @override
   Widget build(BuildContext context) {
-    final bool isToday = widget.gridState._isToday(widget.date);
-    final int dayEventCount = widget.gridState.widget.state
-        .dayEventCountForDate(widget.date);
-    final bool enabled =
-        widget.gridState.widget.state.viewMode == CalendarView.week;
-    final Color baseBackground = isToday
+    final isToday = widget.gridState._isToday(widget.date);
+    final dayEventCount = widget.gridState.widget.state.dayEventCountForDate(
+      widget.date,
+    );
+    final enabled = widget.gridState.widget.state.viewMode == CalendarView.week;
+    final baseBackground = isToday
         ? calendarPrimaryColor.withValues(
             alpha: calendarDayHeaderHighlightOpacity,
           )
         : calendarBackgroundColor;
-    final Color background = _hovered && enabled
+    final background = _hovered && enabled
         ? calendarSidebarBackgroundColor
         : baseBackground;
 
@@ -5313,7 +5248,7 @@ class _CalendarDayHeaderState extends State<_CalendarDayHeader> {
                         ),
                         widget.date.day,
                       ),
-                textAlign: TextAlign.center,
+                textAlign: .center,
                 textHeightBehavior: const TextHeightBehavior(
                   applyHeightToFirstAscent: false,
                   applyHeightToLastDescent: false,
@@ -5501,7 +5436,7 @@ class DayEventBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     return Container(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: context.spacing.xs,
         vertical: context.spacing.xxs,
       ),
@@ -5633,14 +5568,14 @@ class _DayHeaderDividerPainter extends CustomPainter {
     if (!drawRightBorder) {
       return;
     }
-    final Paint paint = Paint()
+    final paint = Paint()
       ..color = color
       ..style = PaintingStyle.fill;
-    final double halfStroke = strokeWidth / 2;
-    final double snappedRight =
+    final halfStroke = strokeWidth / 2;
+    final snappedRight =
         ((size.width - halfStroke) * devicePixelRatio).roundToDouble() /
         devicePixelRatio;
-    final Rect rect = Rect.fromLTWH(snappedRight, 0, strokeWidth, size.height);
+    final rect = Rect.fromLTWH(snappedRight, 0, strokeWidth, size.height);
     canvas.drawRect(rect, paint);
   }
 

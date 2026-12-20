@@ -93,9 +93,7 @@ class _AxiMoreState extends State<AxiMore> {
           ),
         )
         .toList(growable: false);
-    final void Function()? popoverAction = _enabled
-        ? popoverController.toggle
-        : null;
+    final popoverAction = _enabled ? popoverController.toggle : null;
     return ListenableBuilder(
       listenable: popoverController,
       builder: (context, _) => AxiPopover(
@@ -104,10 +102,10 @@ class _AxiMoreState extends State<AxiMore> {
         scrollableMenu: widget.anchor == null,
         preserveTextInputFocus: widget.preserveTextInputFocus,
         closeOnTapOutside: true,
-        padding: EdgeInsets.zero,
+        padding: .zero,
         decoration: ShadDecoration.none,
         shadows: const <BoxShadow>[],
-        popover: (context) {
+        popover: (_) {
           return AxiMenu(actions: actions);
         },
         child: AxiIconButton.raw(

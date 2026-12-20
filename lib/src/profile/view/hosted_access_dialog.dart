@@ -157,8 +157,8 @@ class _HostedAccessDialogState extends State<_HostedAccessDialog> {
             ),
           ],
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
             children: [
               Text(state.sendingAccess.statusLabel(context.l10n)),
               if (showPasswords) ...[

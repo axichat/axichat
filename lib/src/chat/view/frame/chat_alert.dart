@@ -22,9 +22,9 @@ class ChatAlert extends StatelessWidget {
           child: !state.showAlert || chat?.alert == null
               ? const SizedBox.shrink()
               : Padding(
-                  padding: EdgeInsets.all(spacing.s),
+                  padding: .all(spacing.s),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisAlignment: .center,
                     children: [
                       Icon(
                         LucideIcons.info,

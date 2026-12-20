@@ -118,7 +118,7 @@ class ShareIntentCubit extends Cubit<ShareIntentState> {
     try {
       request = _handler.getInitialSharedMedia();
       _initialRequest = request;
-      final SharedMedia? initial = await request;
+      final initial = await request;
       if (!identical(_initialRequest, request)) {
         return;
       }
@@ -215,12 +215,11 @@ class ShareIntentCubit extends Cubit<ShareIntentState> {
           defaultTargetPlatform == TargetPlatform.iOS);
 
   SharePayload? _validatedPayload(SharedMedia media) {
-    final String? text = _validatedSharedText(media.content);
-    final String? conversationIdentifier = _validatedConversationIdentifier(
+    final text = _validatedSharedText(media.content);
+    final conversationIdentifier = _validatedConversationIdentifier(
       media.conversationIdentifier,
     );
-    final List<ShareAttachmentPayload> attachments =
-        _validatedSharedAttachments(media.attachments);
+    final attachments = _validatedSharedAttachments(media.attachments);
     if (text == null && conversationIdentifier == null && attachments.isEmpty) {
       return null;
     }
@@ -261,7 +260,7 @@ class ShareIntentCubit extends Cubit<ShareIntentState> {
       return const <ShareAttachmentPayload>[];
     }
     ShareAttachmentPayload.validateCount(attachments.length);
-    final List<ShareAttachmentPayload> validated = <ShareAttachmentPayload>[];
+    final validated = <ShareAttachmentPayload>[];
     for (final attachment in attachments) {
       if (attachment == null) {
         throw ShareIntentFailure.attachmentUnavailable;

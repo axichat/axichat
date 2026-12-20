@@ -22,8 +22,8 @@ class AxiButtonInteraction extends StatefulWidget {
     super.key,
     required this.enabled,
     required this.busy,
-    this.loading = false,
     required this.child,
+    this.loading = false,
     this.onPressed,
     this.onLongPress,
     this.focusNode,
@@ -248,7 +248,7 @@ class _AxiButtonInteractionState extends State<AxiButtonInteraction> {
                 (!_enabled && widget.disabledReason == null),
             onFocusChange: _handleFocusChange,
             onKeyEvent: _handleKeyEvent,
-            builder: (context, focused, child) => child!,
+            builder: (_, _, child) => child!,
             child: MouseRegion(
               cursor: _enabled
                   ? MouseCursor.defer

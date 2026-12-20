@@ -224,8 +224,8 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
           child: AbsorbPointer(
             absorbing: widget.loading,
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: .min,
+              crossAxisAlignment: .stretch,
               children: [
                 RecipientChipsBar(
                   presentation: RecipientChipsBarPresentation.form,
@@ -258,7 +258,7 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
                 if (widget.errorText != null) ...[
                   SizedBox(height: spacing.s),
                   Padding(
-                    padding: EdgeInsets.symmetric(horizontal: spacing.m),
+                    padding: .symmetric(horizontal: spacing.m),
                     child: Semantics(
                       liveRegion: true,
                       child: AxiErrorText(widget.errorText!),

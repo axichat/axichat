@@ -35,10 +35,10 @@ class CalendarTimeZoneField extends StatelessWidget {
         valueListenable: controller,
         builder: (context, value, _) => FormField<String>(
           initialValue: value.text,
-          autovalidateMode: AutovalidateMode.onUserInteraction,
+          autovalidateMode: .onUserInteraction,
           validator: (_) => validator(controller.text),
           builder: (field) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               Text(
                 context.l10n.meetingTimeZoneLabel,
@@ -181,8 +181,8 @@ class _CalendarTimeZonePickerState extends State<_CalendarTimeZonePicker> {
       onClose: () => Navigator.of(context).pop(),
     ),
     body: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         SizedBox(height: context.spacing.m),
         ValueListenableBuilder<TextEditingValue>(
@@ -219,7 +219,7 @@ class _CalendarTimeZonePickerState extends State<_CalendarTimeZonePicker> {
                 ? const Center(child: AxiProgressIndicator())
                 : state.choices.isEmpty
                 ? Padding(
-                    padding: EdgeInsets.all(context.spacing.l),
+                    padding: .all(context.spacing.l),
                     child: Text(
                       context.l10n.searchNoMatches,
                       style: context.textTheme.supporting,
@@ -235,7 +235,7 @@ class _CalendarTimeZonePickerState extends State<_CalendarTimeZonePicker> {
                         selected: widget.selected == choice.id,
                         onPressed: () => Navigator.of(context).pop(choice.id),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: .start,
                           children: [
                             Text(
                               choice.country == null

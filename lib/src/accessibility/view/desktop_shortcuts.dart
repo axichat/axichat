@@ -38,7 +38,7 @@ class DesktopShortcutHost extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       BlocBuilder<DesktopShortcutsCubit, DesktopShortcutsState>(
-        builder: (context, state) => DesktopShortcuts(
+        builder: (_, state) => DesktopShortcuts(
           state: state,
           child: Actions(
             actions: {

@@ -391,7 +391,7 @@ Path _cutoutPath(Size size, OutlinedBorder shape, List<CutoutSpec> cutouts) {
   var fillPath = Path()..addPath(outerPath, Offset.zero);
   for (final spec in cutouts) {
     final cutoutRect = _cutoutRect(size, spec);
-    final Path cutoutPath = switch (spec.shape) {
+    final cutoutPath = switch (spec.shape) {
       CutoutShape.squircle => SquircleBorder(
         cornerRadius: spec.cornerRadius,
       ).getOuterPath(cutoutRect),

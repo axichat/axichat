@@ -63,8 +63,8 @@ class AxiSettingsRow extends StatelessWidget {
                 ? EdgeInsets.zero
                 : EdgeInsets.symmetric(vertical: spacing.s),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: .min,
+              crossAxisAlignment: .start,
               children: [
                 AxiSelectionArea(
                   child: Wrap(

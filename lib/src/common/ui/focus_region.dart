@@ -33,7 +33,7 @@ class FocusRegionTraversal extends StatelessWidget {
   Future<void> _moveRegion(bool forward) async {
     final current = FocusManager.instance.primaryFocus;
     if (current == null) return;
-    FocusScopeNode? boundary = current.nearestScope;
+    var boundary = current.nearestScope;
     while (boundary != null &&
         boundary.traversalEdgeBehavior != TraversalEdgeBehavior.closedLoop) {
       boundary = boundary.enclosingScope;
@@ -143,7 +143,7 @@ class _FocusRegionState extends State<FocusRegion> {
 
 class _RegionFocusScopeNode extends FocusScopeNode {
   _RegionFocusScopeNode(this.role, this.initialFocusNode, this.onEnter)
-    : super(traversalEdgeBehavior: TraversalEdgeBehavior.parentScope);
+    : super(traversalEdgeBehavior: .parentScope);
 
   FocusRegionRole role;
   FocusNode? initialFocusNode;

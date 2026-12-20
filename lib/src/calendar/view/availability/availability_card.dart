@@ -38,10 +38,7 @@ class CalendarAvailabilityMessageCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final accentColor = _accentColorForMessage(context, message);
-    final bool isShare = message.maybeMap(
-      share: (_) => true,
-      orElse: () => false,
-    );
+    final isShare = message.maybeMap(share: (_) => true, orElse: () => false);
     final decoration = BoxDecoration(
       color: colors.card,
       border: Border.fromBorderSide(context.borderSide),
@@ -51,7 +48,7 @@ class CalendarAvailabilityMessageCard extends StatelessWidget {
         ? null
         : ChatInlineDetails(details: footerDetails);
     final Widget card = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         _AvailabilityAccent(color: accentColor),
         Expanded(
@@ -115,7 +112,7 @@ class _AvailabilityShareBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final overlay = share.overlay;
-    final String rangeLabel = _formatRange(
+    final rangeLabel = _formatRange(
       l10n,
       overlay.rangeStart.displayIn(context.displayTimeZone),
       overlay.rangeEnd.displayIn(context.displayTimeZone),
@@ -138,7 +135,7 @@ class _AvailabilityShareContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final textTheme = context.textTheme;
-    final TextStyle helperStyle = textTheme.small.copyWith(
+    final helperStyle = textTheme.small.copyWith(
       color: context.colorScheme.mutedForeground,
     );
 
@@ -269,8 +266,8 @@ Color _accentColorForMessage(
 }
 
 String _formatRange(AppLocalizations l10n, DateTime start, DateTime end) {
-  final String startLabel = TimeFormatter.formatFriendlyDateTime(l10n, start);
-  final String endLabel = TimeFormatter.formatFriendlyDateTime(l10n, end);
+  final startLabel = TimeFormatter.formatFriendlyDateTime(l10n, start);
+  final endLabel = TimeFormatter.formatFriendlyDateTime(l10n, end);
   if (startLabel == endLabel) {
     return startLabel;
   }

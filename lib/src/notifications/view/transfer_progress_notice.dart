@@ -171,7 +171,7 @@ class _TransferNoticePresentation {
       final created = _TransferNoticePresentation();
       final theme = ShadTheme.of(context);
       created.entry = OverlayEntry(
-        builder: (context) => ShadTheme(
+        builder: (_) => ShadTheme(
           data: theme,
           child: _TransferProgressNotice(items: created.items),
         ),
@@ -208,7 +208,7 @@ class _TransferProgressNotice extends StatelessWidget {
       child: Align(
         alignment: Alignment.bottomLeft,
         child: Padding(
-          padding: EdgeInsets.only(
+          padding: .only(
             left: context.spacing.m + MediaQuery.viewPaddingOf(context).left,
             right: context.spacing.m + MediaQuery.viewPaddingOf(context).right,
             bottom:
@@ -221,15 +221,15 @@ class _TransferProgressNotice extends StatelessWidget {
             child: ValueListenableBuilder(
               valueListenable: items,
               builder: (context, entries, _) => Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: .min,
+                crossAxisAlignment: .start,
                 children: [
                   for (final item in entries.entries)
                     Padding(
-                      padding: EdgeInsets.only(bottom: context.spacing.xs),
+                      padding: .only(bottom: context.spacing.xs),
                       child: ListenableBuilder(
                         listenable: Listenable.merge([item.key, item.value]),
-                        builder: (context, _) => _TransferNoticeSurface(
+                        builder: (_, _) => _TransferNoticeSurface(
                           label: item.key.value,
                           status: item.value?.value ?? RequestStatus.loading,
                         ),
@@ -259,9 +259,9 @@ class _TransferNoticeSurface extends StatelessWidget {
             ? context.colorScheme.destructive
             : context.colorScheme.card,
         cornerRadius: context.radii.containerSm,
-        padding: EdgeInsets.all(context.spacing.s),
+        padding: .all(context.spacing.s),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             if (status.isLoading)
               const AxiProgressIndicator()

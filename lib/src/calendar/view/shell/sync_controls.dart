@@ -159,7 +159,7 @@ class SyncControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final CalendarTransferMenu<CalendarBloc>? transferMenu = showTransferMenu
+    final transferMenu = showTransferMenu
         ? CalendarTransferMenu<CalendarBloc>(state: state)
         : null;
     if (compact) {
@@ -221,7 +221,7 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
 
   @override
   Widget build(BuildContext context) {
-    final bool hasCalendarData = state.model.hasCalendarData;
+    final hasCalendarData = state.model.hasCalendarData;
     final zoom = CalendarZoomScope.maybeOf(context);
     final zone = context.displayTimeZone;
     final zoneName =
@@ -284,8 +284,8 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
     }
     setState(() => _pendingImport = null);
     _dismissImportNotice();
-    final int? taskCount = pendingImport.taskCount;
-    final bool importedFullModel = pendingImport.isFullModel;
+    final taskCount = pendingImport.taskCount;
+    final importedFullModel = pendingImport.isFullModel;
     if (state.importError != null) {
       FeedbackSystem.showError(
         context,
@@ -538,7 +538,7 @@ class SyncStatusIndicator extends StatelessWidget {
         ),
       );
     }
-    final Color fallbackColor = context.colorScheme.mutedForeground;
+    final fallbackColor = context.colorScheme.mutedForeground;
     return (
       l10n.calendarSyncStatusIdle,
       Icon(
@@ -560,17 +560,17 @@ class _InlineSyncControls extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final spacing = context.spacing;
-    final TextStyle statusStyle = context.textTheme.small.strong;
-    final TextStyle secondaryStyle = context.textTheme.small.copyWith(
+    final statusStyle = context.textTheme.small.strong;
+    final secondaryStyle = context.textTheme.small.copyWith(
       color: context.colorScheme.mutedForeground,
     );
     final statusText = _statusTextFor(state, l10n);
     final lastSyncTime = state.lastSyncTime;
     final statusColor = _statusColorFor(context, state);
-    final List<Widget> children = [
+    final children = [
       ?transferMenu,
       Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           Text(statusText, style: statusStyle.copyWith(color: statusColor)),
           if (lastSyncTime != null && !state.isSyncing) ...[
@@ -587,8 +587,8 @@ class _InlineSyncControls extends StatelessWidget {
     ];
 
     return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
+      mainAxisSize: .min,
+
       children: _withSyncControlSpacing(children, context.spacing.s),
     );
   }
@@ -602,14 +602,11 @@ class _CompactSyncControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<Widget> children = [
-      ?transferMenu,
-      SyncStatusIndicator(state: state),
-    ];
+    final children = [?transferMenu, SyncStatusIndicator(state: state)];
 
     return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
+      mainAxisSize: .min,
+
       children: _withSyncControlSpacing(children, context.spacing.s),
     );
   }
@@ -620,7 +617,7 @@ List<Widget> _withSyncControlSpacing(List<Widget> children, double gap) {
     return children;
   }
   return [
-    for (int index = 0; index < children.length; index++) ...[
+    for (var index = 0; index < children.length; index++) ...[
       if (index > 0) SizedBox(width: gap),
       children[index],
     ],
@@ -695,8 +692,8 @@ class CalendarTransferMenuButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final bool canExport = hasCalendarData && !busy;
-    final bool canImport = !busy;
+    final canExport = hasCalendarData && !busy;
+    final canImport = !busy;
     return AxiMore(
       actions: [
         ...?additionalActions,

@@ -150,12 +150,13 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
         }
       },
       builder: (context, state) {
-        final bool loading = state is EmailContactImportInProgress;
-        final bool busy = loading || _filePicker != null;
-        final bool importEnabled = _selectedFile != null && !busy;
-        final TextStyle selectTextStyle = context.textTheme.fieldInput;
-        final EmailContactImportFailureReason? failureReason =
-            state is EmailContactImportFailure ? state.reason : null;
+        final loading = state is EmailContactImportInProgress;
+        final busy = loading || _filePicker != null;
+        final importEnabled = _selectedFile != null && !busy;
+        final selectTextStyle = context.textTheme.fieldInput;
+        final failureReason = state is EmailContactImportFailure
+            ? state.reason
+            : null;
         return AxiInputDialog(
           primaryButtonWidth: context.dialogSubmitWidth,
           disabledReason: context.contactOfflineReason,
@@ -165,8 +166,8 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
           callbackText: l10n.emailContactsImportAction,
           callback: importEnabled ? _startImport : null,
           content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: .min,
+            crossAxisAlignment: .start,
             children: [
               Text(
                 l10n.emailContactsImportSubtitle,
@@ -203,7 +204,7 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
                       ),
                     )
                     .toList(),
-                selectedBuilder: (context, format) =>
+                selectedBuilder: (_, format) =>
                     Text(format.label(l10n), style: selectTextStyle),
               ),
               SizedBox(height: spacing.m),

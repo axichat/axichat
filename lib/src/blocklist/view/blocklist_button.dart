@@ -44,7 +44,7 @@ Future<void> showBlocklistAddSheet(BuildContext context, {String? address}) {
     context: context,
     isScrollControlled: true,
     preferDialogOnMobile: true,
-    surfacePadding: EdgeInsets.zero,
+    surfacePadding: .zero,
     builder: (sheetContext) {
       return MultiBlocProvider(
         providers: providers,
@@ -132,7 +132,7 @@ class _BlocklistAddSheetState extends State<_BlocklistAddSheet> {
     final l10n = context.l10n;
     return StreamBuilder<List<List<BlockAccountChoice>>>(
       stream: _choices,
-      builder: (context, snapshot) => BlocBuilder<BlocklistCubit, BlocklistState>(
+      builder: (_, snapshot) => BlocBuilder<BlocklistCubit, BlocklistState>(
         builder: (context, state) {
           final choices =
               snapshot.hasError ||
@@ -194,9 +194,9 @@ class _BlocklistAddSheetState extends State<_BlocklistAddSheet> {
           }
           final busy = state is BlocklistLoading;
           final selector = Padding(
-            padding: EdgeInsets.all(context.spacing.m),
+            padding: .all(context.spacing.m),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 Text(l10n.blocklistBlockOn, style: context.textTheme.small),
                 SizedBox(height: context.spacing.xs),
@@ -232,7 +232,7 @@ class _BlocklistAddSheetState extends State<_BlocklistAddSheet> {
                               : l10n.blocklistAllMyAccounts,
                         ),
                     ],
-                    selectedBuilder: (context, value) => Text(
+                    selectedBuilder: (_, value) => Text(
                       value == null
                           ? l10n.blocklistChooseTarget
                           : value.length == 1

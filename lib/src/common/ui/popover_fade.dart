@@ -38,9 +38,9 @@ class AxiPopoverFade extends StatelessWidget {
   Widget build(BuildContext context) {
     return DualTransitionBuilder(
       animation: animation,
-      forwardBuilder: (context, animation, child) =>
+      forwardBuilder: (_, animation, child) =>
           FadeTransition(opacity: animation.drive(_fadeIn), child: child),
-      reverseBuilder: (context, animation, child) =>
+      reverseBuilder: (_, animation, child) =>
           FadeTransition(opacity: ReverseAnimation(animation), child: child),
       child: child,
     );

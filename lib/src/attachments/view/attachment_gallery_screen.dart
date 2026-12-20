@@ -32,11 +32,11 @@ class AttachmentGalleryScreen extends StatelessWidget {
     final spacing = context.spacing;
     final leadingWidth = context.sizing.iconButtonSize + spacing.m;
     final settings = locate<SettingsCubit>().state;
-    final EmailService? emailService = settings.endpointConfig.smtpEnabled
+    final emailService = settings.endpointConfig.smtpEnabled
         ? locate<EmailService>()
         : null;
     return BlocProvider(
-      create: (context) => AttachmentGalleryBloc(
+      create: (_) => AttachmentGalleryBloc(
         xmppService: locate<XmppService>(),
         emailService: emailService,
         chatId: chat?.chatId,
@@ -55,7 +55,7 @@ class AttachmentGalleryScreen extends StatelessWidget {
           shape: Border(bottom: context.borderSide),
           leadingWidth: leadingWidth,
           leading: Padding(
-            padding: EdgeInsets.only(left: spacing.s),
+            padding: .only(left: spacing.s),
             child: Align(
               alignment: Alignment.centerLeft,
               child: AxiIconButton.ghost(

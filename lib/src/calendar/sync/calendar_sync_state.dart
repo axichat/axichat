@@ -176,19 +176,19 @@ class CalendarSyncState {
     CalendarRecoveryCursorStatus? recoveryCursorStatus,
     CalendarSnapshotPublishStatus? snapshotPublishStatus,
   }) {
-    final DateTime? resolvedLastAppliedTimestamp =
+    final resolvedLastAppliedTimestamp =
         lastAppliedTimestamp == _calendarSyncStateUnset
         ? this.lastAppliedTimestamp
         : lastAppliedTimestamp as DateTime?;
-    final DateTime? resolvedLastHandledTimestamp =
+    final resolvedLastHandledTimestamp =
         lastHandledTimestamp == _calendarSyncStateUnset
         ? this.lastHandledTimestamp
         : lastHandledTimestamp as DateTime?;
-    final DateTime? resolvedLastCoverageCompletedAt =
+    final resolvedLastCoverageCompletedAt =
         lastCoverageCompletedAt == _calendarSyncStateUnset
         ? this.lastCoverageCompletedAt
         : lastCoverageCompletedAt as DateTime?;
-    final DateTime? resolvedLastVerifiedSnapshotAt =
+    final resolvedLastVerifiedSnapshotAt =
         lastVerifiedSnapshotAt == _calendarSyncStateUnset
         ? this.lastVerifiedSnapshotAt
         : lastVerifiedSnapshotAt as DateTime?;
@@ -448,18 +448,16 @@ class CalendarSyncState {
   factory CalendarSyncState.fromJson(String source) {
     final map = jsonDecode(source) as Map<String, dynamic>;
     final schemaVersion = map['schemaVersion'] as int? ?? 1;
-    final DateTime? lastAppliedTimestamp = map['lastAppliedTimestamp'] != null
+    final lastAppliedTimestamp = map['lastAppliedTimestamp'] != null
         ? DateTime.parse(map['lastAppliedTimestamp'] as String).toUtc()
         : null;
-    final DateTime? lastHandledTimestamp = map['lastHandledTimestamp'] != null
+    final lastHandledTimestamp = map['lastHandledTimestamp'] != null
         ? DateTime.parse(map['lastHandledTimestamp'] as String).toUtc()
         : null;
-    final DateTime? lastCoverageCompletedAt =
-        map['lastCoverageCompletedAt'] != null
+    final lastCoverageCompletedAt = map['lastCoverageCompletedAt'] != null
         ? DateTime.parse(map['lastCoverageCompletedAt'] as String).toUtc()
         : null;
-    final DateTime? lastVerifiedSnapshotAt =
-        map['lastVerifiedSnapshotAt'] != null
+    final lastVerifiedSnapshotAt = map['lastVerifiedSnapshotAt'] != null
         ? DateTime.parse(map['lastVerifiedSnapshotAt'] as String).toUtc()
         : null;
     final snapshotCoverageStatus = schemaVersion < 4

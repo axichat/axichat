@@ -36,12 +36,12 @@ Future<void> showCalendarTaskShareSheet({
   required CalendarTask task,
 }) async {
   final l10n = context.l10n;
-  final BuildContext modalContext = context.calendarModalContext;
-  final List<Chat> chats = await context.read<ChatsCubit>().allChats();
+  final modalContext = context.calendarModalContext;
+  final chats = await context.read<ChatsCubit>().allChats();
   if (!context.mounted || !modalContext.mounted) {
     return;
   }
-  final List<Chat> available = chats
+  final available = chats
       .where((chat) => chat.type != ChatType.note)
       .toList(growable: false);
   final sheet = MultiBlocProvider(
@@ -60,7 +60,7 @@ Future<void> showCalendarTaskShareSheet({
     enableDrag: false,
     isScrollControlled: true,
     useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
-    surfacePadding: EdgeInsets.zero,
+    surfacePadding: .zero,
     builder: (_) => sheet,
   );
   if (result != true || !context.mounted) {
@@ -143,9 +143,7 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
     final chatsSelfJid = context.select((ChatsCubit cubit) => cubit.selfJid);
     final profileJid = context.watch<ProfileCubit>().state.jid;
     final resolvedProfileJid = profileJid.trim();
-    final String? selfJid = resolvedProfileJid.isNotEmpty
-        ? resolvedProfileJid
-        : null;
+    final selfJid = resolvedProfileJid.isNotEmpty ? resolvedProfileJid : null;
     final selfIdentity = SelfAvatar(
       jid: selfJid,
       avatar: Avatar.tryParse(
@@ -154,9 +152,9 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
       ),
       hydrating: context.watch<ProfileCubit>().state.avatarHydrating,
     );
-    const int messageMinLines = 2;
-    const int messageMaxLines = 4;
-    final EdgeInsets messageContentPadding = EdgeInsets.symmetric(
+    const messageMinLines = 2;
+    const messageMaxLines = 4;
+    final messageContentPadding = EdgeInsets.symmetric(
       horizontal: context.spacing.m,
       vertical: context.spacing.m,
     );
@@ -323,7 +321,7 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
   Future<void> _prepareAndSend() async {
     final route = ModalRoute.of(context);
     final navigator = Navigator.of(context);
-    final List<ComposerRecipient> includedRecipients = _recipients
+    final includedRecipients = _recipients
         .where((recipient) => recipient.included)
         .toList(growable: false);
     if (includedRecipients.isEmpty) {
@@ -371,7 +369,7 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
       _showError(context.l10n.calendarTaskShareServiceUnavailable);
       return;
     }
-    final String body = _bodyController.text.trim();
+    final body = _bodyController.text.trim();
     final sendDraft = context.read<DraftCubit>().sendDraft;
     final releaseIcsAttachment = context
         .read<CalendarBloc>()
@@ -413,7 +411,7 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
           );
         }
       }
-      final DraftSendOutcome outcome = await sendDraft(
+      final outcome = await sendDraft(
         recipients: sendRecipients,
         source: source,
         body: body,

@@ -59,7 +59,7 @@ class AxiCheckboxFormField extends FormField<bool> {
                  ? Duration.zero
                  : baseAnimationDuration,
              curve: Curves.easeInOut,
-             padding: EdgeInsets.symmetric(horizontal: 0, vertical: spacing.xs),
+             padding: .symmetric(horizontal: 0, vertical: spacing.xs),
              decoration: ShapeDecoration(
                color: highlightColor,
                shape: RoundedSuperellipseBorder(
@@ -98,7 +98,7 @@ class AxiCheckboxFormField extends FormField<bool> {
                  SizedBox(width: spacing.s),
                  Expanded(
                    child: Column(
-                     crossAxisAlignment: CrossAxisAlignment.start,
+                     crossAxisAlignment: .start,
                      children: [
                        if (inputLabel != null)
                          DefaultTextStyle(style: labelStyle, child: inputLabel),
@@ -137,12 +137,12 @@ class AxiCheckboxFormField extends FormField<bool> {
            );
 
            return Column(
-             crossAxisAlignment: CrossAxisAlignment.start,
+             crossAxisAlignment: .start,
              children: [
                row,
                if (state.hasError && state.errorText != null)
                  Padding(
-                   padding: EdgeInsets.only(left: spacing.xs, top: spacing.xs),
+                   padding: .only(left: spacing.xs, top: spacing.xs),
                    child: Semantics(
                      liveRegion: true,
                      child: Text(

@@ -32,8 +32,10 @@ class _TaskTargetAwareDelayedMultiDragGestureRecognizer
 
   @override
   void addAllowedPointer(PointerDownEvent event) {
-    final CalendarTaskPointerTarget? pointerTarget = interactionController
-        .taskPointerClassification(taskId: taskId, pointerId: event.pointer);
+    final pointerTarget = interactionController.taskPointerClassification(
+      taskId: taskId,
+      pointerId: event.pointer,
+    );
     if (pointerTarget != CalendarTaskPointerTarget.body) {
       return;
     }
@@ -54,8 +56,10 @@ class _TaskTargetAwareImmediateMultiDragGestureRecognizer
 
   @override
   void addAllowedPointer(PointerDownEvent event) {
-    final CalendarTaskPointerTarget? pointerTarget = interactionController
-        .taskPointerClassification(taskId: taskId, pointerId: event.pointer);
+    final pointerTarget = interactionController.taskPointerClassification(
+      taskId: taskId,
+      pointerId: event.pointer,
+    );
     if (pointerTarget != CalendarTaskPointerTarget.body) {
       return;
     }
@@ -136,7 +140,7 @@ class _TaskTargetAwareLongPressDraggable<T extends Object>
         allowedButtonsFilter: allowedButtonsFilter,
       )
       ..onStart = (Offset position) {
-        final Drag? result = onStart(position);
+        final result = onStart(position);
         if (result != null && hapticFeedbackOnStart) {
           HapticFeedback.selectionClick();
         }
@@ -209,7 +213,7 @@ class _CalendarTaskDraggableState extends State<CalendarTaskDraggable> {
   void initState() {
     super.initState();
     _controllerListener = () {
-      final String? resizeTaskId = _controller.activeResizeInteraction?.taskId;
+      final resizeTaskId = _controller.activeResizeInteraction?.taskId;
       if (!mounted || _lastResizeTaskId == resizeTaskId) {
         return;
       }
@@ -254,8 +258,8 @@ class _CalendarTaskDraggableState extends State<CalendarTaskDraggable> {
       return widget.child;
     }
 
-    final bool canDrag = widget.enabled && !_isResizing;
-    final CalendarDragPayload payload = _dragPayload();
+    final canDrag = widget.enabled && !_isResizing;
+    final payload = _dragPayload();
 
     final Widget interactiveChild = Listener(
       onPointerDown: _handlePointerDown,
@@ -305,17 +309,17 @@ class _CalendarTaskDraggableState extends State<CalendarTaskDraggable> {
     BuildContext context,
     Offset position,
   ) {
-    final Offset? anchor = _lastPointerLocal;
-    final RenderBox? renderObject = context.findRenderObject() as RenderBox?;
+    final anchor = _lastPointerLocal;
+    final renderObject = context.findRenderObject() as RenderBox?;
     if (renderObject == null || !renderObject.hasSize) {
       return anchor ?? Offset.zero;
     }
-    final Size size = renderObject.size;
+    final size = renderObject.size;
     if (anchor == null) {
       return Offset(size.width / 2, size.height / 2);
     }
-    final double dx = math.min(math.max(anchor.dx, 0.0), size.width);
-    final double dy = math.min(math.max(anchor.dy, 0.0), size.height);
+    final dx = math.min(math.max(anchor.dx, 0.0), size.width);
+    final dy = math.min(math.max(anchor.dy, 0.0), size.height);
     return Offset(dx, dy);
   }
 
@@ -323,23 +327,22 @@ class _CalendarTaskDraggableState extends State<CalendarTaskDraggable> {
     if (!mounted || !widget.enabled) {
       return;
     }
-    final CalendarTaskPointerTarget? pointerTarget = _controller
-        .taskPointerClassification(
-          taskId: widget.task.id,
-          pointerId: event.pointer,
-        );
+    final pointerTarget = _controller.taskPointerClassification(
+      taskId: widget.task.id,
+      pointerId: event.pointer,
+    );
     if (pointerTarget != CalendarTaskPointerTarget.body) {
       return;
     }
     _stopPointerTracking();
-    final Offset local = event.localPosition;
-    final CalendarTaskGeometry geometry = _geometry;
-    final Size size = geometry.rect.size;
+    final local = event.localPosition;
+    final geometry = _geometry;
+    final size = geometry.rect.size;
 
-    double width = size.width.isFinite && size.width > 0
+    var width = size.width.isFinite && size.width > 0
         ? size.width
         : geometry.rect.width;
-    double height = size.height.isFinite && size.height > 0
+    var height = size.height.isFinite && size.height > 0
         ? size.height
         : geometry.rect.height;
     if (!width.isFinite || width <= 0) {
@@ -349,38 +352,38 @@ class _CalendarTaskDraggableState extends State<CalendarTaskDraggable> {
       height = 0;
     }
 
-    double anchorLocalX = local.dx;
-    double anchorLocalY = local.dy;
+    var anchorLocalX = local.dx;
+    var anchorLocalY = local.dy;
     if (width > 0) {
       anchorLocalX = math.min(math.max(anchorLocalX, 0.0), width);
     }
     if (height > 0) {
       anchorLocalY = math.min(math.max(anchorLocalY, 0.0), height);
     }
-    final Offset anchorLocal = Offset(anchorLocalX, anchorLocalY);
-    final Offset fallbackTopLeft = event.position - anchorLocal;
-    final Rect? centeredBounds = width > 0 && height > 0
+    final anchorLocal = Offset(anchorLocalX, anchorLocalY);
+    final fallbackTopLeft = event.position - anchorLocal;
+    final centeredBounds = width > 0 && height > 0
         ? Rect.fromLTWH(fallbackTopLeft.dx, fallbackTopLeft.dy, width, height)
         : null;
-    final Rect? resolvedBounds =
+    final resolvedBounds =
         centeredBounds ??
         _resolveGlobalBounds(fallbackTopLeft: fallbackTopLeft);
 
-    double normalizedX = width > 0 && anchorLocal.dx.isFinite
+    var normalizedX = width > 0 && anchorLocal.dx.isFinite
         ? anchorLocal.dx / width
         : 0.5;
     if (!normalizedX.isFinite) {
       normalizedX = 0.5;
     }
     normalizedX = math.min(math.max(normalizedX, 0.0), 1.0);
-    double normalizedY = height > 0 && anchorLocal.dy.isFinite
+    var normalizedY = height > 0 && anchorLocal.dy.isFinite
         ? anchorLocal.dy / height
         : 0.5;
     if (!normalizedY.isFinite) {
       normalizedY = 0.5;
     }
     normalizedY = math.min(math.max(normalizedY, 0.0), 1.0);
-    double pointerOffsetY = anchorLocal.dy;
+    var pointerOffsetY = anchorLocal.dy;
     if (!pointerOffsetY.isFinite || pointerOffsetY < 0) {
       pointerOffsetY = 0.0;
     } else if (height > 0 && pointerOffsetY > height) {
@@ -425,21 +428,20 @@ class _CalendarTaskDraggableState extends State<CalendarTaskDraggable> {
 
   void _handleDragStarted() {
     _dragSessionActive = true;
-    final int? pointerId = _trackedPointerId;
+    final pointerId = _trackedPointerId;
     if (pointerId != null) {
       _controller.clearTaskPointerClassification(
         taskId: widget.task.id,
         pointerId: pointerId,
       );
     }
-    final Rect? bounds = _sourceBounds ?? _resolveGlobalBounds();
+    final bounds = _sourceBounds ?? _resolveGlobalBounds();
     if (bounds != null) {
-      final double pickupNormalizedX = _controller.dragPointerNormalized.clamp(
+      final pickupNormalizedX = _controller.dragPointerNormalized.clamp(
         0.0,
         1.0,
       );
-      final double pickupGlobalX =
-          bounds.left + (bounds.width * pickupNormalizedX);
+      final pickupGlobalX = bounds.left + (bounds.width * pickupNormalizedX);
       _controller.beginDrag(
         task: widget.task,
         snapshot: widget.snapshotBuilder?.call() ?? widget.task.copyWith(),
@@ -468,34 +470,30 @@ class _CalendarTaskDraggableState extends State<CalendarTaskDraggable> {
   }
 
   Rect? _resolveGlobalBounds({Offset? fallbackTopLeft}) {
-    final Rect? fromController = widget.globalRectProvider(widget.task.id);
+    final fromController = widget.globalRectProvider(widget.task.id);
     if (fromController != null) {
       return fromController;
     }
-    final Size size = _geometry.rect.size;
+    final size = _geometry.rect.size;
     if (fallbackTopLeft != null) {
       return fallbackTopLeft & size;
     }
     if (_lastPointerGlobal != null && _lastPointerLocal != null) {
-      final Offset topLeft = _lastPointerGlobal! - _lastPointerLocal!;
+      final topLeft = _lastPointerGlobal! - _lastPointerLocal!;
       return topLeft & size;
     }
     return null;
   }
 
   CalendarDragPayload _dragPayload() {
-    final Rect? bounds = _sourceBounds ?? _resolveGlobalBounds();
-    final double pointerNormalized = (_pointerNormalized ?? 0.5).clamp(
-      0.0,
-      1.0,
-    );
-    final double pointerOffsetY =
+    final bounds = _sourceBounds ?? _resolveGlobalBounds();
+    final pointerNormalized = (_pointerNormalized ?? 0.5).clamp(0.0, 1.0);
+    final pointerOffsetY =
         _pointerOffsetY ??
         (_geometry.rect.height.isFinite && _geometry.rect.height > 0
             ? _geometry.rect.height / 2
             : 0.0);
-    final CalendarTask snapshot =
-        widget.snapshotBuilder?.call() ?? widget.task.copyWith();
+    final snapshot = widget.snapshotBuilder?.call() ?? widget.task.copyWith();
 
     return CalendarDragPayload(
       task: widget.task,
@@ -508,7 +506,7 @@ class _CalendarTaskDraggableState extends State<CalendarTaskDraggable> {
   }
 
   void _startPointerTracking() {
-    final int? pointerId = _trackedPointerId;
+    final pointerId = _trackedPointerId;
     if (pointerId == null) {
       return;
     }
@@ -532,7 +530,7 @@ class _CalendarTaskDraggableState extends State<CalendarTaskDraggable> {
   }
 
   void _stopPointerTracking() {
-    final int? pointerId = _trackedPointerId;
+    final pointerId = _trackedPointerId;
     if (pointerId != null) {
       RendererBinding.instance.pointerRouter.removeRoute(
         pointerId,

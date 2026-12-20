@@ -54,7 +54,7 @@ class TaskChecklistController extends ChangeNotifier {
   }
 
   void commitPendingEntry() {
-    final String trimmed = _pendingEntry.trim();
+    final trimmed = _pendingEntry.trim();
     if (trimmed.isEmpty) {
       if (_pendingEntry != _emptyPendingEntry) {
         _pendingEntry = _emptyPendingEntry;
@@ -86,11 +86,11 @@ class TaskChecklistController extends ChangeNotifier {
   }
 
   void toggleItem(String id, bool isCompleted) {
-    final int index = _items.indexWhere((item) => item.id == id);
+    final index = _items.indexWhere((item) => item.id == id);
     if (index == -1) {
       return;
     }
-    final TaskChecklistItem current = _items[index];
+    final current = _items[index];
     if (current.isCompleted == isCompleted) {
       return;
     }
@@ -103,16 +103,16 @@ class TaskChecklistController extends ChangeNotifier {
   }
 
   void updateLabel(String id, String label) {
-    final int index = _items.indexWhere((item) => item.id == id);
+    final index = _items.indexWhere((item) => item.id == id);
     if (index == -1) {
       return;
     }
-    final String trimmed = label.trim();
+    final trimmed = label.trim();
     if (trimmed.isEmpty) {
       removeItem(id);
       return;
     }
-    final TaskChecklistItem current = _items[index];
+    final current = _items[index];
     if (current.label == trimmed) {
       return;
     }
@@ -141,11 +141,8 @@ class TaskChecklistController extends ChangeNotifier {
         newIndex >= _items.length) {
       return;
     }
-    final List<TaskChecklistItem> updated = List<TaskChecklistItem>.from(
-      _items,
-      growable: true,
-    );
-    final TaskChecklistItem moved = updated.removeAt(oldIndex);
+    final updated = List<TaskChecklistItem>.from(_items, growable: true);
+    final moved = updated.removeAt(oldIndex);
     updated.insert(newIndex, moved);
     if (listEquals(updated, _items)) {
       return;

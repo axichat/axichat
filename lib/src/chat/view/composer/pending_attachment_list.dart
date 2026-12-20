@@ -18,10 +18,10 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 class PendingAttachmentList extends StatelessWidget {
   const PendingAttachmentList({
     super.key,
-    this.enabled = true,
     required this.attachments,
     required this.onRetry,
     required this.onRemove,
+    this.enabled = true,
     this.onPressed,
     this.contextMenuActionsBuilder,
   });
@@ -51,7 +51,7 @@ class PendingAttachmentList extends StatelessWidget {
                 (pending) => AxiCollectionItem(
                   key: ValueKey(pending.id),
                   itemKey: pending.id,
-                  builder: (context, focusNode) => AttachmentPreviewFocus(
+                  builder: (_, focusNode) => AttachmentPreviewFocus(
                     focusNode: focusNode,
                     child: _PendingAttachmentPreview(
                       pending: pending,
@@ -133,8 +133,8 @@ class _PendingAttachmentPreviewState extends State<_PendingAttachmentPreview> {
   @override
   void didUpdateWidget(covariant _PendingAttachmentPreview oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final String oldPath = oldWidget.pending.attachment.path.trim();
-    final String newPath = widget.pending.attachment.path.trim();
+    final oldPath = oldWidget.pending.attachment.path.trim();
+    final newPath = widget.pending.attachment.path.trim();
     if (oldPath != newPath) {
       _typeReportPath = null;
       _typeReportFuture = null;
@@ -147,22 +147,22 @@ class _PendingAttachmentPreviewState extends State<_PendingAttachmentPreview> {
   }
 
   Future<FileTypeReport> _resolveTypeReport(Attachment attachment) {
-    final String path = attachment.path.trim();
-    final String? resolvedPath = path.isEmpty ? null : path;
-    final Future<FileTypeReport>? cached = _typeReportFuture;
+    final path = attachment.path.trim();
+    final resolvedPath = path.isEmpty ? null : path;
+    final cached = _typeReportFuture;
     if (cached != null && resolvedPath == _typeReportPath) {
       return cached;
     }
     _typeReportPath = resolvedPath;
     if (resolvedPath == null) {
-      final FileTypeReport report = buildDeclaredFileTypeReport(
+      final report = buildDeclaredFileTypeReport(
         declaredMimeType: attachment.mimeType,
         fileName: attachment.fileName,
         path: attachment.path,
       );
       return Future<FileTypeReport>.value(report);
     }
-    final Future<FileTypeReport> nextFuture = inspectFileType(
+    final nextFuture = inspectFileType(
       file: File(resolvedPath),
       declaredMimeType: attachment.mimeType,
       fileName: attachment.fileName,
@@ -180,16 +180,16 @@ class _PendingAttachmentPreviewState extends State<_PendingAttachmentPreview> {
     } else {
       preview = FutureBuilder<FileTypeReport>(
         future: _resolveTypeReport(pending.attachment),
-        builder: (context, snapshot) {
-          final FileTypeReport? report = snapshot.data;
-          final FileTypeReport fallbackReport = buildDeclaredFileTypeReport(
+        builder: (_, snapshot) {
+          final report = snapshot.data;
+          final fallbackReport = buildDeclaredFileTypeReport(
             declaredMimeType: pending.attachment.mimeType,
             fileName: pending.attachment.fileName,
             path: pending.attachment.path,
           );
-          final FileTypeReport resolvedReport = report ?? fallbackReport;
-          final bool useDeclaredFallback = !resolvedReport.hasReliableDetection;
-          final bool isImage =
+          final resolvedReport = report ?? fallbackReport;
+          final useDeclaredFallback = !resolvedReport.hasReliableDetection;
+          final isImage =
               resolvedReport.isDetectedImage ||
               (useDeclaredFallback && resolvedReport.isDeclaredImage);
           if (isImage && pending.attachment.path.trim().isNotEmpty) {
@@ -304,7 +304,7 @@ class _PendingImageAttachment extends StatelessWidget {
             child: DecoratedBox(
               decoration: ShapeDecoration(color: colors.card, shape: shape),
               child: Padding(
-                padding: EdgeInsets.all(borderWidth),
+                padding: .all(borderWidth),
                 child: ClipPath(
                   clipper: ShapeBorderClipper(shape: clipShape),
                   child: Image.file(
@@ -312,13 +312,12 @@ class _PendingImageAttachment extends StatelessWidget {
                     fit: BoxFit.cover,
                     cacheWidth: cacheExtent,
                     cacheHeight: cacheExtent,
-                    frameBuilder:
-                        (context, child, frame, wasSynchronouslyLoaded) {
-                          if (wasSynchronouslyLoaded || frame != null) {
-                            return child;
-                          }
-                          return _PendingImageSkeleton(shape: clipShape);
-                        },
+                    frameBuilder: (_, child, frame, wasSynchronouslyLoaded) {
+                      if (wasSynchronouslyLoaded || frame != null) {
+                        return child;
+                      }
+                      return _PendingImageSkeleton(shape: clipShape);
+                    },
                     errorBuilder: (_, _, _) => ColoredBox(
                       color: colors.card,
                       child: Icon(
@@ -379,13 +378,9 @@ class _PendingFileAttachment extends StatelessWidget {
         borderRadius: borderRadius,
         border: Border.all(color: borderColor, width: context.borderSide.width),
       ),
-      padding: EdgeInsets.symmetric(
-        horizontal: spacing.s,
-        vertical: spacing.xs,
-      ),
+      padding: .symmetric(horizontal: spacing.s, vertical: spacing.xs),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           Icon(
             attachmentIcon(pending.attachment, typeReport: typeReport),
@@ -396,8 +391,8 @@ class _PendingFileAttachment extends StatelessWidget {
           Flexible(
             fit: FlexFit.loose,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: .start,
+              mainAxisSize: .min,
               children: [
                 Text(
                   pending.attachment.fileName,
@@ -525,7 +520,7 @@ class _ShimmerSurfaceState extends State<_ShimmerSurface>
     return ExcludeSemantics(
       child: AnimatedBuilder(
         animation: _controller,
-        builder: (context, _) {
+        builder: (_, _) {
           final shimmer = _controller.value;
           final start = (shimmer - 0.25).clamp(0.0, 1.0);
           final mid = shimmer.clamp(0.0, 1.0);
@@ -582,7 +577,7 @@ class PendingAttachmentStatusBadge extends StatelessWidget {
             width: context.borderSide.width,
           ),
         ),
-        padding: EdgeInsets.all(spacing.xs),
+        padding: .all(spacing.xs),
         child: _StatusIndicator(status: status),
       ),
     );

@@ -170,20 +170,18 @@ class _OperationOverlayState extends State<_OperationOverlay>
       _entries.clear();
     }
     if (!isAxiVisible && _entries.isEmpty) return;
-    final List<XmppOperation> visibleOperations = operations
+    final visibleOperations = operations
         .where(_shouldDisplayOperation)
         .toList(growable: false);
-    final List<XmppOperation> coalesced = _coalesceOperations(
-      visibleOperations,
-    );
-    final Map<String, XmppOperation> incoming = <String, XmppOperation>{
+    final coalesced = _coalesceOperations(visibleOperations);
+    final incoming = <String, XmppOperation>{
       for (final operation in coalesced) operation.id: operation,
     };
-    final Set<String> rawOperationIds = {
+    final rawOperationIds = {
       for (final operation in visibleOperations) operation.id,
     };
     var shouldRebuild = false;
-    final List<String> removalQueue = <String>[];
+    final removalQueue = <String>[];
 
     for (final entry in _entries) {
       final updated = incoming.remove(entry.operation.id);
@@ -281,11 +279,11 @@ class _OperationOverlayState extends State<_OperationOverlay>
   }
 
   void _syncPendingInsertions(List<XmppOperation> operations) {
-    final Map<String, XmppOperation> incoming = <String, XmppOperation>{
+    final incoming = <String, XmppOperation>{
       for (final operation in operations) operation.id: operation,
     };
     _pendingInsertions.removeWhere((pending) {
-      final XmppOperation? updated = incoming[pending.operation.id];
+      final updated = incoming[pending.operation.id];
       if (pending.operation.status == XmppOperationStatus.failure &&
           pending.operation.failure is XmppPubSubOperation) {
         return !_shouldDisplayOperation(pending.operation);
@@ -298,7 +296,7 @@ class _OperationOverlayState extends State<_OperationOverlay>
     });
     for (var index = 0; index < _pendingInsertions.length; index += 1) {
       final pending = _pendingInsertions[index];
-      final XmppOperation? updated = incoming[pending.operation.id];
+      final updated = incoming[pending.operation.id];
       if (updated != null) {
         pending.updateFrom(updated);
       }
@@ -320,7 +318,7 @@ class _OperationOverlayState extends State<_OperationOverlay>
     if (_entries.any((entry) => entry.operation.id == operation.id)) {
       return;
     }
-    final int pendingIndex = _pendingInsertions.indexWhere(
+    final pendingIndex = _pendingInsertions.indexWhere(
       (entry) => entry.operation.id == operation.id,
     );
     if (pendingIndex != -1) {
@@ -490,7 +488,7 @@ class _OperationOverlayState extends State<_OperationOverlay>
     }
     final duration = _resolveAnimationDuration();
     _removingEntries.add(removedEntry);
-    listState.removeItem(index, (context, animation) {
+    listState.removeItem(index, (_, animation) {
       if (_entries.any((entry) => entry.operation.id == id)) {
         return const SizedBox.shrink();
       }
@@ -598,7 +596,7 @@ class _OperationOverlayState extends State<_OperationOverlay>
   @override
   Widget build(BuildContext context) {
     return BlocListener<XmppActivityCubit, XmppActivityState>(
-      listener: (context, state) => _syncOperations(state.operations),
+      listener: (_, state) => _syncOperations(state.operations),
       child: Align(
         alignment: Alignment.bottomLeft,
         child: Padding(
@@ -627,7 +625,7 @@ class _OperationOverlayState extends State<_OperationOverlay>
               primary: widget.embeddedInScrollView ? false : null,
               physics: const NeverScrollableScrollPhysics(),
               clipBehavior: Clip.none,
-              hitTestBehavior: HitTestBehavior.deferToChild,
+              hitTestBehavior: .deferToChild,
               slivers: [
                 SliverAnimatedList(
                   key: _listKey,
@@ -639,7 +637,7 @@ class _OperationOverlayState extends State<_OperationOverlay>
                     );
                     return index < 0 ? null : index;
                   },
-                  itemBuilder: (context, index, animation) {
+                  itemBuilder: (_, index, animation) {
                     final entry = _entries[index];
                     return _EnteringToastListItem(
                       key: ValueKey(entry.operation.id),
@@ -739,7 +737,7 @@ class _OperationOverlayState extends State<_OperationOverlay>
 
   List<XmppOperation> _coalesceOperations(List<XmppOperation> operations) {
     XmppOperation? pubSubFetchOperation;
-    final List<XmppOperation> resolved = <XmppOperation>[];
+    final resolved = <XmppOperation>[];
     final folderOperations = <String, XmppOperation>{};
     for (final operation in operations) {
       if (operation.accountJid case final String accountJid
@@ -823,7 +821,7 @@ class _OperationToast extends StatelessWidget {
       child: AxiModalSurface(
         backgroundColor: surfaceColor,
         cornerRadius: context.radii.containerSm,
-        padding: EdgeInsets.all(context.spacing.s),
+        padding: .all(context.spacing.s),
         child: _OperationToastContent(
           leading: _OperationStatusIcon(
             status: operation.status,
@@ -831,7 +829,7 @@ class _OperationToast extends StatelessWidget {
           ),
           title: Text(
             statusLabel,
-            textAlign: TextAlign.start,
+            textAlign: .start,
             style: context.textTheme.small.copyWith(color: textColor),
           ),
           detailSpacing: context.spacing.xxs,
@@ -870,12 +868,12 @@ class _OperationToastContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: .min,
+    crossAxisAlignment: .start,
     spacing: detailSpacing,
     children: [
       Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: context.spacing.xs,
         children: [
           leading,
@@ -888,8 +886,8 @@ class _OperationToastContent extends StatelessWidget {
             start: context.sizing.menuItemIconSize + context.spacing.xs,
           ),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: .min,
+            crossAxisAlignment: .start,
             spacing: detailSpacing,
             children: details,
           ),
@@ -1099,26 +1097,26 @@ class _EnteringToastListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Animation<double> curve = animation.drive(
+    final curve = animation.drive(
       CurveTween(curve: _OperationOverlayState._entryCurve),
     );
-    final Animation<double> fadeAnimation = Tween<double>(
+    final fadeAnimation = Tween<double>(
       begin: _OperationOverlayState._entryOpacity,
       end: 1.0,
     ).animate(curve);
-    final Animation<Offset> slideAnimation = Tween<Offset>(
+    final slideAnimation = Tween<Offset>(
       begin: _OperationOverlayState._toastSlideOffset,
       end: Offset.zero,
     ).animate(curve);
 
     return Padding(
-      padding: EdgeInsets.only(bottom: context.spacing.xs),
+      padding: .only(bottom: context.spacing.xs),
       child: Align(
         alignment: Alignment.centerLeft,
         child: AnimatedBuilder(
           animation: curve,
           child: child,
-          builder: (context, child) {
+          builder: (_, child) {
             return Align(
               alignment: Alignment.bottomLeft,
               heightFactor:
@@ -1150,7 +1148,7 @@ class _RemovingToastListItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final removalProgress = ReverseAnimation(animation);
-    final Animation<double> motionCurve = removalProgress.drive(
+    final motionCurve = removalProgress.drive(
       CurveTween(
         curve: const Interval(
           0.0,
@@ -1159,7 +1157,7 @@ class _RemovingToastListItem extends StatelessWidget {
         ),
       ),
     );
-    final Animation<double> collapseCurve = removalProgress.drive(
+    final collapseCurve = removalProgress.drive(
       CurveTween(
         curve: const Interval(
           _OperationOverlayState._exitMotionPhaseEnd,
@@ -1168,17 +1166,17 @@ class _RemovingToastListItem extends StatelessWidget {
         ),
       ),
     );
-    final Animation<double> fadeAnimation = Tween<double>(
+    final fadeAnimation = Tween<double>(
       begin: 1.0,
       end: 0.0,
     ).animate(motionCurve);
-    final Animation<Offset> slideAnimation = Tween<Offset>(
+    final slideAnimation = Tween<Offset>(
       begin: Offset.zero,
       end: _OperationOverlayState._toastSlideOffset,
     ).animate(motionCurve);
 
     return Padding(
-      padding: EdgeInsets.only(bottom: context.spacing.xs),
+      padding: .only(bottom: context.spacing.xs),
       child: Align(
         alignment: Alignment.centerLeft,
         child: AnimatedBuilder(
@@ -1187,7 +1185,7 @@ class _RemovingToastListItem extends StatelessWidget {
             operation: operation,
             spinnerController: spinnerController,
           ),
-          builder: (context, child) {
+          builder: (_, child) {
             return Align(
               alignment: Alignment.bottomLeft,
               heightFactor: 1.0 - collapseCurve.value,
@@ -1362,7 +1360,7 @@ class _MessageOperationOverlayHostState
           widget.child,
           if (widget.enabled)
             Padding(
-              padding: EdgeInsets.fromLTRB(
+              padding: .fromLTRB(
                 padding.left,
                 padding.top + context.sizing.appBarHeight,
                 padding.right,
@@ -1378,7 +1376,7 @@ class _MessageOperationOverlayHostState
                   followerAnchor: Alignment.bottomLeft,
                   child: ListenableBuilder(
                     listenable: _resizes,
-                    builder: (context, child) => ConstraintsTransformBox(
+                    builder: (_, child) => ConstraintsTransformBox(
                       alignment: Alignment.bottomLeft,
                       constraintsTransform: (constraints) {
                         final viewport =
@@ -1390,7 +1388,7 @@ class _MessageOperationOverlayHostState
                         );
                       },
                       child: LayoutBuilder(
-                        builder: (context, constraints) => Visibility(
+                        builder: (_, constraints) => Visibility(
                           visible:
                               _obstruction.isEmpty &&
                               !constraints.biggest.isEmpty,
@@ -1579,7 +1577,7 @@ class MessageOperationOverlays extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, pane) => Container(
           alignment: Alignment.bottomLeft,
-          padding: EdgeInsets.all(context.spacing.m),
+          padding: .all(context.spacing.m),
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: pane.maxWidth < compactDeviceBreakpoint
@@ -1601,13 +1599,13 @@ class MessageOperationOverlays extends StatelessWidget {
               child: SingleChildScrollView(
                 primary: false,
                 reverse: true,
-                hitTestBehavior: HitTestBehavior.deferToChild,
+                hitTestBehavior: .deferToChild,
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .start,
                   children: [
                     const OperationOverlay(
-                      padding: EdgeInsets.zero,
+                      padding: .zero,
                       embeddedInScrollView: true,
                       operationFilter: _isShellOperation,
                     ),
@@ -1643,8 +1641,8 @@ class _HistoryOverlayState extends State<EmailHistoryImportOperationOverlay> {
       final notice = ConstrainedBox(
         constraints: BoxConstraints(maxWidth: context.sizing.toastMaxWidth),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
           spacing: context.spacing.xs,
           children: [
             for (final progress in operations)
@@ -1655,7 +1653,7 @@ class _HistoryOverlayState extends State<EmailHistoryImportOperationOverlay> {
                   children: [
                     Expanded(
                       child: AxiListButton(
-                        padding: EdgeInsets.all(context.spacing.s),
+                        padding: .all(context.spacing.s),
                         onPressed: () =>
                             showHistoryImport(context, source: progress.source),
                         child: _HistoryOperationSummary(progress),
@@ -1678,14 +1676,14 @@ class _HistoryOverlayState extends State<EmailHistoryImportOperationOverlay> {
       );
       if (widget.inline) {
         return Padding(
-          padding: EdgeInsets.only(top: context.spacing.s),
+          padding: .only(top: context.spacing.s),
           child: notice,
         );
       }
       return Align(
         alignment: Alignment.bottomLeft,
         child: Padding(
-          padding: EdgeInsets.only(
+          padding: .only(
             left: context.spacing.m,
             right: context.spacing.m,
             bottom: context.spacing.l + MediaQuery.viewInsetsOf(context).bottom,

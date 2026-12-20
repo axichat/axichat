@@ -981,11 +981,11 @@ class XmppService extends XmppBase
 
   @visibleForTesting
   factory XmppService.forTesting({
-    bool mamNegotiated = false,
     required XmppConnection connection,
     required XmppDatabase database,
     required XmppStateStore stateStore,
     required NotificationService notificationService,
+    bool mamNegotiated = false,
   }) {
     final service = XmppService._(
       () => connection,
@@ -1356,7 +1356,7 @@ class XmppService extends XmppBase
   void _rememberForegroundNotificationDedupeKeys(List<String> keys) {
     final now = DateTime.timestamp();
     _foregroundNotificationDedupeKeys.removeWhere(
-      (key, createdAt) =>
+      (_, createdAt) =>
           now.difference(createdAt) > _foregroundNotificationDedupeTtl,
     );
     for (final key in keys) {
@@ -1370,7 +1370,7 @@ class XmppService extends XmppBase
   bool _consumeForegroundNotificationForMessage(Message message, Chat chat) {
     final now = DateTime.timestamp();
     _foregroundNotificationDedupeKeys.removeWhere(
-      (key, createdAt) =>
+      (_, createdAt) =>
           now.difference(createdAt) > _foregroundNotificationDedupeTtl,
     );
     var consumed = false;
@@ -2438,8 +2438,8 @@ class XmppService extends XmppBase
   Future<void> _startBootstrapOperation(
     XmppBootstrapOperation operation, {
     required int runEpoch,
-    _ActiveBootstrapOperation? joined,
     required bool background,
+    _ActiveBootstrapOperation? joined,
   }) {
     Future<void> join(
       Future<void> future,
@@ -2570,11 +2570,10 @@ class XmppService extends XmppBase
   var _demoOfflineMode = false;
 
   Future<String> _reconnectStateSummary() async {
-    final bool policyReconnecting = await _connection.isReconnecting();
-    final bool policyShouldReconnect = await _connection.reconnectionPolicy
+    final policyReconnecting = await _connection.isReconnecting();
+    final policyShouldReconnect = await _connection.reconnectionPolicy
         .getShouldReconnect();
-    final AppLifecycleState? lifecycleState =
-        SchedulerBinding.instance.lifecycleState;
+    final lifecycleState = SchedulerBinding.instance.lifecycleState;
     return 'connectionState=$connectionState '
         'sessionReconnectEnabled=$_sessionReconnectEnabled '
         'reconnectBlocked=$_reconnectBlocked '
@@ -2834,7 +2833,6 @@ class XmppService extends XmppBase
   }
 
   Future<String?> _establishConnection({
-    XmppConnection? connectionOverride,
     required int epoch,
     required String jid,
     required String password,
@@ -2842,6 +2840,7 @@ class XmppService extends XmppBase
     required String databasePassphrase,
     required bool preHashed,
     required bool forceFreshAuthentication,
+    XmppConnection? connectionOverride,
   }) async {
     _ensureConnectionEpoch(epoch);
     final connection = connectionOverride ?? await _connectionFactory();
@@ -3248,7 +3247,7 @@ class XmppService extends XmppBase
       }, awaitDatabase: true);
       _ensureConnectionEpoch(epoch);
     }
-    final String? storedResource = forceFreshAuthentication
+    final storedResource = forceFreshAuthentication
         ? null
         : await _dbOpReturning<XmppStateStore, String?>(
             (ss) async => ss.read(key: resourceStorageKey) as String?,
@@ -3486,7 +3485,7 @@ class XmppService extends XmppBase
     if (messages.isEmpty) {
       return null;
     }
-    Message latest = messages.first;
+    var latest = messages.first;
     for (final message in messages) {
       final existing = await db.getMessageByStanzaID(
         message.stanzaID,
@@ -3793,7 +3792,7 @@ class XmppService extends XmppBase
       for (final script in scripts) {
         if (script.attachments.isEmpty) continue;
         for (final attachment in script.attachments) {
-          FileMetadataData? metadata = await db.getFileMetadata(attachment.id);
+          var metadata = await db.getFileMetadata(attachment.id);
           final path = metadata?.path;
           if (metadata == null || path == null || !await File(path).exists()) {
             metadata = await _seedDemoAttachment(attachment);
@@ -4288,7 +4287,7 @@ class XmppService extends XmppBase
     if (_reconnectBlocked || !_synchronousConnection.isCompleted) {
       return false;
     }
-    final bool shouldReconnect = await _connection.reconnectionPolicy
+    final shouldReconnect = await _connection.reconnectionPolicy
         .getShouldReconnect();
     if (_reconnectBlocked || !_synchronousConnection.isCompleted) {
       return false;
@@ -4806,7 +4805,7 @@ class XmppService extends XmppBase
       return false;
     }
 
-    final XmppConnection oldConnection = _connection;
+    final oldConnection = _connection;
     XmppConnection? foregroundAttemptConnection;
     try {
       if (epoch != _lifecycleEpoch || _reconnectBlocked) return false;
@@ -4845,7 +4844,7 @@ class XmppService extends XmppBase
         );
       }
 
-      final XmppConnection nextConnection = XmppConnection(
+      final nextConnection = XmppConnection(
         socketWrapper: ForegroundSocketWrapper(),
       );
       foregroundAttemptConnection = nextConnection;
@@ -4882,7 +4881,7 @@ class XmppService extends XmppBase
         Error.throwWithStackTrace(error, stackTrace);
       }
       try {
-        final XmppConnection fallbackConnection = XmppConnection();
+        final fallbackConnection = XmppConnection();
         await _replaceConnectedSession(
           nextConnection: fallbackConnection,
           epoch: epoch,
@@ -6295,7 +6294,7 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
     _xmlTokenCarry = '';
     _stanzaSizeGuard.reset();
 
-    final StreamSubscription<dynamic>? priorSubscription = _socketSubscription;
+    final priorSubscription = _socketSubscription;
     if (priorSubscription != null) {
       _cancelSocketSubscription(priorSubscription);
     }

@@ -683,8 +683,8 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     required DeltaContextHandle context,
     required int accountId,
   }) async {
-    final String? rawAddress = await context.getConfig(_deltaConfigKeyAddress);
-    final String normalizedAddress = rawAddress?.trim() ?? '';
+    final rawAddress = await context.getConfig(_deltaConfigKeyAddress);
+    final normalizedAddress = rawAddress?.trim() ?? '';
     if (normalizedAddress.isEmpty || normalizedAddress.isDeltaPlaceholderJid) {
       return;
     }
@@ -2363,7 +2363,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
             break;
         }
       },
-      onError: (Object error, StackTrace stackTrace) {
+      onError: (Object _, StackTrace stackTrace) {
         if (!completer.isCompleted) {
           completer.completeError(
             const EmailDeltaImexException(
@@ -2577,7 +2577,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       attachment.fileName,
       fallbackPath: attachment.path,
     );
-    final String? sanitizedMimeType =
+    final sanitizedMimeType =
         trustedMimeType ?? sanitizeEmailMimeType(attachment.mimeType);
     final beforeSubmit = _beforeSubmission(session, authorizeSubmission);
     Future<int> send() => context.sendFileMessage(
@@ -2678,7 +2678,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     required int accountId,
     required DeltaContextHandle context,
   }) async {
-    final Chat chat = await _ensureChat(
+    final chat = await _ensureChat(
       chatId,
       accountId: accountId,
       context: context,
@@ -3358,7 +3358,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     if (consumer == null) {
       return;
     }
-    const int batchSize = 8;
+    const batchSize = 8;
     for (var index = 0; index < messageIds.length; index += batchSize) {
       final chunk = messageIds.skip(index).take(batchSize).toList();
       await Future.wait(chunk.map(consumer.hydrateMessage));

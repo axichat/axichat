@@ -9,8 +9,8 @@ const bool kEnableDemoChats = bool.fromEnvironment(
 DateTime demoNow() {
   final now = DateTime.now();
   if (!kEnableDemoChats) return now;
-  const int targetWeekday = DateTime.friday;
-  final int daysBack =
+  const targetWeekday = DateTime.friday;
+  final daysBack =
       (now.weekday - targetWeekday + DateTime.daysPerWeek) %
       DateTime.daysPerWeek;
   final targetDate = now.subtract(Duration(days: daysBack));

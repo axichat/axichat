@@ -564,7 +564,7 @@ extension OmemoActivityEventXmppOperation on mox.OmemoActivityEvent {
     if (bareAccountJid == null) {
       throw ArgumentError.value(accountJid, 'accountJid');
     }
-    final XmppOperationKind kind = switch (operation) {
+    final kind = switch (operation) {
       mox.OmemoActivityOperation.initializeRuntime =>
         XmppOperationKind.omemoInitialization,
       mox.OmemoActivityOperation.generateDevice ||

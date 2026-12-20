@@ -52,7 +52,7 @@ class AxiProgressIndicator extends StatelessWidget {
               semanticsLabel: semanticsLabel,
               strokeWidth: sizing.progressIndicatorStrokeWidth,
               strokeAlign: CircularProgressIndicator.strokeAlignInside,
-              padding: EdgeInsets.zero,
+              padding: .zero,
             ),
           ),
         ),

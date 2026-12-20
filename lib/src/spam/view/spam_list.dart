@@ -27,7 +27,7 @@ class SpamList extends StatelessWidget {
     return BlocSelector<HomeBloc, HomeState, _SpamSearchInputs>(
       selector: (state) =>
           (active: state.active, tabState: state.stateForSlot(searchSlot)),
-      builder: (context, searchInputs) => _SpamSearchSync(
+      builder: (_, searchInputs) => _SpamSearchSync(
         searchInputs: searchInputs,
         child: BlocBuilder<ChatsCubit, ChatsState>(
           buildWhen: (previous, current) =>
@@ -112,7 +112,7 @@ class _SpamListBody extends StatelessWidget {
             : context.l10n.spamEmpty,
         empty: Center(
           child: Column(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             children: [
               Text(
                 state.isSpamFiltered

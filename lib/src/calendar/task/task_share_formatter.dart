@@ -15,12 +15,12 @@ class TaskShareFormatter {
     CalendarTask task, {
     DateTime? now,
   }) {
-    final DateTime reference = now ?? DateTime.now();
-    final String title = task.title.trim().isEmpty
+    final reference = now ?? DateTime.now();
+    final title = task.title.trim().isEmpty
         ? l10n.taskShareTitleFallback
         : task.title.trim();
-    final List<String> qualifiers = <String>[];
-    final String? priority = _priorityWord(task.effectivePriority, l10n);
+    final qualifiers = <String>[];
+    final priority = _priorityWord(task.effectivePriority, l10n);
     if (task.isCompleted) {
       qualifiers.add(l10n.taskShareQualifierDone);
     }
@@ -28,8 +28,8 @@ class TaskShareFormatter {
       qualifiers.add(priority);
     }
 
-    final String qualifierLabel = qualifiers.join(l10n.commonListSeparator);
-    final StringBuffer buffer = StringBuffer(
+    final qualifierLabel = qualifiers.join(l10n.commonListSeparator);
+    final buffer = StringBuffer(
       qualifiers.isEmpty
           ? l10n.taskShareTitleLabel(title)
           : l10n.taskShareTitleWithQualifiers(title, qualifierLabel),
@@ -37,11 +37,11 @@ class TaskShareFormatter {
     if (task.location?.trim().isNotEmpty == true) {
       buffer.write(l10n.taskShareLocationClause(_clean(task.location!)));
     }
-    final String? schedule = _scheduleClause(l10n, task, reference);
+    final schedule = _scheduleClause(l10n, task, reference);
     if (schedule != null && schedule.isNotEmpty) {
       buffer.write(schedule);
     }
-    final String? recurrence = describeRecurrence(
+    final recurrence = describeRecurrence(
       l10n,
       task.effectiveRecurrence,
       reference,
@@ -68,9 +68,9 @@ class TaskShareFormatter {
     CalendarTask task,
     DateTime reference,
   ) {
-    final DateTime? start = task.scheduledTime;
-    final DateTime? end = task.displayEnd;
-    final Duration? span = task.effectiveDuration;
+    final start = task.scheduledTime;
+    final end = task.displayEnd;
+    final span = task.effectiveDuration;
     if (start == null && end == null && !task.hasDeadline) {
       return l10n.taskShareScheduleNoTime;
     }
@@ -116,7 +116,7 @@ class TaskShareFormatter {
     if (recurrence.isNone) {
       return null;
     }
-    final List<String> parts = <String>[];
+    final parts = <String>[];
     switch (recurrence.frequency) {
       case RecurrenceFrequency.daily:
         parts.add(
@@ -127,13 +127,13 @@ class TaskShareFormatter {
       case RecurrenceFrequency.weekdays:
         parts.add(l10n.taskShareRecurrenceEveryWeekdays(recurrence.interval));
       case RecurrenceFrequency.weekly:
-        final List<String> weekdayLabels =
+        final weekdayLabels =
             recurrence.byWeekdays
                 ?.map((int value) => _weekdayLabel(l10n, value))
                 .whereType<String>()
                 .toList(growable: false) ??
             const <String>[];
-        final String dayPortion = weekdayLabels.isEmpty
+        final dayPortion = weekdayLabels.isEmpty
             ? ''
             : l10n.taskShareRecurrenceOnDays(_joinWithAnd(l10n, weekdayLabels));
         parts.add(
@@ -193,8 +193,8 @@ class TaskShareFormatter {
     if (value < DateTime.monday || value > DateTime.sunday) {
       return null;
     }
-    final DateTime base = DateTime.utc(2024);
-    final DateTime target = base.add(Duration(days: value - DateTime.monday));
+    final base = DateTime.utc(2024);
+    final target = base.add(Duration(days: value - DateTime.monday));
     return DateFormat.EEEE(l10n.localeName).format(target);
   }
 
@@ -202,7 +202,7 @@ class TaskShareFormatter {
     if (items.length <= 1) {
       return items.join();
     }
-    final String head = items
+    final head = items
         .sublist(0, items.length - 1)
         .join(l10n.commonListSeparator);
     return l10n.commonListAnd(head, items.last);

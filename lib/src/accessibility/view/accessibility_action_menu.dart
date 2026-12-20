@@ -724,7 +724,7 @@ class AccessibilityActionMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<AccessibilityActionBloc, AccessibilityActionState>(
-      builder: (context, state) {
+      builder: (_, state) {
         if (!state.visible) return const SizedBox.shrink();
         return BlockSemantics(
           child: BlockWindowShortcuts(
@@ -769,7 +769,6 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     with WidgetsBindingObserver {
   final FocusScopeNode _focusScopeNode = FocusScopeNode(
     debugLabel: 'accessibility_menu_scope',
-    traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
   );
   final _listKey = GlobalKey<_AccessibilitySectionListState>();
   final GlobalKey<_MessageCarouselState> _messageCarouselKey = GlobalKey();
@@ -1700,7 +1699,6 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
                           child: SizedBox(
                             height: modalHeight,
                             child: AxiModalSurface(
-                              padding: EdgeInsets.zero,
                               child: Material(
                                 type: MaterialType.transparency,
                                 child: Builder(
@@ -1716,7 +1714,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
                                       child: Column(
                                         children: [
                                           Padding(
-                                            padding: EdgeInsets.all(spacing.m),
+                                            padding: .all(spacing.m),
                                             child: _AccessibilityMenuNavigation(
                                               state: state,
                                             ),
@@ -1726,7 +1724,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
                                               policy: OrderedTraversalPolicy(),
                                               child: _AccessibilityChatScope(
                                                 state: state,
-                                                builder: (context, chatState) =>
+                                                builder: (_, chatState) =>
                                                     _AccessibilityActionContent(
                                                       state: state,
                                                       chatState: chatState,
@@ -1885,7 +1883,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final groups = _groupOrder();
-      Object? target =
+      var target =
           _lastFocusedGroup != null && groups.contains(_lastFocusedGroup)
           ? _lastFocusedGroup
           : null;
@@ -2170,11 +2168,11 @@ class _AccessibilityActionContent extends StatelessWidget {
           physics: const ClampingScrollPhysics(),
           slivers: [
             SliverPadding(
-              padding: EdgeInsets.all(spacing.m),
+              padding: .all(spacing.m),
               sliver: SliverToBoxAdapter(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: .start,
+                  mainAxisSize: .min,
                   children: [
                     FocusTraversalOrder(
                       order: legendOrder,
@@ -2265,7 +2263,7 @@ class _AccessibilityActionContent extends StatelessWidget {
             ),
             if (actionSections.isNotEmpty)
               SliverPadding(
-                padding: EdgeInsets.only(
+                padding: .only(
                   left: spacing.m,
                   right: spacing.m,
                   bottom: spacing.m,
@@ -2349,7 +2347,7 @@ class _AccessibilityMenuHeader extends StatelessWidget {
     final spacing = context.spacing;
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Row(
           children: [
@@ -2464,7 +2462,7 @@ class _BreadcrumbChip extends StatelessWidget {
                   borderRadius: context.radius,
                   onTap: onSelected == null ? null : () => onSelected!(index),
                   child: Padding(
-                    padding: EdgeInsets.symmetric(
+                    padding: .symmetric(
                       horizontal: spacing.s,
                       vertical: spacing.xs,
                     ),
@@ -2501,10 +2499,7 @@ class _AccessibilityBanner extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(color: color, borderRadius: context.radius),
         child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: spacing.s,
-            vertical: spacing.s,
-          ),
+          padding: .symmetric(horizontal: spacing.s, vertical: spacing.s),
           child: Row(
             children: [
               Icon(
@@ -2613,7 +2608,7 @@ class _KeyboardShortcutLegend extends StatelessWidget {
     ];
     return Column(
       key: groupKey,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       spacing: context.spacing.xs,
       children: [
         Semantics(
@@ -2676,7 +2671,7 @@ class _ShortcutLegendEntry extends StatelessWidget {
                     : null,
               ),
               child: Padding(
-                padding: EdgeInsets.all(spacing.xs),
+                padding: .all(spacing.xs),
                 child: Wrap(
                   spacing: spacing.xs,
                   runSpacing: spacing.xxs,
@@ -2746,7 +2741,7 @@ class _AccessibilityComposerSurfaceState
             _sendPreparation != null || draftState.isSendingOwner(_sendOwnerId);
         final operationActive = _saving || sending;
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             if (widget.state.currentEntry.kind ==
                 AccessibilityStepKind.composer) ...[
@@ -3123,9 +3118,9 @@ class _ComposerSection extends StatelessWidget {
       key: groupKey,
       policy: OrderedTraversalPolicy(),
       child: Padding(
-        padding: EdgeInsets.only(bottom: spacing.s),
+        padding: .only(bottom: spacing.s),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             FocusTraversalOrder(
               order: const NumericFocusOrder(0),
@@ -3271,7 +3266,7 @@ class _ActionButtonsGroup extends StatelessWidget {
             );
             final buttons = isNarrow
                 ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: .start,
                     children: [
                       discardButton,
                       SizedBox(height: spacing.s),
@@ -3299,7 +3294,7 @@ class _ActionButtonsGroup extends StatelessWidget {
               hint: context.l10n.accessibilityMessageActionsHint,
               child: AnimatedContainer(
                 duration: baseAnimationDuration,
-                padding: EdgeInsets.all(spacing.s),
+                padding: .all(spacing.s),
                 decoration: BoxDecoration(
                   color: context.colorScheme.card,
                   borderRadius: context.radius,
@@ -3347,10 +3342,10 @@ class _NewContactSection extends StatelessWidget {
       key: groupKey,
       policy: WidgetOrderTraversalPolicy(),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           Padding(
-            padding: EdgeInsets.only(bottom: spacing.s),
+            padding: .only(bottom: spacing.s),
             child: _AccessibilityTextField(
               label: context.l10n.accessibilityNewContactLabel,
               text: state.newContactInput,
@@ -3391,7 +3386,7 @@ class _NewContactSection extends StatelessWidget {
                   label: context.l10n.keyboardShortcutAddRecipient,
                   child: AnimatedContainer(
                     duration: baseAnimationDuration,
-                    padding: EdgeInsets.all(spacing.s),
+                    padding: .all(spacing.s),
                     decoration: BoxDecoration(
                       color: context.colorScheme.card,
                       borderRadius: context.radius,
@@ -3657,7 +3652,7 @@ class _AccessibilityTextFieldState extends State<_AccessibilityTextField> {
       widget.previousGroupActivator: const _PreviousGroupIntent(),
     };
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Text(widget.label, style: context.textTheme.small),
         SizedBox(height: spacing.xs),
@@ -3951,7 +3946,7 @@ class _MessageCarouselState extends State<_MessageCarousel> {
           borderRadius: borderRadius,
           child: AnimatedContainer(
             duration: baseAnimationDuration,
-            padding: EdgeInsets.all(spacing.s),
+            padding: .all(spacing.s),
             decoration: BoxDecoration(
               color: hasFocus
                   ? context.colorScheme.primary.withValues(
@@ -3969,14 +3964,14 @@ class _MessageCarouselState extends State<_MessageCarousel> {
               curve: Curves.easeInOutCubic,
               alignment: Alignment.topCenter,
               child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: .min,
+                crossAxisAlignment: .start,
                 children: [
                   Text(positionLabel, style: context.textTheme.muted),
                   SizedBox(height: spacing.s),
                   if (showMetadata && senderLabel.isNotEmpty)
                     Padding(
-                      padding: EdgeInsets.only(bottom: spacing.xs),
+                      padding: .only(bottom: spacing.xs),
                       child: Text(
                         metadataValue ??
                             context.l10n.accessibilityMessageFrom(senderLabel),
@@ -3985,7 +3980,7 @@ class _MessageCarouselState extends State<_MessageCarousel> {
                     ),
                   if (rawBody.isNotEmpty)
                     Padding(
-                      padding: EdgeInsets.only(bottom: spacing.xs),
+                      padding: .only(bottom: spacing.xs),
                       child: Text(rawBody, style: context.textTheme.p),
                     ),
                   if (attachment != null && currentMessage != null)
@@ -4122,7 +4117,7 @@ class _AccessibilitySectionListState extends State<_AccessibilitySectionList> {
         child: SliverList.builder(
           itemCount: rows.length,
           findChildIndexCallback: (key) => indexes[key],
-          itemBuilder: (context, index) {
+          itemBuilder: (_, index) {
             final row = rows[index];
             final item = row.item;
             final section = row.section;
@@ -4133,7 +4128,7 @@ class _AccessibilitySectionListState extends State<_AccessibilitySectionList> {
               itemKey: row.key,
               traverseChildren: item.dismissId != null,
               builder: (context, focusNode) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 children: [
                   if (identical(item, section.items.first))
                     Semantics(
@@ -4148,7 +4143,7 @@ class _AccessibilitySectionListState extends State<_AccessibilitySectionList> {
                           section.title != null &&
                               section.title != widget.headerLabel
                           ? Padding(
-                              padding: EdgeInsets.only(
+                              padding: .only(
                                 top: index == 0 ? 0 : spacing.s,
                                 bottom: spacing.xs,
                               ),
@@ -4160,7 +4155,7 @@ class _AccessibilitySectionListState extends State<_AccessibilitySectionList> {
                           : const SizedBox.shrink(),
                     ),
                   Padding(
-                    padding: EdgeInsets.only(bottom: spacing.xs),
+                    padding: .only(bottom: spacing.xs),
                     child: _AccessibilityActionTile(
                       item: item,
                       index: index,
@@ -4209,8 +4204,8 @@ class _AccessibilityActionTile extends StatelessWidget {
       if (item.badge case final count?) count.toString(),
     ].join(', ');
     final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
       children: [
         Text(
           item.label,
@@ -4243,10 +4238,7 @@ class _AccessibilityActionTile extends StatelessWidget {
                     : Colors.transparent,
                 borderRadius: context.radius,
               ),
-              child: Padding(
-                padding: EdgeInsets.all(spacing.s),
-                child: content,
-              ),
+              child: Padding(padding: .all(spacing.s), child: content),
             ),
           ),
         ),

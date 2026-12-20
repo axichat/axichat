@@ -178,7 +178,7 @@ class _LoginFormState extends State<LoginForm> {
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<AuthenticationCubit, AuthenticationState>(
-      listener: (context, state) {
+      listener: (_, state) {
         _notifyTargetChanged();
         if (state case AuthenticationFailure(
           message: AuthKeyMessage(
@@ -227,7 +227,7 @@ class _LoginFormState extends State<LoginForm> {
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: sizing.authFormMaxWidth),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   children: [
                     Padding(
                       padding: horizontalPadding,
@@ -266,7 +266,7 @@ class _LoginFormState extends State<LoginForm> {
                         secondary: WidgetOrderTraversalPolicy(),
                       ),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        crossAxisAlignment: .stretch,
                         children: [
                           FocusTraversalOrder(
                             order: const NumericFocusOrder(0),
@@ -283,7 +283,7 @@ class _LoginFormState extends State<LoginForm> {
                                     autofocus: false,
                                     autocorrect: false,
                                     maxLines: 1,
-                                    textInputAction: TextInputAction.next,
+                                    textInputAction: .next,
                                     keyboardType: TextInputType.text,
                                     inputFormatters: [
                                       TextInputFormatter.withFunction(
@@ -362,7 +362,7 @@ class _LoginFormState extends State<LoginForm> {
                                     : context.l10n.authPasswordRequired,
                                 focusNode: _passwordFocusNode,
                                 autofillHints: const [AutofillHints.password],
-                                textInputAction: TextInputAction.done,
+                                textInputAction: .done,
                                 onSubmitted: (_) => _onPressed(),
                               ),
                             ),
@@ -376,7 +376,7 @@ class _LoginFormState extends State<LoginForm> {
                         alignment: Alignment.centerLeft,
                         child: AxiButton.ghost(
                           size: AxiButtonSize.sm,
-                          padding: EdgeInsets.symmetric(vertical: spacing.xs),
+                          padding: .symmetric(vertical: spacing.xs),
                           onPressed: formEnabled ? widget.onRecovery : null,
                           child: Text(
                             context.l10n.authForgotUsernameOrPassword,

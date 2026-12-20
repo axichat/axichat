@@ -53,7 +53,7 @@ class _AttachmentFileNameText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final UnicodeSanitizedText sanitized = sanitizeUnicodeControls(filename);
+    final sanitized = sanitizeUnicodeControls(filename);
     return Text(
       sanitized.value,
       maxLines: maxLines,
@@ -212,7 +212,7 @@ extension _FileMetadataRiskExtension on FileMetadataData {
 }
 
 bool _hasAcknowledgedHighRisk(String? attachmentId) {
-  final String? resolvedId = attachmentId?.trim();
+  final resolvedId = attachmentId?.trim();
   if (resolvedId == null || resolvedId.isEmpty) {
     return false;
   }
@@ -220,7 +220,7 @@ bool _hasAcknowledgedHighRisk(String? attachmentId) {
 }
 
 void _registerHighRiskAcknowledgement(String? attachmentId) {
-  final String? resolvedId = attachmentId?.trim();
+  final resolvedId = attachmentId?.trim();
   if (resolvedId == null || resolvedId.isEmpty) {
     return;
   }
@@ -247,10 +247,7 @@ Future<bool> _confirmHighRiskAction(
   required String? acknowledgementId,
   required bool requireConfirmation,
 }) async {
-  final FileOpenRisk risk = assessFileOpenRisk(
-    report: report,
-    fileName: fileName,
-  );
+  final risk = assessFileOpenRisk(report: report, fileName: fileName);
   if (!risk.isWarning) {
     return true;
   }
@@ -285,7 +282,7 @@ Future<bool> _confirmDownloadAllowed(
   required FileTypeReport? report,
   required bool requireConfirmation,
 }) async {
-  final FileTypeReport resolvedReport = report ?? metadata.declaredTypeReport;
+  final resolvedReport = report ?? metadata.declaredTypeReport;
   return _confirmHighRiskAction(
     context,
     report: resolvedReport,
@@ -386,8 +383,8 @@ class ChatAttachmentPreview extends StatefulWidget {
   const ChatAttachmentPreview({
     super.key,
     required this.metadata,
-    this.metadataPending = false,
     required this.allowed,
+    this.metadataPending = false,
     this.downloadDelegate,
     this.metadataReloadDelegate,
     this.onAllowPressed,
@@ -574,7 +571,7 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
         _typeReportCacheByKey[nextKey] = report;
         _resolvedTypeReport = report;
         _resolvedTypeReportKey = nextKey;
-      }, onError: (Object error, StackTrace stackTrace) {}),
+      }, onError: (Object _, StackTrace _) {}),
     );
     return nextFuture;
   }
@@ -616,7 +613,7 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
         if (!exists) {
           _clearTypeReportCache();
         }
-      }, onError: (Object error, StackTrace stackTrace) {}),
+      }, onError: (Object _, StackTrace _) {}),
     );
     return nextFuture;
   }
@@ -624,7 +621,7 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
   @override
   Widget build(BuildContext context) {
     final sizing = context.sizing;
-    final OutlinedBorder resolvedShape =
+    final resolvedShape =
         widget.surfaceShape ??
         ContinuousRectangleBorder(borderRadius: context.radius);
     final maxWidthFraction =
@@ -673,7 +670,7 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
               }
               return _AttachmentError(message: l10n.chatAttachmentUnavailable);
             }
-            final FileTypeReport declaredReport = metadata.declaredTypeReport;
+            final declaredReport = metadata.declaredTypeReport;
             final path = metadata.path?.trim();
             final localFile = path == null || path.isEmpty ? null : File(path);
             if (localFile != null &&
@@ -689,7 +686,7 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                 future:
                     galleryFileExists ?? _resolveFileExistsFuture(localFile),
                 initialData: cachedHasLocalFile ?? true,
-                builder: (context, existsSnapshot) {
+                builder: (_, existsSnapshot) {
                   if (galleryFileExists != null ||
                       (permissionActions != null &&
                           cachedHasLocalFile == null)) {
@@ -740,16 +737,16 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                     return FutureBuilder<FileTypeReport>(
                       future: typeReportFuture,
                       initialData: cachedTypeReport ?? declaredReport,
-                      builder: (context, typeSnapshot) {
-                        final FileTypeReport resolvedReport =
+                      builder: (_, typeSnapshot) {
+                        final resolvedReport =
                             typeSnapshot.data ?? declaredReport;
-                        final bool useDeclaredFallback =
+                        final useDeclaredFallback =
                             !resolvedReport.hasReliableDetection;
-                        final bool isImage =
+                        final isImage =
                             resolvedReport.isDetectedImage ||
                             (useDeclaredFallback &&
                                 resolvedReport.isDeclaredImage);
-                        final bool isVideo =
+                        final isVideo =
                             resolvedReport.isDetectedVideo ||
                             (useDeclaredFallback &&
                                 resolvedReport.isDeclaredVideo);
@@ -1031,13 +1028,13 @@ class _ImageAttachment extends StatefulWidget {
   const _ImageAttachment({
     required this.metadata,
     required this.hasLocalFile,
+    required this.messageDetails,
+    required this.detailOpticalOffsetFactors,
     this.downloadDelegate,
     this.metadataReloadDelegate,
     this.onGalleryPreviewMissing,
     this.typeReport,
     this.galleryTapMode = false,
-    required this.messageDetails,
-    required this.detailOpticalOffsetFactors,
   });
 
   final FileMetadataData metadata;
@@ -1267,11 +1264,10 @@ class _ImageAttachmentState extends State<_ImageAttachment>
                             policy: ResizeImagePolicy.fit,
                           ),
                     fit: BoxFit.cover,
-                    frameBuilder:
-                        (context, child, frame, wasSynchronouslyLoaded) =>
-                            frame != null || wasSynchronouslyLoaded
-                            ? child
-                            : loadingPreview,
+                    frameBuilder: (_, child, frame, wasSynchronouslyLoaded) =>
+                        frame != null || wasSynchronouslyLoaded
+                        ? child
+                        : loadingPreview,
                     errorBuilder: (_, _, _) => SizedBox(
                       width: targetWidth,
                       height: targetHeight,
@@ -1585,7 +1581,7 @@ class _AttachmentPendingPreviewFrame extends StatelessWidget {
         child: Semantics(
           liveRegion: true,
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             children: [
               AxiProgressIndicator(color: color),
               SizedBox(width: context.spacing.s),
@@ -1629,9 +1625,9 @@ class _AttachmentPendingPreviewFrame extends StatelessWidget {
 class _ImageAttachmentFrame extends StatelessWidget {
   const _ImageAttachmentFrame({
     required this.metadata,
+    required this.builder,
     this.intrinsicSize,
     this.galleryTapMode = false,
-    required this.builder,
   });
 
   final FileMetadataData metadata;
@@ -1699,7 +1695,7 @@ class _AttachmentMediaFrame extends StatelessWidget {
       child: SizedBox(
         width: targetWidth,
         child: _AttachmentSurface(
-          padding: EdgeInsets.zero,
+          padding: .zero,
           backgroundColor: Colors.transparent,
           borderSide: BorderSide.none,
           child: aspectRatio == null
@@ -1956,12 +1952,12 @@ class _VideoAttachment extends StatefulWidget {
   const _VideoAttachment({
     required this.metadata,
     required this.hasLocalFile,
+    required this.messageDetails,
+    required this.detailOpticalOffsetFactors,
     this.downloadDelegate,
     this.metadataReloadDelegate,
     this.typeReport,
     this.galleryTapMode = false,
-    required this.messageDetails,
-    required this.detailOpticalOffsetFactors,
   });
 
   final FileMetadataData metadata;
@@ -2198,11 +2194,11 @@ class _VideoAttachmentState extends State<_VideoAttachment>
           child: SizedBox(
             width: targetWidth,
             child: _AttachmentSurface(
-              padding: EdgeInsets.zero,
+              padding: .zero,
               backgroundColor: Colors.transparent,
               borderSide: BorderSide.none,
               child: Column(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: .min,
                 children: [
                   Flexible(
                     child: _CaptionedAttachmentMedia(
@@ -2233,7 +2229,7 @@ class _VideoAttachmentState extends State<_VideoAttachment>
                             else
                               ValueListenableBuilder<VideoPlayerValue>(
                                 valueListenable: controller,
-                                builder: (context, value, child) {
+                                builder: (context, value, _) {
                                   return Stack(
                                     fit: StackFit.expand,
                                     children: [
@@ -2286,12 +2282,12 @@ class _VideoAttachmentState extends State<_VideoAttachment>
                   if (controller != null)
                     ValueListenableBuilder<VideoPlayerValue>(
                       valueListenable: controller,
-                      builder: (context, value, child) =>
+                      builder: (context, value, _) =>
                           _playbackError != null || value.hasError
                           ? ColoredBox(
                               color: colors.card,
                               child: Padding(
-                                padding: EdgeInsets.all(spacing.s),
+                                padding: .all(spacing.s),
                                 child: Semantics(
                                   liveRegion: true,
                                   child: AxiErrorText(
@@ -2628,7 +2624,7 @@ Future<void> _openImagePreview(
     semanticsLabel: sanitizeUnicodeControls(metadata.filename).value,
     useRootNavigator: true,
     barrierDismissible: true,
-    builder: (dialogContext) {
+    builder: (_) {
       return _ImageAttachmentPreviewDialog(
         composeContext: context,
         file: file,
@@ -2680,10 +2676,10 @@ class _ImageAttachmentPreviewDialog extends StatelessWidget {
     required this.composeContext,
     required this.file,
     required this.metadata,
-    this.typeReport,
     required this.messageDetails,
     required this.detailOpticalOffsetFactors,
     required this.wrapDetails,
+    this.typeReport,
   });
 
   final BuildContext composeContext;
@@ -2711,34 +2707,33 @@ class _ImageAttachmentPreviewDialog extends StatelessWidget {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        final double availableWidth = constraints.maxWidth.isFinite
+        final availableWidth = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : mediaSize.width;
-        final double availableHeight = constraints.maxHeight.isFinite
+        final availableHeight = constraints.maxHeight.isFinite
             ? constraints.maxHeight
             : mediaSize.height;
-        final double maxWidth = math.max(0.0, availableWidth - spacing.xl);
-        final double maxHeight = math.max(0.0, availableHeight - spacing.xl);
-        final double actionRowHeight = sizing.iconButtonTapTarget;
-        final double actionRowMinWidth =
-            AttachmentPreviewActionRow.minimumWidth(
-              context,
-              actionCount: actions.length,
-              showClose: true,
-            );
-        final double minimumPreviewWidth = math.max(
+        final maxWidth = math.max(0.0, availableWidth - spacing.xl);
+        final maxHeight = math.max(0.0, availableHeight - spacing.xl);
+        final actionRowHeight = sizing.iconButtonTapTarget;
+        final actionRowMinWidth = AttachmentPreviewActionRow.minimumWidth(
+          context,
+          actionCount: actions.length,
+          showClose: true,
+        );
+        final minimumPreviewWidth = math.max(
           _attachmentMetadataOverlayMinWidth(context),
           actionRowMinWidth + (spacing.s * 2),
         );
-        final double metadataHeight = messageDetails.isEmpty
+        final metadataHeight = messageDetails.isEmpty
             ? sizing.attachmentPreviewMetadataHeight
             : sizing.attachmentPreviewDetailsHeight;
-        final double previewMaxHeight = math.max(
+        final previewMaxHeight = math.max(
           0.0,
           maxHeight - spacing.s - metadataHeight - spacing.s - actionRowHeight,
         );
-        final double fallbackWidth = math.min(maxWidth, sizing.dialogMaxWidth);
-        final double fallbackHeight = math.min(
+        final fallbackWidth = math.min(maxWidth, sizing.dialogMaxWidth);
+        final fallbackHeight = math.min(
           previewMaxHeight,
           fallbackWidth * sizing.dialogMaxHeightFraction,
         );
@@ -2970,12 +2965,12 @@ class _FileAttachment extends StatefulWidget {
   const _FileAttachment({
     required this.metadata,
     required this.hasLocalFile,
+    required this.messageDetails,
+    required this.detailOpticalOffsetFactors,
     this.downloadDelegate,
     this.metadataReloadDelegate,
     this.typeReport,
     this.galleryTapMode = false,
-    required this.messageDetails,
-    required this.detailOpticalOffsetFactors,
   });
 
   final FileMetadataData metadata;
@@ -3057,8 +3052,7 @@ class _FileAttachmentState extends State<_FileAttachment>
     final spacing = context.spacing;
     final sizing = context.sizing;
     final metadata = widget.metadata;
-    final FileTypeReport report =
-        widget.typeReport ?? metadata.declaredTypeReport;
+    final report = widget.typeReport ?? metadata.declaredTypeReport;
     final url = metadata.sourceUrls == null || metadata.sourceUrls!.isEmpty
         ? null
         : metadata.sourceUrls!.first;
@@ -3077,13 +3071,13 @@ class _FileAttachmentState extends State<_FileAttachment>
     final previewEnabled =
         (hasLocalFile || canDownload) && previewKind?.isDocument == true;
     final sendEnabled = metadata.id.trim().isNotEmpty;
-    final String saveTooltip = hasLocalFile
+    final saveTooltip = hasLocalFile
         ? l10n.chatAttachmentExportConfirm
         : l10n.chatAttachmentDownloadAndSave;
-    final String shareTooltip = hasLocalFile
+    final shareTooltip = hasLocalFile
         ? l10n.chatActionShare
         : l10n.chatAttachmentDownloadAndShare;
-    final String previewTooltip = hasLocalFile
+    final previewTooltip = hasLocalFile
         ? l10n.chatAttachmentPreview
         : l10n.chatAttachmentDownloadAndPreview;
     final border = context.borderSide;
@@ -3132,8 +3126,8 @@ class _FileAttachmentState extends State<_FileAttachment>
         !widget.galleryTapMode) {
       return _AttachmentSurface(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: .start,
+          mainAxisSize: .min,
           spacing: spacing.xs,
           children: [
             _AttachmentFileNameText(
@@ -3174,10 +3168,10 @@ class _FileAttachmentState extends State<_FileAttachment>
       controller: _actionsController,
       scrollableMenu: widget.galleryTapMode,
       closeOnTapOutside: true,
-      padding: EdgeInsets.zero,
+      padding: .zero,
       decoration: ShadDecoration.none,
       shadows: const <BoxShadow>[],
-      popover: (context) {
+      popover: (_) {
         return AxiMenu(
           actions: [
             if (previewEnabled)
@@ -3265,8 +3259,8 @@ class _FileAttachmentState extends State<_FileAttachment>
             ),
             filename: metadata.filename,
             caption: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: .min,
+              crossAxisAlignment: .start,
               spacing: spacing.xxs,
               children: [
                 _AttachmentMetadataSummary(
@@ -3291,8 +3285,8 @@ class _FileAttachmentState extends State<_FileAttachment>
         onLongPress: _busy ? null : _actionsController.show,
         child: _AttachmentSurface(
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: .min,
+            crossAxisAlignment: .start,
             spacing: spacing.s,
             children: [
               Wrap(
@@ -3326,8 +3320,8 @@ class _FileAttachmentState extends State<_FileAttachment>
     }
     return _AttachmentSurface(
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: .min,
+        crossAxisAlignment: .start,
         spacing: spacing.xs,
         children: [
           _AttachmentFileNameText(
@@ -3722,8 +3716,8 @@ class _GalleryDownloadCard extends StatelessWidget {
           color: context.colorScheme.mutedForeground,
         ),
         caption: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: .min,
+          crossAxisAlignment: .start,
           spacing: context.spacing.xxs,
           children: [
             _AttachmentMetadataSummary(
@@ -3783,7 +3777,7 @@ class _GalleryMediaMenuState extends State<_GalleryMediaMenu> {
     return AxiPopover(
       controller: _controller,
       scrollableMenu: true,
-      padding: EdgeInsets.zero,
+      padding: .zero,
       decoration: ShadDecoration.none,
       shadows: const <BoxShadow>[],
       popover: (_) => AxiMenu(actions: widget.actions),
@@ -3807,11 +3801,11 @@ class _EncryptedAttachment extends StatelessWidget {
   const _EncryptedAttachment({
     required this.metadata,
     required this.downloading,
-    this.error,
-    this.galleryTapMode = false,
     required this.messageDetails,
     required this.detailOpticalOffsetFactors,
     required this.onPressed,
+    this.error,
+    this.galleryTapMode = false,
   });
 
   final FileMetadataData metadata;
@@ -3873,7 +3867,7 @@ class _EncryptedAttachment extends StatelessWidget {
               child: _AttachmentSurface(
                 backgroundColor: colors.card,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: .start,
                   spacing: spacing.m,
                   children: [
                     Row(
@@ -3937,11 +3931,11 @@ class _RemoteImageAttachment extends StatelessWidget {
   const _RemoteImageAttachment({
     required this.metadata,
     required this.downloading,
-    this.error,
-    this.galleryTapMode = false,
     required this.messageDetails,
     required this.detailOpticalOffsetFactors,
     required this.onPressed,
+    this.error,
+    this.galleryTapMode = false,
   });
 
   final FileMetadataData metadata;
@@ -4003,7 +3997,7 @@ class _RemoteImageAttachment extends StatelessWidget {
               child: _AttachmentSurface(
                 backgroundColor: colors.card,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: .start,
                   spacing: spacing.m,
                   children: [
                     Row(
@@ -4064,11 +4058,11 @@ class _RemoteVideoAttachment extends StatelessWidget {
   const _RemoteVideoAttachment({
     required this.metadata,
     required this.downloading,
-    this.error,
-    this.galleryTapMode = false,
     required this.messageDetails,
     required this.detailOpticalOffsetFactors,
     required this.onPressed,
+    this.error,
+    this.galleryTapMode = false,
   });
 
   final FileMetadataData metadata;
@@ -4125,7 +4119,7 @@ class _RemoteVideoAttachment extends StatelessWidget {
               child: _AttachmentSurface(
                 backgroundColor: colors.card,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: .start,
                   spacing: spacing.m,
                   children: [
                     Row(
@@ -4304,8 +4298,8 @@ class _CaptionedAttachmentMedia extends StatelessWidget {
         preview: media,
         filename: metadata.filename,
         caption: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: .min,
+          crossAxisAlignment: .start,
           spacing: spacing.xxs,
           children: [
             _AttachmentMetadataSummary(
@@ -4343,11 +4337,11 @@ class _CaptionedAttachmentMedia extends StatelessWidget {
       metadataStyle: context.textTheme.attachmentMetadata,
     );
     final content = Padding(
-      padding: EdgeInsets.fromLTRB(spacing.s, spacing.s, spacing.s, spacing.s),
+      padding: .fromLTRB(spacing.s, spacing.s, spacing.s, spacing.s),
       child: trailing == null
           ? metadataSummary
           : Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
+              crossAxisAlignment: .end,
               children: [
                 Expanded(child: IgnorePointer(child: metadataSummary)),
                 SizedBox(width: spacing.s),
@@ -4504,8 +4498,8 @@ class _AttachmentMetadataSummary extends StatelessWidget {
     final supportingStyle = (metadataStyle ?? context.textTheme.metadata)
         .copyWith(color: resolvedSupporting);
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
       spacing: spacing.xs,
       children: [
         _AttachmentFileNameText(
@@ -4615,7 +4609,7 @@ class AttachmentGalleryCardContent extends StatelessWidget {
     final actions = this.actions;
     return AxiModalSurface(
       backgroundColor: context.colorScheme.card,
-      padding: EdgeInsets.all(spacing.s),
+      padding: .all(spacing.s),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isList = layout == AttachmentGalleryLayout.list;
@@ -4660,8 +4654,8 @@ class AttachmentGalleryCardContent extends StatelessWidget {
             ),
           );
           return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: .stretch,
+            mainAxisSize: .min,
             spacing: spacing.s,
             children: [
               if (isList)
@@ -4742,11 +4736,9 @@ class _AttachmentSurface extends StatelessWidget {
     final resolvedBorder = borderSide ?? context.borderSide;
     final borderWidth = resolvedBorder.width;
     final scope = _AttachmentSurfaceScope.maybeOf(context);
-    final OutlinedBorder baseShape =
+    final baseShape =
         scope?.shape ?? ContinuousRectangleBorder(borderRadius: context.radius);
-    final OutlinedBorder resolvedShape = baseShape.copyWith(
-      side: resolvedBorder,
-    );
+    final resolvedShape = baseShape.copyWith(side: resolvedBorder);
     return DecoratedBox(
       decoration: ShapeDecoration(
         color: resolvedBackground,
@@ -4824,8 +4816,8 @@ Future<void> shareAttachmentFromFile(
   BuildContext context, {
   required File file,
   required String filename,
-  bool skipConfirm = false,
   required ValueChanged<String> onFailure,
+  bool skipConfirm = false,
 }) async {
   final l10n = context.l10n;
   if (!skipConfirm) {
@@ -4877,11 +4869,11 @@ Future<void> shareAttachmentFromFile(
 
 Future<void> saveAttachmentToDevice(
   BuildContext context, {
+  required String filename,
+  required ValueChanged<String> onFailure,
   File? file,
   Future<File?> Function()? prepareFile,
-  required String filename,
   bool skipConfirm = false,
-  required ValueChanged<String> onFailure,
 }) async {
   final l10n = context.l10n;
   if (!skipConfirm) {
@@ -5049,11 +5041,11 @@ String _resolveAttachmentFallbackName({
 }
 
 void _scheduleShareCleanup(File sharedFile) {
-  final String parentName = p.basename(sharedFile.parent.path);
+  final parentName = p.basename(sharedFile.parent.path);
   if (!parentName.startsWith(_attachmentShareDirPrefix)) {
     return;
   }
-  final Directory shareDir = sharedFile.parent;
+  final shareDir = sharedFile.parent;
   Timer(_attachmentShareCleanupDelay, () async {
     try {
       if (await shareDir.exists()) {

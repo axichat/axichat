@@ -43,7 +43,7 @@ class AxiOtpFormField extends StatelessWidget {
       readOnly: readOnly,
       autocorrect: false,
       keyboardType: TextInputType.number,
-      textInputAction: TextInputAction.done,
+      textInputAction: .done,
       autofillHints: const [AutofillHints.oneTimeCode],
       validator: (text) {
         if (text.trim().isEmpty) {

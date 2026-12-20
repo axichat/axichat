@@ -24,20 +24,16 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 
 DateTime shiftedCalendarDate(CalendarState state, int steps) {
-  final DateTime base = state.selectedDate;
+  final base = state.selectedDate;
   switch (state.viewMode) {
     case CalendarView.day:
       return DateUtils.addDaysToDate(base, steps);
     case CalendarView.week:
       return DateUtils.addDaysToDate(base, DateTime.daysPerWeek * steps);
     case CalendarView.month:
-      final DateTime targetMonth = DateTime(base.year, base.month + steps, 1);
-      final int maxDay = DateTime(
-        targetMonth.year,
-        targetMonth.month + 1,
-        0,
-      ).day;
-      final int clampedDay = base.day.clamp(1, maxDay).toInt();
+      final targetMonth = DateTime(base.year, base.month + steps, 1);
+      final maxDay = DateTime(targetMonth.year, targetMonth.month + 1, 0).day;
+      final clampedDay = base.day.clamp(1, maxDay).toInt();
       return DateTime(targetMonth.year, targetMonth.month, clampedDay);
   }
 }
@@ -105,8 +101,8 @@ class CalendarTaskPageMobileHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: .stretch,
+      mainAxisSize: .min,
       children: [
         CalendarTaskPageAppBar(
           state: state,
@@ -170,7 +166,7 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsCubit>().state;
-    final bool allCompletedHidden =
+    final allCompletedHidden =
         settings.hideCompletedUnscheduled &&
         settings.hideCompletedReminders &&
         settings.hideCompletedCriticalPaths;
@@ -389,7 +385,7 @@ class _CalendarTaskSortButtonState extends State<CalendarTaskSortButton> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final List<AxiMenuAction> actions = CalendarTaskListSortMode.values
+    final actions = CalendarTaskListSortMode.values
         .map(
           (mode) => AxiMenuAction(
             key: mode,
@@ -407,10 +403,10 @@ class _CalendarTaskSortButtonState extends State<CalendarTaskSortButton> {
       controller: _controller,
       scrollableMenu: true,
       closeOnTapOutside: true,
-      padding: EdgeInsets.zero,
+      padding: .zero,
       decoration: ShadDecoration.none,
       shadows: const <BoxShadow>[],
-      popover: (context) => AxiMenu(actions: actions),
+      popover: (_) => AxiMenu(actions: actions),
       child: widget.iconOnly
           ? AxiIconButton.raw(
               variant: AxiIconButtonVariant.toolbar(context),
@@ -503,11 +499,11 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
         : 0;
     final spacing = context.spacing;
     final double horizontalPadding = math.max(spacing.m, basePadding);
-    final CalendarView viewMode = widget.state.viewMode;
-    final bool hasUndoRedo = widget.onUndo != null || widget.onRedo != null;
+    final viewMode = widget.state.viewMode;
+    final hasUndoRedo = widget.onUndo != null || widget.onRedo != null;
     final l10n = context.l10n;
-    final String unitLabel = calendarUnitLabel(viewMode, l10n);
-    final double verticalPadding = spacing.xxs;
+    final unitLabel = calendarUnitLabel(viewMode, l10n);
+    final verticalPadding = spacing.xxs;
     final Widget undoRedoGroup = _UndoRedoGroup(
       onUndo: widget.onUndo,
       onRedo: widget.onRedo,
@@ -521,28 +517,26 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
       initialFocusNode: _dateTriggerFocusNode,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final double safeMaxWidth = constraints.maxWidth.isFinite
+          final safeMaxWidth = constraints.maxWidth.isFinite
               ? constraints.maxWidth
               : MediaQuery.of(context).size.width;
           final double availableWidth = (safeMaxWidth - (horizontalPadding * 2))
               .clamp(0.0, double.infinity);
-          final bool useCompactViewControls =
+          final useCompactViewControls =
               calendarNavigationUsesCompactViewControls(
                 context: context,
                 maxWidth: safeMaxWidth,
                 sidebarVisible: widget.sidebarVisible,
               );
-          final bool useHeaderDateControls =
+          final useHeaderDateControls =
               calendarNavigationUsesHeaderDateControls(
                 context: context,
                 maxWidth: safeMaxWidth,
                 sidebarVisible: widget.sidebarVisible,
                 viewMode: viewMode,
               );
-          final bool supportsWeekView = calendarNavigationSupportsWeekView(
-            context,
-          );
-          final bool showNavChevrons = !useHeaderDateControls;
+          final supportsWeekView = calendarNavigationSupportsWeekView(context);
+          final showNavChevrons = !useHeaderDateControls;
           final Widget? scopedTrailingActions = widget.trailingActions == null
               ? null
               : CalendarNavigationOverflowScope(
@@ -576,10 +570,10 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
                 onPressed: () => _jumpRelative(1),
               ),
           ];
-          final bool collapseDateText =
+          final collapseDateText =
               useCompactViewControls ||
               availableWidth < _compactDateLabelCollapseWidth;
-          final double navSpacing = spacing.xs;
+          final navSpacing = spacing.xs;
           final Widget navRow = _NavigationButtonRow(
             dateFocusNode: _dateTriggerFocusNode,
             navButtons: navButtons,
@@ -598,12 +592,10 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
             onSearchRequested: widget.onSearchRequested,
           );
 
-          final Border border = Border(
-            bottom: BorderSide(color: colors.border),
-          );
+          final border = Border(bottom: BorderSide(color: colors.border));
           const List<BoxShadow> navShadows = [];
           final brightness = context.brightness;
-          final Color navBackground = brightness == Brightness.dark
+          final navBackground = brightness == Brightness.dark
               ? colors.card
               : calendarSidebarBackgroundColor;
           return ConstrainedBox(
@@ -612,7 +604,7 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
               color: navBackground,
               child: Container(
                 width: double.infinity,
-                padding: EdgeInsets.fromLTRB(
+                padding: .fromLTRB(
                   horizontalPadding,
                   verticalPadding,
                   horizontalPadding,
@@ -635,7 +627,7 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
                       children: [?widget.leadingActions, navRow],
                     ),
                     trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisSize: .min,
                       children: [
                         trailingRow,
                         if (scopedTrailingActions != null) ...[
@@ -692,9 +684,9 @@ class _TodayButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final bool canReturnToToday = onPressed != null;
-    final AxiButtonSize size = AxiButtonSize.toolbar;
-    final String? unavailableReason = !canReturnToToday
+    final canReturnToToday = onPressed != null;
+    final size = AxiButtonSize.toolbar;
+    final unavailableReason = !canReturnToToday
         ? l10n.calendarAlreadyOnToday
         : null;
     return ConstrainedBox(
@@ -822,19 +814,19 @@ class _CompactNavButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final bool active = enabled && onPressed != null;
-    final Color foreground = active
+    final active = enabled && onPressed != null;
+    final foreground = active
         ? highlighted
               ? colors.primaryForeground
               : colors.primary
         : colors.mutedForeground;
-    final Color background = highlighted ? colors.primary : colors.card;
-    final Color border = highlighted ? colors.primary : colors.border;
-    final double buttonSize = context.sizing.iconButtonSize;
-    final double tapTarget = dense
+    final background = highlighted ? colors.primary : colors.card;
+    final border = highlighted ? colors.primary : colors.border;
+    final buttonSize = context.sizing.iconButtonSize;
+    final tapTarget = dense
         ? context.sizing.menuItemHeight
         : context.sizing.iconButtonTapTarget;
-    final double iconSize = dense
+    final iconSize = dense
         ? context.sizing.menuItemIconSize
         : context.sizing.iconButtonIconSize;
     if (!highlighted) {
@@ -882,8 +874,8 @@ class CalendarNavigationLeadingActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
+      mainAxisSize: .min,
+
       children: [
         if (showBackButton)
           AxiIconButton.ghost(
@@ -919,9 +911,9 @@ class _UndoRedoGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isCompact = ResponsiveHelper.isCompact(context);
+    final isCompact = ResponsiveHelper.isCompact(context);
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       spacing: gap(context),
       children: [
         if (onUndo != null)
@@ -1018,7 +1010,7 @@ class _TrailingControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       spacing: context.spacing.s,
       children: [
         if (onSearchRequested != null)
@@ -1086,8 +1078,8 @@ class CalendarViewModeToggle extends StatelessWidget {
       secondaryErrorBorder: ShadBorder.none,
       disableSecondaryBorder: true,
     );
-    final double minHeight = context.sizing.buttonHeightRegular;
-    final TextStyle tabStyle = context.textTheme.label;
+    final minHeight = context.sizing.buttonHeightRegular;
+    final tabStyle = context.textTheme.label;
     final labels = [
       for (final view in _viewOrder)
         if (spec.sizeClass == CalendarSizeClass.expanded)
@@ -1113,14 +1105,14 @@ class CalendarViewModeToggle extends StatelessWidget {
           labelWidth + padding.horizontal + spacing.xs * 2,
         ) *
         tabCount;
-    final int safeSelectedIndex = _viewOrder
+    final safeSelectedIndex = _viewOrder
         .indexOf(selectedView)
         .clamp(0, _viewOrder.length - 1)
         .toInt();
     final horizontalIndicatorInset = spacing.xs;
     final verticalIndicatorInset = spacing.xs;
-    final List<ShadTab<CalendarView>> tabs = <ShadTab<CalendarView>>[
-      for (int index = 0; index < _viewOrder.length; index++)
+    final tabs = <ShadTab<CalendarView>>[
+      for (var index = 0; index < _viewOrder.length; index++)
         _CalendarTab(
           view: _viewOrder[index],
           label: labels[index],
@@ -1183,7 +1175,7 @@ class CalendarViewModeToggle extends StatelessWidget {
                       value: selectedView,
                       onChanged: onChanged,
                       tabs: tabs,
-                      padding: EdgeInsets.zero,
+                      padding: .zero,
                       gap: 0,
                       tabsGap: 0,
                       contentConstraints: const BoxConstraints.tightFor(
@@ -1270,8 +1262,8 @@ class CalendarSegmentedToggle<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double cornerRadius = context.radius.topLeft.x;
-    final ShadColorScheme colors = context.colorScheme;
+    final cornerRadius = context.radius.topLeft.x;
+    final colors = context.colorScheme;
     final ShapeBorder outerShape = SquircleBorder(borderRadius: context.radius);
     return Material(
       color: outerDecoration.color ?? colors.secondary,
@@ -1281,9 +1273,9 @@ class CalendarSegmentedToggle<T> extends StatelessWidget {
         height: minHeight,
         width: controlWidth,
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
-            for (int index = 0; index < options.length; index++) ...[
+            for (var index = 0; index < options.length; index++) ...[
               if (index > 0)
                 Container(
                   width: context.borderSide.width,
@@ -1380,15 +1372,13 @@ class _SegmentedToggleItemState extends State<_SegmentedToggleItem> {
 
   @override
   Widget build(BuildContext context) {
-    final BorderRadius radius = BorderRadius.horizontal(
+    final radius = BorderRadius.horizontal(
       left: widget.isFirst ? Radius.circular(widget.cornerRadius) : Radius.zero,
       right: widget.isLast ? Radius.circular(widget.cornerRadius) : Radius.zero,
     );
-    final RoundedSuperellipseBorder shape = RoundedSuperellipseBorder(
-      borderRadius: radius,
-    );
-    final bool enabled = !widget.selected;
-    final Widget styledChild = IconTheme.merge(
+    final shape = RoundedSuperellipseBorder(borderRadius: radius);
+    final enabled = !widget.selected;
+    final styledChild = IconTheme.merge(
       data: IconThemeData(
         color: widget.selected
             ? widget.activeTextColor
@@ -1407,8 +1397,8 @@ class _SegmentedToggleItemState extends State<_SegmentedToggleItem> {
       enabled: enabled,
       child: ShadFocusable(
         canRequestFocus: enabled,
-        builder: (context, focused, _) {
-          final Color background = _resolveBackground(focused: focused);
+        builder: (_, focused, _) {
+          final background = _resolveBackground(focused: focused);
           return Material(
             type: MaterialType.transparency,
             shape: shape,
@@ -1471,7 +1461,7 @@ class _SearchButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final double iconSize = context.sizing.menuItemIconSize;
+    final iconSize = context.sizing.menuItemIconSize;
     if (compact) {
       return AxiIconButton.raw(
         variant: AxiIconButtonVariant.toolbar(context),
@@ -1512,7 +1502,6 @@ class _DateLabelState extends State<_DateLabel>
   FocusNode get _triggerFocusNode => widget.focusNode;
   final FocusScopeNode _pickerFocusScope = FocusScopeNode(
     debugLabel: 'Calendar date navigator picker',
-    traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
   );
   bool _isBottomSheetOpen = false;
   late DateTime _visibleMonth;
@@ -1580,14 +1569,12 @@ class _DateLabelState extends State<_DateLabel>
         _dayFormat.format(state.weekEnd),
       ),
     };
-    final bool hideText =
+    final hideText =
         widget.collapseText || MediaQuery.of(context).size.width < 420;
-    final bool isOpen = _isPickerOpen;
-    final Color iconColor = isOpen
-        ? calendarPrimaryColor
-        : calendarSubtitleColor;
+    final isOpen = _isPickerOpen;
+    final iconColor = isOpen ? calendarPrimaryColor : calendarSubtitleColor;
 
-    final Widget trigger = hideText
+    final trigger = hideText
         ? AxiIconButton.raw(
             variant: AxiIconButtonVariant.toolbar(context),
             iconData: Icons.calendar_today_outlined,
@@ -1606,8 +1593,8 @@ class _DateLabelState extends State<_DateLabel>
               semanticLabel: label,
               constrainChild: true,
               child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.center,
+                mainAxisSize: .min,
+
                 children: [
                   Icon(
                     context.actionIcon(Icons.calendar_today_outlined),
@@ -1642,26 +1629,26 @@ class _DateLabelState extends State<_DateLabel>
         if (!_portalController.isShowing) {
           return const SizedBox.shrink();
         }
-        final Rect anchorRect = MatrixUtils.transformRect(
+        final anchorRect = MatrixUtils.transformRect(
           info.childPaintTransform,
           Offset.zero & info.childSize,
         );
         final spec = ResponsiveHelper.spec(overlayContext);
-        final double dropdownWidth = spec.quickAddMaxWidth ?? 340.0;
-        final double gap = spec.contentPadding.vertical / 2;
-        final double overlayPadding = overlayContext.spacing.m;
-        final double maxLeft = math.max(
+        final dropdownWidth = spec.quickAddMaxWidth ?? 340.0;
+        final gap = spec.contentPadding.vertical / 2;
+        final overlayPadding = overlayContext.spacing.m;
+        final maxLeft = math.max(
           overlayPadding,
           info.overlaySize.width - dropdownWidth - overlayPadding,
         );
-        final double left = (anchorRect.right - dropdownWidth).clamp(
+        final left = (anchorRect.right - dropdownWidth).clamp(
           overlayPadding,
           maxLeft,
         );
-        final double belowSpace =
+        final belowSpace =
             info.overlaySize.height - anchorRect.bottom - gap - overlayPadding;
-        final double aboveSpace = anchorRect.top - gap - overlayPadding;
-        final bool placeBelow = belowSpace >= aboveSpace;
+        final aboveSpace = anchorRect.top - gap - overlayPadding;
+        final placeBelow = belowSpace >= aboveSpace;
         final double maxHeight = math.max(
           0,
           placeBelow ? belowSpace : aboveSpace,
@@ -1669,8 +1656,8 @@ class _DateLabelState extends State<_DateLabel>
         if (maxHeight <= 0) {
           return const SizedBox.shrink();
         }
-        final double? top = placeBelow ? anchorRect.bottom + gap : null;
-        final double? bottom = placeBelow
+        final top = placeBelow ? anchorRect.bottom + gap : null;
+        final bottom = placeBelow
             ? null
             : math.max(
                 overlayPadding,
@@ -1776,13 +1763,13 @@ class _DateLabelState extends State<_DateLabel>
       return;
     }
     setState(() => _isBottomSheetOpen = true);
-    final BuildContext modalContext = context.calendarModalContext;
+    final modalContext = context.calendarModalContext;
     await showAdaptiveBottomSheet<void>(
       context: modalContext,
       isScrollControlled: true,
       useRootNavigator: true,
       dialogMaxWidth: calendarQuickAddModalMaxWidth,
-      surfacePadding: EdgeInsets.zero,
+      surfacePadding: .zero,
       builder: (sheetContext) {
         var sheetMonth = _visibleMonth;
         return StatefulBuilder(
@@ -1880,13 +1867,13 @@ class _CalendarDropdown extends StatelessWidget {
   Widget build(BuildContext context) {
     final spec = ResponsiveHelper.spec(context);
     final spacing = context.spacing;
-    final bool fillWidth = ResponsiveHelper.isCompact(context);
-    final double dropdownWidth =
+    final fillWidth = ResponsiveHelper.isCompact(context);
+    final dropdownWidth =
         spec.quickAddMaxWidth ?? calendarQuickAddModalMaxWidth;
-    final double width = fillWidth ? double.infinity : dropdownWidth;
+    final width = fillWidth ? double.infinity : dropdownWidth;
 
     final Widget content = Column(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         CalendarDatePickerHeader(
           label: monthFormat.format(month),

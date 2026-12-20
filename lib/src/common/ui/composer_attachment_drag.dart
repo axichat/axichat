@@ -50,7 +50,7 @@ class ComposerAttachmentDragSource extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String resolvedMetadataId = metadataId.trim();
+    final resolvedMetadataId = metadataId.trim();
     if (!ComposerAttachmentDragScope.enabledOf(context) ||
         resolvedMetadataId.isEmpty) {
       return child;
@@ -80,9 +80,9 @@ class _ComposerAttachmentDragFeedback extends StatelessWidget {
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: context.sizing.menuMaxWidth),
         child: AxiModalSurface(
-          padding: EdgeInsets.all(context.spacing.s),
+          padding: .all(context.spacing.s),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             spacing: context.spacing.xs,
             children: [
               Icon(

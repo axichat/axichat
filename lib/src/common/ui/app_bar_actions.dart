@@ -35,7 +35,7 @@ class AppBarActionItem {
   final String? tooltip;
 
   AxiMenuAction toMenuAction() {
-    final bool isEnabled = enabled && onPressed != null;
+    final isEnabled = enabled && onPressed != null;
     return AxiMenuAction(
       key: key,
       loading: loading,
@@ -77,21 +77,20 @@ class AppBarActions extends StatelessWidget {
     }
     return LayoutBuilder(
       builder: (context, constraints) {
-        final double screenWidth = MediaQuery.sizeOf(context).width;
-        final double resolvedAvailableWidth =
+        final screenWidth = MediaQuery.sizeOf(context).width;
+        final resolvedAvailableWidth =
             availableWidth ??
             (constraints.hasBoundedWidth ? constraints.maxWidth : screenWidth);
-        final int slotCount =
-            actions.length + (overflowActions.isEmpty ? 0 : 1);
-        final int spacingCount = slotCount > 1 ? slotCount - 1 : 0;
-        final double resolvedSpacing = spacing ?? context.spacing.xs;
-        final double spacingWidth = resolvedSpacing * spacingCount;
+        final slotCount = actions.length + (overflowActions.isEmpty ? 0 : 1);
+        final spacingCount = slotCount > 1 ? slotCount - 1 : 0;
+        final resolvedSpacing = spacing ?? context.spacing.xs;
+        final spacingWidth = resolvedSpacing * spacingCount;
         final estimatedActionsWidth =
             spacingWidth + slotCount * context.sizing.iconButtonTapTarget;
-        final bool autoCollapse =
+        final autoCollapse =
             (overflowBreakpoint > 0 && screenWidth < overflowBreakpoint) ||
             resolvedAvailableWidth < estimatedActionsWidth;
-        final bool shouldCollapse = forceCollapsed ?? autoCollapse;
+        final shouldCollapse = forceCollapsed ?? autoCollapse;
         if (shouldCollapse) {
           final menuActions = [
             for (final action in actions) action.toMenuAction(),
@@ -105,7 +104,7 @@ class AppBarActions extends StatelessWidget {
           return AxiMore(actions: menuActions, enabled: hasEnabledAction);
         }
         return Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             for (var index = 0; index < actions.length; index++) ...[
               KeyedSubtree(

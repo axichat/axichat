@@ -53,8 +53,8 @@ class ConnectionStatusIndicators extends StatelessWidget {
       return ConstrainedBox(
         constraints: BoxConstraints(minHeight: sizing.statusIndicatorMinHeight),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
+          mainAxisSize: .min,
+
           children: [
             _CapabilityStatus(
               data: chatStatus,
@@ -82,7 +82,7 @@ class ConnectionStatusIndicators extends StatelessWidget {
       duration: baseAnimationDuration,
       curve: Curves.easeInOutCubic,
       tween: Tween<double>(begin: interStatusSpacing, end: interStatusSpacing),
-      builder: (context, spacingBetweenStatuses, _) => Wrap(
+      builder: (_, spacingBetweenStatuses, _) => Wrap(
         key: const ValueKey<String>('connection-status-wrap'),
         alignment: WrapAlignment.start,
         runAlignment: WrapAlignment.start,
@@ -210,8 +210,8 @@ class _CapabilityStatus extends StatelessWidget {
       label: data.semanticsLabel,
       child: ExcludeSemantics(
         child: Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
+          mainAxisSize: .min,
+
           children: [
             AxiTooltip(
               builder: (_) => Text(data.semanticsLabel),
@@ -244,7 +244,7 @@ class _CapabilityStatus extends StatelessWidget {
                   transitionBuilder: (child, animation) => FadeTransition(
                     opacity: animation,
                     child: SizeTransition(
-                      axis: Axis.horizontal,
+                      axis: .horizontal,
                       alignment: AlignmentDirectional.centerStart,
                       sizeFactor: animation,
                       child: child,
@@ -406,7 +406,7 @@ class _StatusDotState extends State<_StatusDot>
       child: RepaintBoundary(
         child: AnimatedBuilder(
           animation: _controller,
-          builder: (context, core) {
+          builder: (_, core) {
             final progress = Curves.easeOut.transform(_controller.value);
             final haloOpacity = widget.haloOpacity * (1 - progress);
             final haloScale = 1 + ((widget.maxScale - 1) * progress);

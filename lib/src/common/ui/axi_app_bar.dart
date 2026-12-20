@@ -27,7 +27,7 @@ class AxiAppBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     final Widget title = Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         if (leading != null) ...[
           Flexible(child: leading!),
@@ -40,7 +40,7 @@ class AxiAppBar extends StatelessWidget {
         ),
       ],
     );
-    final Widget content = showTitle
+    final content = showTitle
         ? trailing != null
               ? AxiAdaptiveRow(leading: title, trailing: trailing!)
               : OverflowBar(

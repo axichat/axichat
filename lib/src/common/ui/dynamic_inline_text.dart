@@ -888,7 +888,7 @@ class DynamicInlineTextRenderObject extends RenderBox
           link: _startHandleLayerLink!,
           offset: offset + value.startSelectionPoint!.localPosition,
         ),
-        (context, offset) {},
+        (_, _) {},
         Offset.zero,
       );
     }
@@ -898,7 +898,7 @@ class DynamicInlineTextRenderObject extends RenderBox
           link: _endHandleLayerLink!,
           offset: offset + value.endSelectionPoint!.localPosition,
         ),
-        (context, offset) {},
+        (_, _) {},
         Offset.zero,
       );
     }
@@ -1037,7 +1037,7 @@ class DynamicInlineTextRenderObject extends RenderBox
   @override
   void paint(PaintingContext context, Offset offset) {
     final hasBodyText = _textPainter.text?.toPlainText().isNotEmpty == true;
-    final double baseTextHeight = hasBodyText ? _textPainter.height : 0.0;
+    final baseTextHeight = hasBodyText ? _textPainter.height : 0.0;
     if (hasBodyText) {
       _paintSelection(context, offset);
       _textPainter.paint(context.canvas, offset);

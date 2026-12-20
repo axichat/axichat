@@ -88,10 +88,6 @@ class EmailEmlExporter {
   static Future<EmailEmlExportResult> exportMessages({
     required List<Chat> chats,
     required Future<List<Message>> Function(String jid) loadHistory,
-    Future<int> Function(String jid)? countHistory,
-    EmailEmlHistoryPageLoader? loadHistoryPage,
-    EmailEmlPagePreparer? prepareEmailContentPage,
-    EmailEmlRfcGroupLoader? loadRfcEmailGroup,
     required Future<Map<String, List<MessageAttachmentData>>> Function(
       Iterable<String> messageIds, {
       required String chatId,
@@ -105,6 +101,10 @@ class EmailEmlExporter {
     required Future<List<FileMetadataData>> Function(Iterable<String> ids)
     loadFileMetadataByIds,
     required Future<EmailEmlContent> Function(Message message) loadEmailContent,
+    Future<int> Function(String jid)? countHistory,
+    EmailEmlHistoryPageLoader? loadHistoryPage,
+    EmailEmlPagePreparer? prepareEmailContentPage,
+    EmailEmlRfcGroupLoader? loadRfcEmailGroup,
     EmailEmlExportProgressCallback? onProgress,
     int contentResolutionConcurrency = _emailContentResolutionConcurrency,
   }) async {

@@ -69,9 +69,9 @@ String? _folderUnreadKey(sqlite.SqliteArguments args) {
 mixin _FolderMessageQueries on _$XmppDrift, _EmailRecipientQueries {
   JoinedSelectStatement<HasResultSet, dynamic> _folderMessageItemsQuery(
     String collectionId, {
-    String? chatId,
     required bool includeInactive,
     required bool ordered,
+    String? chatId,
   });
 
   Stream<Map<String, int>> watchFolderUnreadCounts({
@@ -157,9 +157,9 @@ mixin _FolderMessageQueries on _$XmppDrift, _EmailRecipientQueries {
   Future<List<FolderMessageItem>> _folderMessageItemsSnapshot(
     String collectionId, {
     required UnknownSenderPolicy unknownSenderPolicy,
-    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     String? chatId,
     String query = '',
     bool ascending = false,

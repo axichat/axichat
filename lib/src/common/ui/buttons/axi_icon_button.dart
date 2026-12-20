@@ -25,12 +25,12 @@ class AxiIconButton extends StatefulWidget {
   const AxiIconButton({
     super.key,
     required this.iconData,
+    required this.semanticLabel,
     this.icon,
     this.onPressed,
     this.onLongPress,
     this.disabledReason,
     this.tooltip,
-    required this.semanticLabel,
     this.color,
     this.hoverColor,
     this.pressedColor,
@@ -60,12 +60,12 @@ class AxiIconButton extends StatefulWidget {
     super.key,
     required this.variant,
     required this.iconData,
+    required this.semanticLabel,
     this.icon,
     this.onPressed,
     this.onLongPress,
     this.disabledReason,
     this.tooltip,
-    required this.semanticLabel,
     this.color,
     this.hoverColor,
     this.pressedColor,
@@ -93,12 +93,12 @@ class AxiIconButton extends StatefulWidget {
   const AxiIconButton.ghost({
     super.key,
     required this.iconData,
+    required this.semanticLabel,
     this.icon,
     this.onPressed,
     this.onLongPress,
     this.disabledReason,
     this.tooltip,
-    required this.semanticLabel,
     this.color,
     this.hoverColor,
     this.pressedColor,
@@ -127,12 +127,12 @@ class AxiIconButton extends StatefulWidget {
   const AxiIconButton.outline({
     super.key,
     required this.iconData,
+    required this.semanticLabel,
     this.icon,
     this.onPressed,
     this.onLongPress,
     this.disabledReason,
     this.tooltip,
-    required this.semanticLabel,
     this.color,
     this.hoverColor,
     this.pressedColor,
@@ -161,12 +161,12 @@ class AxiIconButton extends StatefulWidget {
   const AxiIconButton.secondary({
     super.key,
     required this.iconData,
+    required this.semanticLabel,
     this.icon,
     this.onPressed,
     this.onLongPress,
     this.disabledReason,
     this.tooltip,
-    required this.semanticLabel,
     this.color,
     this.hoverColor,
     this.pressedColor,
@@ -195,12 +195,12 @@ class AxiIconButton extends StatefulWidget {
   const AxiIconButton.destructive({
     super.key,
     required this.iconData,
+    required this.semanticLabel,
     this.icon,
     this.onPressed,
     this.onLongPress,
     this.disabledReason,
     this.tooltip,
-    required this.semanticLabel,
     this.color,
     this.hoverColor,
     this.pressedColor,
@@ -307,30 +307,29 @@ class _AxiIconButtonState extends State<AxiIconButton> {
       builder: (context, states, _) {
         final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
         final quiet = desktop && widget.variant == AxiIconButtonVariant.ghost;
-        final Color fallbackForeground = widget.selected == true
+        final fallbackForeground = widget.selected == true
             ? context.colorScheme.primary
             : switch (widget.variant) {
                 AxiIconButtonVariant.destructive =>
                   context.colorScheme.destructive,
                 _ => context.colorScheme.foreground,
               };
-        final Color baseForeground = widget.color ?? fallbackForeground;
-        final Color baseBorder =
+        final baseForeground = widget.color ?? fallbackForeground;
+        final baseBorder =
             widget.borderColor ??
             (widget.variant == AxiIconButtonVariant.ghost
                 ? Colors.transparent
                 : context.borderSide.color);
-        final Color variantBackground = switch (widget.variant) {
+        final variantBackground = switch (widget.variant) {
           AxiIconButtonVariant.outline => Colors.transparent,
           AxiIconButtonVariant.ghost => Colors.transparent,
           _ => context.colorScheme.card,
         };
-        final Color baseBackground =
-            widget.backgroundColor ?? variantBackground;
-        final Color hoverTint = context.colorScheme.primary.withValues(
+        final baseBackground = widget.backgroundColor ?? variantBackground;
+        final hoverTint = context.colorScheme.primary.withValues(
           alpha: context.motion.tapHoverAlpha,
         );
-        final bool enabled =
+        final enabled =
             (widget.onPressed != null || widget.onLongPress != null) &&
             !widget.loading &&
             !widget.busy;
@@ -347,18 +346,18 @@ class _AxiIconButtonState extends State<AxiIconButton> {
                 _bounceController.setPressed(false);
                 handleLongPress();
               };
-        final bool hovered = enabled && states.contains(WidgetState.hovered);
-        final bool focused =
+        final hovered = enabled && states.contains(WidgetState.hovered);
+        final focused =
             states.contains(WidgetState.focused) &&
             FocusManager.instance.highlightMode ==
                 FocusHighlightMode.traditional;
-        final bool pressed = enabled && states.contains(WidgetState.pressed);
-        final bool emphasized = hovered || focused;
-        final double resolvedIconSize =
+        final pressed = enabled && states.contains(WidgetState.pressed);
+        final emphasized = hovered || focused;
+        final resolvedIconSize =
             widget.resolvedIconSize ?? context.sizing.iconButtonIconSize;
-        final double resolvedButtonSize =
+        final resolvedButtonSize =
             widget.resolvedButtonSize ?? context.sizing.iconButtonSize;
-        final double resolvedTapTargetSize = math.max(
+        final resolvedTapTargetSize = math.max(
           resolvedButtonSize,
           widget.resolvedTapTargetSize ?? context.sizing.iconButtonTapTarget,
         );
@@ -376,11 +375,11 @@ class _AxiIconButtonState extends State<AxiIconButton> {
         } else {
           restingBorder = BorderSide.none;
         }
-        final double iconSize = resolvedIconSize;
-        final double buttonSize = desktop
+        final iconSize = resolvedIconSize;
+        final buttonSize = desktop
             ? math.min(resolvedButtonSize, context.sizing.compactControlSize)
             : resolvedButtonSize;
-        final double tapTargetSize = resolvedTapTargetSize;
+        final tapTargetSize = resolvedTapTargetSize;
         final Color resolvedForeground;
         if (pressed) {
           resolvedForeground =
@@ -393,7 +392,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
         } else {
           resolvedForeground = baseForeground;
         }
-        final Widget iconWidget = widget.loading
+        final iconWidget = widget.loading
             ? AxiProgressIndicator(
                 color: resolvedForeground,
                 iconSize: switch (widget.icon) {
@@ -414,7 +413,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
                       ),
                       child: context.actionIconSlot(widget.icon!),
                     ));
-        Color background = baseBackground;
+        var background = baseBackground;
         if (emphasized || (quiet && widget.selected == true)) {
           background =
               widget.hoverBackgroundColor ??
@@ -507,14 +506,14 @@ class _AxiIconButtonState extends State<AxiIconButton> {
           ),
         );
 
-        final double compactSizeThreshold = context.sizing.iconButtonSize;
-        final Duration pressDuration = Duration(
+        final compactSizeThreshold = context.sizing.iconButtonSize;
+        final pressDuration = Duration(
           milliseconds:
               (baseAnimationDuration.inMilliseconds *
                       context.motion.iconButtonPressDurationFactor)
                   .round(),
         );
-        final Duration releaseDuration = Duration(
+        final releaseDuration = Duration(
           milliseconds:
               (baseAnimationDuration.inMilliseconds *
                       context.motion.iconButtonReleaseDurationFactor)

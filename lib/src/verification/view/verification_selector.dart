@@ -17,8 +17,8 @@ Future<void> showAdvancedEncryption(BuildContext context, String chatId) {
     context: context,
     isScrollControlled: true,
     semanticsLabel: context.l10n.verificationAdvancedTitle,
-    surfacePadding: EdgeInsets.zero,
-    builder: (context) => BlocProvider(
+    surfacePadding: .zero,
+    builder: (_) => BlocProvider(
       create: (_) => VerificationCubit(
         chatId: chatId,
         omemoService: locate<XmppService>(),
@@ -55,10 +55,10 @@ class VerificationSheet extends StatelessWidget {
           onClose: () => Navigator.of(context).pop(),
         ),
         body: SingleChildScrollView(
-          padding: EdgeInsets.all(context.spacing.m),
+          padding: .all(context.spacing.m),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: .min,
+            crossAxisAlignment: .start,
             spacing: context.spacing.m,
             children: [
               Text(
@@ -132,11 +132,11 @@ class VerificationSelector extends StatelessWidget {
     final l10n = context.l10n;
     return BlocBuilder<VerificationCubit, VerificationState>(
       builder: (context, state) => AxiModalSurface(
-        padding: EdgeInsets.all(context.spacing.s),
+        padding: .all(context.spacing.s),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           spacing: context.spacing.s,
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             Text(device.address.jid, style: context.textTheme.muted),
             if (device.current) Text(l10n.verificationCurrentDevice),
@@ -145,20 +145,20 @@ class VerificationSelector extends StatelessWidget {
               Text(trust.level.label(l10n)),
               Center(
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: .min,
                   spacing: context.spacing.xs,
                   children: [
                     Text(
                       l10n.profileDeviceFingerprint,
                       style: context.textTheme.fieldLabelSecondary,
-                      textAlign: TextAlign.center,
+                      textAlign: .center,
                     ),
                     Text(
                       l10n.verificationDeviceIdLabel(
                         device.address.deviceId.toString(),
                       ),
                       style: context.textTheme.metadata,
-                      textAlign: TextAlign.center,
+                      textAlign: .center,
                     ),
                     DisplayFingerprint(fingerprint: trust.fingerprint),
                   ],

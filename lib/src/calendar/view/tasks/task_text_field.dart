@@ -70,9 +70,7 @@ class TaskTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final EdgeInsets? resolvedPadding = contentPadding?.resolve(
-      Directionality.of(context),
-    );
+    final resolvedPadding = contentPadding?.resolve(Directionality.of(context));
     final Widget field = AxiTextInput(
       semanticsLabel: labelText ?? hintText,
       controller: controller,
@@ -104,7 +102,7 @@ class TaskTextField extends StatelessWidget {
     );
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         if (labelText case final String label) ...[
           ExcludeSemantics(

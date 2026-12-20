@@ -188,8 +188,8 @@ class ContactsCubit extends Cubit<ContactsState> {
 
   Future<ContactActionState?> addContact({
     required String address,
-    String? displayName,
     required MessageTransport transport,
+    String? displayName,
     String? accountJid,
     RosterContactAddAttempt? attempt,
   }) async {
@@ -926,9 +926,9 @@ class ContactsCubit extends Cubit<ContactsState> {
 
   Future<bool> saveContactDetailField({
     required ContactDirectoryEntry contact,
-    ContactDetailFieldEntry? field,
     required ContactDetailFieldKind kind,
     required String value,
+    ContactDetailFieldEntry? field,
   }) async {
     final normalized = contactDirectoryAddressKey(contact.address);
     final trimmed = value.trim();
@@ -1075,9 +1075,7 @@ class ContactsCubit extends Cubit<ContactsState> {
     List<ContactDirectoryEntry> items,
     ContactsViewCriteria criteria,
   ) {
-    Iterable<ContactDirectoryEntry> filtered = items.where(
-      (item) => item.isSavedContact,
-    );
+    var filtered = items.where((item) => item.isSavedContact);
     final rosterAccounts = _rosterAccounts;
     if (criteria.accountJid case final accountJid?) {
       if (rosterAccounts != null && !rosterAccounts.contains(accountJid)) {

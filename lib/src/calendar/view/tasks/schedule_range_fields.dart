@@ -53,13 +53,12 @@ class ScheduleRangeFields extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final l10n = context.l10n;
-        final String resolvedStartLabel = startLabel ?? l10n.commonStart;
-        final String resolvedEndLabel = endLabel ?? l10n.commonEnd;
-        final String resolvedStartPlaceholder =
+        final resolvedStartLabel = startLabel ?? l10n.commonStart;
+        final resolvedEndLabel = endLabel ?? l10n.commonEnd;
+        final resolvedStartPlaceholder =
             startPlaceholder ?? l10n.commonSelectStart;
-        final String resolvedEndPlaceholder =
-            endPlaceholder ?? l10n.commonSelectEnd;
-        final bool shouldStack = constraints.maxWidth < 420;
+        final resolvedEndPlaceholder = endPlaceholder ?? l10n.commonSelectEnd;
+        final shouldStack = constraints.maxWidth < 420;
         final spacing = context.spacing;
         final Widget startField = _ScheduleField(
           focusNode: startFocusNode,
@@ -91,7 +90,7 @@ class ScheduleRangeFields extends StatelessWidget {
 
         if (shouldStack) {
           return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
               startField,
               SizedBox(height: spacing.m),
@@ -118,14 +117,14 @@ class _ScheduleField extends StatelessWidget {
     required this.placeholder,
     required this.value,
     required this.onChanged,
-    this.validator,
     required this.showTimeSelectors,
     required this.timeSelectionEnabled,
-    this.minDate,
-    this.maxDate,
     required this.enabled,
     required this.focusNode,
     required this.allowClear,
+    this.validator,
+    this.minDate,
+    this.maxDate,
   });
 
   final String label;
@@ -145,7 +144,7 @@ class _ScheduleField extends StatelessWidget {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Text(label, style: context.textTheme.fieldLabelSecondary),
         SizedBox(height: spacing.s),

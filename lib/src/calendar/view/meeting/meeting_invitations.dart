@@ -105,16 +105,16 @@ class MeetingCard extends StatelessWidget {
         sourceStart != null && !sourceStart.isFloating && !sourceStart.isAllDay;
     final start = zoned && rawStart != null ? zone.display(rawStart) : rawStart;
     final end = zoned && rawEnd != null ? zone.display(rawEnd) : rawEnd;
-    final String? location = details.location?.trim();
-    final String? meetingUrl = details.url?.trim();
-    final String? description = details.description?.trim();
+    final location = details.location?.trim();
+    final meetingUrl = details.url?.trim();
+    final description = details.description?.trim();
     final attendees =
         details.scheduling?.attendees ?? const <CalendarAttendee>[];
-    final bool responding =
+    final responding =
         details.responseRequested &&
         action?.status.isSending == true &&
         action?.kind == MeetingActionKind.response;
-    final bool canRespond =
+    final canRespond =
         !hasEnded &&
         details.canSendResponse &&
         actionsEnabled &&
@@ -124,11 +124,11 @@ class MeetingCard extends StatelessWidget {
       final sourceTask = meetingModel?.tasks.values.firstOrNull;
       final sourceEvent = meetingModel?.dayEvents.values.firstOrNull;
       final sourceMeta = sourceTask?.icsMeta ?? sourceEvent?.icsMeta;
-      final String? compactDescription = sourceMessage == null
+      final compactDescription = sourceMessage == null
           ? description
           : sourceTask?.description ?? sourceEvent?.description;
-      final String? presentedTitle = sourceMessage?.title ?? details.title;
-      final String? title = presentedTitle?.trim().isNotEmpty == true
+      final presentedTitle = sourceMessage?.title ?? details.title;
+      final title = presentedTitle?.trim().isNotEmpty == true
           ? presentedTitle!.trim()
           : sourceMessage == null
           ? context.l10n.meetingUntitledTitle
@@ -221,7 +221,7 @@ class CalendarAttachmentPreview extends StatelessWidget {
       (task) => model.resolveTaskSchedule(task).inDisplayTimeZone(zone),
     );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: context.spacing.l,
       children: [
         for (final CalendarTask task in schedules)
@@ -301,7 +301,7 @@ class _CalendarAttachmentItem extends StatelessWidget {
         meta?.attendeeConferences ?? const <CalendarConference>[];
     final attendees = meta?.attendees ?? const <CalendarAttendee>[];
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         SelectableText(
           title.trim().isEmpty ? context.l10n.meetingUntitledTitle : title,
@@ -366,14 +366,14 @@ class _CalendarAttachmentItem extends StatelessWidget {
             title: context.l10n.calendarChecklistTitle,
             child: AxiSelectionArea(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 spacing: context.spacing.s,
                 children: [
                   for (final item in checklist)
                     Semantics(
                       checked: item.isCompleted,
                       child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: .start,
                         children: [
                           Icon(
                             item.isCompleted
@@ -407,7 +407,7 @@ class _CalendarAttachmentItem extends StatelessWidget {
           _MeetingSection(
             title: context.l10n.meetingAttendeesTitle,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               spacing: context.spacing.m,
               children: [
                 for (final attendee in attendees)
@@ -486,8 +486,8 @@ class _MeetingDetailsContent extends StatelessWidget {
           )
         : null;
     final Widget actions = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         if (details.lifecycle == MeetingLifecycle.invalid ||
             details.scheduling == null)
@@ -506,7 +506,7 @@ class _MeetingDetailsContent extends StatelessWidget {
                 ? context.l10n.meetingInvitationStatusLabel
                 : context.l10n.meetingAttendanceTitle,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               spacing: context.spacing.s,
               children: [
                 _MeetingResponseControl(
@@ -537,7 +537,7 @@ class _MeetingDetailsContent extends StatelessWidget {
                 ? context.l10n.meetingInvitationStatusLabel
                 : context.l10n.meetingAttendanceTitle,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               spacing: context.spacing.s,
               children: [
                 if (showLifecycle)
@@ -553,7 +553,7 @@ class _MeetingDetailsContent extends StatelessWidget {
           ),
         if (!details.canSendResponse && failure != null)
           Padding(
-            padding: EdgeInsets.only(bottom: context.spacing.m),
+            padding: .only(bottom: context.spacing.m),
             child: failure,
           ),
       ],
@@ -617,13 +617,13 @@ class _MeetingDetailsContent extends StatelessWidget {
           )
         : null;
     final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         if (summary.isNotEmpty) ...[
           AxiModalSurface(
-            padding: EdgeInsets.all(context.spacing.m),
+            padding: .all(context.spacing.m),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               spacing: context.spacing.m,
               children: summary,
             ),
@@ -655,7 +655,7 @@ class _MeetingDetailsContent extends StatelessWidget {
       ],
     );
     return LayoutBuilder(
-      builder: (context, constraints) => constraints.hasBoundedHeight
+      builder: (_, constraints) => constraints.hasBoundedHeight
           ? SingleChildScrollView(primary: false, child: content)
           : content,
     );
@@ -697,7 +697,7 @@ class MeetingLocalReminders extends StatelessWidget {
         return _MeetingSection(
           title: context.l10n.meetingLocalRemindersTitle,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
               if (!meeting.canEdit && !meeting.canSendResponse) ...[
                 Text(
@@ -760,9 +760,9 @@ class _MeetingSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(bottom: context.spacing.m),
+      padding: .only(bottom: context.spacing.m),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           AxiSelectionArea(
             child: Text(title, style: context.textTheme.fieldLabelSecondary),
@@ -789,7 +789,7 @@ class _MeetingPlaceDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: context.spacing.m,
       children: [
         if (location?.trim().isNotEmpty == true)
@@ -812,7 +812,7 @@ class _MeetingPlaceDetails extends StatelessWidget {
               style: context.textTheme.metadata,
             ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               spacing: context.spacing.s,
               children: [
                 for (final conference in conferences)
@@ -895,7 +895,7 @@ class _MeetingConferenceLinkState extends State<MeetingConferenceLink> {
       kind: LinkSafetyKind.message,
     );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         if (conference.label case final label?) ...[
           AxiSelectionArea(
@@ -991,14 +991,14 @@ class _MeetingPeopleState extends State<_MeetingPeople> {
 
   @override
   Widget build(BuildContext context) {
-    final int visibleCount = _expanded
+    final visibleCount = _expanded
         ? widget.attendees.length
         : widget.attendees.length > 5
         ? 5
         : widget.attendees.length;
     return _MeetingColumns(
       first: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           _MeetingOrganizerSummary(
             organizer: widget.details.scheduling?.organizer,
@@ -1028,7 +1028,7 @@ class _MeetingPeopleState extends State<_MeetingPeople> {
         ],
       ),
       second: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           Padding(
             padding: EdgeInsetsDirectional.only(
@@ -1088,7 +1088,7 @@ class _MeetingNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(bottom: context.spacing.m),
+      padding: .only(bottom: context.spacing.m),
       child: _MeetingSummaryLine(
         iconData: iconData,
         foregroundColor: context.colorScheme.warning,
@@ -1154,7 +1154,7 @@ class _MeetingScheduleSummary extends StatelessWidget {
             source: source,
             collection: collection,
           );
-    final String? displayedZone = allDay || source == null || source.isFloating
+    final displayedZone = allDay || source == null || source.isFloating
         ? null
         : _meetingZoneLabel(context.l10n, displayedStart, end);
     final recurrenceLabel = rule == null
@@ -1207,7 +1207,7 @@ class _MeetingScheduleSummary extends StatelessWidget {
       ?status,
     ];
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: context.spacing.xxs,
       children: [
         _MeetingSummaryLine(
@@ -1220,7 +1220,7 @@ class _MeetingScheduleSummary extends StatelessWidget {
         if (supportingDetails.isNotEmpty)
           _MeetingSummaryLine(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               spacing: context.spacing.xxs,
               children: supportingDetails,
             ),
@@ -1246,7 +1246,7 @@ class _MeetingSummaryLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final row = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         if (iconData case final icon?)
           Icon(
@@ -1263,7 +1263,7 @@ class _MeetingSummaryLine extends StatelessWidget {
     final heading = this.heading;
     if (heading == null) return row;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       spacing: context.spacing.xxs,
       children: [
         Padding(
@@ -1327,7 +1327,7 @@ class _MeetingAttendeeSummary extends StatelessWidget {
     return _MeetingSummaryLine(
       iconData: Icons.person_outline,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           Text(attendee.displayName, style: (context.textTheme.fieldLabel)),
           if (attendee.displayName != attendee.address)
@@ -1360,7 +1360,6 @@ class _MeetingAttendeeSummary extends StatelessWidget {
 
 class _CompactMeetingCard extends StatelessWidget {
   const _CompactMeetingCard({
-    this.footer,
     required this.title,
     required this.lifecycle,
     required this.hasEnded,
@@ -1380,6 +1379,7 @@ class _CompactMeetingCard extends StatelessWidget {
     required this.canRespond,
     required this.onResponse,
     required this.onOpen,
+    this.footer,
   });
 
   final String? title;
@@ -1406,10 +1406,10 @@ class _CompactMeetingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AxiModalSurface(
-      padding: EdgeInsets.all(context.spacing.m),
+      padding: .all(context.spacing.m),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         spacing: context.spacing.s,
         children: [
           if (title != null)
@@ -1481,7 +1481,7 @@ class _CompactMeetingCard extends StatelessWidget {
             _MeetingEmailDeliveryNotice(message: message),
           if (hasWarning)
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 Icon(
                   Icons.shield_outlined,
@@ -1609,8 +1609,7 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
         );
       },
       builder: (context, presentation) {
-        final ComposerRecipient? responseRecipient =
-            widget.meetingDetails.canSendResponse
+        final responseRecipient = widget.meetingDetails.canSendResponse
             ? ComposerRecipient(
                 target: Contact.address(
                   address: widget.meetingDetails.organizerAddress,
@@ -1698,7 +1697,7 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
       return null;
     }
     if (widget.compact) {
-      final MeetingMessage? sourceMessage = widget.sourceMessage;
+      final sourceMessage = widget.sourceMessage;
       return sourceMessage != null &&
               widget.meetingDetails.isCurrentIncomingRequest(sourceMessage) &&
               action?.kind.isResponse == true
@@ -1733,15 +1732,14 @@ class _MeetingActionCardState extends State<MeetingActionCard> {
       FeedbackSystem.showError(context, context.l10n.meetingReviewOutdated);
       return;
     }
-    final List<EmailRecipientIntent>? recipients = _visibleEmailRecipients(
-      context,
-      <ComposerRecipient>[organizer],
-    );
+    final recipients = _visibleEmailRecipients(context, <ComposerRecipient>[
+      organizer,
+    ]);
     if (recipients == null || recipients.isEmpty) {
       return;
     }
-    final String title = _meetingTitle(context, widget.meetingDetails, null);
-    final String body = _meetingResponseBody(context, title, status);
+    final title = _meetingTitle(context, widget.meetingDetails, null);
+    final body = _meetingResponseBody(context, title, status);
     final action = context.read<MeetingBloc>().state.actionFor(
       meeting.key.value,
     );
@@ -1829,7 +1827,7 @@ class MeetingSourceMessageCard extends StatelessWidget {
           return fallback;
         }
         return Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             for (var index = 0; index < sources.length; index++) ...[
               if (index > 0) SizedBox(height: context.spacing.s),
@@ -1871,13 +1869,13 @@ class _MeetingReplySummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final CalendarAttendee reply = message.replyingAttendee!;
-    final String address = reply.address;
-    final String? commonName = reply.commonName?.trim();
-    final String attendeeLabel = commonName?.isNotEmpty == true
+    final reply = message.replyingAttendee!;
+    final address = reply.address;
+    final commonName = reply.commonName?.trim();
+    final attendeeLabel = commonName?.isNotEmpty == true
         ? commonName!
         : address;
-    final CalendarParticipantStatus status = reply.status!;
+    final status = reply.status!;
     final label = switch (status) {
       CalendarParticipantStatus.accepted => context.l10n.meetingReplyAccepted(
         attendeeLabel,
@@ -1891,9 +1889,9 @@ class _MeetingReplySummaryCard extends StatelessWidget {
       _ => context.l10n.meetingRespondAction,
     };
     return AxiModalSurface(
-      padding: EdgeInsets.all(context.spacing.m),
+      padding: .all(context.spacing.m),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           Icon(
             status.isDeclined
@@ -2007,7 +2005,7 @@ class _MeetingResponseControlState extends State<_MeetingResponseControl> {
         context: context,
         isScrollControlled: true,
         useRootNavigator: true,
-        surfacePadding: EdgeInsets.zero,
+        surfacePadding: .zero,
         builder: (_) => _MeetingResponseSheet(
           responseStatus: responseStatus,
           pendingStatus: pendingStatus,
@@ -2078,15 +2076,15 @@ class _MeetingResponseSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return SingleChildScrollView(
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         children: [
           AxiSheetHeader(
             title: Text(context.l10n.meetingYourResponseTitle),
             onClose: () => Navigator.of(context).pop(),
           ),
           Padding(
-            padding: EdgeInsets.all(context.spacing.m),
+            padding: .all(context.spacing.m),
             child: Column(
               children: [
                 for (final (status, label) in [
@@ -2222,7 +2220,7 @@ void showMeetingCancellationSheet(
       enableDrag: false,
       isScrollControlled: true,
       useRootNavigator: true,
-      surfacePadding: EdgeInsets.zero,
+      surfacePadding: .zero,
       builder: (_) => content,
     ),
   );
@@ -2255,7 +2253,7 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
     super.initState();
     _visibleRecipients = widget.initialRecipients
         .map((recipient) {
-          final RecipientIntent intent = recipient.intent;
+          final intent = recipient.intent;
           if (intent is! EmailRecipientIntent) {
             throw StateError('Meeting cancellation recipient is not email.');
           }
@@ -2302,7 +2300,7 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
               ),
               builder: (context, presentation) {
                 final action = presentation.action;
-                final bool sending = action?.status.isSending == true;
+                final sending = action?.status.isSending == true;
                 return PopScope(
                   canPop: !sending,
                   child: AxiSheetScaffold.sections(
@@ -2348,7 +2346,7 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
                     sections: [
                       AxiSheetSection(
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          crossAxisAlignment: .stretch,
                           children: [
                             Text(
                               context.l10n.commonRecipients,
@@ -2386,7 +2384,7 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
                           labelText: context.l10n.meetingEmailMessageLabel,
                           hintText: _defaultBody(context),
                           enabled: !sending && !presentation.hasEnded,
-                          contentPadding: EdgeInsets.symmetric(
+                          contentPadding: .symmetric(
                             horizontal: context.spacing.m,
                             vertical: context.spacing.m,
                           ),
@@ -2411,7 +2409,7 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
   }
 
   void _send() {
-    final List<EmailRecipientIntent> sendRecipients = _visibleRecipients
+    final sendRecipients = _visibleRecipients
         .where(
           (recipient) =>
               _selectedRecipientKeys.contains(recipient.recipientKey),
@@ -2486,7 +2484,7 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
     }
     if (action?.status.isFailure == true) {
       _submittedRoute = null;
-      final Set<ComposerRecipientKey> visibleKeys = _visibleRecipients
+      final visibleKeys = _visibleRecipients
           .map((recipient) => recipient.recipientKey)
           .toSet();
       setState(
@@ -2527,7 +2525,7 @@ class MeetingActionFailure extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           AxiErrorText(
             message ??
@@ -2555,7 +2553,7 @@ class MeetingActionFailure extends StatelessWidget {
                   recipientLabels.containsKey,
                 )) ...[
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 children: [
                   Icon(
                     Icons.error_outline,
@@ -2625,7 +2623,7 @@ class MeetingRecipientSelectionList extends StatelessWidget {
         for (final recipient in recipients) recipient.recipientKey.value,
       ],
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           for (final EmailRecipientIntent recipient in recipients) ...[
             AxiCollectionItem(
@@ -2666,7 +2664,7 @@ class MeetingRecipientSelectionList extends StatelessWidget {
                       : context.colorScheme.mutedForeground,
                 ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: .start,
                   children: [
                     Text(
                       recipient.displayName.trim().isEmpty
@@ -2740,7 +2738,7 @@ confirmMeetingChangeEmailSend(
   required String cancellationBody,
   required String cancellationAttachmentName,
 }) async {
-  final bool confirmationEnabled = context
+  final confirmationEnabled = context
       .read<SettingsCubit>()
       .state
       .emailSendConfirmationEnabled;
@@ -2835,9 +2833,8 @@ class _MeetingSendConfirmationDialogState
   @override
   void initState() {
     super.initState();
-    final Set<ComposerRecipientKey>? initialKeys =
-        widget.initiallySelectedRecipientKeys;
-    final Set<ComposerRecipientKey> candidateKeys = <ComposerRecipientKey>{
+    final initialKeys = widget.initiallySelectedRecipientKeys;
+    final candidateKeys = <ComposerRecipientKey>{
       ...widget.requestRecipients.map((recipient) => recipient.recipientKey),
       ...widget.cancellationRecipients.map(
         (recipient) => recipient.recipientKey,
@@ -2850,7 +2847,7 @@ class _MeetingSendConfirmationDialogState
 
   @override
   Widget build(BuildContext context) {
-    final NavigatorState navigator = Navigator.of(context);
+    final navigator = Navigator.of(context);
     return FocusTraversalGroup(
       policy: WidgetOrderTraversalPolicy(),
       child: AxiDialog(
@@ -2894,7 +2891,7 @@ class _MeetingSendConfirmationDialogState
         ],
         child: SingleChildScrollView(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               Text(
                 context.l10n.emailSendConfirmMessage,
@@ -2992,7 +2989,7 @@ class _MeetingConfirmationMessageState
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Text(widget.label, style: context.textTheme.label),
         SizedBox(height: context.spacing.xs),
@@ -3300,12 +3297,12 @@ List<String> _meetingInvitationFacts(
   required CalendarDateTime start,
   required CalendarDateTime end,
   required CalendarCollection? collection,
-  DateTime? selectedStartInstant,
-  DateTime? selectedEndInstant,
-  bool includeOffsets = true,
   required String? location,
   required String? url,
   required CalendarIcsMeta? meta,
+  DateTime? selectedStartInstant,
+  DateTime? selectedEndInstant,
+  bool includeOffsets = true,
 }) {
   final l10n = context.l10n;
   final place = location?.trim();

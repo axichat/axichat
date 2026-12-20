@@ -23,7 +23,7 @@ import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 final Set<HiveInterface> _registeredAdapterTargets = <HiveInterface>{};
 
 void registerCalendarHiveAdapters([HiveInterface? hive]) {
-  final HiveInterface target = hive ?? Hive;
+  final target = hive ?? Hive;
   if (_registeredAdapterTargets.contains(target)) {
     return;
   }

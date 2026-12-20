@@ -103,7 +103,7 @@ ProcessedAvatar _processAvatar(
     }
 
     var quality = jpegStartQuality;
-    Uint8List jpgBytes = Uint8List.fromList(
+    var jpgBytes = Uint8List.fromList(
       img.encodeJpg(candidate, quality: quality),
     );
     while (jpgBytes.length > request.maxBytes &&
@@ -151,7 +151,7 @@ ProcessedAvatar _processAvatar(
     throw const FormatException('Invalid image bytes.');
   }
   final source = _prepareAvatarSource(request, image);
-  final double side = min(source.width, source.height).toDouble();
+  final side = min(source.width, source.height).toDouble();
   final avatar = _processAvatar(
     AvatarProcessRequest(
       bytes: source.bytes,

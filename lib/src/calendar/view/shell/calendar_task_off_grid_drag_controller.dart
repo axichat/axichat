@@ -38,12 +38,12 @@ class CalendarTaskOffGridDragController extends ChangeNotifier
     required bool isActive,
   }) {
     final tokens = _regionTokens[region]!;
-    final bool wasAnyActive = value;
-    final bool changed = isActive ? tokens.add(token) : tokens.remove(token);
+    final wasAnyActive = value;
+    final changed = isActive ? tokens.add(token) : tokens.remove(token);
     if (!changed) {
       return;
     }
-    final bool isRegionActive = tokens.isNotEmpty;
+    final isRegionActive = tokens.isNotEmpty;
     final regionNotifier = _regionNotifiers[region]!;
     if (regionNotifier.value != isRegionActive) {
       regionNotifier.value = isRegionActive;

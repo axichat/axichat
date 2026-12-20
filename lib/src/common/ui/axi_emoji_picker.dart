@@ -31,15 +31,15 @@ class AxiEmojiPicker extends StatefulWidget {
 class _AxiEmojiPickerState extends State<AxiEmojiPicker> {
   final _browserScope = FocusScopeNode(
     debugLabel: 'Emoji browser',
-    traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+    traversalEdgeBehavior: .parentScope,
   );
   final _categoryScope = FocusScopeNode(
     debugLabel: 'Emoji categories',
-    traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+    traversalEdgeBehavior: .parentScope,
   );
   final _footerScope = FocusScopeNode(
     debugLabel: 'Emoji actions',
-    traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+    traversalEdgeBehavior: .parentScope,
   );
   FocusNode? _gridFocus;
   Icon? _searchIcon;
@@ -205,32 +205,31 @@ class _AxiEmojiPickerState extends State<AxiEmojiPicker> {
               dividerColor: colors.border,
             ),
             bottomActionBarConfig: BottomActionBarConfig(
-              customBottomActionBar: (config, state, showSearchView) =>
-                  FocusScope(
-                    node: _footerScope,
-                    child: Padding(
-                      padding: EdgeInsets.all(spacing.s),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: AxiButton.ghost(
-                              size: AxiButtonSize.toolbar,
-                              onPressed: showSearchView,
-                              leading: _searchIcon,
-                              child: Text(l10n.commonSearch),
-                            ),
-                          ),
-                          if (widget.textEditingController != null)
-                            AxiIconButton.ghost(
-                              iconData: Icons.backspace,
-                              tooltip: l10n.emojiBackspace,
-                              semanticLabel: l10n.emojiBackspace,
-                              onPressed: state.onBackspacePressed,
-                            ),
-                        ],
+              customBottomActionBar: (_, state, showSearchView) => FocusScope(
+                node: _footerScope,
+                child: Padding(
+                  padding: .all(spacing.s),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: AxiButton.ghost(
+                          size: AxiButtonSize.toolbar,
+                          onPressed: showSearchView,
+                          leading: _searchIcon,
+                          child: Text(l10n.commonSearch),
+                        ),
                       ),
-                    ),
+                      if (widget.textEditingController != null)
+                        AxiIconButton.ghost(
+                          iconData: Icons.backspace,
+                          tooltip: l10n.emojiBackspace,
+                          semanticLabel: l10n.emojiBackspace,
+                          onPressed: state.onBackspacePressed,
+                        ),
+                    ],
                   ),
+                ),
+              ),
               backgroundColor: colors.background,
               buttonColor: colors.background,
               buttonIconColor: colors.foreground,
@@ -282,8 +281,8 @@ class _AxiEmojiCategoryViewState
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.tabController,
-    builder: (context, _) => AxiCollectionFocus(
-      axis: Axis.horizontal,
+    builder: (_, _) => AxiCollectionFocus(
+      axis: .horizontal,
       itemKeys: [for (final item in widget.state.categoryEmoji) item.category],
       initialItemKey:
           widget.state.categoryEmoji[widget.tabController.index].category,
@@ -356,7 +355,7 @@ class _AxiEmojiSearchView extends SearchView {
 class _AxiEmojiSearchViewState extends SearchViewState<_AxiEmojiSearchView> {
   final _resultsScope = FocusScopeNode(
     debugLabel: 'Emoji search results',
-    traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+    traversalEdgeBehavior: .parentScope,
   );
   final _backFocus = FocusNode(debugLabel: 'Emoji search back');
 
@@ -409,7 +408,7 @@ class _AxiEmojiSearchViewState extends SearchViewState<_AxiEmojiSearchView> {
           constraints.maxWidth,
         );
         return Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             Material(
               color: Colors.transparent,
@@ -418,10 +417,10 @@ class _AxiEmojiSearchViewState extends SearchViewState<_AxiEmojiSearchView> {
                 child: FocusScope(
                   node: _resultsScope,
                   child: ListView.builder(
-                    padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
+                    padding: .symmetric(vertical: context.spacing.xs),
                     scrollDirection: Axis.horizontal,
                     itemCount: results.length,
-                    itemBuilder: (context, index) => KeyedSubtree(
+                    itemBuilder: (_, index) => KeyedSubtree(
                       key: ValueKey(results[index].emoji),
                       child: buildEmoji(
                         results[index],

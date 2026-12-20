@@ -43,13 +43,11 @@ class CalendarStorageManager extends ChangeNotifier {
       return _guestStorageCompleter!.future;
     }
 
-    final ImpatientCompleter<Storage> completer = ImpatientCompleter<Storage>(
-      Completer<Storage>(),
-    );
+    final completer = ImpatientCompleter<Storage>(Completer<Storage>());
     _guestStorageCompleter = completer;
 
     try {
-      final Storage storage = await buildGuestCalendarStorage();
+      final storage = await buildGuestCalendarStorage();
       _registry.registerPrefix(guestStoragePrefix, storage);
 
       completer.complete(storage);
@@ -105,9 +103,7 @@ class CalendarStorageManager extends ChangeNotifier {
       await _closeAuthStorage(existingCompleter);
     }
 
-    final ImpatientCompleter<Storage> completer = ImpatientCompleter<Storage>(
-      Completer<Storage>(),
-    );
+    final completer = ImpatientCompleter<Storage>(Completer<Storage>());
     _authStorageCompleter = completer;
     _authStorageAccountAddress = accountAddress;
     _authStorageScopeKey = storageScopeKey;

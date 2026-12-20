@@ -25,27 +25,27 @@ class CalendarErrorBanner extends StatelessWidget {
     final l10n = context.l10n;
     final scheme = context.colorScheme;
     final spacing = context.spacing;
-    const double errorBackgroundMix = 0.12;
-    const double errorBorderMix = 0.35;
-    final Color background =
+    const errorBackgroundMix = 0.12;
+    const errorBorderMix = 0.35;
+    final background =
         Color.lerp(scheme.background, scheme.destructive, errorBackgroundMix) ??
         scheme.background;
-    final Color border =
+    final border =
         Color.lerp(scheme.border, scheme.destructive, errorBorderMix) ??
         scheme.border;
     return Container(
       margin: (margin ?? EdgeInsets.all(spacing.m)).add(
         EdgeInsets.all(spacing.m),
       ),
-      padding: EdgeInsets.all(spacing.m),
+      padding: .all(spacing.m),
       decoration: BoxDecoration(
         color: background,
         border: Border.all(color: border),
         borderRadius: context.radius,
       ),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: .min,
+        crossAxisAlignment: .start,
         children: [
           Row(
             children: [

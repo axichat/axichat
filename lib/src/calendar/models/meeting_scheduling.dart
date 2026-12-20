@@ -80,14 +80,11 @@ class MeetingKey {
         'Delta account ID must be positive',
       );
     }
-    final String normalizedUid = uid.trim();
+    final normalizedUid = uid.trim();
     if (normalizedUid.isEmpty) {
       throw ArgumentError.value(uid, 'uid', 'UID must not be empty');
     }
-    final String source = <Object>[
-      deltaAccountId,
-      normalizedUid,
-    ].join('\u001f');
+    final source = <Object>[deltaAccountId, normalizedUid].join('\u001f');
     return MeetingKey(
       value: sha256.convert(utf8.encode(source)).toString(),
       deltaAccountId: deltaAccountId,
@@ -254,7 +251,7 @@ class MeetingMessage {
       warnings.contains(CalendarSchedulingWarning.unsupportedTimeZone);
 
   CalendarModel? get _localModel {
-    final CalendarModel? model = scheduling.model;
+    final model = scheduling.model;
     return model == null
         ? null
         : const CalendarIcsCodec().toLocalSchedulingModel(model);
@@ -281,7 +278,7 @@ class MeetingMessage {
   }
 
   bool get isAllDay {
-    final CalendarModel? model = scheduling.model;
+    final model = scheduling.model;
     return model != null && model.tasks.isEmpty && model.dayEvents.isNotEmpty;
   }
 
@@ -325,9 +322,9 @@ class MeetingDetails {
     if (messages.isEmpty) {
       throw ArgumentError.value(messages, 'messages', 'History is empty.');
     }
-    final List<MeetingMessage> history = List<MeetingMessage>.of(messages)
+    final history = List<MeetingMessage>.of(messages)
       ..sort(_compareMeetingMessageSources);
-    final MeetingMessage first = history.first;
+    final first = history.first;
     for (final MeetingMessage message in history.skip(1)) {
       if (message.key.value != first.key.value ||
           !sameBareAddress(
@@ -338,23 +335,23 @@ class MeetingDetails {
       }
     }
 
-    final Set<CalendarSchedulingWarning> warnings = <CalendarSchedulingWarning>{
+    final warnings = <CalendarSchedulingWarning>{
       for (final MeetingMessage message in history) ...message.warnings,
     };
-    final List<MeetingMessage> eligible = history
+    final eligible = history
         .where(
           (message) =>
               !message.hasBlockingWarning &&
               message.scheduling.recurrenceId == null,
         )
         .toList(growable: false);
-    final MeetingMessage? firstRequest = eligible
+    final firstRequest = eligible
         .where((message) => message.method.isRequest)
         .firstOrNull;
-    final String? organizerAddress = firstRequest == null
+    final organizerAddress = firstRequest == null
         ? null
         : normalizedAddressKey(firstRequest.scheduling.organizer.address);
-    final List<MeetingMessage> organizerHistory = <MeetingMessage>[];
+    final organizerHistory = <MeetingMessage>[];
     for (final MeetingMessage message in eligible) {
       if (organizerAddress != null &&
           !sameBareAddress(
@@ -366,7 +363,7 @@ class MeetingDetails {
       }
       organizerHistory.add(message);
     }
-    final List<MeetingMessage> requests =
+    final requests =
         organizerHistory
             .where(
               (message) =>
@@ -377,7 +374,7 @@ class MeetingDetails {
           ..sort(_compareMeetingProtocolOrder);
     MeetingMessage? currentRequest;
     for (final MeetingMessage request in requests) {
-      final MeetingMessage? applied = currentRequest;
+      final applied = currentRequest;
       if (applied == null ||
           request.sequence > applied.sequence ||
           request.sequence == applied.sequence &&
@@ -386,8 +383,8 @@ class MeetingDetails {
       }
     }
     if (currentRequest == null) {
-      final MeetingMessage fallback = history.last;
-      final CalendarSchedulingMessage scheduling = fallback.scheduling;
+      final fallback = history.last;
+      final scheduling = fallback.scheduling;
       return MeetingDetails(
         key: fallback.key,
         organizerAddress: normalizedAddressKeyOrEmpty(
@@ -407,17 +404,15 @@ class MeetingDetails {
         localReminderPreferences: localReminderPreferences?.normalized(),
       );
     }
-    final MeetingMessage appliedRequest = currentRequest;
+    final appliedRequest = currentRequest;
 
-    final CalendarSchedulingMessage request = appliedRequest.scheduling;
-    final MeetingRole role = appliedRequest.localRole;
-    List<CalendarAttendee> participants = List<CalendarAttendee>.of(
-      request.attendees,
-    );
-    DateTime updatedAt = appliedRequest.receivedAt;
+    final request = appliedRequest.scheduling;
+    final role = appliedRequest.localRole;
+    var participants = List<CalendarAttendee>.of(request.attendees);
+    var updatedAt = appliedRequest.receivedAt;
 
     if (role.canManage) {
-      final List<MeetingMessage> removals =
+      final removals =
           organizerHistory
               .where(
                 (message) =>
@@ -430,7 +425,7 @@ class MeetingDetails {
               .toList(growable: false)
             ..sort(_compareMeetingProtocolOrder);
       for (final MeetingMessage removal in removals) {
-        final Set<String> removedAddresses = removal.scheduling.attendees
+        final removedAddresses = removal.scheduling.attendees
             .map((attendee) => normalizedAddressKeyOrEmpty(attendee.address))
             .toSet();
         participants = participants
@@ -446,7 +441,7 @@ class MeetingDetails {
       }
     }
 
-    final List<MeetingMessage> fullCancellations =
+    final fullCancellations =
         organizerHistory
             .where(
               (message) =>
@@ -459,14 +454,13 @@ class MeetingDetails {
             )
             .toList(growable: false)
           ..sort(_compareMeetingProtocolOrder);
-    final MeetingMessage? cancellation = fullCancellations.lastOrNull;
+    final cancellation = fullCancellations.lastOrNull;
 
-    final Map<String, MeetingMessage> repliesByAddress =
-        <String, MeetingMessage>{};
+    final repliesByAddress = <String, MeetingMessage>{};
     MeetingMessage? latestLocalReply;
     for (final MeetingMessage message in organizerHistory) {
-      final CalendarAttendee? attendee = message.replyingAttendee;
-      final CalendarParticipantStatus? status = attendee?.status;
+      final attendee = message.replyingAttendee;
+      final status = attendee?.status;
       if (!message.method.isReply ||
           attendee == null ||
           status == null ||
@@ -479,7 +473,7 @@ class MeetingDetails {
           )) {
         continue;
       }
-      final String address = normalizedAddressKeyOrEmpty(attendee.address);
+      final address = normalizedAddressKeyOrEmpty(attendee.address);
       if (role.canRespond &&
           sameBareAddress(address, appliedRequest.localAccountAddress)) {
         final previousLocalReply = latestLocalReply;
@@ -489,7 +483,7 @@ class MeetingDetails {
         }
         if (!message.confirmedSent) continue;
       }
-      final MeetingMessage? previous = repliesByAddress[address];
+      final previous = repliesByAddress[address];
       if (previous == null ||
           _compareMeetingProtocolOrder(previous, message) < 0) {
         repliesByAddress[address] = message;
@@ -500,8 +494,8 @@ class MeetingDetails {
         : CalendarParticipantStatus.needsAction;
     for (final MapEntry<String, MeetingMessage> entry
         in repliesByAddress.entries) {
-      final CalendarAttendee reply = entry.value.replyingAttendee!;
-      final int participantIndex = participants.indexWhere(
+      final reply = entry.value.replyingAttendee!;
+      final participantIndex = participants.indexWhere(
         (participant) => sameBareAddress(participant.address, entry.key),
       );
       if (participantIndex < 0) {
@@ -586,13 +580,12 @@ class MeetingDetails {
       sequence = request.sequence;
       dtStamp = request.dtStamp.toUtc();
     }
-    final CalendarSchedulingMessage resolvedScheduling =
-        _schedulingWithMeetingState(
-          scheduling: request,
-          participants: participants,
-          role: role,
-          lifecycle: lifecycle,
-        );
+    final resolvedScheduling = _schedulingWithMeetingState(
+      scheduling: request,
+      participants: participants,
+      role: role,
+      lifecycle: lifecycle,
+    );
     return MeetingDetails(
       key: appliedRequest.key,
       organizerAddress: normalizedAddressKeyOrEmpty(request.organizer.address),
@@ -675,8 +668,8 @@ class MeetingDetails {
     CalendarTask task,
     CalendarCollection? collection,
   ) {
-    final RecurrenceRule? recurrence = task.recurrence;
-    DateTime? until = recurrence?.until;
+    final recurrence = task.recurrence;
+    var until = recurrence?.until;
     if (until != null &&
         recurrence?.untilIsDate == false &&
         until.isUtc &&
@@ -686,16 +679,15 @@ class MeetingDetails {
         throw const FormatException('Unsupported recurrence time zone');
       }
     }
-    final Map<String, TaskOccurrenceOverride> overrides =
-        <String, TaskOccurrenceOverride>{};
+    final overrides = <String, TaskOccurrenceOverride>{};
     for (final MapEntry<String, TaskOccurrenceOverride> entry
         in task.resolvedOccurrenceOverrides.entries) {
-      final DateTime? originalStart = _overrideOriginalStart(
+      final originalStart = _overrideOriginalStart(
         task: task,
         overrideKey: entry.key,
         override: entry.value,
       );
-      final String key = originalStart == null
+      final key = originalStart == null
           ? entry.key
           : _utcWallClock(originalStart).microsecondsSinceEpoch.toString();
       overrides[key] = entry.value.copyWith(
@@ -750,7 +742,7 @@ class MeetingDetails {
     required String overrideKey,
     required TaskOccurrenceOverride override,
   }) {
-    final CalendarDateTime? recurrenceId = override.recurrenceId;
+    final recurrenceId = override.recurrenceId;
     if (recurrenceId != null) {
       return recurrenceId.value;
     }
@@ -758,7 +750,7 @@ class MeetingDetails {
   }
 
   CalendarModel? get _localModel {
-    final CalendarModel? canonical = scheduling?.model;
+    final canonical = scheduling?.model;
     if (canonical == null) {
       return null;
     }
@@ -787,7 +779,7 @@ class MeetingDetails {
       scheduling?.attendees.isNotEmpty == true;
 
   bool isCurrentIncomingRequest(MeetingMessage message) {
-    final MeetingMessage? currentRequest = requestSource;
+    final currentRequest = requestSource;
     return currentRequest != null &&
         message.method.isRequest &&
         !message.authoredLocally &&
@@ -868,9 +860,9 @@ class MeetingDetails {
 
   DateTime? historyBoundaryIn(DisplayTimeZone zone, {MeetingMessage? source}) {
     final model = source == null ? scheduling?.model : source.scheduling.model;
-    final CalendarTask? task = model?.tasks.values.firstOrNull;
+    final task = model?.tasks.values.firstOrNull;
     if (task != null && task.hasRecurrenceData) {
-      final CalendarCollection? collection = model?.collection;
+      final collection = model?.collection;
       final zoned = _usesZonedRecurrence(task, collection);
       final recurrenceTask = zoned
           ? task
@@ -888,7 +880,7 @@ class MeetingDetails {
     final event = source == null
         ? _presentedDayEvent
         : source._presentedDayEvent;
-    final DateTime? boundary = event?.recurrence != null
+    final boundary = event?.recurrence != null
         ? event!.finiteRecurrenceEnd
         : source == null
         ? end ?? start
@@ -981,8 +973,8 @@ class MeetingDetails {
     if (!lifecycle.appearsOnCalendar) {
       return null;
     }
-    final CalendarModel? canonicalModel = scheduling?.model;
-    final CalendarTask? storedTask = canonicalModel?.tasks.values.firstOrNull;
+    final canonicalModel = scheduling?.model;
+    final storedTask = canonicalModel?.tasks.values.firstOrNull;
     if (storedTask != null) {
       final collection = canonicalModel?.collection;
       final zoned = _usesZonedRecurrence(storedTask, collection);
@@ -993,7 +985,7 @@ class MeetingDetails {
           ? instant
           : _wallTimeForTaskInstant(instant, task, collection);
       if (wallInstant == null) return null;
-      CalendarTask? occurrence = includeOngoing
+      var occurrence = includeOngoing
           ? task.nextOccurrenceAtOrAfter(
               wallInstant,
               collection: canonicalModel?.collection,
@@ -1026,19 +1018,15 @@ class MeetingDetails {
       }
       return null;
     }
-    final DayEvent? dayEvent = _presentedDayEvent;
+    final dayEvent = _presentedDayEvent;
     if (dayEvent == null) {
       return null;
     }
-    final DateTime calendarDay = DateTime(
-      instant.year,
-      instant.month,
-      instant.day,
-    );
-    final DateTime day = !includeOngoing && instant.isAfter(calendarDay)
+    final calendarDay = DateTime(instant.year, instant.month, instant.day);
+    final day = !includeOngoing && instant.isAfter(calendarDay)
         ? calendarDay.addCalendarDays(1)
         : calendarDay;
-    final DayEvent? occurrence = includeOngoing
+    final occurrence = includeOngoing
         ? dayEvent.nextOccurrenceAtOrAfter(day)
         : dayEvent.nextOccurrenceStartingAtOrAfter(day);
     if (occurrence == null) {
@@ -1066,8 +1054,8 @@ class MeetingDetails {
     if (!lifecycle.appearsOnCalendar) {
       return;
     }
-    final CalendarModel? canonicalModel = scheduling?.model;
-    final CalendarTask? storedTask = canonicalModel?.tasks.values.firstOrNull;
+    final canonicalModel = scheduling?.model;
+    final storedTask = canonicalModel?.tasks.values.firstOrNull;
     if (storedTask != null) {
       final collection = canonicalModel?.collection;
       final zoned = _usesZonedRecurrence(storedTask, collection);
@@ -1081,10 +1069,10 @@ class MeetingDetails {
           ? rangeEnd
           : _wallTimeForTaskInstant(rangeEnd, canonicalTask, collection);
       if (wallRangeStart == null || wallRangeEnd == null) return;
-      final Duration rollback =
+      final rollback =
           rangeEnd.difference(rangeStart) -
           wallRangeEnd.difference(wallRangeStart);
-      final Duration expansion = rollback.isNegative ? Duration.zero : rollback;
+      final expansion = rollback.isNegative ? Duration.zero : rollback;
       final Iterable<CalendarTask> occurrences = canonicalTask.hasRecurrenceData
           ? canonicalTask.occurrencesIntersecting(
               wallRangeStart.subtract(expansion),
@@ -1100,9 +1088,9 @@ class MeetingDetails {
           zoned: zoned,
         );
         if (projected == null) continue;
-        final DateTime occurrenceStart = projected.start;
-        final DateTime occurrenceEnd = projected.end;
-        final bool intersects = occurrenceStart.isAtSameMomentAs(occurrenceEnd)
+        final occurrenceStart = projected.start;
+        final occurrenceEnd = projected.end;
+        final intersects = occurrenceStart.isAtSameMomentAs(occurrenceEnd)
             ? !occurrenceStart.isBefore(rangeStart) &&
                   occurrenceStart.isBefore(rangeEnd)
             : occurrenceStart.isBefore(rangeEnd) &&
@@ -1114,7 +1102,7 @@ class MeetingDetails {
       }
       return;
     }
-    final DayEvent? dayEvent = _presentedDayEvent;
+    final dayEvent = _presentedDayEvent;
     if (dayEvent == null) {
       return;
     }
@@ -1122,7 +1110,7 @@ class MeetingDetails {
       rangeStart,
       rangeEnd,
     )) {
-      final String? recurrenceKey = occurrenceKeyFrom(occurrence.id);
+      final recurrenceKey = occurrenceKeyFrom(occurrence.id);
       yield MeetingOccurrence(
         details: this,
         id: '${key.value}:${occurrence.id}',
@@ -1141,7 +1129,7 @@ class MeetingDetails {
 }
 
 DateTime _requiredMessageTimestamp(Message message) {
-  final DateTime? timestamp = message.timestamp;
+  final timestamp = message.timestamp;
   if (timestamp == null) {
     throw ArgumentError.value(
       message.stanzaID,
@@ -1153,7 +1141,7 @@ DateTime _requiredMessageTimestamp(Message message) {
 }
 
 String _requiredStoredMessageId(Message message) {
-  final String id = message.stanzaID.trim();
+  final id = message.stanzaID.trim();
   if (id.isEmpty) {
     throw ArgumentError.value(
       message.stanzaID,
@@ -1171,8 +1159,8 @@ Set<CalendarSchedulingWarning> _meetingMessageWarnings({
   required String localAccountAddress,
   required CalendarIcsCodec codec,
 }) {
-  final Set<CalendarSchedulingWarning> warnings = <CalendarSchedulingWarning>{};
-  final String? charset = calendarPart.charset?.trim().toLowerCase();
+  final warnings = <CalendarSchedulingWarning>{};
+  final charset = calendarPart.charset?.trim().toLowerCase();
   if (charset != null &&
       charset.isNotEmpty &&
       charset != 'utf-8' &&
@@ -1180,7 +1168,7 @@ Set<CalendarSchedulingWarning> _meetingMessageWarnings({
       charset != 'us-ascii') {
     warnings.add(CalendarSchedulingWarning.unsupportedCharset);
   }
-  final String? rawMimeMethod = calendarPart.rawMimeMethod?.trim();
+  final rawMimeMethod = calendarPart.rawMimeMethod?.trim();
   if (rawMimeMethod == null || rawMimeMethod.isEmpty) {
     warnings.add(CalendarSchedulingWarning.missingMimeMethod);
   } else if (calendarPart.mimeMethod != scheduling.method) {
@@ -1188,7 +1176,7 @@ Set<CalendarSchedulingWarning> _meetingMessageWarnings({
   }
   final bool senderMatches;
   if (scheduling.method.isReply) {
-    final CalendarAttendee? attendee = scheduling.attendees.singleOrNull;
+    final attendee = scheduling.attendees.singleOrNull;
     senderMatches =
         attendee != null && sameBareAddress(source.senderJid, attendee.address);
   } else {
@@ -1205,11 +1193,11 @@ Set<CalendarSchedulingWarning> _meetingMessageWarnings({
       !codec.schedulingTimeZoneIsResolvable(scheduling.model)) {
     warnings.add(CalendarSchedulingWarning.unsupportedTimeZone);
   }
-  final bool localIsOrganizer = sameBareAddress(
+  final localIsOrganizer = sameBareAddress(
     scheduling.organizer.address,
     localAccountAddress,
   );
-  final bool localIsAttendee = scheduling.attendees.any(
+  final localIsAttendee = scheduling.attendees.any(
     (attendee) => sameBareAddress(attendee.address, localAccountAddress),
   );
   if (scheduling.isRequest && !localIsOrganizer && !localIsAttendee) {
@@ -1219,15 +1207,15 @@ Set<CalendarSchedulingWarning> _meetingMessageWarnings({
 }
 
 int _compareMeetingMessageSources(MeetingMessage first, MeetingMessage second) {
-  final int timestamp = first.receivedAt.compareTo(second.receivedAt);
+  final timestamp = first.receivedAt.compareTo(second.receivedAt);
   if (timestamp != 0) {
     return timestamp;
   }
-  final int messageId = first.sourceMessageId.compareTo(second.sourceMessageId);
+  final messageId = first.sourceMessageId.compareTo(second.sourceMessageId);
   if (messageId != 0) {
     return messageId;
   }
-  final int attachmentOrder = first.attachmentSortOrder.compareTo(
+  final attachmentOrder = first.attachmentSortOrder.compareTo(
     second.attachmentSortOrder,
   );
   if (attachmentOrder != 0) {
@@ -1237,11 +1225,11 @@ int _compareMeetingMessageSources(MeetingMessage first, MeetingMessage second) {
 }
 
 int _compareMeetingProtocolOrder(MeetingMessage first, MeetingMessage second) {
-  final int sequence = first.sequence.compareTo(second.sequence);
+  final sequence = first.sequence.compareTo(second.sequence);
   if (sequence != 0) {
     return sequence;
   }
-  final int stamp = first.dtStamp.compareTo(second.dtStamp);
+  final stamp = first.dtStamp.compareTo(second.dtStamp);
   return stamp != 0 ? stamp : _compareMeetingMessageSources(first, second);
 }
 
@@ -1259,14 +1247,11 @@ CalendarSchedulingMessage _schedulingWithMeetingState({
   required MeetingRole role,
   required MeetingLifecycle lifecycle,
 }) {
-  final CalendarMeeting meeting = CalendarMeeting(
-    role: role,
-    lifecycle: lifecycle,
-  );
-  final CalendarModel? storedModel = scheduling.model;
-  CalendarModel? model = storedModel;
+  final meeting = CalendarMeeting(role: role, lifecycle: lifecycle);
+  final storedModel = scheduling.model;
+  var model = storedModel;
   if (storedModel != null && storedModel.tasks.isNotEmpty) {
-    final Map<String, CalendarTask> tasks = <String, CalendarTask>{
+    final tasks = <String, CalendarTask>{
       for (final MapEntry<String, CalendarTask> entry
           in storedModel.tasks.entries)
         entry.key: entry.value.copyWith(
@@ -1276,10 +1261,10 @@ CalendarSchedulingMessage _schedulingWithMeetingState({
           meeting: meeting,
         ),
     };
-    final CalendarModel updated = storedModel.copyWith(tasks: tasks);
+    final updated = storedModel.copyWith(tasks: tasks);
     model = updated.copyWith(checksum: updated.calculateChecksum());
   } else if (storedModel != null && storedModel.dayEvents.isNotEmpty) {
-    final Map<String, DayEvent> events = <String, DayEvent>{
+    final events = <String, DayEvent>{
       for (final MapEntry<String, DayEvent> entry
           in storedModel.dayEvents.entries)
         entry.key: entry.value.copyWith(
@@ -1289,7 +1274,7 @@ CalendarSchedulingMessage _schedulingWithMeetingState({
           meeting: meeting,
         ),
     };
-    final CalendarModel updated = storedModel.copyWith(dayEvents: events);
+    final updated = storedModel.copyWith(dayEvents: events);
     model = updated.copyWith(checksum: updated.calculateChecksum());
   }
   return _copyScheduling(scheduling, attendees: participants, model: model);
@@ -1318,12 +1303,12 @@ extension MeetingDetailsCollection on Iterable<MeetingDetails> {
     DateTime rangeStart,
     DateTime rangeEnd,
   ) {
-    final List<MeetingOccurrence> occurrences = expand(
+    final occurrences = expand(
       (MeetingDetails meeting) =>
           meeting.occurrencesIntersecting(rangeStart, rangeEnd),
     ).toList(growable: false);
     occurrences.sort((first, second) {
-      final int startComparison = first.start.compareTo(second.start);
+      final startComparison = first.start.compareTo(second.start);
       return startComparison != 0
           ? startComparison
           : first.id.compareTo(second.id);
@@ -1333,17 +1318,18 @@ extension MeetingDetailsCollection on Iterable<MeetingDetails> {
 
   Iterable<Reminder> remindersAfter(DateTime now) sync* {
     for (final MeetingDetails meeting in this) {
-      final ReminderPreferences preferences = meeting.effectiveReminders
-          .forAnchors(scheduledTime: meeting.start, deadline: null);
-      final int limit = preferences.maxRecurringInstances;
+      final preferences = meeting.effectiveReminders.forAnchors(
+        scheduledTime: meeting.start,
+        deadline: null,
+      );
+      final limit = preferences.maxRecurringInstances;
       if (limit == 0) {
         continue;
       }
       var cursor = now.subtract(preferences.maxOffset);
       var emitted = 0;
       while (emitted < limit) {
-        final MeetingOccurrence? occurrence = meeting
-            .nextOccurrenceStartingAtOrAfter(cursor);
+        final occurrence = meeting.nextOccurrenceStartingAtOrAfter(cursor);
         if (occurrence == null) {
           break;
         }
@@ -1437,10 +1423,10 @@ class MeetingOccurrence {
     DateTime date, {
     DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
   }) {
-    final DateTime dayStart = DateTime(date.year, date.month, date.day);
+    final dayStart = DateTime(date.year, date.month, date.day);
     if (isAllDay) {
-      final DateTime firstDay = DateTime(start.year, start.month, start.day);
-      final DateTime lastDay = DateTime(end.year, end.month, end.day);
+      final firstDay = DateTime(start.year, start.month, start.day);
+      final lastDay = DateTime(end.year, end.month, end.day);
       return !dayStart.isBefore(firstDay) && !dayStart.isAfter(lastDay);
     }
     final zone = isFloating ? const DisplayTimeZone.device() : displayTimeZone;

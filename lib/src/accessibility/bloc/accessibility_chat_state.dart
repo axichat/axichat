@@ -8,10 +8,10 @@ class AccessibilityChatState extends Equatable {
 
   const AccessibilityChatState({
     required this.conversationId,
-    this.chat,
     required this.messages,
     required this.attachments,
     required this.statusMessage,
+    this.chat,
   });
 
   const AccessibilityChatState.initial({required this.conversationId})

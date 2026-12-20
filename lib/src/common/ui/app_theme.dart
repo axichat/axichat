@@ -131,7 +131,7 @@ class AppTheme {
     required TargetPlatform platform,
     ChatNeutrals neutrals = const ChatNeutrals(),
   }) {
-    final bool useAppleSystemTypography =
+    final useAppleSystemTypography =
         platform == TargetPlatform.macOS || platform == TargetPlatform.iOS;
     final baseScheme = ShadColorScheme.fromName(
       shadColor.name,
@@ -187,8 +187,8 @@ class AppTheme {
       );
     }
 
-    final Color foreground = patchedScheme.foreground;
-    final Color mutedForeground = patchedScheme.mutedForeground;
+    final foreground = patchedScheme.foreground;
+    final mutedForeground = patchedScheme.mutedForeground;
     TextStyle semantic(
       double size,
       double lineHeight,
@@ -292,13 +292,13 @@ class AppTheme {
           16,
           FontWeight.w400,
           mutedForeground,
-        ).copyWith(fontStyle: FontStyle.italic),
+        ).copyWith(fontStyle: .italic),
         'axi.messageAnnotationOnAccent': semantic(
           12,
           16,
           FontWeight.w400,
           patchedScheme.primaryForeground,
-        ).copyWith(fontStyle: FontStyle.italic),
+        ).copyWith(fontStyle: .italic),
         'axi.searchMatch': TextStyle(
           color: patchedScheme.secondaryForeground,
           backgroundColor: patchedScheme.secondary,
@@ -347,7 +347,7 @@ class AppTheme {
       ),
       decoration: ShadDecoration(
         errorStyle: textTheme.error,
-        errorPadding: EdgeInsets.symmetric(vertical: axiSpacing.xs),
+        errorPadding: .symmetric(vertical: axiSpacing.xs),
         border: ShadBorder.fromBorderSide(
           ShadBorderSide(color: patchedScheme.border, width: axiBorders.width),
         ),

@@ -129,10 +129,10 @@ class _ChatHistoryNavigationState extends State<_ChatHistoryNavigation> {
 
 class _ChatConversationPane extends StatelessWidget {
   const _ChatConversationPane({
-    this.searchPanel,
     required this.pinnedPanel,
     required this.timelineViewport,
     required this.bottomPane,
+    this.searchPanel,
   });
 
   final Widget pinnedPanel;
@@ -237,8 +237,6 @@ class _ChatMainTimelineList extends StatelessWidget {
     required this.resolveViewData,
     required this.resolveInteractionData,
     required this.composeBubbleContent,
-    this.replyResolving = false,
-    this.replyEnabled = true,
     required this.onReplyRequested,
     required this.onForwardRequested,
     required this.onCopyRequested,
@@ -259,6 +257,8 @@ class _ChatMainTimelineList extends StatelessWidget {
     required this.onReactionSelectionRequested,
     required this.onBubbleSizeChanged,
     required this.onBubbleLayoutAnimationEnd,
+    this.replyResolving = false,
+    this.replyEnabled = true,
   });
 
   final Widget? typingIndicator;

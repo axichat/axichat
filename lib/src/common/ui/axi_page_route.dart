@@ -171,9 +171,8 @@ class _AndroidDetailRoute<T> extends PageRouteBuilder<T> {
     : super(
         transitionDuration: baseAnimationDuration,
         reverseTransitionDuration: baseAnimationDuration,
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            builder(context),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+        pageBuilder: (context, _, _) => builder(context),
+        transitionsBuilder: (_, animation, secondaryAnimation, child) =>
             AxiPageTransition.horizontal(
               platform: TargetPlatform.android,
               animation: animation,
@@ -275,9 +274,8 @@ class _AxiPageRoute<T> extends PageRouteBuilder<T> {
              axiMobilePageMotionEnabled(platform: platform)
              ? duration
              : Duration.zero,
-         pageBuilder: (context, animation, secondaryAnimation) =>
-             builder(context),
-         transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+         pageBuilder: (context, _, _) => builder(context),
+         transitionsBuilder: (_, animation, secondaryAnimation, child) =>
              AxiPageTransition.vertical(
                platform: platform,
                animation: animation,

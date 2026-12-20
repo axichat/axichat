@@ -184,7 +184,7 @@ class FeedbackToast extends ShadToast {
   }
 
   static Text? _resolvedText(String? value) =>
-      value == null ? null : Text(value, textAlign: TextAlign.start);
+      value == null ? null : Text(value, textAlign: .start);
 
   static String? _titleForTone(
     FeedbackTone tone,
@@ -203,7 +203,7 @@ class FeedbackToast extends ShadToast {
       return Alignment.topRight;
     }
     final view = views.first;
-    final double width = view.physicalSize.width / view.devicePixelRatio;
+    final width = view.physicalSize.width / view.devicePixelRatio;
     return _isCompactToastWidth(width)
         ? Alignment.topCenter
         : Alignment.topRight;
@@ -316,7 +316,7 @@ class _FeedbackToastState extends State<FeedbackToast> {
             }
           },
         );
-    final bool compactWidth = FeedbackToast._isCompactToastWidth(
+    final compactWidth = FeedbackToast._isCompactToastWidth(
       MediaQuery.sizeOf(context).width,
     );
     final effectivePadding =
@@ -445,11 +445,11 @@ class _RefinedToastContent extends StatelessWidget {
     final textTheme = context.textTheme;
     final description = toast.description;
     final title = toast.title;
-    final String? message = description is _FeedbackToastDescription
+    final message = description is _FeedbackToastDescription
         ? description.message
         : null;
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         SizedBox(
           height: context.sizing.iconButtonTapTarget,
@@ -474,15 +474,15 @@ class _RefinedToastContent extends StatelessWidget {
               final overflows = painter.didExceedMaxLines;
               painter.dispose();
               return Padding(
-                padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
+                padding: .symmetric(vertical: context.spacing.xs),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
                     minHeight: context.sizing.iconButtonSize,
                   ),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: .start,
+                    mainAxisAlignment: .center,
+                    mainAxisSize: .min,
                     children: [
                       if (title != null)
                         DefaultTextStyle(
@@ -538,7 +538,7 @@ class _FeedbackToastDescription extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Text(message, textAlign: TextAlign.start);
+    final text = Text(message, textAlign: .start);
     if (onTap == null) return text;
     return AxiButton.link(onPressed: onTap, child: text);
   }

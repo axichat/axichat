@@ -219,7 +219,6 @@ class ComposeWindowOverlayState extends State<ComposeWindowOverlay>
                 width: targetWidth,
                 height: targetHeight,
                 child: AxiModalSurface(
-                  padding: EdgeInsets.zero,
                   backgroundColor: colors.card,
                   borderColor: context.borderSide.color,
                   cornerRadius: context.radii.container,
@@ -267,7 +266,7 @@ class ComposeWindowOverlayState extends State<ComposeWindowOverlay>
                           visible: !isMinimized,
                           active: true,
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            crossAxisAlignment: .stretch,
                             children: [
                               if (state.windows.length > 1)
                                 NotificationListener<ScrollMetricsNotification>(
@@ -501,8 +500,8 @@ class _ComposeWindowHeader extends StatelessWidget {
                       SizedBox(width: spacing.s),
                       Expanded(
                         child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: .center,
+                          crossAxisAlignment: .start,
                           children: [
                             Text(
                               detailLabel,

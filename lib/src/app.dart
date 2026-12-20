@@ -88,11 +88,11 @@ import 'package:axichat/src/localization/app_localizations.dart';
 class Axichat extends StatefulWidget {
   Axichat({
     super.key,
+    required CalendarStorageManager storageManager,
     XmppService? xmppService,
     NotificationService? notificationService,
     Capability? capability,
     Policy? policy,
-    required CalendarStorageManager storageManager,
   }) : _xmppService = xmppService,
        _notificationService = notificationService ?? NotificationService(),
        _capability = capability ?? const Capability(),
@@ -127,7 +127,7 @@ class _AxichatState extends State<Axichat> {
               ? XmppConnection(socketWrapper: ForegroundSocketWrapper())
               : XmppConnection(),
           buildStateStore: (prefix, passphrase) async {
-            final Logger logger = Logger('XmppStateStore');
+            final logger = Logger('XmppStateStore');
             final hiveDirectory = await prepareAppStorageSubdirectory(prefix);
             Hive.init(hiveDirectory.path);
             if (!Hive.isAdapterRegistered(1)) {
@@ -168,10 +168,10 @@ class _AxichatState extends State<Axichat> {
     return MultiRepositoryProvider(
       providers: [
         ChangeNotifierProvider<CalendarStorageManager>(
-          create: (context) => widget._storageManager,
+          create: (_) => widget._storageManager,
         ),
         ChangeNotifierProvider<CalendarTaskOffGridDragController>(
-          create: (context) => CalendarTaskOffGridDragController(),
+          create: (_) => CalendarTaskOffGridDragController(),
         ),
         RepositoryProvider<XmppService>.value(value: _xmppService),
         RepositoryProvider<MessageService>(
@@ -182,14 +182,14 @@ class _AxichatState extends State<Axichat> {
         RepositoryProvider.value(value: widget._policy),
         RepositoryProvider.value(value: _reminderController),
         RepositoryProvider<SystemShareTargetService>(
-          create: (context) => SystemShareTargetService(),
+          create: (_) => SystemShareTargetService(),
         ),
         RepositoryProvider<ChatBackController>(
           create: (_) => ChatBackController(),
           dispose: (controller) => controller.dispose(),
         ),
         RepositoryProvider<ComposerHandoffQueue>(
-          create: (context) => ComposerHandoffQueue(),
+          create: (_) => ComposerHandoffQueue(),
           dispose: (queue) => queue.dispose(),
         ),
         RepositoryProvider<CredentialStore>(
@@ -214,7 +214,7 @@ class _AxichatState extends State<Axichat> {
           },
         ),
         RepositoryProvider<http.Client>(
-          create: (context) => http.Client(),
+          create: (_) => http.Client(),
           dispose: (client) => client.close(),
         ),
         RepositoryProvider<HostedAccountService>(
@@ -557,7 +557,7 @@ class _AxichatState extends State<Axichat> {
                       ),
                     ),
                     BlocProvider(
-                      create: (context) => ShareIntentCubit()..initialize(),
+                      create: (_) => ShareIntentCubit()..initialize(),
                     ),
                     BlocProvider(
                       create: (context) {
@@ -677,7 +677,7 @@ class _AxichatState extends State<Axichat> {
                                       false &&
                                   current.hasReminderSchedulingPermission ==
                                       true),
-                          listener: (context, state) => context
+                          listener: (context, _) => context
                               .read<GuestCalendarBloc>()
                               .add(const CalendarEvent.dataChanged()),
                         ),
@@ -696,8 +696,9 @@ class _AxichatState extends State<Axichat> {
                           final emailService = context.read<EmailService>();
                           final foregroundRuntimeController = context
                               .read<ForegroundRuntimeController>();
-                          final EmailService? activeEmailService =
-                              config.smtpEnabled ? emailService : null;
+                          final activeEmailService = config.smtpEnabled
+                              ? emailService
+                              : null;
                           await authenticationCubit.updateEndpointConfig(
                             config,
                           );
@@ -806,7 +807,7 @@ class _AxichatState extends State<Axichat> {
                       stream: context
                           .read<LinkedXmppAccountService>()
                           .statusStream,
-                      builder: (context, _) => SyncedEditScope(
+                      builder: (_, _) => SyncedEditScope(
                         ready: _xmppService.syncedEditsReady,
                         chatReady: (chat) =>
                             _xmppService.canEditSettingsForChat(chat),
@@ -842,7 +843,7 @@ class MaterialAxichat extends StatefulWidget {
     double lineHeight(TextStyle style) {
       final painter = TextPainter(
         text: TextSpan(style: style),
-        textDirection: TextDirection.ltr,
+        textDirection: .ltr,
         textScaler: MediaQuery.textScalerOf(context),
       );
       final height = painter.preferredLineHeight;
@@ -876,7 +877,7 @@ class MaterialAxichat extends StatefulWidget {
       iconButtonBounceScale: 0.97,
       iconButtonCompactBounceScale: 0.97,
     );
-    final bool useAppleSystemTypography = theme.platform.isApple;
+    final useAppleSystemTypography = theme.platform.isApple;
     final chatTokens = AppTheme.tokens(
       brightness: theme.brightness,
       neutrals: _chatNeutrals,
@@ -908,7 +909,7 @@ class MaterialAxichat extends StatefulWidget {
     final focusRingColor = materialColors.primary.withValues(
       alpha: theme.brightness == Brightness.dark ? 0.25 : 0.15,
     );
-    final TextTheme baseTextTheme = TextTheme(
+    final baseTextTheme = TextTheme(
       displayLarge: shadTheme.textTheme.h1Large,
       displayMedium: shadTheme.textTheme.h1,
       displaySmall: shadTheme.textTheme.h2,
@@ -970,10 +971,7 @@ class MaterialAxichat extends StatefulWidget {
         focusedBorder: focusedInputBorder,
         errorBorder: errorBorder,
         focusedErrorBorder: errorBorder,
-        contentPadding: EdgeInsets.symmetric(
-          horizontal: spacing.m,
-          vertical: spacing.s,
-        ),
+        contentPadding: .symmetric(horizontal: spacing.m, vertical: spacing.s),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
@@ -981,10 +979,7 @@ class MaterialAxichat extends StatefulWidget {
           backgroundColor: materialColors.primary,
           foregroundColor: materialColors.primaryForeground,
           shape: buttonShape,
-          padding: EdgeInsets.symmetric(
-            horizontal: spacing.m,
-            vertical: spacing.s,
-          ),
+          padding: .symmetric(horizontal: spacing.m, vertical: spacing.s),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -997,20 +992,14 @@ class MaterialAxichat extends StatefulWidget {
             color: materialColors.border,
             width: axiBorders.width,
           ),
-          padding: EdgeInsets.symmetric(
-            horizontal: spacing.m,
-            vertical: spacing.s,
-          ),
+          padding: .symmetric(horizontal: spacing.m, vertical: spacing.s),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: materialColors.foreground,
           shape: buttonShape,
-          padding: EdgeInsets.symmetric(
-            horizontal: spacing.s,
-            vertical: spacing.xs,
-          ),
+          padding: .symmetric(horizontal: spacing.s, vertical: spacing.xs),
         ),
       ),
       checkboxTheme: CheckboxThemeData(
@@ -1186,17 +1175,17 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
           notificationPreviewsEnabled: state.notificationPreviewsEnabled,
         );
       },
-      builder: (context, state) {
+      builder: (_, state) {
         final localeOverride = state.language.locale;
         final lightTheme = AppTheme.build(
           shadColor: state.shadColor,
-          brightness: Brightness.light,
+          brightness: .light,
           platform: defaultTargetPlatform,
           neutrals: MaterialAxichat._chatNeutrals,
         );
         final darkTheme = AppTheme.build(
           shadColor: state.shadColor,
-          brightness: Brightness.dark,
+          brightness: .dark,
           platform: defaultTargetPlatform,
           neutrals: MaterialAxichat._chatNeutrals,
         );
@@ -1566,7 +1555,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                   },
                 ),
                 BlocListener<ShareIntentCubit, ShareIntentState>(
-                  listener: (context, _) async {
+                  listener: (_, _) async {
                     await _handleShareIntent();
                   },
                 ),
@@ -1824,9 +1813,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
           await _routeHomeForNotificationIntent();
           return;
         }
-        final String? chatId = await xmppService.resolveNotificationPayload(
-          payload,
-        );
+        final chatId = await xmppService.resolveNotificationPayload(payload);
         if (!mounted ||
             !context.read<AuthenticationCubit>().state.allowsForegroundAccess) {
           return;
@@ -2025,10 +2012,9 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   }
 
   bool _isOnHomeRoute() {
-    final String homeLocation = const HomeRoute().location;
-    final String currentLocation =
-        _router.routeInformationProvider.value.uri.path;
-    final String? matchedLocation = _matchedRouteLocation;
+    final homeLocation = const HomeRoute().location;
+    final currentLocation = _router.routeInformationProvider.value.uri.path;
+    final matchedLocation = _matchedRouteLocation;
     if (currentLocation == homeLocation || matchedLocation == homeLocation) {
       return true;
     }
@@ -2372,11 +2358,11 @@ class DesktopMenuRouterDelegate extends RouterDelegate<RouteMatchList> {
 class DesktopMenuShell extends StatelessWidget {
   const DesktopMenuShell({
     super.key,
-    this.menuKey,
     required this.actionsEnabled,
     required this.homeActionsAvailable,
     required this.onOpenSettings,
     required this.child,
+    this.menuKey,
   });
 
   final bool actionsEnabled;

@@ -45,8 +45,8 @@ class _ProfileFingerprintState extends State<ProfileFingerprint> {
             builder: (context) => AxiDialog(
               title: Text(context.l10n.profileDeviceFingerprint),
               child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: .min,
+                crossAxisAlignment: .stretch,
                 spacing: context.spacing.m,
                 children: [
                   Text(
@@ -54,7 +54,7 @@ class _ProfileFingerprintState extends State<ProfileFingerprint> {
                       fingerprint.deviceID,
                     ),
                     style: context.textTheme.small,
-                    textAlign: TextAlign.center,
+                    textAlign: .center,
                   ),
                   DisplayFingerprint(fingerprint: fingerprint.fingerprint),
                 ],

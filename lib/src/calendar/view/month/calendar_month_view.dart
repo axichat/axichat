@@ -27,13 +27,13 @@ class CalendarMonthView extends StatefulWidget {
   const CalendarMonthView({
     super.key,
     required this.state,
-    this.visibleEvents,
     required this.compactGrid,
     required this.useMobileLayout,
     required this.onDateSelected,
     required this.onOpenDay,
     required this.onCreateEvent,
     required this.onEditEvent,
+    this.visibleEvents,
   });
 
   final CalendarState state;
@@ -83,7 +83,7 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
         _dayButton.context?.mounted == true &&
         _dayButton.context!.findRenderObject()?.attached == true &&
         _monthScroll.hasClients &&
-        Scrollable.maybeOf(node.context!, axis: Axis.vertical)?.position ==
+        Scrollable.maybeOf(node.context!, axis: .vertical)?.position ==
             _monthScroll.position) {
       final overlap = node.rect.bottom - _dayButton.rect.top;
       if (overlap > 0) {
@@ -116,7 +116,7 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
     if (!target.hasClients || !target.position.hasContentDimensions) {
       return;
     }
-    final double offset = source.offset.clamp(
+    final offset = source.offset.clamp(
       target.position.minScrollExtent,
       target.position.maxScrollExtent,
     );
@@ -132,7 +132,7 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
       oldWidget.state.selectedDate,
       widget.state.selectedDate,
     )) {
-      final bool ownsFocus = _dateFocusNodes.values.any(
+      final ownsFocus = _dateFocusNodes.values.any(
         (node) => node.hasPrimaryFocus,
       );
       _focusedDate = DateUtils.dateOnly(widget.state.selectedDate);
@@ -144,9 +144,7 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
   }
 
   void _synchronizeDateFocusNodes() {
-    final Set<DateTime> dates = _MonthGrid.forMonth(
-      widget.state.selectedDate,
-    ).days.toSet();
+    final dates = _MonthGrid.forMonth(widget.state.selectedDate).days.toSet();
     for (final DateTime date in _dateFocusNodes.keys.toList()) {
       if (!dates.contains(date)) {
         _dateFocusNodes.remove(date)!.dispose();
@@ -161,7 +159,7 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
   }
 
   void _focusDate(DateTime date) {
-    final FocusNode? node = _dateFocusNodes[date];
+    final node = _dateFocusNodes[date];
     if (node == null) {
       return;
     }
@@ -172,11 +170,11 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
   }
 
   void _moveMonth(DateTime date, int offset) {
-    final DateTime month = DateTime(
+    final month = DateTime(
       widget.state.selectedDate.year,
       widget.state.selectedDate.month + offset,
     );
-    final int lastDay = DateUtils.getDaysInMonth(month.year, month.month);
+    final lastDay = DateUtils.getDaysInMonth(month.year, month.month);
     widget.onDateSelected(
       DateTime(month.year, month.month, date.day.clamp(1, lastDay)),
     );
@@ -199,7 +197,7 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
         HardwareKeyboard.instance.isShiftPressed) {
       return KeyEventResult.ignored;
     }
-    final LogicalKeyboardKey key = event.logicalKey;
+    final key = event.logicalKey;
     if (key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter ||
         key == LogicalKeyboardKey.space) {
@@ -208,7 +206,7 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
       }
       return KeyEventResult.handled;
     }
-    final int? dayOffset = switch (key) {
+    final dayOffset = switch (key) {
       LogicalKeyboardKey.arrowLeft =>
         Directionality.of(context) == TextDirection.ltr ? -1 : 1,
       LogicalKeyboardKey.arrowRight =>
@@ -241,22 +239,16 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final DateTime monthAnchor = widget.state.selectedDate;
-    final _MonthGrid grid = _MonthGrid.forMonth(monthAnchor);
-    final Map<DateTime, List<DayEvent>> eventsByDate = _eventsForGrid(
-      grid,
-      widget.visibleEvents,
-    );
-    final Map<DateTime, List<MeetingOccurrence>> meetingsByDate =
-        _meetingsForGrid(grid);
-    final ShadColorScheme colors = context.colorScheme;
-    final BorderSide border = BorderSide(
-      color: colors.border.withValues(alpha: 0.35),
-    );
-    final CalendarResponsiveSpec spec = ResponsiveHelper.spec(context);
-    final bool chatCalendar =
+    final monthAnchor = widget.state.selectedDate;
+    final grid = _MonthGrid.forMonth(monthAnchor);
+    final eventsByDate = _eventsForGrid(grid, widget.visibleEvents);
+    final meetingsByDate = _meetingsForGrid(grid);
+    final colors = context.colorScheme;
+    final border = BorderSide(color: colors.border.withValues(alpha: 0.35));
+    final spec = ResponsiveHelper.spec(context);
+    final chatCalendar =
         widget.compactGrid && spec.sizeClass != CalendarSizeClass.expanded;
-    final Border gridBorder = chatCalendar
+    final gridBorder = chatCalendar
         ? Border(
             right: BorderSide(color: border.color),
             bottom: BorderSide(color: border.color),
@@ -278,7 +270,7 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
         child: Container(
           decoration: BoxDecoration(color: colors.card, border: gridBorder),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               LayoutBuilder(
                 builder: (context, constraints) {
@@ -287,14 +279,14 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
                       '${l10n.calendarDayEventsAdd} ${dates.formatMediumDate(_focusedDate)}';
                   void addEvent() => widget.onCreateEvent(_focusedDate);
                   return Padding(
-                    padding: EdgeInsets.symmetric(
+                    padding: .symmetric(
                       horizontal: context.spacing.m,
                       vertical: context.spacing.xs,
                     ),
                     child: AxiAdaptiveRow(
                       allowLeadingWrap: true,
                       leading: Row(
-                        mainAxisSize: MainAxisSize.min,
+                        mainAxisSize: .min,
                         children: [
                           Flexible(
                             child: Text(
@@ -362,7 +354,7 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    final EdgeInsets contentInset = EdgeInsets.symmetric(
+                    final contentInset = EdgeInsets.symmetric(
                       horizontal: context.spacing.m,
                     );
                     final sizing = context.sizing;
@@ -448,7 +440,7 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
                                       child: _MonthGridViewport(
                                         controller: _weekScroll,
                                         child: Column(
-                                          mainAxisSize: MainAxisSize.min,
+                                          mainAxisSize: .min,
                                           children: [
                                             for (final week in grid.weeks)
                                               _MonthWeekRow(
@@ -498,7 +490,7 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
                         ),
                         if (widget.useMobileLayout)
                           Padding(
-                            padding: EdgeInsets.all(context.spacing.m),
+                            padding: .all(context.spacing.m),
                             child: Align(
                               alignment: AlignmentDirectional.bottomEnd,
                               child: AxiButton.outline(
@@ -524,15 +516,15 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
     _MonthGrid grid,
     List<DayEvent>? suppliedEvents,
   ) {
-    final Map<DateTime, List<DayEvent>> byDate = <DateTime, List<DayEvent>>{};
+    final byDate = <DateTime, List<DayEvent>>{};
     final Iterable<DayEvent> sourceEvents =
         suppliedEvents ?? widget.state.dayEventsInRange(grid.start, grid.end);
 
     for (final DayEvent event in sourceEvents) {
-      final DateTime firstDate = event.normalizedStart;
-      final DateTime lastDate = event.normalizedEnd;
-      DateTime cursor = firstDate.isBefore(grid.start) ? grid.start : firstDate;
-      final DateTime end = lastDate.isAfter(grid.end) ? grid.end : lastDate;
+      final firstDate = event.normalizedStart;
+      final lastDate = event.normalizedEnd;
+      var cursor = firstDate.isBefore(grid.start) ? grid.start : firstDate;
+      final end = lastDate.isAfter(grid.end) ? grid.end : lastDate;
       while (!cursor.isAfter(end)) {
         byDate.putIfAbsent(cursor, () => <DayEvent>[]).add(event);
         cursor = DateUtils.addDaysToDate(cursor, 1);
@@ -549,21 +541,20 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
   }
 
   Map<DateTime, List<MeetingOccurrence>> _meetingsForGrid(_MonthGrid grid) {
-    final Map<DateTime, List<MeetingOccurrence>> byDate =
-        <DateTime, List<MeetingOccurrence>>{};
+    final byDate = <DateTime, List<MeetingOccurrence>>{};
     for (final MeetingOccurrence meeting in widget.state.meetingOccurrences) {
-      final DateTime firstDate = DateTime(
+      final firstDate = DateTime(
         meeting.start.year,
         meeting.start.month,
         meeting.start.day,
       );
-      final DateTime lastDate = DateTime(
+      final lastDate = DateTime(
         meeting.end.year,
         meeting.end.month,
         meeting.end.day,
       );
-      DateTime cursor = firstDate.isBefore(grid.start) ? grid.start : firstDate;
-      final DateTime end = lastDate.isAfter(grid.end) ? grid.end : lastDate;
+      var cursor = firstDate.isBefore(grid.start) ? grid.start : firstDate;
+      final end = lastDate.isAfter(grid.end) ? grid.end : lastDate;
       while (!cursor.isAfter(end)) {
         if (meeting.occursOn(
           cursor,
@@ -588,22 +579,22 @@ class _MonthGrid {
   _MonthGrid._(this.start, this.end, this.weeks);
 
   factory _MonthGrid.forMonth(DateTime anchor) {
-    final DateTime firstOfMonth = DateTime(anchor.year, anchor.month, 1);
-    final DateTime lastOfMonth = DateTime(anchor.year, anchor.month + 1, 0);
-    final DateTime start = DateUtils.addDaysToDate(
+    final firstOfMonth = DateTime(anchor.year, anchor.month, 1);
+    final lastOfMonth = DateTime(anchor.year, anchor.month + 1, 0);
+    final start = DateUtils.addDaysToDate(
       firstOfMonth,
       DateTime.monday - firstOfMonth.weekday,
     );
-    final DateTime end = DateUtils.addDaysToDate(
+    final end = DateUtils.addDaysToDate(
       lastOfMonth,
       DateTime.sunday - lastOfMonth.weekday,
     );
 
-    final List<List<DateTime>> weeks = <List<DateTime>>[];
-    DateTime cursor = start;
+    final weeks = <List<DateTime>>[];
+    var cursor = start;
     while (!cursor.isAfter(end)) {
-      final List<DateTime> week = <DateTime>[];
-      for (int i = 0; i < 7; i++) {
+      final week = <DateTime>[];
+      for (var i = 0; i < 7; i++) {
         week.add(cursor);
         cursor = DateUtils.addDaysToDate(cursor, 1);
       }
@@ -675,7 +666,7 @@ class _CompactMonthGrid extends StatelessWidget {
               for (final date in week)
                 Expanded(
                   child: Focus(
-                    onKeyEvent: (node, event) => onKeyEvent(date, event),
+                    onKeyEvent: (_, event) => onKeyEvent(date, event),
                     onFocusChange: (focused) {
                       if (focused) onDateFocused(date);
                     },
@@ -683,9 +674,7 @@ class _CompactMonthGrid extends StatelessWidget {
                       focusNode: focusNodes[date],
                       skipTraversal: !DateUtils.isSameDay(date, focusedDate),
                       widthBehavior: AxiButtonWidth.expand,
-                      padding: EdgeInsets.symmetric(
-                        vertical: context.spacing.xs,
-                      ),
+                      padding: .symmetric(vertical: context.spacing.xs),
                       selected: DateUtils.isSameDay(date, state.selectedDate),
                       semanticLabel: context.l10n.calendarMonthDateSummary(
                         MaterialLocalizations.of(context).formatFullDate(date),
@@ -697,7 +686,7 @@ class _CompactMonthGrid extends StatelessWidget {
                           ? context.colorScheme.foreground
                           : context.colorScheme.mutedForeground,
                       child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                        mainAxisSize: .min,
                         spacing: context.spacing.xxs,
                         children: [
                           Text(
@@ -758,21 +747,16 @@ class _MonthAgenda extends StatelessWidget {
         ? 0.0
         : spacing.s;
     final rowContentInset = spacing.m - gutter;
-    final EdgeInsets rowPadding = EdgeInsets.symmetric(
+    final rowPadding = EdgeInsets.symmetric(
       horizontal: rowContentInset,
       vertical: spacing.s,
     );
     final agendaRows = SliverList.list(
       children: [
         Padding(
-          padding: EdgeInsets.fromLTRB(
-            rowContentInset,
-            0,
-            rowContentInset,
-            spacing.s,
-          ),
+          padding: .fromLTRB(rowContentInset, 0, rowContentInset, spacing.s),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             spacing: context.spacing.xs,
             children: [
               Semantics(
@@ -791,7 +775,7 @@ class _MonthAgenda extends StatelessWidget {
         ),
         if (days.isEmpty)
           Padding(
-            padding: EdgeInsets.symmetric(
+            padding: .symmetric(
               horizontal: rowContentInset,
               vertical: spacing.m,
             ),
@@ -819,7 +803,7 @@ class _MonthAgenda extends StatelessWidget {
                 size: context.sizing.menuItemIconSize,
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 spacing: context.spacing.xs,
                 children: [
                   Text(
@@ -845,7 +829,7 @@ class _MonthAgenda extends StatelessWidget {
                 size: context.sizing.menuItemIconSize,
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 spacing: context.spacing.xs,
                 children: [
                   Text(
@@ -878,7 +862,7 @@ class _MonthAgenda extends StatelessWidget {
       ],
     );
     return SliverPadding(
-      padding: EdgeInsets.symmetric(horizontal: gutter),
+      padding: .symmetric(horizontal: gutter),
       sliver: agendaRows,
     );
   }
@@ -892,7 +876,7 @@ class _WeekdayHeaderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<String> labels =
+    final labels =
         [
               DateTime.monday,
               DateTime.tuesday,
@@ -903,16 +887,16 @@ class _WeekdayHeaderRow extends StatelessWidget {
               DateTime.sunday,
             ]
             .map((weekday) {
-              final List<String> localized = MaterialLocalizations.of(
+              final localized = MaterialLocalizations.of(
                 context,
               ).narrowWeekdays;
               return localized[weekday % localized.length];
             })
             .toList(growable: false);
-    final TextStyle labelStyle = context.textTheme.sectionLabelM.copyWith(
+    final labelStyle = context.textTheme.sectionLabelM.copyWith(
       color: colors.mutedForeground,
     );
-    final Color divider = colors.border.withValues(alpha: 0.35);
+    final divider = colors.border.withValues(alpha: 0.35);
     return SizedBox(
       height: context.sizing.calendarWeekHeaderHeight,
       child: Row(
@@ -920,7 +904,7 @@ class _WeekdayHeaderRow extends StatelessWidget {
             .asMap()
             .entries
             .map((entry) {
-              final bool showRightBorder = entry.key != labels.length - 1;
+              final showRightBorder = entry.key != labels.length - 1;
               return Expanded(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -995,7 +979,7 @@ class _MonthWeekRow extends StatelessWidget {
                 date: day,
                 focusNode: focusNodes[day]!,
                 skipTraversal: day != focusedDate,
-                onKeyEvent: (node, event) => onKeyEvent(day, event),
+                onKeyEvent: (_, event) => onKeyEvent(day, event),
                 onFocused: () => onDateFocused(day),
                 inMonth: day.month == month,
                 isToday: _isSameDay(day, today),
@@ -1024,7 +1008,6 @@ class _MonthWeekRow extends StatelessWidget {
 class _MonthDayTile extends StatelessWidget {
   const _MonthDayTile({
     required this.cellMinHeight,
-    super.key,
     required this.date,
     required this.focusNode,
     required this.skipTraversal,
@@ -1038,6 +1021,7 @@ class _MonthDayTile extends StatelessWidget {
     required this.onSelected,
     required this.onOpenDay,
     required this.onEditEvent,
+    super.key,
   });
 
   final double cellMinHeight;
@@ -1059,14 +1043,14 @@ class _MonthDayTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ShadColorScheme colors = context.colorScheme;
-    final ShadTextTheme textTheme = context.textTheme;
-    final Color gridColor = colors.border.withValues(alpha: 0.18);
-    final Color background = isSelected
+    final colors = context.colorScheme;
+    final textTheme = context.textTheme;
+    final gridColor = colors.border.withValues(alpha: 0.18);
+    final background = isSelected
         ? calendarPrimaryColor.withValues(alpha: 0.16)
         : (inMonth ? colors.card : colors.muted.withValues(alpha: 0.1));
     final double contentOpacity = inMonth ? 1 : 0.22;
-    final Color dayColor = isToday
+    final dayColor = isToday
         ? calendarPrimaryColor
         : (inMonth
               ? colors.foreground
@@ -1075,25 +1059,25 @@ class _MonthDayTile extends StatelessWidget {
         ? calendarPrimaryColor.withValues(alpha: isToday ? 0.18 : 0.12)
         : Colors.transparent;
     final spacing = context.spacing;
-    final EdgeInsets dayPadding = EdgeInsets.symmetric(
+    final dayPadding = EdgeInsets.symmetric(
       horizontal: spacing.s,
       vertical: spacing.xs,
     );
 
-    final List<MeetingOccurrence> visibleMeetings = meetings
+    final visibleMeetings = meetings
         .take(_maxVisibleEvents)
         .toList(growable: false);
-    final List<DayEvent> visibleEvents = events
+    final visibleEvents = events
         .take(_maxVisibleEvents - visibleMeetings.length)
         .toList(growable: false);
-    final int overflow =
+    final overflow =
         meetings.length +
         events.length -
         visibleMeetings.length -
         visibleEvents.length;
 
     final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
-    final RoundedSuperellipseBorder shape = RoundedSuperellipseBorder(
+    final shape = RoundedSuperellipseBorder(
       borderRadius: BorderRadius.circular(context.radii.button),
     );
     return AxiTapBounce(
@@ -1156,11 +1140,11 @@ class _MonthDayTile extends StatelessWidget {
                             context.borderSide.copyWith(color: colors.ring),
                           ),
                         ),
-                  padding: EdgeInsets.all(context.spacing.s),
+                  padding: .all(context.spacing.s),
                   child: Opacity(
                     opacity: contentOpacity,
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: .start,
                       children: [
                         Row(
                           children: [
@@ -1204,7 +1188,7 @@ class _MonthDayTile extends StatelessWidget {
                         ),
                         if (overflow > 0)
                           Padding(
-                            padding: EdgeInsets.only(top: spacing.xs),
+                            padding: .only(top: spacing.xs),
                             child: AxiListButton(
                               onPressed: () => onOpenDay(date),
                               semanticLabel:
@@ -1245,12 +1229,11 @@ class _DayEventBullet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ShadColorScheme colors = context.colorScheme;
-    final ShadTextTheme textTheme = context.textTheme;
+    final colors = context.colorScheme;
+    final textTheme = context.textTheme;
     final spacing = context.spacing;
     final double opacity = dimmed ? 0.6 : 1;
-    final String actionLabel =
-        event.recurrence != null && !event.recurrence!.isNone
+    final actionLabel = event.recurrence != null && !event.recurrence!.isNone
         ? '${event.title} — ${context.l10n.calendarDayEventEditSeries}'
         : event.title;
     final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
@@ -1272,7 +1255,7 @@ class _DayEventBullet extends StatelessWidget {
           child: Text(
             actionLabel,
             maxLines: 2,
-            textAlign: TextAlign.start,
+            textAlign: .start,
             overflow: TextOverflow.ellipsis,
             style: textTheme.labelSm.strong.copyWith(color: colors.foreground),
           ),
@@ -1282,7 +1265,7 @@ class _DayEventBullet extends StatelessWidget {
     return Opacity(
       opacity: opacity,
       child: Padding(
-        padding: EdgeInsets.only(bottom: spacing.xxs),
+        padding: .only(bottom: spacing.xxs),
         child: desktop
             ? AxiButton.ghost(
                 size: AxiButtonSize.sm,
@@ -1315,7 +1298,7 @@ class _DayEventBullet extends StatelessWidget {
                         constraints: BoxConstraints(
                           minHeight: context.sizing.calendarMonthEventMinHeight,
                         ),
-                        padding: EdgeInsets.symmetric(
+                        padding: .symmetric(
                           horizontal: spacing.xs,
                           vertical: spacing.xxs,
                         ),
@@ -1341,7 +1324,7 @@ class _MeetingBullet extends StatelessWidget {
   Widget build(BuildContext context) {
     final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     return Padding(
-      padding: EdgeInsets.only(bottom: context.spacing.xxs),
+      padding: .only(bottom: context.spacing.xxs),
       child: LayoutBuilder(
         builder: (context, constraints) => AxiButton.ghost(
           onPressed: onTap,

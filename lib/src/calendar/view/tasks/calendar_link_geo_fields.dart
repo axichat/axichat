@@ -89,14 +89,14 @@ class _CalendarLinkGeoFieldsState extends State<CalendarLinkGeoFields> {
               ? widget.controller.coordinateErrorFocus
               : null,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               TaskTextField(
                 controller: widget.controller.urlInput,
                 labelText: l10n.calendarLinkHint,
                 helperText: l10n.calendarLinkFormatHint,
-                textInputAction: TextInputAction.next,
-                textCapitalization: TextCapitalization.none,
+                textInputAction: .next,
+                textCapitalization: .none,
                 keyboardType: TextInputType.url,
                 enabled: widget.enabled,
                 variant: widget.inputVariant,
@@ -118,7 +118,7 @@ class _CalendarLinkGeoFieldsState extends State<CalendarLinkGeoFields> {
                 focusNode: widget.controller.latitudeFocus,
                 labelText: l10n.calendarLatitudeHint,
                 helperText: l10n.calendarLatitudeFormatHint,
-                textInputAction: TextInputAction.next,
+                textInputAction: .next,
                 keyboardType: geoKeyboard,
                 enabled: widget.enabled,
                 variant: widget.inputVariant,
@@ -130,7 +130,7 @@ class _CalendarLinkGeoFieldsState extends State<CalendarLinkGeoFields> {
                 focusNode: widget.controller.longitudeFocus,
                 labelText: l10n.calendarLongitudeHint,
                 helperText: l10n.calendarLongitudeFormatHint,
-                textInputAction: TextInputAction.done,
+                textInputAction: .done,
                 keyboardType: geoKeyboard,
                 enabled: widget.enabled,
                 variant: widget.inputVariant,

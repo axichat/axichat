@@ -144,8 +144,8 @@ class _PdfPreviewState extends State<_PdfPreview> {
       if (state.status == AttachmentPdfStatus.failed ||
           state.status == AttachmentPdfStatus.empty) {
         final content = Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: .min,
+          crossAxisAlignment: .start,
           children: [
             Semantics(
               liveRegion: true,
@@ -165,10 +165,7 @@ class _PdfPreviewState extends State<_PdfPreview> {
             ],
           ],
         );
-        return AxiModalSurface(
-          padding: EdgeInsets.all(spacing.m),
-          child: content,
-        );
+        return AxiModalSurface(padding: .all(spacing.m), child: content);
       }
       final pageNumber = state.pageNumber;
       final documentRef = state.documentRef;
@@ -202,7 +199,7 @@ class _PdfPreviewState extends State<_PdfPreview> {
                 ),
               ),
               child: Padding(
-                padding: EdgeInsets.all(spacing.xs),
+                padding: .all(spacing.xs),
                 child: Text(
                   l10n.attachmentPdfPageSummary(pageNumber, state.pageCount),
                   style: context.textTheme.fieldLabel,
@@ -223,12 +220,12 @@ class _PdfPreviewState extends State<_PdfPreview> {
       return SizedBox(
         height: widget.maxHeight,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             ColoredBox(
               color: context.colorScheme.card,
               child: Padding(
-                padding: EdgeInsets.all(spacing.s),
+                padding: .all(spacing.s),
                 child: Wrap(
                   alignment: WrapAlignment.spaceBetween,
                   spacing: spacing.s,
@@ -348,8 +345,8 @@ class _PdfPasswordPromptState extends State<_PdfPasswordPrompt> {
     final spacing = context.spacing;
     final l10n = context.l10n;
     final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         Semantics(
           liveRegion: true,
@@ -368,7 +365,7 @@ class _PdfPasswordPromptState extends State<_PdfPasswordPrompt> {
           semanticsLabel: l10n.attachmentPdfPasswordLabel,
           readOnly: widget.loading,
           maxLength: null,
-          textInputAction: TextInputAction.done,
+          textInputAction: .done,
           onSubmitted: widget.loading ? null : (_) => _submit(),
         ),
         SizedBox(height: spacing.l),
@@ -383,7 +380,7 @@ class _PdfPasswordPromptState extends State<_PdfPasswordPrompt> {
       ],
     );
     return AxiModalSurface(
-      padding: EdgeInsets.all(spacing.m),
+      padding: .all(spacing.m),
       child: SingleChildScrollView(child: content),
     );
   }
@@ -403,10 +400,10 @@ class _PdfPageReading extends StatelessWidget {
     final l10n = context.l10n;
     final page = state.page;
     return Padding(
-      padding: EdgeInsets.all(context.spacing.m),
+      padding: .all(context.spacing.m),
       child: SingleChildScrollView(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             if (state.pageStatus == AttachmentPdfPageStatus.loading)
               Semantics(
@@ -467,7 +464,7 @@ class _PdfPageReading extends StatelessWidget {
                       (state.pageNumber, link.sourceIndex),
                   ],
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: .start,
                     children: [
                       for (final AttachmentPdfPageLink link in page.links)
                         AxiCollectionItem(

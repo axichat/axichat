@@ -26,11 +26,11 @@ class CalendarGridHost<B extends BaseCalendarBloc> extends StatelessWidget {
     required this.onDragSessionEnded,
     required this.cancelBucketHoverNotifier,
     required this.nonGridDragRegionHoverNotifier,
-    this.composeWindowDragRegionHoverNotifier =
-        const AlwaysStoppedAnimation<bool>(false),
     required this.dragCompletionRevision,
     required this.taskClipboardController,
     required this.meetingSchedulingEnabled,
+    this.composeWindowDragRegionHoverNotifier =
+        const AlwaysStoppedAnimation<bool>(false),
     this.focusRequest,
     this.onFocusRequestHandled,
   });

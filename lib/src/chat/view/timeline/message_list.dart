@@ -195,11 +195,11 @@ class _ChatHistoryScope extends InheritedWidget {
   const _ChatHistoryScope({
     required this.controller,
     required this.revealItem,
-    this.onTimelineMetricsChanged,
     required this.onEnterItem,
     required this.isSeeking,
     required this.onWriteRequested,
     required super.child,
+    this.onTimelineMetricsChanged,
     this.chatId,
   });
 
@@ -323,7 +323,7 @@ class _ChatHistoryRowState extends State<_ChatHistoryRow> {
           },
           child: AnimatedBuilder(
             animation: rowNode,
-            builder: (context, child) => _ChatHistoryFocusScope(
+            builder: (_, child) => _ChatHistoryFocusScope(
               highlighted:
                   rowNode.hasPrimaryFocus &&
                   FocusManager.instance.highlightMode ==
@@ -337,7 +337,7 @@ class _ChatHistoryRowState extends State<_ChatHistoryRow> {
                 focusNode: _contentFocusNode,
                 includeSemantics: false,
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: .min,
                   children: [
                     widget.child,
                     if (_readingContent && _contentFocusNode.hasFocus)
@@ -359,7 +359,6 @@ class _ChatHistoryRowState extends State<_ChatHistoryRow> {
 
 class _ChatMessageList extends StatefulWidget {
   const _ChatMessageList({
-    this.typingIndicator,
     required this.items,
     required this.itemIndexById,
     required this.itemBuilder,
@@ -371,6 +370,7 @@ class _ChatMessageList extends StatefulWidget {
     required this.onTimelineItemUnmounted,
     required this.onUserScrollIntent,
     required this.isLoadingEarlier,
+    this.typingIndicator,
     this.initialItemKey,
     this.readOnly = false,
     this.failed = false,
@@ -621,7 +621,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
         alignment: Alignment.topCenter,
         children: [
           Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
               Expanded(
                 child: NotificationListener<ScrollMetricsNotification>(
@@ -650,7 +650,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
                               scrollCacheExtent:
                                   const ScrollCacheExtent.viewport(3),
                               physics: messageListOptions.scrollPhysics,
-                              padding: EdgeInsets.zero,
+                              padding: .zero,
                               controller: _scrollController,
                               reverse: !widget.showSearchResults,
                               itemCount:
@@ -659,9 +659,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
                                 if (index == items.length) {
                                   if (widget.failed || widget.exhausted) {
                                     return Padding(
-                                      padding: EdgeInsets.all(
-                                        context.spacing.m,
-                                      ),
+                                      padding: .all(context.spacing.m),
                                       child: Column(
                                         children: [
                                           Text(
@@ -699,19 +697,16 @@ class _ChatMessageListState extends State<_ChatMessageList>
                                   return messageListOptions
                                           .loadEarlierBuilder ??
                                       Padding(
-                                        padding: EdgeInsets.all(
-                                          context.spacing.m,
-                                        ),
+                                        padding: .all(context.spacing.m),
                                         child: const Center(
                                           child: AxiProgressIndicator(),
                                         ),
                                       );
                                 }
-                                final ChatTimelineItem? previousItem =
-                                    index < items.length - 1
+                                final previousItem = index < items.length - 1
                                     ? items[index + 1]
                                     : null;
-                                final ChatTimelineItem? nextItem = index > 0
+                                final nextItem = index > 0
                                     ? items[index - 1]
                                     : null;
                                 final visualOrder = widget.showSearchResults
@@ -799,7 +794,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
                         id: _TimelineOverlay.typing,
                         child: IgnorePointer(
                           child: Padding(
-                            padding: EdgeInsets.all(context.spacing.s),
+                            padding: .all(context.spacing.s),
                             child: widget.typingIndicator,
                           ),
                         ),
@@ -851,7 +846,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
   }
 
   void _updateScrollToBottom(ScrollMetrics metrics) {
-    const double scrollToBottomThreshold = 200.0;
+    const scrollToBottomThreshold = 200.0;
     if (metrics.extentBefore > scrollToBottomThreshold) {
       _showScrollToBottom();
     } else {
@@ -982,7 +977,6 @@ Map<String, int> _indexTimelineItems(List<ChatTimelineItem> items) => {
 
 @visibleForTesting
 Widget debugChatMessageListForTesting({
-  Widget? typingIndicator,
   required List<ChatTimelineItem> items,
   required Widget Function(
     ChatTimelineItem item,
@@ -993,6 +987,7 @@ Widget debugChatMessageListForTesting({
   required MessageListOptions messageListOptions,
   required ScrollToBottomOptions scrollToBottomOptions,
   required ValueChanged<List<Message>> onRenderedMessagesChanged,
+  Widget? typingIndicator,
   Object? renderedMessagesHydrationKey,
   AxiCollectionFocusController? historyController,
   String? chatId,

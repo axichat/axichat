@@ -192,7 +192,7 @@ class _KeyboardDismissScopeState extends State<KeyboardDismissScope> {
   }
 
   bool _hitInteractiveTarget(PointerDownEvent event) {
-    final RenderObject? scope = _scopeKey.currentContext?.findRenderObject();
+    final scope = _scopeKey.currentContext?.findRenderObject();
     if (scope == null) {
       return true;
     }

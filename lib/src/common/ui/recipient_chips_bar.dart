@@ -60,10 +60,13 @@ Future<Contact?> resolveRecipientMove(
 class RecipientChipsBar extends StatefulWidget {
   const RecipientChipsBar({
     super.key,
-    this.presentation = RecipientChipsBarPresentation.form,
-    this.suggestionScope = RecipientSuggestionScope.messaging,
     required this.recipients,
     required this.availableChats,
+    required this.onRecipientRemoved,
+    required this.latestStatuses,
+    required this.selfIdentity,
+    this.presentation = RecipientChipsBarPresentation.form,
+    this.suggestionScope = RecipientSuggestionScope.messaging,
     this.rosterItems = const <RosterItem>[],
     this.databaseSuggestionAddresses = const <String>[],
     this.selfJid,
@@ -76,9 +79,6 @@ class RecipientChipsBar extends StatefulWidget {
     this.onRecipientMoved,
     this.xmppInputController,
     this.xmppInputFocusNode,
-    required this.onRecipientRemoved,
-    required this.latestStatuses,
-    required this.selfIdentity,
     this.collapsedByDefault = false,
     this.suggestionAddresses = const <String>{},
     this.suggestionDomains = const <String>{},
@@ -209,7 +209,7 @@ class _RecipientDeliverySection extends StatelessWidget {
       child: SizedBox(
         width: double.infinity,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           spacing: context.spacing.xs,
           children: [
             Padding(
@@ -386,7 +386,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     entry.controller.addListener(entry.onChanged);
     entry.focusNode
       ..addListener(entry.onFocusChanged)
-      ..onKeyEvent = (node, event) => _handleKeyEvent(entry, event);
+      ..onKeyEvent = (_, event) => _handleKeyEvent(entry, event);
     return entry;
   }
 
@@ -414,7 +414,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       entry.focusNode = focusNode ?? FocusNode();
       entry.focusNode
         ..addListener(entry.onFocusChanged)
-        ..onKeyEvent = (node, event) => _handleKeyEvent(entry, event);
+        ..onKeyEvent = (_, event) => _handleKeyEvent(entry, event);
     }
   }
 
@@ -752,7 +752,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                   Flexible(
                     fit: showDeliveryModes ? FlexFit.loose : FlexFit.tight,
                     child: AxiAdaptiveRow(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisSize: .min,
                       wrapWhenNeeded: !showDeliveryModes,
                       spacing: showDeliveryModes ? spacing.xs : spacing.s,
                       leading: Text(
@@ -766,7 +766,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                             : context.textTheme.secondaryControl,
                       ),
                       trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
+                        mainAxisSize: .min,
                         children: [
                           if (recipients.isNotEmpty)
                             Flexible(
@@ -796,17 +796,17 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     return ChipsBarSurface(
       duration: _animationDuration,
       backgroundColor: barBackground,
-      padding: EdgeInsets.zero,
+      padding: .zero,
       borderSide:
           widget.includeBorders &&
               widget.presentation == RecipientChipsBarPresentation.form
           ? context.borderSide
           : BorderSide.none,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
               Expanded(
                 child: AxiAdaptiveRow(
@@ -868,7 +868,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                       child: Padding(
                         padding: contentPadding,
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: .start,
                           spacing: spacing.s,
                           children: [
                             if (showGroups)
@@ -1478,7 +1478,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     if (entry.suggestions.isEmpty) {
       return KeyEventResult.ignored;
     }
-    int? next = entry.highlightedIndex.value;
+    var next = entry.highlightedIndex.value;
     if (next == null) {
       if (delta > 0) {
         next = 0;
@@ -2074,7 +2074,7 @@ class _RecipientDeliverySelector extends StatelessWidget {
                           ),
                         ),
                         child: Padding(
-                          padding: EdgeInsets.all(spacing.xxs),
+                          padding: .all(spacing.xxs),
                           child: AnimatedAlign(
                             alignment: AlignmentDirectional(
                               options.length > 1 && selectedIndex >= 0
@@ -2120,17 +2120,15 @@ class _RecipientDeliverySelector extends StatelessWidget {
                   ),
                 ),
                 child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: spacing.xxs),
+                  padding: .symmetric(horizontal: spacing.xxs),
                   child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize: .min,
                     children: [
                       for (final mode in options)
                         AxiButton.ghost(
                           width: segmentWidth,
                           size: AxiButtonSize.sm,
-                          padding: EdgeInsets.symmetric(
-                            horizontal: segmentInset,
-                          ),
+                          padding: .symmetric(horizontal: segmentInset),
                           minTapTargetHeight: hitHeight,
                           selected: mode == selected,
                           onPressed: selectMode == null
@@ -2277,9 +2275,9 @@ class _RecipientChip extends StatelessWidget {
         if (recipient.target.configuredTransport case final method?)
           method.protocolLabel(context.l10n),
       }.join(', '),
-      padding: EdgeInsets.symmetric(horizontal: spacing.s),
+      padding: .symmetric(horizontal: spacing.s),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           ExcludeSemantics(
             child: _RecipientChipAvatar(
@@ -2494,10 +2492,10 @@ class _ActionChip extends StatelessWidget {
       foregroundColor: foreground,
       onPressed: onPressed,
       semanticLabel: label,
-      padding: EdgeInsets.symmetric(horizontal: spacing.s),
+      padding: .symmetric(horizontal: spacing.s),
       child: ExcludeSemantics(
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             Icon(icon, size: context.sizing.menuItemIconSize),
             SizedBox(width: spacing.xxs),
@@ -2608,27 +2606,27 @@ class _SquircleChipButtonState extends State<_SquircleChipButton> {
 
   @override
   Widget build(BuildContext context) {
-    final bool enabled = widget.onPressed != null;
+    final enabled = widget.onPressed != null;
     final VoidCallback? onTap = enabled
         ? withSelectionHaptic(widget.onPressed)
         : null;
-    final bool emphasized = _hovered || _focused;
-    final Color hoverBackground = Color.alphaBlend(
+    final emphasized = _hovered || _focused;
+    final hoverBackground = Color.alphaBlend(
       context.colorScheme.primary.withValues(
         alpha: context.motion.tapHoverAlpha,
       ),
       widget.backgroundColor,
     );
-    final Color pressedBackground = Color.alphaBlend(
+    final pressedBackground = Color.alphaBlend(
       context.colorScheme.primary.withValues(
         alpha: context.motion.tapSplashAlpha,
       ),
       hoverBackground,
     );
-    final Color resolvedBackground = _pressed
+    final resolvedBackground = _pressed
         ? pressedBackground
         : (emphasized ? hoverBackground : widget.backgroundColor);
-    final RoundedSuperellipseBorder shape = RoundedSuperellipseBorder(
+    final shape = RoundedSuperellipseBorder(
       borderRadius: BorderRadius.circular(context.radii.button),
       side: _focused
           ? context.borderSide.copyWith(
@@ -2794,7 +2792,6 @@ class _AnimatedChipWrapper extends StatelessWidget {
 
 class _RecipientAutocompleteField extends StatelessWidget {
   const _RecipientAutocompleteField({
-    this.inputHint,
     required this.autofocus,
     required this.editingEnabled,
     required this.controller,
@@ -2813,6 +2810,7 @@ class _RecipientAutocompleteField extends StatelessWidget {
     required this.onOptionsChanged,
     required this.onSubmitted,
     required this.onRecipientAdded,
+    this.inputHint,
   });
 
   final String? inputHint;
@@ -2866,7 +2864,6 @@ class _RecipientAutocompleteField extends StatelessWidget {
 
 class _RecipientAutocompleteOverlay extends StatefulWidget {
   const _RecipientAutocompleteOverlay({
-    this.inputHint,
     required this.autofocus,
     required this.editingEnabled,
     required this.controller,
@@ -2885,6 +2882,7 @@ class _RecipientAutocompleteOverlay extends StatefulWidget {
     required this.onOptionsChanged,
     required this.onSubmitted,
     required this.onRecipientAdded,
+    this.inputHint,
   });
 
   final String? inputHint;
@@ -3249,7 +3247,7 @@ final class _RecipientAutocompleteOverlayState
                 semanticsLabel: label,
                 placeholder: Text(hintText),
                 keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.go,
+                textInputAction: .go,
                 autocorrect: false,
                 onEditingComplete: widget.focusNode.requestFocus,
                 onPressedOutside: _handleOutsideTap,
@@ -3286,9 +3284,7 @@ final class _RecipientAutocompleteOverlayState
                 minHeight: chipsBarHeight,
               ),
               child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: widget.fieldOuterPadding,
-                ),
+                padding: .symmetric(horizontal: widget.fieldOuterPadding),
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: DecoratedBox(
@@ -3303,9 +3299,7 @@ final class _RecipientAutocompleteOverlayState
                       ),
                     ),
                     child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: widget.fieldInnerPadding,
-                      ),
+                      padding: .symmetric(horizontal: widget.fieldInnerPadding),
                       child: AxiTextField(
                         minimumTapHeight: desktop
                             ? context.sizing.compactControlSize
@@ -3317,7 +3311,7 @@ final class _RecipientAutocompleteOverlayState
                         focusNode: widget.focusNode,
                         maxLines: 1,
                         keyboardType: TextInputType.emailAddress,
-                        textCapitalization: TextCapitalization.none,
+
                         autocorrect: false,
                         autofillHints: const [AutofillHints.email],
                         decoration: InputDecoration(
@@ -3351,11 +3345,11 @@ final class _RecipientAutocompleteOverlayState
                           focusedBorder: InputBorder.none,
                           errorBorder: InputBorder.none,
                           focusedErrorBorder: InputBorder.none,
-                          contentPadding: EdgeInsets.zero,
+                          contentPadding: .zero,
                         ),
                         style: textStyle,
                         cursorHeight: textStyle.fontSize,
-                        textInputAction: TextInputAction.go,
+                        textInputAction: .go,
                         onEditingComplete: () =>
                             widget.focusNode.requestFocus(),
                         onTapOutside: _handleOutsideTap,
@@ -3486,7 +3480,7 @@ class _AutocompleteOptionsListState extends State<_AutocompleteOptionsList> {
             controller: _scrollController,
             physics: const ClampingScrollPhysics(),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               children: [
                 for (var index = 0; index < widget.options.length; index++)
                   _AutocompleteOption(
@@ -3557,8 +3551,8 @@ class _AutocompleteOption extends StatelessWidget {
           color: context.colorScheme.mutedForeground,
         ),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: .min,
+          crossAxisAlignment: .start,
           children: [
             Text(title, style: titleStyle),
             if (subtitle != null && subtitle != title)
@@ -3592,7 +3586,7 @@ class _RecipientsAvatarStrip extends StatelessWidget {
       cornerRadius: axiAvatarSquircleRadius(context, avatarSize),
     );
     return LayoutBuilder(
-      builder: (context, constraints) {
+      builder: (_, constraints) {
         if (recipients.isEmpty || constraints.maxWidth < avatarSize) {
           return const SizedBox.shrink();
         }
@@ -3624,7 +3618,7 @@ class _RecipientsAvatarStrip extends StatelessWidget {
                             offset: Offset(leading ? step : -step, 0),
                           ),
                     child: Padding(
-                      padding: EdgeInsets.all(borderWidth),
+                      padding: .all(borderWidth),
                       child: _RecipientChipAvatar(
                         target: recipients[index].target,
                         avatarPathsByJid: avatarPathsByJid,

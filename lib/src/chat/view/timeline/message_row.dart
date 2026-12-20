@@ -22,15 +22,11 @@ class _MessageSenderLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String trimmedSelfLabel = selfLabel.trim();
-    final UnicodeSanitizedText displayName = sanitizeUnicodeControls(
-      user.getFullName().trim(),
-    );
-    final UnicodeSanitizedText address = sanitizeUnicodeControls(
-      user.id.trim(),
-    );
-    final String safeDisplayName = displayName.value.trim();
-    final String safeAddress = address.value.trim();
+    final trimmedSelfLabel = selfLabel.trim();
+    final displayName = sanitizeUnicodeControls(user.getFullName().trim());
+    final address = sanitizeUnicodeControls(user.id.trim());
+    final safeDisplayName = displayName.value.trim();
+    final safeAddress = address.value.trim();
     if (isSelf) {
       if (trimmedSelfLabel.isEmpty) {
         return const SizedBox.shrink();
@@ -45,7 +41,7 @@ class _MessageSenderLabel extends StatelessWidget {
     if (safeDisplayName.isEmpty && safeAddress.isEmpty) {
       return const SizedBox.shrink();
     }
-    final String primaryLabel = safeDisplayName.isNotEmpty
+    final primaryLabel = safeDisplayName.isNotEmpty
         ? safeDisplayName
         : safeAddress;
     return _SenderLabelBlock(
@@ -95,10 +91,10 @@ class _SenderLabelBlock extends StatelessWidget {
         Text(secondaryLabel, style: secondaryStyle, textAlign: textAlign),
     ];
     return Padding(
-      padding: EdgeInsets.only(top: 0, bottom: spacing.xs, left: leftInset),
+      padding: .only(top: 0, bottom: spacing.xs, left: leftInset),
       child: Column(
         spacing: spacing.xxs,
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         crossAxisAlignment: crossAxis,
         textDirection:
             context.watch<SettingsCubit>().state.messageAlignment ==
@@ -194,8 +190,8 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
       child: interactiveBubble,
     );
     final bubbleStack = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
+      mainAxisSize: .min,
+
       children: [selectableBubble],
     );
     final measuredBubbleStack = isSingleSelection
@@ -237,7 +233,7 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
             child: bubbleStackWithReply,
           );
     final stableMessageContent = Column(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       crossAxisAlignment: messageColumnAlignment,
       textDirection: layoutDirection,
       children: [
@@ -250,7 +246,7 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
       ],
     );
     final messageBody = Column(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       crossAxisAlignment: messageColumnAlignment,
       textDirection: layoutDirection,
       children: [stableMessageContent, attachmentsAligned],
@@ -325,8 +321,7 @@ class _MessageTextSelectionAreaState extends State<_MessageTextSelectionArea> {
       longPressEnabled: false,
       child: AxiSelectionArea(
         onSelectionChanged: _handleSelectionChanged,
-        contextMenuBuilder: (context, selectableRegionState) =>
-            _menuController.isOpen
+        contextMenuBuilder: (_, selectableRegionState) => _menuController.isOpen
             ? const SizedBox.shrink()
             : AdaptiveTextSelectionToolbar.selectableRegion(
                 selectableRegionState: selectableRegionState,
@@ -498,8 +493,8 @@ class _ChatTimelineMessageSelectionExtras extends StatelessWidget {
             top: attachmentPadding.top + bubbleBottomCutoutPadding,
           ),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
+            mainAxisSize: .min,
+
             children: [
               Align(
                 alignment: alignRight
@@ -528,7 +523,7 @@ class _ChatTimelineMessageSelectionExtras extends StatelessWidget {
             ? Duration.zero
             : baseAnimationDuration,
         curve: _bubbleFocusCurve,
-        builder: (context, value, child) {
+        builder: (_, value, child) {
           return ClipRect(
             child: Align(
               alignment: Alignment.topCenter,
@@ -564,7 +559,7 @@ class _MeetingTimelineFooter extends StatelessWidget {
   Widget build(BuildContext context) {
     final original = email.hasOriginalHtml;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         if (original ||
             email.hasUnloadedParts ||
@@ -632,7 +627,7 @@ class _ChatTimelineMessageExtrasView extends StatelessWidget {
           ? Duration.zero
           : baseAnimationDuration,
       curve: _bubbleFocusCurve,
-      builder: (context, shadowValue, child) {
+      builder: (_, shadowValue, _) {
         final extras = bubbleBottomCutoutPadding > 0
             ? <Widget>[
                 _MessageExtraGap(
@@ -723,8 +718,8 @@ class _ChatMessageExplanationState extends State<_ChatMessageExplanation> {
   @override
   Widget build(BuildContext context) {
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
       children: [
         ChatInlineAction(
           label: _expanded
@@ -755,8 +750,8 @@ class _ChatEncryptionRecovery extends StatelessWidget {
     return BlocBuilder<ChatBloc, ChatState>(
       builder: (context, state) {
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: .start,
+          mainAxisSize: .min,
           spacing: context.spacing.xs,
           children: [
             if (state.canRepairMessageEncryption(message))

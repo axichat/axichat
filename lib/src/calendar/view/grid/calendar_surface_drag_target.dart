@@ -34,7 +34,7 @@ class CalendarSurfaceDragTarget extends StatelessWidget {
       onLeave: (payload) {
         if (payload != null) controller.dispatchDragPayloadExit(payload);
       },
-      builder: (context, _, _) => child,
+      builder: (_, _, _) => child,
     );
   }
 }

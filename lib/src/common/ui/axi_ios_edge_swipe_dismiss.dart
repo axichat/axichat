@@ -83,7 +83,7 @@ class _AxiIosEdgeSwipeDismissState extends State<AxiIosEdgeSwipeDismiss>
     final content = moving
         ? AnimatedBuilder(
             animation: _controller,
-            builder: (context, _) => AxiSwipeBackTransition(
+            builder: (_, _) => AxiSwipeBackTransition(
               value: _controller.value,
               foreground: widget.child,
               cupertinoStyle: true,

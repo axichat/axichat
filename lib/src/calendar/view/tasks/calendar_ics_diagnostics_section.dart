@@ -35,7 +35,7 @@ bool hasIcsDiagnosticsData(CalendarIcsMeta? meta) {
 }
 
 bool _hasMetadataValues(CalendarIcsMeta meta) {
-  final String? uid = meta.uid?.trim();
+  final uid = meta.uid?.trim();
   if (uid != null && uid.isNotEmpty) {
     return true;
   }
@@ -64,13 +64,13 @@ class CalendarIcsDiagnosticsSection extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final l10n = context.l10n;
-    final CalendarIcsMeta meta = icsMeta!;
-    final List<_IcsMetaEntry> metadataEntries = _collectMetadataEntries(meta);
-    final List<CalendarRawProperty> rawProperties = meta.rawProperties;
-    final List<CalendarRawComponent> rawComponents = meta.rawComponents;
+    final meta = icsMeta!;
+    final metadataEntries = _collectMetadataEntries(meta);
+    final rawProperties = meta.rawProperties;
+    final rawComponents = meta.rawComponents;
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         TaskSectionHeader(title: title ?? l10n.calendarIcsDiagnosticsTitle),
         if (metadataEntries.isNotEmpty) ...[
@@ -108,7 +108,7 @@ class _DiagnosticsGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         _DiagnosticsGroupLabel(label: label),
         SizedBox(height: context.spacing.xxs),
@@ -125,7 +125,7 @@ class _DiagnosticsGroupLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle labelStyle = context.textTheme.label.strong.copyWith(
+    final labelStyle = context.textTheme.label.strong.copyWith(
       color: calendarSubtitleColor,
       letterSpacing: _icsDiagnosticsLabelLetterSpacing,
     );
@@ -141,12 +141,12 @@ class _IcsMetaEntry {
 }
 
 List<_IcsMetaEntry> _collectMetadataEntries(CalendarIcsMeta meta) {
-  final List<_IcsMetaEntry> entries = <_IcsMetaEntry>[];
-  final String? uid = meta.uid?.trim();
+  final entries = <_IcsMetaEntry>[];
+  final uid = meta.uid?.trim();
   if (uid != null && uid.isNotEmpty) {
     entries.add(_IcsMetaEntry(label: _icsDiagnosticsUidLabel, value: uid));
   }
-  final DateTime? dtStamp = meta.dtStamp;
+  final dtStamp = meta.dtStamp;
   if (dtStamp != null) {
     entries.add(
       _IcsMetaEntry(
@@ -155,7 +155,7 @@ List<_IcsMetaEntry> _collectMetadataEntries(CalendarIcsMeta meta) {
       ),
     );
   }
-  final DateTime? created = meta.created;
+  final created = meta.created;
   if (created != null) {
     entries.add(
       _IcsMetaEntry(
@@ -164,7 +164,7 @@ List<_IcsMetaEntry> _collectMetadataEntries(CalendarIcsMeta meta) {
       ),
     );
   }
-  final DateTime? lastModified = meta.lastModified;
+  final lastModified = meta.lastModified;
   if (lastModified != null) {
     entries.add(
       _IcsMetaEntry(
@@ -173,7 +173,7 @@ List<_IcsMetaEntry> _collectMetadataEntries(CalendarIcsMeta meta) {
       ),
     );
   }
-  final int? sequence = meta.sequence;
+  final sequence = meta.sequence;
   if (sequence != null) {
     entries.add(
       _IcsMetaEntry(
@@ -197,11 +197,11 @@ class _IcsMetadataList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: entries
           .map(
             (entry) => Padding(
-              padding: EdgeInsets.only(bottom: context.spacing.xs),
+              padding: .only(bottom: context.spacing.xs),
               child: _IcsMetaRow(entry: entry),
             ),
           )
@@ -217,16 +217,16 @@ class _IcsMetaRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle labelStyle = context.textTheme.label.strong.copyWith(
+    final labelStyle = context.textTheme.label.strong.copyWith(
       color: calendarSubtitleColor,
       letterSpacing: _icsDiagnosticsLabelLetterSpacing,
     );
-    final TextStyle valueStyle = context.textTheme.small.strong.copyWith(
+    final valueStyle = context.textTheme.small.strong.copyWith(
       color: calendarTitleColor,
     );
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Text(entry.label.toUpperCase(), style: labelStyle),
         SizedBox(height: context.spacing.xxs),
@@ -244,11 +244,11 @@ class _RawPropertiesList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: properties
           .map(
             (property) => Padding(
-              padding: EdgeInsets.only(bottom: context.spacing.s),
+              padding: .only(bottom: context.spacing.s),
               child: _RawPropertyTile(property: property),
             ),
           )
@@ -266,16 +266,16 @@ class _RawPropertyTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final String name = _resolvePropertyName(l10n, property.name);
-    final String value = _resolvePropertyValue(l10n, property.value);
-    final List<CalendarPropertyParameter> parameters = property.parameters;
-    final TextStyle titleStyle = context.textTheme.small.strong.copyWith(
+    final name = _resolvePropertyName(l10n, property.name);
+    final value = _resolvePropertyValue(l10n, property.value);
+    final parameters = property.parameters;
+    final titleStyle = context.textTheme.small.strong.copyWith(
       color: calendarTitleColor,
     );
-    final TextStyle valueStyle = context.textTheme.muted.copyWith(
+    final valueStyle = context.textTheme.muted.copyWith(
       color: calendarSubtitleColor,
     );
-    final EdgeInsets contentPadding = isCompact
+    final contentPadding = isCompact
         ? EdgeInsets.symmetric(
             horizontal: context.spacing.xs,
             vertical: context.spacing.xxs,
@@ -288,7 +288,7 @@ class _RawPropertyTile extends StatelessWidget {
     final Widget content = Padding(
       padding: contentPadding,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           Text(name, style: titleStyle),
           SizedBox(height: context.spacing.xxs),
@@ -337,11 +337,11 @@ class _ParameterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle labelStyle = context.textTheme.small.strong.copyWith(
+    final labelStyle = context.textTheme.small.strong.copyWith(
       color: calendarTitleColor,
     );
     return Container(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: context.spacing.xs,
         vertical: context.spacing.xxs,
       ),
@@ -364,11 +364,11 @@ class _RawComponentsList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: components
           .map(
             (component) => Padding(
-              padding: EdgeInsets.only(bottom: context.spacing.s),
+              padding: .only(bottom: context.spacing.s),
               child: _RawComponentTile(component: component, depth: depth),
             ),
           )
@@ -386,17 +386,15 @@ class _RawComponentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final String name = _resolveComponentName(l10n, component.name);
-    final List<CalendarRawProperty> properties = component.properties;
-    final List<CalendarRawComponent> children = component.components;
-    final EdgeInsets padding = EdgeInsets.only(
-      left: context.spacing.xs * depth,
-    );
+    final name = _resolveComponentName(l10n, component.name);
+    final properties = component.properties;
+    final children = component.components;
+    final padding = EdgeInsets.only(left: context.spacing.xs * depth);
 
     return Padding(
       padding: padding,
       child: Container(
-        padding: EdgeInsets.symmetric(
+        padding: .symmetric(
           horizontal: context.spacing.s,
           vertical: context.spacing.xs,
         ),
@@ -406,7 +404,7 @@ class _RawComponentTile extends StatelessWidget {
           border: Border.all(color: calendarBorderColor),
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             _RawComponentHeader(
               name: name,
@@ -421,7 +419,7 @@ class _RawComponentTile extends StatelessWidget {
               SizedBox(height: context.spacing.xxs),
               ...properties.map(
                 (property) => Padding(
-                  padding: EdgeInsets.only(bottom: context.spacing.xxs),
+                  padding: .only(bottom: context.spacing.xxs),
                   child: _RawPropertyTile(property: property, isCompact: true),
                 ),
               ),
@@ -454,20 +452,20 @@ class _RawComponentHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle titleStyle = context.textTheme.small.strong.copyWith(
+    final titleStyle = context.textTheme.small.strong.copyWith(
       color: calendarTitleColor,
     );
-    final TextStyle subtitleStyle = context.textTheme.muted.copyWith(
+    final subtitleStyle = context.textTheme.muted.copyWith(
       color: calendarSubtitleColor,
     );
-    final String? counts = _formatComponentCounts(
+    final counts = _formatComponentCounts(
       l10n: context.l10n,
       propertyCount: propertyCount,
       childCount: childCount,
     );
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Text(name.toUpperCase(), style: titleStyle),
         if (counts != null) ...[
@@ -484,7 +482,7 @@ String? _formatComponentCounts({
   required int propertyCount,
   required int childCount,
 }) {
-  final List<String> parts = <String>[];
+  final parts = <String>[];
   if (propertyCount > 0) {
     parts.add(l10n.calendarIcsDiagnosticsPropertyCount(propertyCount));
   }
@@ -498,38 +496,38 @@ String? _formatComponentCounts({
 }
 
 String _resolvePropertyName(AppLocalizations l10n, String name) {
-  final String trimmed = name.trim();
+  final trimmed = name.trim();
   return trimmed.isEmpty
       ? l10n.calendarIcsDiagnosticsPropertyFallbackLabel
       : trimmed;
 }
 
 String _resolveComponentName(AppLocalizations l10n, String name) {
-  final String trimmed = name.trim();
+  final trimmed = name.trim();
   return trimmed.isEmpty
       ? l10n.calendarIcsDiagnosticsComponentFallbackLabel
       : trimmed;
 }
 
 String _resolvePropertyValue(AppLocalizations l10n, String value) {
-  final String trimmed = value.trim();
+  final trimmed = value.trim();
   return trimmed.isEmpty ? l10n.calendarIcsDiagnosticsNotSetLabel : trimmed;
 }
 
 extension CalendarPropertyParameterLabel on CalendarPropertyParameter {
   String labelForDiagnostics(AppLocalizations l10n) {
-    final String trimmedName = name.trim();
-    final String label = trimmedName.isEmpty
+    final trimmedName = name.trim();
+    final label = trimmedName.isEmpty
         ? l10n.calendarIcsDiagnosticsParameterFallbackLabel
         : trimmedName;
-    final List<String> cleanedValues = values
+    final cleanedValues = values
         .map((value) => value.trim())
         .where((value) => value.isNotEmpty)
         .toList();
     if (cleanedValues.isEmpty) {
       return label;
     }
-    final String joined = cleanedValues.join(_icsDiagnosticsParameterSeparator);
+    final joined = cleanedValues.join(_icsDiagnosticsParameterSeparator);
     return '$label$_icsDiagnosticsParameterValueSeparator$joined';
   }
 }

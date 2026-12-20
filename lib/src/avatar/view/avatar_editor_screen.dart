@@ -70,7 +70,7 @@ class _AvatarEditorBodyState extends State<_AvatarEditorBody> {
     if (metrics.depth != 0 || !_editorFocus.hasFocus) return false;
     final target = FocusManager.instance.primaryFocus?.context;
     if (target == null || !target.mounted) return false;
-    final scroll = Scrollable.maybeOf(target, axis: Axis.vertical);
+    final scroll = Scrollable.maybeOf(target, axis: .vertical);
     if (scroll == null || scroll.notificationContext != metrics.context) {
       return false;
     }
@@ -101,7 +101,7 @@ class _AvatarEditorBodyState extends State<_AvatarEditorBody> {
               builder: (context, constraints) => AxiAppBar(
                 showTitle: false,
                 leading: Row(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: .min,
                   spacing: spacing.s,
                   children: [
                     AxiIconButton.ghost(
@@ -168,14 +168,14 @@ class _AvatarEditorBodyState extends State<_AvatarEditorBody> {
                       return NotificationListener<ScrollMetricsNotification>(
                         onNotification: _revealFocusedControl,
                         child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          crossAxisAlignment: .stretch,
                           children: [
                             if (split)
                               SizedBox(
                                 width: editorWidth,
                                 child: SingleChildScrollView(
                                   primary: false,
-                                  padding: EdgeInsets.all(spacing.m),
+                                  padding: .all(spacing.m),
                                   child: editor,
                                 ),
                               ),
@@ -188,10 +188,9 @@ class _AvatarEditorBodyState extends State<_AvatarEditorBody> {
                             Expanded(
                               child: SingleChildScrollView(
                                 key: const PageStorageKey('avatar-gallery'),
-                                padding: EdgeInsets.all(spacing.m),
+                                padding: .all(spacing.m),
                                 child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
+                                  crossAxisAlignment: .stretch,
                                   spacing: spacing.m,
                                   children: [
                                     if (!split) editor,
@@ -252,7 +251,7 @@ class _AvatarSummaryCard extends StatelessWidget {
         state.lastSavedHash != null &&
         state.draftAvatar?.payload.hash == state.lastSavedHash;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: spacing.m,
       children: [
         _AvatarCenterStage(state: state, profile: profile, avatarSize: size),
@@ -262,7 +261,7 @@ class _AvatarSummaryCard extends StatelessWidget {
             liveRegion: true,
             child: Text(
               errorText ?? avatarSavedMessage,
-              textAlign: TextAlign.center,
+              textAlign: .center,
               style: context.textTheme.small.copyWith(
                 color: errorText != null ? colors.destructive : colors.primary,
               ),
@@ -286,8 +285,8 @@ class _AvatarActionButtons extends StatelessWidget {
     final spacing = context.spacing;
     final sizing = context.sizing;
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       spacing: spacing.s,
       children: [
         AxiButton.outline(
@@ -359,7 +358,6 @@ class _AvatarCenterStage extends StatelessWidget {
         cropRect.height > 0;
     final previewBytes = state.displayedBytes;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Hero(
           tag: 'avatar',
@@ -387,7 +385,7 @@ class _AvatarCenterStage extends StatelessWidget {
         ),
         if (hasCropPreview)
           Padding(
-            padding: EdgeInsets.only(top: spacing.s),
+            padding: .only(top: spacing.s),
             child: AxiButton.secondary(
               busy: state.processing,
               onPressed: canCommit
@@ -398,18 +396,17 @@ class _AvatarCenterStage extends StatelessWidget {
           ),
         SizedBox(height: spacing.m),
         Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
           spacing: spacing.xxs,
           children: [
             Text(
               profile.username,
               style: context.textTheme.h3.copyWith(color: colors.foreground),
-              textAlign: TextAlign.center,
+              textAlign: .center,
             ),
             Text(
               profile.jid,
               style: context.textTheme.muted,
-              textAlign: TextAlign.center,
+              textAlign: .center,
             ),
           ],
         ),
@@ -486,9 +483,9 @@ class _BackgroundPickerState extends State<_BackgroundPicker> {
       ),
     ];
     return AxiModalSurface(
-      padding: EdgeInsets.all(spacing.m),
+      padding: .all(spacing.m),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         spacing: spacing.s,
         children: [
           Text(
@@ -504,7 +501,7 @@ class _BackgroundPickerState extends State<_BackgroundPicker> {
           Form(
             key: _formKey,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               spacing: spacing.s,
               children: [
                 AxiTextFormField(
@@ -513,7 +510,7 @@ class _BackgroundPickerState extends State<_BackgroundPicker> {
                   label: l10n.avatarColorCodeLabel,
                   readOnly: state.isBusy,
                   autocorrect: false,
-                  textInputAction: TextInputAction.done,
+                  textInputAction: .done,
                   onEditingComplete: () {},
                   onSubmitted: state.isBusy ? null : (_) => _applyColor(),
                   inputFormatters: [
@@ -626,7 +623,6 @@ class _BackgroundPickerState extends State<_BackgroundPicker> {
             ],
           ),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               ColorIndicator(
                 color: state.backgroundColor,
@@ -665,7 +661,7 @@ class _DefaultsSection extends StatelessWidget {
     final l10n = context.l10n;
     final spacing = context.spacing;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       spacing: spacing.s,
       children: [
         Text(
@@ -836,7 +832,7 @@ class _CategoryCarouselCardState extends State<_CategoryCarouselCard> {
     final itemContext = _collection.itemContext(itemKey);
     final renderObject = itemContext?.findRenderObject();
     if (itemContext == null || renderObject == null) return false;
-    final scrollable = Scrollable.maybeOf(itemContext, axis: Axis.horizontal);
+    final scrollable = Scrollable.maybeOf(itemContext, axis: .horizontal);
     for (final policy in const [
       ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
       ScrollPositionAlignmentPolicy.keepVisibleAtStart,
@@ -892,7 +888,7 @@ class _CategoryCarouselCardState extends State<_CategoryCarouselCard> {
             AxiCollectionItem(
               key: ValueKey(template.id),
               itemKey: template.id,
-              builder: (context, focusNode) => SizedBox(
+              builder: (_, focusNode) => SizedBox(
                 width: previewWidth,
                 height: previewHeight,
                 child: _TemplatePreviewCard(
@@ -906,9 +902,9 @@ class _CategoryCarouselCardState extends State<_CategoryCarouselCard> {
             ),
         ];
         return AxiModalSurface(
-          padding: EdgeInsets.symmetric(vertical: spacing.m),
+          padding: .symmetric(vertical: spacing.m),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             spacing: spacing.s,
             children: [
               Padding(
@@ -950,7 +946,7 @@ class _CategoryCarouselCardState extends State<_CategoryCarouselCard> {
               ),
               AxiCollectionFocus(
                 controller: _collection,
-                axis: Axis.horizontal,
+                axis: .horizontal,
                 revealItem: _revealTemplate,
                 itemKeys: [for (final template in templates) template.id],
                 initialItemKey:
@@ -1013,12 +1009,12 @@ class _TemplatePreviewCard extends StatelessWidget {
       constrainChild: true,
       widthBehavior: AxiButtonWidth.expand,
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisAlignment: .center,
         spacing: spacing.xs,
         children: [
           Expanded(
             child: Padding(
-              padding: EdgeInsets.all(spacing.s),
+              padding: .all(spacing.s),
               child: ClipRRect(
                 borderRadius: context.radius,
                 child: DecoratedBox(
@@ -1042,7 +1038,7 @@ class _TemplatePreviewCard extends StatelessWidget {
           ),
           Text(
             template.label(l10n),
-            textAlign: TextAlign.center,
+            textAlign: .center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: isSelected ? context.textTheme.p : context.textTheme.small,

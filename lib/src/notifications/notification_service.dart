@@ -465,8 +465,8 @@ class NotificationService {
                 'axichat.transfers',
                 transfer.channelName,
                 icon: _androidIconPath,
-                importance: Importance.low,
-                priority: Priority.low,
+                importance: .low,
+                priority: .low,
                 playSound: false,
                 enableVibration: false,
                 onlyAlertOnce: true,
@@ -680,31 +680,30 @@ class NotificationService {
         FlutterForegroundTask.initCommunicationPort();
       }
       ensureNotificationTapPortInitialized();
-      const AndroidInitializationSettings initializationSettingsAndroid =
-          AndroidInitializationSettings(_androidIconPath);
-      const DarwinInitializationSettings initializationSettingsDarwin =
-          DarwinInitializationSettings(
-            requestAlertPermission: false,
-            requestSoundPermission: false,
-            requestBadgePermission: false,
-          );
-      final LinuxInitializationSettings initializationSettingsLinux =
-          LinuxInitializationSettings(defaultActionName: _l10n.openAction);
-      final WindowsInitializationSettings initializationSettingsWindows =
-          WindowsInitializationSettings(
-            appName: _l10n.appTitle,
-            appUserModelId: _windowsAppUserModelId,
-            guid: '24d51912-a1fd-4f78-a72a-fd3333feb675',
-          );
+      const initializationSettingsAndroid = AndroidInitializationSettings(
+        _androidIconPath,
+      );
+      const initializationSettingsDarwin = DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestSoundPermission: false,
+        requestBadgePermission: false,
+      );
+      final initializationSettingsLinux = LinuxInitializationSettings(
+        defaultActionName: _l10n.openAction,
+      );
+      final initializationSettingsWindows = WindowsInitializationSettings(
+        appName: _l10n.appTitle,
+        appUserModelId: _windowsAppUserModelId,
+        guid: '24d51912-a1fd-4f78-a72a-fd3333feb675',
+      );
 
-      final InitializationSettings initializationSettings =
-          InitializationSettings(
-            android: initializationSettingsAndroid,
-            iOS: initializationSettingsDarwin,
-            macOS: initializationSettingsDarwin,
-            linux: initializationSettingsLinux,
-            windows: initializationSettingsWindows,
-          );
+      final initializationSettings = InitializationSettings(
+        android: initializationSettingsAndroid,
+        iOS: initializationSettingsDarwin,
+        macOS: initializationSettingsDarwin,
+        linux: initializationSettingsLinux,
+        windows: initializationSettingsWindows,
+      );
 
       final initialized = await _plugin.initialize(
         settings: initializationSettings,
@@ -735,7 +734,7 @@ class NotificationService {
     try {
       if (Platform.isIOS || Platform.isMacOS) {
         await _ensureInitialized();
-        final NotificationsEnabledOptions? permissions = Platform.isIOS
+        final permissions = Platform.isIOS
             ? await _plugin
                   .resolvePlatformSpecificImplementation<
                     IOSFlutterLocalNotificationsPlugin
@@ -798,7 +797,7 @@ class NotificationService {
         if (await hasNotificationDisplayPermission()) {
           return NotificationPermissionRequestResult.granted;
         }
-        final bool? granted = Platform.isIOS
+        final granted = Platform.isIOS
             ? await _plugin
                   .resolvePlatformSpecificImplementation<
                     IOSFlutterLocalNotificationsPlugin
@@ -819,7 +818,7 @@ class NotificationService {
         }
         return NotificationPermissionRequestResult.denied;
       }
-      final PermissionStatus status = await Permission.notification.status;
+      final status = await Permission.notification.status;
       if (status.isGranted) {
         return NotificationPermissionRequestResult.granted;
       }
@@ -835,8 +834,7 @@ class NotificationService {
         return NotificationPermissionRequestResult.denied;
       }
 
-      final PermissionStatus requested = await Permission.notification
-          .request();
+      final requested = await Permission.notification.request();
       if (requested.isGranted) {
         return NotificationPermissionRequestResult.granted;
       }
@@ -1046,7 +1044,7 @@ class NotificationService {
   }) async {
     if (mute) return;
     if (!await hasNotificationDisplayPermission()) return;
-    final bool appInForeground = await _isAppOnForeground();
+    final appInForeground = await _isAppOnForeground();
     if (!allowForeground && appInForeground) {
       return;
     }
@@ -1056,7 +1054,7 @@ class NotificationService {
 
     await _ensureInitialized();
     final notificationDetails = await _notificationDetails();
-    final String? sanitizedBody = sanitizeNotificationPreview(body);
+    final sanitizedBody = sanitizeNotificationPreview(body);
 
     await _showNotification(
       id: reserveForegroundNotificationId(
@@ -1119,6 +1117,8 @@ class NotificationService {
 
   Future<void> sendMessageNotification({
     required String title,
+    required String threadKey,
+    required bool Function() isCurrent,
     String? body,
     String? senderName,
     String? senderKey,
@@ -1127,11 +1127,9 @@ class NotificationService {
     bool isGroupConversation = false,
     List<FutureOr<bool>> extraConditions = const [],
     bool allowForeground = false,
-    required String threadKey,
     bool? showPreviewOverride,
     MessageNotificationChannel channel = MessageNotificationChannel.chat,
     bool ignoreChannelMute = false,
-    required bool Function() isCurrent,
   }) async {
     final account = _messageAccount;
     if (account == null || !account.isChatPayload(threadKey) || !isCurrent()) {
@@ -1141,7 +1139,7 @@ class NotificationService {
     if (!backgroundMessageNotificationsEnabled) return;
     if (!await hasNotificationDisplayPermission()) return;
     if (!identical(account, _messageAccount) || !isCurrent()) return;
-    final bool appInForeground = await _isAppOnForeground();
+    final appInForeground = await _isAppOnForeground();
     if (!allowForeground && appInForeground) {
       return;
     }
@@ -1194,10 +1192,10 @@ class NotificationService {
       ),
     );
     final notificationId = foregroundNotificationStableId(threadKey);
-    final String? sanitizedBody = showPreview
+    final sanitizedBody = showPreview
         ? sanitizeNotificationPreview(body)
         : null;
-    final bool useMessagingStyle =
+    final useMessagingStyle =
         Platform.isAndroid && showPreview && sanitizedBody != null;
     final presentation = resolveMessageNotificationPresentation(
       strings: _l10n,
@@ -1275,11 +1273,11 @@ class NotificationService {
     required int id,
     required DateTime scheduledAt,
     required String title,
+    required bool exact,
+    required bool preservePlatformSchedule,
     String? body,
     String? payload,
     NotificationUrgency urgency = NotificationUrgency.normal,
-    required bool exact,
-    required bool preservePlatformSchedule,
     ReminderRepeat? repeat,
     String? groupKey,
   }) async {
@@ -1319,7 +1317,7 @@ class NotificationService {
         id: id,
         scheduledDate: scheduled,
         notificationDetails: notificationDetails,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        androidScheduleMode: .exactAllowWhileIdle,
         title: title,
         body: body,
         payload: payload,
@@ -1528,7 +1526,7 @@ class NotificationService {
       timeZoneName = null;
     }
 
-    final String resolved = timeZoneName ?? 'UTC';
+    final resolved = timeZoneName ?? 'UTC';
     if (_tzInitialized && !force && _lastTimeZoneName == resolved) {
       return;
     }
@@ -1555,7 +1553,7 @@ class NotificationService {
       channel,
       channel,
       groupKey: groupKey ?? '${packageInfo.packageName}.MESSAGES',
-      importance: Importance.max,
+      importance: .max,
       priority: urgency == NotificationUrgency.timeSensitive
           ? Priority.max
           : Priority.high,
@@ -1603,8 +1601,8 @@ class NotificationService {
       channel,
       channel,
       groupKey: groupKey,
-      importance: Importance.max,
-      priority: Priority.high,
+      importance: .max,
+      priority: .high,
       icon: _androidIconPath,
       category: AndroidNotificationCategory.message,
       styleInformation: styleInformation,
@@ -1628,8 +1626,8 @@ class NotificationService {
   Future<bool> _showNotification({
     required int id,
     required String title,
-    String? body,
     required NotificationDetails notificationDetails,
+    String? body,
     String? payload,
   }) async {
     final account = _messageAccount;

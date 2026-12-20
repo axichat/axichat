@@ -165,10 +165,10 @@ final class _ChatPresentationHydrationRequested extends ChatEvent {
     required this.deltaMessageIds,
     required this.missingQuoteIds,
     required this.metadataIds,
-    this.renderedMessages = const <Message>[],
     required this.hydrateEmailContent,
-    this.allowOffWindowEmailContentHydration = false,
     required this.syncFileMetadata,
+    this.renderedMessages = const <Message>[],
+    this.allowOffWindowEmailContentHydration = false,
   });
 
   final Set<String> messageReferenceIds;

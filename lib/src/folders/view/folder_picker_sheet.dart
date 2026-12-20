@@ -48,7 +48,7 @@ Future<void> showAddToFolderSheet(
     isScrollControlled: true,
     useRootNavigator: true,
     showCloseButton: false,
-    surfacePadding: EdgeInsets.zero,
+    surfacePadding: .zero,
     builder: (_) => sheet,
   );
 }
@@ -90,7 +90,7 @@ Future<void> showFolderRuleSheet(
     isScrollControlled: true,
     useRootNavigator: true,
     showCloseButton: false,
-    surfacePadding: EdgeInsets.zero,
+    surfacePadding: .zero,
     builder: (_) => sheet,
   );
 }
@@ -430,14 +430,14 @@ class _FolderCollectionList extends StatelessWidget {
     return AxiCollectionFocus(
       itemKeys: [for (final collection in collections) collection.id],
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         children: [
           for (final collection in collections) ...[
             AxiCollectionItem(
               key: ValueKey(collection.id),
               itemKey: collection.id,
-              builder: (context, focusNode) => _FolderCollectionButton(
+              builder: (_, focusNode) => _FolderCollectionButton(
                 focusNode: focusNode,
                 collection: collection,
                 explicitActive: explicitActiveCollectionIds.contains(
@@ -501,7 +501,7 @@ class _FolderCollectionButton extends StatelessWidget {
           ? null
           : () => onPressed(collection, !active),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           Text(
             _folderCollectionLabel(context, collection),
@@ -660,7 +660,7 @@ class _FolderCreateDialogState extends State<_FolderCreateDialog> {
     return BlocConsumer<FoldersCubit, FoldersState>(
       listenWhen: (previous, current) =>
           previous.actionState != current.actionState,
-      listener: (context, state) {
+      listener: (_, state) {
         final actionState = state.actionState;
         if (actionState is! FoldersActionFailure ||
             actionState.action != FoldersActionType.createFolder) {
@@ -694,8 +694,8 @@ class _FolderCreateDialogState extends State<_FolderCreateDialog> {
             autovalidateMode: ShadAutovalidateMode.disabled,
             fieldIdSeparator: null,
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: .min,
+              crossAxisAlignment: .stretch,
               children: [
                 Text(l10n.folderNameLabel, style: context.textTheme.fieldLabel),
                 SizedBox(height: context.spacing.xs),
@@ -705,7 +705,7 @@ class _FolderCreateDialogState extends State<_FolderCreateDialog> {
                   enabled: !submitting,
                   autofocus: true,
                   keyboardType: TextInputType.text,
-                  textInputAction: TextInputAction.done,
+                  textInputAction: .done,
                   validator: (value) => _validateFolderName(value, state, l10n),
                   onSubmitted: (_) => unawaited(_submit(state)),
                 ),

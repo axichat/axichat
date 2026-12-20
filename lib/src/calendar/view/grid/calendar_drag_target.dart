@@ -58,8 +58,8 @@ class _CalendarDragTargetRegionState extends State<CalendarDragTargetRegion> {
   CalendarDropDetails _dropDetails(
     DragTargetDetails<CalendarDragPayload> details,
   ) {
-    final RenderBox? box = _renderBox;
-    final Offset local = box != null
+    final box = _renderBox;
+    final local = box != null
         ? box.globalToLocal(details.offset)
         : details.offset;
     return CalendarDropDetails(
@@ -71,7 +71,7 @@ class _CalendarDragTargetRegionState extends State<CalendarDragTargetRegion> {
 
   bool _handleWillAccept(DragTargetDetails<CalendarDragPayload> details) {
     if (widget.accepts?.call(details.data) == false) return false;
-    final CalendarDropDetails dropDetails = _dropDetails(details);
+    final dropDetails = _dropDetails(details);
     setState(() {
       _isHovering = true;
       _lastDetails = dropDetails;
@@ -82,7 +82,7 @@ class _CalendarDragTargetRegionState extends State<CalendarDragTargetRegion> {
 
   void _handleMove(DragTargetDetails<CalendarDragPayload> details) {
     if (widget.accepts?.call(details.data) == false) return;
-    final CalendarDropDetails dropDetails = _dropDetails(details);
+    final dropDetails = _dropDetails(details);
     _lastDetails = dropDetails;
     widget.onMove?.call(dropDetails);
   }
@@ -95,7 +95,7 @@ class _CalendarDragTargetRegionState extends State<CalendarDragTargetRegion> {
     setState(() {
       _isHovering = false;
     });
-    final CalendarDropDetails? details = _lastDetails;
+    final details = _lastDetails;
     if (details != null) {
       widget.onLeave?.call(details);
     } else if (payload != null) {
@@ -111,7 +111,7 @@ class _CalendarDragTargetRegionState extends State<CalendarDragTargetRegion> {
   }
 
   void _handleDrop(DragTargetDetails<CalendarDragPayload> details) {
-    final CalendarDropDetails dropDetails = _dropDetails(details);
+    final dropDetails = _dropDetails(details);
     setState(() {
       _isHovering = false;
       _lastDetails = null;

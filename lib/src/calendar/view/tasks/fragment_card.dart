@@ -59,15 +59,15 @@ class CalendarFragmentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    const double accentRadius = _fragmentAccentRadius;
+    const accentRadius = _fragmentAccentRadius;
     final decoration = BoxDecoration(
       color: colors.card,
       border: Border.fromBorderSide(context.borderSide),
       borderRadius: context.radius,
     );
     final card = Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
       children: [
         _CalendarFragmentAccent(color: colors.primary, radius: accentRadius),
         Flexible(
@@ -172,7 +172,7 @@ class _TaskFragmentBody extends StatelessWidget {
       dueLabel: l10n.calendarFragmentDueLabel,
     );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       spacing: _fragmentContentSpacing,
       children: [
         _FragmentLabel(text: l10n.calendarFragmentTaskLabel),
@@ -333,8 +333,8 @@ class _ChecklistItemRow extends StatelessWidget {
         ? context.l10n.calendarFragmentUntitledLabel
         : label;
     return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
       children: [
         Padding(
           padding: _fragmentChecklistBulletPadding,
@@ -369,13 +369,13 @@ class _CriticalPathFragmentBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final String title = path.name.trim().isNotEmpty
+    final title = path.name.trim().isNotEmpty
         ? path.name.trim()
         : l10n.calendarFragmentUntitledLabel;
-    final List<CalendarTask> orderedTasks = _orderedTasks();
-    final int total = orderedTasks.length;
-    final int completed = orderedTasks.where((task) => task.isCompleted).length;
-    final TextStyle emptyStyle = context.textTheme.small.copyWith(
+    final orderedTasks = _orderedTasks();
+    final total = orderedTasks.length;
+    final completed = orderedTasks.where((task) => task.isCompleted).length;
+    final emptyStyle = context.textTheme.small.copyWith(
       color: context.colorScheme.mutedForeground,
     );
     return ChatMessageFooterColumn(
@@ -404,12 +404,12 @@ class _CriticalPathFragmentBody extends StatelessWidget {
     if (tasks.isEmpty) {
       return const <CalendarTask>[];
     }
-    final Map<String, CalendarTask> taskById = <String, CalendarTask>{
+    final taskById = <String, CalendarTask>{
       for (final task in tasks) task.id: task,
     };
-    final List<CalendarTask> ordered = <CalendarTask>[];
+    final ordered = <CalendarTask>[];
     for (final String id in path.taskIds) {
-      final CalendarTask? task = taskById[id];
+      final task = taskById[id];
       if (task != null) {
         ordered.add(task);
       }
@@ -431,11 +431,10 @@ class _CriticalPathTaskList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final List<CalendarTask> visible =
-        tasks.length <= _fragmentCriticalPathPreviewLimit
+    final visible = tasks.length <= _fragmentCriticalPathPreviewLimit
         ? tasks
         : tasks.sublist(0, _fragmentCriticalPathPreviewLimit);
-    final int remaining = tasks.length - visible.length;
+    final remaining = tasks.length - visible.length;
     final textTheme = context.textTheme;
     return ChatMessageFooterColumn(
       footer: footer,
@@ -480,12 +479,12 @@ class _CriticalPathTaskRow extends StatelessWidget {
       color: completed ? colors.mutedForeground : colors.foreground,
       decoration: completed ? TextDecoration.lineThrough : null,
     );
-    final String resolvedTitle = title.trim().isNotEmpty
+    final resolvedTitle = title.trim().isNotEmpty
         ? title
         : context.l10n.calendarFragmentUntitledLabel;
     return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
       children: [
         Padding(
           padding: _fragmentChecklistBulletPadding,

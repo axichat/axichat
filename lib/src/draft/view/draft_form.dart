@@ -57,6 +57,7 @@ String draftWindowTitle(String subject, Iterable<String> recipients) {
 class DraftForm extends StatefulWidget {
   const DraftForm({
     super.key,
+    required this.initialRecipients,
     this.id,
     this.causalToken,
     this.body = '',
@@ -67,7 +68,6 @@ class DraftForm extends StatefulWidget {
     this.forwardedSourceAttachmentMetadataIds = const <String>[],
     bool? autosaveEnabled,
     this.mayHaveBeenSent = false,
-    required this.initialRecipients,
     this.initialDraftRecipients =
         const <ComposerRecipientKey, DraftRecipientData>{},
     this.suggestionAddresses = const <String>{},
@@ -657,10 +657,10 @@ class DraftFormState extends State<DraftForm> {
     final endpointConfig = settingsState.endpointConfig;
 
     return BlocBuilder<ProfileCubit, ProfileState>(
-      builder: (context, profileState) {
+      builder: (_, profileState) {
         final profileJid = profileState.jid;
         final resolvedProfileJid = profileJid.trim();
-        final String? selfJid = resolvedProfileJid.isNotEmpty
+        final selfJid = resolvedProfileJid.isNotEmpty
             ? resolvedProfileJid
             : null;
         final selfIdentity = SelfAvatar(
@@ -669,7 +669,7 @@ class DraftFormState extends State<DraftForm> {
           hydrating: profileState.avatarHydrating,
         );
         return BlocBuilder<RosterCubit, RosterState>(
-          builder: (context, rosterState) {
+          builder: (_, rosterState) {
             final rosterItems = rosterState.items ?? const <RosterItem>[];
             return BlocBuilder<ChatsCubit, ChatsState>(
               builder: (context, chatsState) {
@@ -684,7 +684,7 @@ class DraftFormState extends State<DraftForm> {
                     buildWhen: (previous, current) =>
                         previous.isSendingOwner(_sendOwnerId) !=
                         current.isSendingOwner(_sendOwnerId),
-                    listener: (context, state) {
+                    listener: (_, state) {
                       if (state is DraftSending) {
                         if (state.ownerId == _sendOwnerId && mounted) {
                           setState(() {
@@ -716,7 +716,7 @@ class DraftFormState extends State<DraftForm> {
                         }
                       }
                     },
-                    builder: (context, state) {
+                    builder: (_, state) {
                       final sendFlowActive =
                           _preparingSend || state.isSendingOwner(_sendOwnerId);
                       final enabled =
@@ -788,7 +788,7 @@ class DraftFormState extends State<DraftForm> {
                                   !endpointConfig.smtpEnabled &&
                                   hasEmailRecipients,
                             );
-                      final bool showSendBlockerMessage =
+                      final showSendBlockerMessage =
                           (_showValidationMessages ||
                               activeRecipients.any(
                                 (recipient) =>
@@ -796,7 +796,7 @@ class DraftFormState extends State<DraftForm> {
                               )) &&
                           sendBlocker != null &&
                           sendBlocker != l10n.draftNoRecipients;
-                      final String? sendErrorMessage = _sendErrorMessage;
+                      final sendErrorMessage = _sendErrorMessage;
                       final readyToSend =
                           editable &&
                           sendBlocker == null &&
@@ -804,7 +804,7 @@ class DraftFormState extends State<DraftForm> {
                           !_addingAttachment &&
                           !_loadingAttachments &&
                           !hasPreparingAttachments;
-                      final bool showAutosaveHint =
+                      final showAutosaveHint =
                           _autosaveEnabled &&
                           _lastAutosaveAt != null &&
                           _matchesSavedDraft;
@@ -950,15 +950,13 @@ class DraftFormState extends State<DraftForm> {
                   );
                 }
                 return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .stretch,
                   children: [
                     Expanded(child: form),
                     if (_recipients.canSaveDraft)
                       Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: context.spacing.s,
-                        ),
+                        padding: .symmetric(horizontal: context.spacing.s),
                         child: DraftSaveErrorStatus(message: _autosaveError),
                       ),
                   ],
@@ -1974,8 +1972,8 @@ class DraftFormState extends State<DraftForm> {
     }
     _ensureDraftAttachmentPersistenceReady();
     final autoSave = reason == _DraftSaveReason.autosave;
-    final int saveEpoch = _saveEpoch;
-    final List<PendingAttachment> pendingAttachments = _pendingAttachments
+    final saveEpoch = _saveEpoch;
+    final pendingAttachments = _pendingAttachments
         .where((pending) {
           final metadataId = pending.attachment.metadataId?.trim();
           return metadataId == null ||
@@ -1989,11 +1987,11 @@ class DraftFormState extends State<DraftForm> {
       ...includedRecipients.recipientTransportSignatures,
     ];
     final recipients = _savedRecipientSelections();
-    final String body = _bodyTextController.text;
-    final String subject = _subjectTextController.text;
-    final DraftQuoteTarget? quoteTarget = widget.quoteTarget;
+    final body = _bodyTextController.text;
+    final subject = _subjectTextController.text;
+    final quoteTarget = widget.quoteTarget;
     final forwardedBlocks = List<DraftForwardedBlock>.of(_forwardedBlocks);
-    final List<Attachment> attachments = pendingAttachments
+    final attachments = pendingAttachments
         .map((pending) => pending.attachment)
         .toList();
     final saveDraft = context.read<DraftCubit>().saveDraft;
@@ -2382,7 +2380,7 @@ class DraftFormState extends State<DraftForm> {
       return;
     }
     setState(() => _autosaveInFlight = true);
-    final int attemptedSaveEpoch = _saveEpoch;
+    final attemptedSaveEpoch = _saveEpoch;
     List<Object?>? submittedSignature;
     final operation = _saveDraft(
       reason: _DraftSaveReason.autosave,
@@ -2459,16 +2457,16 @@ class DraftFormState extends State<DraftForm> {
   }
 
   bool _hasDraftableContent() {
-    final String body = _bodyTextController.text.trim();
-    final String subject = _subjectTextController.text.trim();
-    final bool hasAttachments = _pendingAttachments.isNotEmpty;
+    final body = _bodyTextController.text.trim();
+    final subject = _subjectTextController.text.trim();
+    final hasAttachments = _pendingAttachments.isNotEmpty;
     final recipientCount = _recipients.includedRecipients.length;
     var effectiveRecipientCount =
         recipientCount - widget.recipientCountAdjustment;
     if (effectiveRecipientCount < 0) {
       effectiveRecipientCount = 0;
     }
-    final bool hasRecipients = effectiveRecipientCount > 0;
+    final hasRecipients = effectiveRecipientCount > 0;
     return hasRecipients ||
         _hasMeaningfulBodyText(body) ||
         subject.isNotEmpty ||
@@ -2556,7 +2554,7 @@ class DraftFormState extends State<DraftForm> {
   );
 
   Object _attachmentSignature(Attachment attachment) {
-    final String? metadataId = attachment.metadataId;
+    final metadataId = attachment.metadataId;
     if (metadataId != null && metadataId.isNotEmpty) {
       return metadataId;
     }
@@ -3632,13 +3630,13 @@ class _DraftForwardedPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: .stretch,
+      mainAxisSize: .min,
       children: [
         for (final block in blocks)
           if (block.pendingSource != null)
             Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 Text(
                   block.originalSubject ?? block.senderLabel,
@@ -3718,8 +3716,8 @@ class _DraftForwardedBlockPreview extends StatelessWidget {
     final originalHtml = block.originalHtml?.trim();
     final originalSubject = block.originalSubject?.trim();
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: .stretch,
+      mainAxisSize: .min,
       children: [
         Text(
           originalSubject?.isNotEmpty == true
@@ -3787,7 +3785,7 @@ class _DraftPartialSendBanner extends StatelessWidget {
           ),
         ),
         child: Padding(
-          padding: EdgeInsets.all(spacing.m),
+          padding: .all(spacing.m),
           child: Row(
             children: [
               Icon(
@@ -3810,7 +3808,7 @@ class _DraftPartialSendBanner extends StatelessWidget {
       ),
     );
     if (banner case final Widget banner) {
-      return Column(mainAxisSize: MainAxisSize.min, children: [notice, banner]);
+      return Column(mainAxisSize: .min, children: [notice, banner]);
     }
     return notice;
   }

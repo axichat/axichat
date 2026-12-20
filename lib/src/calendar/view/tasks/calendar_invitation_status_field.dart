@@ -33,9 +33,7 @@ bool hasInvitationStatusData({
   required int? sequence,
   required List<CalendarRawProperty> rawProperties,
 }) {
-  final CalendarMethod? effectiveMethod = method != null && method.isPublish
-      ? null
-      : method;
+  final effectiveMethod = method != null && method.isPublish ? null : method;
   if (effectiveMethod != null || sequence != null) {
     return true;
   }
@@ -57,20 +55,16 @@ class CalendarInvitationStatusField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final CalendarMethod? effectiveMethod = method != null && method!.isPublish
-        ? null
-        : method;
-    final List<CalendarRequestStatusEntry> entries = _parseRequestStatus(
-      rawProperties,
-    );
+    final effectiveMethod = method != null && method!.isPublish ? null : method;
+    final entries = _parseRequestStatus(rawProperties);
 
-    final TextStyle labelStyle = context.textTheme.label.strong.copyWith(
+    final labelStyle = context.textTheme.label.strong.copyWith(
       color: calendarSubtitleColor,
       letterSpacing: _invitationLabelLetterSpacing,
     );
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         TaskSectionHeader(title: l10n.calendarInvitationStatusTitle),
         SizedBox(height: context.spacing.s),
@@ -95,7 +89,7 @@ class CalendarInvitationStatusField extends StatelessWidget {
           SizedBox(height: context.spacing.xxs),
           ...entries.map(
             (entry) => Padding(
-              padding: EdgeInsets.only(bottom: context.spacing.xxs),
+              padding: .only(bottom: context.spacing.xxs),
               child: _RequestStatusTile(entry: entry),
             ),
           ),
@@ -136,7 +130,7 @@ class CalendarImportedParticipants extends StatelessWidget {
         })
         .toList(growable: false);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         TaskSectionHeader(title: context.l10n.meetingGuestsLabel),
         if (organizerAddress != null && organizerAddress.isNotEmpty) ...[
@@ -202,22 +196,21 @@ class CalendarRequestStatusEntry {
 List<CalendarRequestStatusEntry> _parseRequestStatus(
   List<CalendarRawProperty> rawProperties,
 ) {
-  final List<CalendarRequestStatusEntry> entries =
-      <CalendarRequestStatusEntry>[];
+  final entries = <CalendarRequestStatusEntry>[];
   for (final CalendarRawProperty property in rawProperties) {
-    final String name = property.name.trim().toUpperCase();
+    final name = property.name.trim().toUpperCase();
     if (name != _invitationRequestStatusProperty) {
       continue;
     }
-    final List<String> parts = property.value
+    final parts = property.value
         .split(_invitationRequestStatusSeparator)
         .map((part) => part.trim())
         .toList();
-    final String code = parts.isNotEmpty ? parts.first : '';
-    final String? description = parts.length > 1 && parts[1].isNotEmpty
+    final code = parts.isNotEmpty ? parts.first : '';
+    final description = parts.length > 1 && parts[1].isNotEmpty
         ? parts[1]
         : null;
-    final String? extra = parts.length > 2
+    final extra = parts.length > 2
         ? parts.sublist(2).join(_invitationRequestStatusSeparator).trim()
         : null;
     entries.add(
@@ -240,16 +233,16 @@ class _InvitationDetailRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle labelStyle = context.textTheme.label.strong.copyWith(
+    final labelStyle = context.textTheme.label.strong.copyWith(
       color: calendarSubtitleColor,
       letterSpacing: _invitationLabelLetterSpacing,
     );
-    final TextStyle valueStyle = context.textTheme.small.strong.copyWith(
+    final valueStyle = context.textTheme.small.strong.copyWith(
       color: calendarTitleColor,
     );
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Text(label.toUpperCase(), style: labelStyle),
         SizedBox(height: context.spacing.xxs),
@@ -266,19 +259,19 @@ class _RequestStatusTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle titleStyle = context.textTheme.small.strong.copyWith(
+    final titleStyle = context.textTheme.small.strong.copyWith(
       color: calendarTitleColor,
     );
-    final TextStyle subtitleStyle = context.textTheme.muted.copyWith(
+    final subtitleStyle = context.textTheme.muted.copyWith(
       color: calendarSubtitleColor,
     );
-    final String code = entry.code.isNotEmpty
+    final code = entry.code.isNotEmpty
         ? entry.code
         : context.l10n.calendarInvitationRequestStatusLabel;
-    final String description = entry.description ?? entry.rawValue;
+    final description = entry.description ?? entry.rawValue;
 
     return Container(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: context.spacing.s,
         vertical: context.spacing.xs,
       ),
@@ -288,7 +281,7 @@ class _RequestStatusTile extends StatelessWidget {
         border: Border.all(color: calendarBorderColor),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           Text(code, style: titleStyle),
           if (description.isNotEmpty) ...[

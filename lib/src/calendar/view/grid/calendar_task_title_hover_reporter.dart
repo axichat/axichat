@@ -20,7 +20,7 @@ class CalendarTaskTitleHoverReporter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = CalendarHoverTitleScope.maybeOf(context);
-    final bool shouldReport = enabled && controller != null;
+    final shouldReport = enabled && controller != null;
 
     void reportHover() {
       controller?.hover(title);

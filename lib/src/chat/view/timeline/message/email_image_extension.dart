@@ -182,7 +182,7 @@ class _EmailQuoteExtension extends HtmlExtension {
   StyledElement prepare(
     ExtensionContext context,
     List<StyledElement> children,
-  ) => super.prepare(context, children)..style = Style(display: Display.block);
+  ) => super.prepare(context, children)..style = Style(display: .block);
 
   @override
   InlineSpan build(ExtensionContext context) {
@@ -262,8 +262,8 @@ class _EmailQuotedBlockState extends State<_EmailQuotedBlock>
   @override
   Widget build(BuildContext context) {
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
       spacing: context.spacing.xs,
       children: [
         ProgressIndicatorTheme(
@@ -318,7 +318,7 @@ Map<String, Style> createEmailHtmlStyles({
     textDecoration: textDecoration,
     fontWeight: fontWeight,
     fontStyle: fontStyle,
-    verticalAlign: VerticalAlign.bottom,
+    verticalAlign: .bottom,
   );
 
   Style rootStyle() => Style(
@@ -339,9 +339,9 @@ Map<String, Style> createEmailHtmlStyles({
     'body': rootStyle(),
     'span': inlineStyle(color: textColor, fontSize: baseFontSize),
     'blockquote': quoteStyle,
-    'axi-email-text': Style(display: Display.block),
+    'axi-email-text': Style(display: .block),
     'hr': Style(
-      display: Display.none,
+      display: .none,
       margin: Margins.zero,
       padding: HtmlPaddings.zero,
     ),
@@ -353,7 +353,7 @@ Map<String, Style> createEmailHtmlStyles({
     'em': inlineStyle(
       color: textColor,
       fontSize: baseFontSize,
-      fontStyle: FontStyle.italic,
+      fontStyle: .italic,
     ),
     'b': inlineStyle(
       color: textColor,
@@ -363,7 +363,7 @@ Map<String, Style> createEmailHtmlStyles({
     'i': inlineStyle(
       color: textColor,
       fontSize: baseFontSize,
-      fontStyle: FontStyle.italic,
+      fontStyle: .italic,
     ),
     'u': inlineStyle(
       color: textColor,
@@ -464,7 +464,7 @@ class _EmailImageLoaderState extends State<_EmailImageLoader> {
             height: height,
             fit: BoxFit.contain,
             gaplessPlayback: true,
-            errorBuilder: (context, error, stackTrace) {
+            errorBuilder: (_, _, _) {
               return const EmailImagePlaceholder(isError: true);
             },
           ),
@@ -527,7 +527,7 @@ class _EmailEmbeddedImageState extends State<_EmailEmbeddedImage> {
             height: height,
             fit: BoxFit.contain,
             gaplessPlayback: true,
-            errorBuilder: (context, error, stackTrace) {
+            errorBuilder: (_, _, _) {
               return const EmailImagePlaceholder(isError: true);
             },
           ),
@@ -884,17 +884,14 @@ class _EmailImagePlaceholderState extends State<EmailImagePlaceholder> {
     final content = DecoratedBox(
       decoration: ShapeDecoration(color: colors.card, shape: shape),
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: spacing.s,
-          vertical: spacing.xs,
-        ),
+        padding: .symmetric(horizontal: spacing.s, vertical: spacing.xs),
         child: Wrap(
           spacing: spacing.s,
           runSpacing: spacing.xs,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               children: [
                 Icon(
                   widget.isError
@@ -1043,8 +1040,8 @@ class _EmailImagePermissionActionsState
             !_downloadFailed
         ? null
         : Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: .min,
+            crossAxisAlignment: .start,
             spacing: context.spacing.xs,
             children: [
               if (widget.onShowOnce != null)
@@ -1089,8 +1086,8 @@ class _EmailImagePermissionActionsState
       return content ?? const SizedBox.shrink();
     }
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
       spacing: context.spacing.xs,
       children: [
         if (content != null) Flexible(child: content),
@@ -1136,8 +1133,8 @@ class EmailQuotedHistoryToggle extends StatelessWidget {
   const EmailQuotedHistoryToggle({
     super.key,
     required this.expanded,
-    this.loading = false,
     required this.onPressed,
+    this.loading = false,
     this.foregroundColor,
     this.details = const [],
     this.detailOpticalOffsetFactors = const {},
@@ -1153,8 +1150,8 @@ class EmailQuotedHistoryToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
       spacing: context.spacing.xs,
       children: [
         ChatInlineAction(
@@ -1215,8 +1212,8 @@ class EmailActionButtonRow extends StatelessWidget {
 class EmailOriginalContentButton extends StatefulWidget {
   const EmailOriginalContentButton({
     super.key,
-    this.action = EmailOriginalContentAction.available,
     required this.onTap,
+    this.action = EmailOriginalContentAction.available,
   });
 
   final EmailOriginalContentAction action;

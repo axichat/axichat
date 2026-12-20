@@ -234,8 +234,8 @@ final class MucJoinBootstrapManager extends mox.XmppManagerBase {
     final fromAttr = presence.from;
     if (fromAttr == null || fromAttr.isEmpty) return state;
     final fromJid = mox.JID.fromString(fromAttr);
-    final String? presenceType = presence.type;
-    final bool isErrorPresence = presenceType == _presenceTypeError;
+    final presenceType = presence.type;
+    final isErrorPresence = presenceType == _presenceTypeError;
     final nick = fromJid.resource;
     if (nick.isEmpty && !isErrorPresence) return state;
 
@@ -244,12 +244,12 @@ final class MucJoinBootstrapManager extends mox.XmppManagerBase {
     if (mucUser == null || item == null) {
       if (!isErrorPresence) return state;
       final roomJid = fromJid.toBare().toString();
-      final String? resolvedNick = _resolveSelfPresenceNick(
+      final resolvedNick = _resolveSelfPresenceNick(
         roomJid: roomJid,
         stanzaNick: nick,
       );
       if (resolvedNick == null) return state;
-      final Set<String> statuses =
+      final statuses =
           mucUser
               ?.findTags('status')
               .map((status) => status.attributes['code'])
@@ -307,7 +307,7 @@ final class MucJoinBootstrapManager extends mox.XmppManagerBase {
     final roomJid = roomBare.toString();
     final storedNick = _nickForRoom(roomJid);
     final trimmedStoredNick = storedNick?.trim();
-    final bool isSelfByStoredNick =
+    final isSelfByStoredNick =
         trimmedStoredNick?.isNotEmpty == true &&
         trimmedStoredNick!.toLowerCase() == nick.toLowerCase();
     final isSelfPresence =
@@ -318,9 +318,9 @@ final class MucJoinBootstrapManager extends mox.XmppManagerBase {
     final resolvedStatuses = statuses.contains(MucStatusCode.selfPresence.code)
         ? statuses
         : <String>{...statuses, MucStatusCode.selfPresence.code};
-    final bool isError = presenceType == _presenceTypeError;
-    final bool isUnavailable = presenceType == _presenceTypeUnavailable;
-    final bool isAvailable = !isUnavailable && !isError;
+    final isError = presenceType == _presenceTypeError;
+    final isUnavailable = presenceType == _presenceTypeUnavailable;
+    final isAvailable = !isUnavailable && !isError;
     final newNickAttr = item.attributes['nick'];
     final newNick = newNickAttr is String ? newNickAttr.trim() : null;
     final isNickChange =
@@ -394,8 +394,8 @@ final class MucJoinBootstrapManager extends mox.XmppManagerBase {
         statusCodes.contains(MucStatusCode.nickAssigned.code)) {
       return true;
     }
-    final String? toAttr = presence.to;
-    final String ownBareJid = _ownBareJid();
+    final toAttr = presence.to;
+    final ownBareJid = _ownBareJid();
     if (toAttr != null && toAttr.isNotEmpty) {
       if (_matchesBareJid(toAttr, ownBareJid)) return true;
     }

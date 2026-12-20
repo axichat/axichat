@@ -111,14 +111,12 @@ class TypingTextEditingController extends TextEditingController {
   }
 
   void setHiddenRange(TextRange? range) {
-    final List<TextRange> ranges = range == null
-        ? const <TextRange>[]
-        : <TextRange>[range];
+    final ranges = range == null ? const <TextRange>[] : <TextRange>[range];
     setHiddenRanges(ranges);
   }
 
   void setHiddenRanges(List<TextRange> ranges) {
-    final List<TextRange> nextRanges = _normalizedHiddenRanges(ranges);
+    final nextRanges = _normalizedHiddenRanges(ranges);
     if (_rangesEqual(_hiddenRanges, nextRanges)) {
       return;
     }
@@ -131,30 +129,27 @@ class TypingTextEditingController extends TextEditingController {
   @override
   TextSpan buildTextSpan({
     required BuildContext context,
-    TextStyle? style,
     required bool withComposing,
+    TextStyle? style,
   }) {
-    final String fullText = text;
-    final TextRange composingRange = value.composing;
-    final bool hasValidComposing = withComposing && value.isComposingRangeValid;
-    final List<TextRange> hiddenRanges = _validatedHiddenRanges(
-      fullText,
-      _hiddenRanges,
-    );
+    final fullText = text;
+    final composingRange = value.composing;
+    final hasValidComposing = withComposing && value.isComposingRangeValid;
+    final hiddenRanges = _validatedHiddenRanges(fullText, _hiddenRanges);
     if (!hasValidComposing && hiddenRanges.isEmpty) {
       return TextSpan(style: style, text: fullText);
     }
 
-    final TextStyle baseStyle = DefaultTextStyle.of(context).style.merge(style);
-    final TextStyle composingStyle = baseStyle.merge(
+    final baseStyle = DefaultTextStyle.of(context).style.merge(style);
+    final composingStyle = baseStyle.merge(
       const TextStyle(decoration: TextDecoration.underline),
     );
-    final Color baseColor =
+    final baseColor =
         baseStyle.color ?? ShadTheme.of(context).colorScheme.foreground;
-    final Color hiddenColor = baseColor.withValues(alpha: _hiddenTextAlpha);
-    final TextStyle hiddenStyle = _hiddenTextStyle(baseStyle, hiddenColor);
+    final hiddenColor = baseColor.withValues(alpha: _hiddenTextAlpha);
+    final hiddenStyle = _hiddenTextStyle(baseStyle, hiddenColor);
 
-    final List<int> boundaries = <int>[0, fullText.length];
+    final boundaries = <int>[0, fullText.length];
     if (hasValidComposing) {
       boundaries
         ..add(composingRange.start)
@@ -169,20 +164,20 @@ class TypingTextEditingController extends TextEditingController {
     }
     boundaries.sort();
 
-    final List<TextSpan> children = <TextSpan>[];
-    for (int i = 0; i < boundaries.length - 1; i++) {
-      final int start = boundaries[i];
-      final int end = boundaries[i + 1];
+    final children = <TextSpan>[];
+    for (var i = 0; i < boundaries.length - 1; i++) {
+      final start = boundaries[i];
+      final end = boundaries[i + 1];
       if (start == end) {
         continue;
       }
-      final String segment = fullText.substring(start, end);
-      final bool isHidden = _isHiddenRange(hiddenRanges, start, end);
-      final bool isComposing =
+      final segment = fullText.substring(start, end);
+      final isHidden = _isHiddenRange(hiddenRanges, start, end);
+      final isComposing =
           hasValidComposing &&
           start >= composingRange.start &&
           end <= composingRange.end;
-      final TextStyle? segmentStyle = isHidden
+      final segmentStyle = isHidden
           ? hiddenStyle
           : isComposing
           ? composingStyle
@@ -200,7 +195,7 @@ class TypingTextEditingController extends TextEditingController {
     if (ranges.isEmpty) {
       return const <TextRange>[];
     }
-    final List<TextRange> valid = <TextRange>[];
+    final valid = <TextRange>[];
     for (final TextRange range in ranges) {
       if (!range.isValid || range.isCollapsed) {
         continue;
@@ -230,8 +225,8 @@ class TypingTextEditingController extends TextEditingController {
     if (ranges.isEmpty) {
       return const <TextRange>[];
     }
-    final Set<TextRange> unique = <TextRange>{}..addAll(ranges);
-    final List<TextRange> normalized = unique.toList()
+    final unique = <TextRange>{}..addAll(ranges);
+    final normalized = unique.toList()
       ..sort((TextRange a, TextRange b) => a.start.compareTo(b.start));
     return normalized;
   }
@@ -243,7 +238,7 @@ class TypingTextEditingController extends TextEditingController {
     if (a.length != b.length) {
       return false;
     }
-    for (int i = 0; i < a.length; i++) {
+    for (var i = 0; i < a.length; i++) {
       if (a[i] != b[i]) {
         return false;
       }
@@ -252,7 +247,7 @@ class TypingTextEditingController extends TextEditingController {
   }
 
   TextStyle _hiddenTextStyle(TextStyle style, Color hiddenColor) {
-    final Paint hiddenPaint = Paint()..color = hiddenColor;
+    final hiddenPaint = Paint()..color = hiddenColor;
     return TextStyle(
       inherit: style.inherit,
       color: null,
@@ -401,13 +396,13 @@ class TypingCaretPainter extends RenderEditablePainter {
 
   @override
   void paint(Canvas canvas, Size size, RenderEditable renderEditable) {
-    final List<TypingGlyphFrame> glyphFrames = _glyphFrames;
+    final glyphFrames = _glyphFrames;
     for (final TypingGlyphFrame frame in glyphFrames) {
       _paintGlyphMorph(canvas, renderEditable, frame);
     }
 
-    final TextSelection? selection = renderEditable.selection;
-    final bool shouldPaintCaret =
+    final selection = renderEditable.selection;
+    final shouldPaintCaret =
         selection != null &&
         selection.isValid &&
         selection.isCollapsed &&
@@ -424,15 +419,15 @@ class TypingCaretPainter extends RenderEditablePainter {
     RenderEditable renderEditable,
     TypingGlyphFrame frame,
   ) {
-    final double progress = frame.progress
+    final progress = frame.progress
         .clamp(_glyphStartOpacity, _glyphEndOpacity)
         .toDouble();
     if (progress <= _glyphStartOpacity) {
       return;
     }
-    final TypingGlyphAnimation glyphAnimation = frame.animation;
-    final Rect glyphRect = frame.rect;
-    final _TypingGlyphPicture? picture =
+    final glyphAnimation = frame.animation;
+    final glyphRect = frame.rect;
+    final picture =
         _glyphPictures[glyphAnimation] ??
         _createGlyphPicture(renderEditable, glyphAnimation);
     if (picture == null) {
@@ -440,29 +435,29 @@ class TypingCaretPainter extends RenderEditablePainter {
     }
     _glyphPictures[glyphAnimation] = picture;
 
-    final Color baseColor = glyphAnimation.style.color ?? _caretColor;
-    final double glyphOpacity = ui.lerpDouble(
+    final baseColor = glyphAnimation.style.color ?? _caretColor;
+    final glyphOpacity = ui.lerpDouble(
       _typingGlyphVisualOpacityMin,
       _glyphEndOpacity,
       progress,
     )!;
-    final double glyphAlpha = (baseColor.a * glyphOpacity).clamp(
+    final glyphAlpha = (baseColor.a * glyphOpacity).clamp(
       _glyphStartOpacity,
       _glyphEndOpacity,
     );
-    final Color glyphColor = baseColor.withValues(alpha: glyphAlpha.toDouble());
-    final double scale = ui.lerpDouble(
+    final glyphColor = baseColor.withValues(alpha: glyphAlpha.toDouble());
+    final scale = ui.lerpDouble(
       _typingGlyphScaleMin,
       _typingGlyphScaleMax,
       progress,
     )!;
-    final double scaleX = picture.size.width <= 0
+    final scaleX = picture.size.width <= 0
         ? scale
         : (glyphRect.width / picture.size.width) * scale;
-    final double scaleY = picture.size.height <= 0
+    final scaleY = picture.size.height <= 0
         ? scale
         : (glyphRect.height / picture.size.height) * scale;
-    final Paint paint = Paint()
+    final paint = Paint()
       ..colorFilter = ColorFilter.mode(glyphColor, BlendMode.modulate);
     canvas
       ..save()
@@ -479,25 +474,25 @@ class TypingCaretPainter extends RenderEditablePainter {
     RenderEditable renderEditable,
     TypingGlyphAnimation glyphAnimation,
   ) {
-    final TextStyle pictureStyle = _glyphTextStyle(
+    final pictureStyle = _glyphTextStyle(
       glyphAnimation.style,
       _typingGlyphBaseColor,
     );
-    final TextPainter painter = TextPainter(
+    final painter = TextPainter(
       text: TextSpan(text: glyphAnimation.text, style: pictureStyle),
       textDirection: renderEditable.textDirection,
       textScaler: renderEditable.textScaler,
       locale: renderEditable.locale,
     )..layout();
-    final Size size = painter.size;
+    final size = painter.size;
     if (size.width <= 0 || size.height <= 0) {
       return null;
     }
-    final ui.PictureRecorder recorder = ui.PictureRecorder();
-    final Canvas canvas = Canvas(recorder);
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
     painter.paint(canvas, Offset.zero);
     if (_disposed) {
-      final ui.Picture picture = recorder.endRecording();
+      final picture = recorder.endRecording();
       picture.dispose();
       return null;
     }
@@ -508,14 +503,11 @@ class TypingCaretPainter extends RenderEditablePainter {
     if (_glyphPictures.isEmpty) {
       return;
     }
-    final Set<TypingGlyphAnimation> activeAnimations = frames
+    final activeAnimations = frames
         .map((TypingGlyphFrame frame) => frame.animation)
         .toSet();
-    final List<TypingGlyphAnimation> toRemove = <TypingGlyphAnimation>[];
-    _glyphPictures.forEach((
-      TypingGlyphAnimation key,
-      _TypingGlyphPicture picture,
-    ) {
+    final toRemove = <TypingGlyphAnimation>[];
+    _glyphPictures.forEach((TypingGlyphAnimation key, _TypingGlyphPicture _) {
       if (!activeAnimations.contains(key)) {
         toRemove.add(key);
       }
@@ -534,24 +526,24 @@ class TypingCaretPainter extends RenderEditablePainter {
     if (opacity <= 0) {
       return;
     }
-    final double cursorWidth = _resolvedCursorWidth(renderEditable);
-    final double caretHeight = _resolvedCaretHeight(renderEditable);
+    final cursorWidth = _resolvedCursorWidth(renderEditable);
+    final caretHeight = _resolvedCaretHeight(renderEditable);
     if (cursorWidth <= 0 || caretHeight <= 0) {
       return;
     }
-    final Rect caretRect = Rect.fromCenter(
+    final caretRect = Rect.fromCenter(
       center: center,
       width: cursorWidth,
       height: caretHeight,
     );
-    final double alpha = (_caretColor.a * opacity)
+    final alpha = (_caretColor.a * opacity)
         .clamp(_glyphStartOpacity, _glyphEndOpacity)
         .toDouble();
-    final Color color = _caretColor.withValues(alpha: alpha);
-    final Paint paint = Paint()
+    final color = _caretColor.withValues(alpha: alpha);
+    final paint = Paint()
       ..color = color
       ..style = PaintingStyle.fill;
-    final Radius? radius = _resolvedCursorRadius(renderEditable);
+    final radius = _resolvedCursorRadius(renderEditable);
     if (radius != null && radius != Radius.zero) {
       canvas.drawRRect(RRect.fromRectAndRadius(caretRect, radius), paint);
       return;
@@ -573,7 +565,7 @@ class TypingCaretPainter extends RenderEditablePainter {
   }
 
   TextStyle _glyphTextStyle(TextStyle style, Color color) {
-    final Paint paint = Paint()..color = color;
+    final paint = Paint()..color = color;
     return TextStyle(
       inherit: style.inherit,
       color: null,

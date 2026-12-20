@@ -284,8 +284,8 @@ String? resolvedEmailHtmlBodyForMessage({
 
 String? resolvedEmailHtmlBody({
   required String? stored,
-  String? full,
   required bool hydrated,
+  String? full,
   bool deriveIfMissing = true,
 }) {
   if (!hydrated) return full ?? stored;

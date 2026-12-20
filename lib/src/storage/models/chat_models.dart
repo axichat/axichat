@@ -180,8 +180,8 @@ abstract class RosterItem with _$RosterItem implements Insertable<RosterItem> {
   factory RosterItem.fromJid(String jid) => RosterItem(
     jid: jid.toString(),
     title: addressDisplayLabel(jid) ?? mox.JID.fromString(jid).local,
-    presence: Presence.chat,
-    subscription: Subscription.both,
+    presence: .chat,
+    subscription: .both,
   );
 
   factory RosterItem.fromMox(mox.XmppRosterItem item, {bool isGhost = false}) {
@@ -965,11 +965,11 @@ class EmailTrustedContactKeys extends Table {
 
 class Contact extends Equatable implements Insertable<Contact> {
   const Contact._({
-    this.nativeID,
     required this.chat,
     required this.address,
     required this.providedDisplayName,
     required this.transport,
+    this.nativeID,
   });
 
   factory Contact.fromDb({
@@ -993,8 +993,8 @@ class Contact extends Equatable implements Insertable<Contact> {
       );
 
   Contact.address({
-    this.nativeID,
     required String address,
+    this.nativeID,
     String? displayName,
     this.transport,
   }) : address = address.trim(),
@@ -1640,12 +1640,12 @@ class ChatMessagePreview extends Equatable {
     required String subject,
     required String body,
     required MessageError error,
-    MessageTransport? failedTransport,
     required String? filename,
     required String? taskTitle,
     required String? searchSubject,
     required String? searchBody,
     required String? searchOriginal,
+    MessageTransport? failedTransport,
   }) => ChatMessagePreview._(
     timestamp,
     _ChatPreviewKind.values.byName(kind),
@@ -1667,21 +1667,21 @@ class ChatMessagePreview extends Equatable {
   factory ChatMessagePreview.fromRow({
     required DateTime timestamp,
     required bool retracted,
-    bool edited = false,
-    bool markedForward = false,
-    bool hydrated = false,
     required bool email,
     required String? subject,
     required String? body,
     required String? html,
     required EmailTextSource? textSource,
-    List<dynamic>? sections,
     required EmailHtmlPreviewCache htmlPreviews,
     required PseudoMessageType? type,
     required MessageError error,
-    MessageTransport? failedTransport,
     required String? taskTitle,
     required ({String? filename})? attachment,
+    bool edited = false,
+    bool markedForward = false,
+    bool hydrated = false,
+    List<dynamic>? sections,
+    MessageTransport? failedTransport,
   }) {
     if (retracted) {
       return ChatMessagePreview._(

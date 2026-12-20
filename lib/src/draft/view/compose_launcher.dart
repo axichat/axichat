@@ -179,7 +179,7 @@ class _ComposeSourceScopeState extends State<ComposeSourceScope> {
   Widget build(
     BuildContext context,
   ) => BlocListener<ComposeWindowCubit, ComposeWindowState>(
-    listener: (context, state) {
+    listener: (_, state) {
       final windowIds = state.windows.map((window) => window.id).toSet();
       if (_sources.keys.every(windowIds.contains)) return;
       setState(() => _sources.removeWhere((id, _) => !windowIds.contains(id)));
@@ -400,7 +400,7 @@ bool openComposeDraft(
 }) {
   final env = EnvScope.maybeOf(context);
   final platform = env?.platform ?? defaultTargetPlatform;
-  final bool isDesktopPlatform =
+  final isDesktopPlatform =
       env?.isDesktopPlatform ??
       (platform == TargetPlatform.macOS ||
           platform == TargetPlatform.linux ||

@@ -21,7 +21,7 @@ class ProfileTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<ConnectivityCubit, ConnectivityState>(
-      builder: (context, connectivityState) {
+      builder: (_, connectivityState) {
         final demoOffline = connectivityState.demoOffline;
         final connectionState = _xmppStateFor(
           connectivityState,
@@ -174,16 +174,15 @@ class _ProfileTileLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: spacing.m, vertical: spacing.s),
+      padding: .symmetric(horizontal: spacing.m, vertical: spacing.s),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Hero(tag: 'avatar', child: const SelfAxiAvatar()),
           SizedBox(width: spacing.m),
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: .start,
+              mainAxisSize: .min,
               children: [
                 Hero(
                   tag: 'title',

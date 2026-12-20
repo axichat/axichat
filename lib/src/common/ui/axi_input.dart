@@ -284,8 +284,8 @@ extension _SeparatedWidgets on List<Widget> {
     if (isEmpty) {
       return this;
     }
-    final List<Widget> separated = <Widget>[];
-    final int lastIndex = length - 1;
+    final separated = <Widget>[];
+    final lastIndex = length - 1;
     for (var index = 0; index < length; index += 1) {
       separated.add(this[index]);
       if (index != lastIndex) {
@@ -439,9 +439,7 @@ class AxiInputState extends State<AxiInput>
   axi.EditableTextState? get _editableText => editableTextKey.currentState;
 
   bool get isMultiline {
-    final int? maxLines = widget.obscureText
-        ? _singleLineCount
-        : widget.maxLines;
+    final maxLines = widget.obscureText ? _singleLineCount : widget.maxLines;
     return maxLines != _singleLineCount;
   }
 
@@ -526,7 +524,7 @@ class AxiInputState extends State<AxiInput>
         .copyWith(color: theme.colorScheme.foreground)
         .merge(widget.style);
 
-    final double borderWidth = context.borderSide.width;
+    final borderWidth = context.borderSide.width;
     final compact =
         EnvScope.maybeOf(context)?.isDesktopPlatform == true &&
         (widget.variant == AxiInputVariant.outlined ||
@@ -536,7 +534,7 @@ class AxiInputState extends State<AxiInput>
     final radius = compact
         ? BorderRadius.circular(context.radii.button)
         : context.radius;
-    final ShadBorder ghostBorder = ShadBorder(canMerge: false, radius: radius);
+    final ghostBorder = ShadBorder(canMerge: false, radius: radius);
     final outlinedDecoration = ShadDecoration(
       border: ShadBorder.all(
         color: theme.colorScheme.border,
@@ -671,9 +669,8 @@ class AxiInputState extends State<AxiInput>
 
     final effectiveContextMenuBuilder =
         widget.contextMenuBuilder ?? _defaultContextMenuBuilder;
-    final Color resolvedCursorColor =
-        widget.cursorColor ?? theme.colorScheme.primary;
-    final Color transparentCursorColor = resolvedCursorColor.withValues(
+    final resolvedCursorColor = widget.cursorColor ?? theme.colorScheme.primary;
+    final transparentCursorColor = resolvedCursorColor.withValues(
       alpha: _transparentCursorAlpha,
     );
 
@@ -691,14 +688,10 @@ class AxiInputState extends State<AxiInput>
           maxLengthEnforcement: effectiveMaxLengthEnforcement,
         ),
     ];
-    final bool isObscured = widget.obscureText;
-    final int? effectiveMaxLines = isObscured
-        ? _singleLineCount
-        : widget.maxLines;
-    final int? effectiveMinLines = isObscured
-        ? _singleLineCount
-        : widget.minLines;
-    final bool effectiveExpands = isObscured ? false : widget.expands;
+    final isObscured = widget.obscureText;
+    final effectiveMaxLines = isObscured ? _singleLineCount : widget.maxLines;
+    final effectiveMinLines = isObscured ? _singleLineCount : widget.minLines;
+    final effectiveExpands = isObscured ? false : widget.expands;
 
     final textScaler = MediaQuery.textScalerOf(context);
 
@@ -714,15 +707,14 @@ class AxiInputState extends State<AxiInput>
 
     final effectiveGroupId = widget.groupId ?? _groupId;
 
-    final Widget
-    inputBody = _selectionGestureDetectorBuilder.buildGestureDetector(
+    final inputBody = _selectionGestureDetectorBuilder.buildGestureDetector(
       behavior: HitTestBehavior.translucent,
       child: ValueListenableBuilder(
         valueListenable: hasFocus,
-        builder: (context, focused, _) {
+        builder: (_, focused, _) {
           return ValueListenableBuilder(
             valueListenable: effectiveController,
-            builder: (context, textEditingValue, child) {
+            builder: (context, textEditingValue, _) {
               final Widget decoratedInput = _AxiInputSurface(
                 variant: widget.variant,
                 radius: radius,
@@ -934,7 +926,7 @@ class AxiInputState extends State<AxiInput>
       ),
     );
 
-    final double resolvedOpacity = widget.enabled
+    final resolvedOpacity = widget.enabled
         ? _enabledOpacity
         : theme.disabledOpacity;
 

@@ -125,7 +125,7 @@ class AxiListInset extends InheritedWidget {
       for (final child in children)
         SliverPadding(
           key: child.key,
-          padding: EdgeInsets.symmetric(horizontal: inset.horizontal),
+          padding: .symmetric(horizontal: inset.horizontal),
           sliver: child,
         ),
     ];
@@ -280,7 +280,7 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView>
           : SliverList.builder(
               itemCount: widget.itemKeys.length,
               findChildIndexCallback: (key) => indexes[key],
-              itemBuilder: (context, index) => AxiCollectionItem(
+              itemBuilder: (_, index) => AxiCollectionItem(
                 key: ValueKey(widget.itemKeys[index]),
                 itemKey: widget.itemKeys[index],
                 traverseChildren:

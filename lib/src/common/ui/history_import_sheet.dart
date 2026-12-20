@@ -47,7 +47,7 @@ class HistoryImportPage extends Page<void> {
         context: context,
         navigator: Navigator.of(context),
         settings: this,
-        surfacePadding: EdgeInsets.zero,
+        surfacePadding: .zero,
         isScrollControlled: true,
         semanticsLabel: context.l10n.historyImportTitle,
         builder: (context) {
@@ -61,7 +61,7 @@ class HistoryImportPage extends Page<void> {
 }
 
 class HistoryImportSheet extends StatefulWidget {
-  const HistoryImportSheet({super.key, this.source, required this.onSelected});
+  const HistoryImportSheet({super.key, required this.onSelected, this.source});
   final HistorySource? source;
   final ValueChanged<HistorySource> onSelected;
   @override
@@ -205,7 +205,7 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
             else
               AxiSheetSection(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   children: [
                     for (final entry in sources.entries)
                       AxiListButton(
@@ -224,7 +224,7 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
                           size: context.sizing.menuItemIconSize,
                         ),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: .start,
                           children: [
                             Text(entry.key.address),
                             Text(
@@ -242,7 +242,7 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
             if (sources.isNotEmpty)
               AxiSheetSection(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   spacing: context.spacing.s,
                   children: [
                     if (selected != null &&
@@ -255,7 +255,7 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
                     AxiDropdown<int>(
                       widthBehavior: AxiButtonWidth.expand,
                       buttonSize: AxiButtonSize.regular,
-                      selectedBuilder: (context, value) => Row(
+                      selectedBuilder: (_, value) => Row(
                         children: [
                           Expanded(child: Text(l10n.historyImportLimit)),
                           Text('$value'),
@@ -285,7 +285,7 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
                 showUnavailable)
               AxiSheetSection(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   spacing: context.spacing.s,
                   children: [
                     if (progress != null)
@@ -311,7 +311,7 @@ class _HistoryImportSheetState extends State<HistoryImportSheet> {
                           ),
                           onPressed: () => setState(() => _sentFolder = folder),
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment: .start,
                             children: [
                               Text(folder),
                               if (progress.designatedSentFolders.contains(
@@ -506,8 +506,8 @@ class _HistoryProgressText extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: .start,
+      mainAxisSize: .min,
       children: [
         Text(progress.stageLabel(l10n), style: context.textTheme.small.strong),
         HistoryImportCounts(progress),
@@ -558,7 +558,7 @@ class _HistoryExplanationState extends State<_HistoryExplanation> {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: .start,
     children: [
       AxiDisclosureButton(
         label: widget.label,
@@ -643,7 +643,7 @@ class HistoryImportCounts extends StatelessWidget {
         _ => l10n.historyChecked(progress.sentChecked),
       };
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         spacing: context.spacing.xs,
         children: [
           Text(
@@ -695,8 +695,8 @@ class _MailboxCoverage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
       spacing: context.spacing.xxs,
       children: [
         Text(title, style: context.textTheme.small.strong),

@@ -464,7 +464,7 @@ class XmppPresenceManager extends mox.PresenceManager {
   Future<void> _respondToProbe(mox.JID jid) async {
     try {
       await owner.sendPresence(
-        presence: Presence.chat,
+        presence: .chat,
         status: null,
         to: jid.toString(),
         trackDirected: true,

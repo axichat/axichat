@@ -100,7 +100,7 @@ class _AxiPlainHeaderButtonState extends State<AxiPlainHeaderButton> {
           ),
           hoverBackground,
         );
-    final Color resolvedBackground = _pressed
+    final resolvedBackground = _pressed
         ? pressedBackground
         : (_hovered ? hoverBackground : baseBackground);
     final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;

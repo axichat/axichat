@@ -42,8 +42,8 @@ class RecipientMessageFoldersCubit extends Cubit<Set<String>> {
 class FoldersCubit extends Cubit<FoldersState> {
   FoldersCubit({
     required XmppService xmppService,
-    EmailService? emailService,
     required String collectionId,
+    EmailService? emailService,
     String? chatId,
     this.allowMutations = true,
   }) : _xmppService = xmppService,
@@ -144,11 +144,11 @@ class FoldersCubit extends Cubit<FoldersState> {
   }
 
   Future<bool> saveRecipientRule({
-    String? ruleId,
     required String accountJid,
     required RecipientRuleConditions conditions,
     required String collectionId,
     required bool enabled,
+    String? ruleId,
     bool deleted = false,
   }) {
     if (!allowMutations || _ruleSaveTask != null) return Future.value(false);
@@ -169,11 +169,11 @@ class FoldersCubit extends Cubit<FoldersState> {
   }
 
   Future<bool> _saveRecipientRule({
-    String? ruleId,
     required String accountJid,
     required RecipientRuleConditions conditions,
     required String collectionId,
     required bool enabled,
+    String? ruleId,
     bool deleted = false,
   }) async {
     if (!deleted && enabled && !state.mailboxes.contains(accountJid)) {

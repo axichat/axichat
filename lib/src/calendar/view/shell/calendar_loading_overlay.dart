@@ -37,16 +37,15 @@ class CalendarLoadingIndicator extends StatelessWidget {
     final spacing = context.spacing;
     final sizing = context.sizing;
     final textTheme = context.textTheme;
-    final String resolvedMessage =
-        message ?? context.l10n.calendarLoadingMessage;
-    final double indicatorSize = sizing.progressIndicatorMinDiameter;
+    final resolvedMessage = message ?? context.l10n.calendarLoadingMessage;
+    final indicatorSize = sizing.progressIndicatorMinDiameter;
     return AxiModalSurface(
-      padding: EdgeInsets.all(spacing.m),
+      padding: .all(spacing.m),
       backgroundColor: colors.card,
       borderColor: colors.border.withValues(alpha: 0.9),
       shadows: calendarMediumShadow,
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           SizedBox(
             width: indicatorSize,
@@ -61,7 +60,7 @@ class CalendarLoadingIndicator extends StatelessWidget {
           Text(
             resolvedMessage,
             style: textTheme.p.copyWith(color: colors.foreground),
-            textAlign: TextAlign.center,
+            textAlign: .center,
           ),
         ],
       ),
@@ -109,8 +108,7 @@ class _CalendarSpinnerState extends State<_CalendarSpinner>
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final palette = <Color>[colors.primary, axiGreen, colors.secondary];
-    final double stroke =
-        widget.strokeWidth ?? math.max(2.5, widget.size * 0.12);
+    final stroke = widget.strokeWidth ?? math.max(2.5, widget.size * 0.12);
     return Semantics(
       label: widget.semanticsLabel,
       child: SizedBox(
@@ -118,7 +116,7 @@ class _CalendarSpinnerState extends State<_CalendarSpinner>
         height: widget.size,
         child: AnimatedBuilder(
           animation: _controller,
-          builder: (context, _) {
+          builder: (_, _) {
             return CustomPaint(
               painter: _CalendarSpinnerPainter(
                 progress: _controller.value,

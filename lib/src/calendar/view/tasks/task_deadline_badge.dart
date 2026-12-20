@@ -17,7 +17,7 @@ class TaskDeadlineBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = _deadlineColor(deadline);
     return Container(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: context.spacing.s,
         vertical: context.spacing.xs,
       ),

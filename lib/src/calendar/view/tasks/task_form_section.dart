@@ -32,7 +32,7 @@ class TaskFormSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     children: [
       Divider(
         color: context.borderSide.color,
@@ -40,7 +40,7 @@ class TaskFormSection extends StatelessWidget {
         height: context.borderSide.width,
       ),
       Padding(
-        padding: EdgeInsets.symmetric(
+        padding: .symmetric(
           horizontal: context.spacing.m,
           vertical: context.spacing.s,
         ),
@@ -59,7 +59,7 @@ class TaskFormSection extends StatelessWidget {
         ),
       ),
       Padding(
-        padding: EdgeInsets.only(
+        padding: .only(
           left: context.spacing.m,
           right: context.spacing.m,
           bottom: context.spacing.m,
@@ -165,10 +165,10 @@ class TaskSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle style = (size == TaskSectionLabelSize.small
+    final style = (size == TaskSectionLabelSize.small
         ? context.textTheme.fieldLabel
         : context.textTheme.sectionTitle);
-    final String displayTitle = title;
+    final displayTitle = title;
 
     return Padding(
       padding: padding,
@@ -178,7 +178,7 @@ class TaskSectionHeader extends StatelessWidget {
         overflowSpacing: context.spacing.s,
         children: [
           Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             children: [
               if (leading != null) ...[
                 leading!,
@@ -233,14 +233,14 @@ class TaskSectionExpander extends StatelessWidget {
       trailing: badge,
     );
     final Widget body = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         if (maintainState || isExpanded)
           Visibility(
             visible: isExpanded,
             maintainState: maintainState,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 SizedBox(height: context.spacing.s),
                 IgnorePointer(ignoring: !enabled, child: child),
@@ -255,7 +255,7 @@ class TaskSectionExpander extends StatelessWidget {
     );
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         header,
         AxiAnimatedSize(
@@ -277,10 +277,10 @@ class TaskSectionDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double resolvedPadding = verticalPadding ?? context.spacing.m;
+    final resolvedPadding = verticalPadding ?? context.spacing.m;
 
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: resolvedPadding),
+      padding: .symmetric(vertical: resolvedPadding),
       child: Container(
         height: context.borderSide.width,
         decoration: BoxDecoration(
@@ -314,7 +314,7 @@ class TaskPriorityToggles extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double resolvedSpacing = spacing ?? context.spacing.m;
+    final resolvedSpacing = spacing ?? context.spacing.m;
 
     return Row(
       children: [
@@ -484,7 +484,7 @@ class _TaskTextFormFieldState extends State<TaskTextFormField> {
       autovalidateMode: widget.autovalidateMode,
       enabled: widget.enabled,
       builder: (state) {
-        final String? errorText = widget.errorText ?? state.errorText;
+        final errorText = widget.errorText ?? state.errorText;
         return TaskTextField(
           controller: widget.controller,
           focusNode: _focusNode,
@@ -558,7 +558,7 @@ class TaskTitleField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String resolvedHint = labelText != null && hintText.isEmpty
+    final resolvedHint = labelText != null && hintText.isEmpty
         ? ''
         : hintText.isEmpty
         ? context.l10n.calendarTaskTitleHint
@@ -572,7 +572,7 @@ class TaskTitleField extends StatelessWidget {
       minLines: 1,
       maxLines: null,
       keyboardType: TextInputType.text,
-      textCapitalization: TextCapitalization.sentences,
+      textCapitalization: .sentences,
       textInputAction: textInputAction ?? TextInputAction.done,
       onChanged: onChanged,
       onFieldSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
@@ -604,7 +604,7 @@ class TaskToolbarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool allowPress = enabled && onPressed != null;
+    final allowPress = enabled && onPressed != null;
     return AxiButton.outline(
       onPressed: allowPress ? onPressed : null,
       leading: icon == null
@@ -700,8 +700,8 @@ class TaskScheduleSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final inputZone = CalendarDateInputClock.of(context);
-    final double resolvedSpacing = spacing ?? context.spacing.s;
-    final bool hasSelection = start != null || end != null;
+    final resolvedSpacing = spacing ?? context.spacing.s;
+    final hasSelection = start != null || end != null;
     final VoidCallback? clearHandler = enabled && allowClear && hasSelection
         ? onClear ??
               () {
@@ -726,12 +726,12 @@ class TaskScheduleSection extends StatelessWidget {
     }
     final Widget? effectiveTrailing = trailingChildren.isEmpty
         ? null
-        : Row(mainAxisSize: MainAxisSize.min, children: trailingChildren);
+        : Row(mainAxisSize: .min, children: trailingChildren);
 
     return Padding(
       padding: padding,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           if (showHeader) ...[
             Row(
@@ -836,14 +836,14 @@ class TaskRecurrenceSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double resolvedSpacing = spacing ?? context.spacing.s;
-    final EdgeInsets resolvedChipPadding =
+    final resolvedSpacing = spacing ?? context.spacing.s;
+    final resolvedChipPadding =
         chipPadding ??
         EdgeInsets.symmetric(
           horizontal: context.spacing.m,
           vertical: context.spacing.s,
         );
-    final EdgeInsets resolvedWeekdayChipPadding =
+    final resolvedWeekdayChipPadding =
         weekdayChipPadding ??
         EdgeInsets.symmetric(
           horizontal: context.spacing.m,
@@ -853,7 +853,7 @@ class TaskRecurrenceSection extends StatelessWidget {
     return Padding(
       padding: padding,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           if (showHeader) ...[
             TaskSectionHeader(
@@ -930,7 +930,7 @@ class TaskDateTimeToolbarField {
   final bool showTimeButton;
 
   String dateLabel(BuildContext context) {
-    final DateTime? date = selectedDate;
+    final date = selectedDate;
     if (date == null) {
       return emptyDateLabel.isEmpty
           ? context.l10n.calendarPickDateLabel
@@ -952,7 +952,7 @@ class TaskDateTimeToolbarField {
   }
 
   String timeLabel(BuildContext context) {
-    final TimeOfDay? time = selectedTime;
+    final time = selectedTime;
     if (time == null) {
       return emptyTimeLabel.isEmpty
           ? context.l10n.calendarPickTimeLabel
@@ -965,7 +965,7 @@ class TaskDateTimeToolbarField {
       context,
       MaterialLocalizations,
     );
-    final bool use24Hour =
+    final use24Hour =
         MediaQuery.maybeOf(context)?.alwaysUse24HourFormat ?? false;
     if (localizations != null) {
       return localizations.formatTimeOfDay(
@@ -999,7 +999,7 @@ class TaskDateTimeToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double resolvedGap = gap ?? context.spacing.s;
+    final resolvedGap = gap ?? context.spacing.s;
     final children = <Widget>[
       Expanded(
         child: _TaskDateTimeToolbarFields(
@@ -1089,11 +1089,9 @@ class _TaskDateTimeToolbarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isTime = type == _TaskDateTimeButtonType.time;
-    final String label = isTime
-        ? field.timeLabel(context)
-        : field.dateLabel(context);
-    final IconData icon = isTime ? field.timeIcon : field.dateIcon;
+    final isTime = type == _TaskDateTimeButtonType.time;
+    final label = isTime ? field.timeLabel(context) : field.dateLabel(context);
+    final icon = isTime ? field.timeIcon : field.dateIcon;
     final VoidCallback onPressed = isTime
         ? field.onSelectTime
         : field.onSelectDate;
@@ -1129,7 +1127,7 @@ class TaskPrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool disabled = isBusy || onPressed == null;
+    final disabled = isBusy || onPressed == null;
     return AxiButton.primary(
       size: size,
       widthBehavior: widthBehavior,
@@ -1150,10 +1148,10 @@ class TaskEnterKeyIndicator extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final borderRadius = BorderRadius.circular(context.radii.squircleSm);
-    final double lipHeight = context.borderSide.width * 2;
+    final lipHeight = context.borderSide.width * 2;
 
     return Padding(
-      padding: EdgeInsets.only(left: context.spacing.xs),
+      padding: .only(left: context.spacing.xs),
       child: ExcludeSemantics(
         child: SizedBox(
           width: context.sizing.inputSuffixButtonSize,
@@ -1219,7 +1217,7 @@ class TaskSecondaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool disabled = isBusy || onPressed == null;
+    final disabled = isBusy || onPressed == null;
     return AxiButton.secondary(
       size: size,
       widthBehavior: widthBehavior,
@@ -1254,7 +1252,7 @@ class TaskDestructiveButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool disabled = isBusy || onPressed == null;
+    final disabled = isBusy || onPressed == null;
     return AxiButton(
       variant: AxiButtonVariant.destructive,
       size: size,
@@ -1307,12 +1305,12 @@ class TaskDescriptionField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String resolvedHint = labelText != null
+    final resolvedHint = labelText != null
         ? (hintText == labelText ? '' : hintText ?? '')
         : hintText ?? context.l10n.calendarDescriptionLabel;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: .stretch,
+      mainAxisSize: .min,
       children: [
         TaskTextFormField(
           controller: controller,
@@ -1398,7 +1396,7 @@ class _TaskLocationFieldState extends State<TaskLocationField> {
 
   @override
   Widget build(BuildContext context) {
-    final String resolvedHint =
+    final resolvedHint =
         widget.labelText != null &&
             (widget.hintText.isEmpty || widget.hintText == widget.labelText)
         ? ''
@@ -1434,7 +1432,7 @@ class _TaskLocationFieldState extends State<TaskLocationField> {
         }
         return helper.search(query, limit: _autocompleteLimit);
       },
-      fieldViewBuilder: (context, textController, focusNode, onFieldSubmitted) {
+      fieldViewBuilder: (_, textController, focusNode, onFieldSubmitted) {
         return _TaskLocationTextInput(
           controller: textController,
           focusNode: focusNode,
@@ -1452,7 +1450,7 @@ class _TaskLocationFieldState extends State<TaskLocationField> {
           variant: widget.variant,
         );
       },
-      optionsViewBuilder: (context, onSelected, options) =>
+      optionsViewBuilder: (_, onSelected, options) =>
           widget.readOnly || !widget.enabled
           ? const SizedBox.shrink()
           : _TaskLocationOptions(
@@ -1562,17 +1560,17 @@ class _TaskLocationOptionsState extends State<_TaskLocationOptions> {
           child: SingleChildScrollView(
             controller: _scrollController,
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: .min,
+              crossAxisAlignment: .stretch,
               children: [
-                for (int index = 0; index < widget.options.length; index++)
+                for (var index = 0; index < widget.options.length; index++)
                   AxiListButton(
                     key: _optionKeys[index],
                     skipTraversal: true,
                     selected: _highlight?.value == index,
                     onPressed: () => widget.onSelected(widget.options[index]),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: .start,
                       children: [
                         Text(
                           widget.options[index].label,
@@ -1679,8 +1677,7 @@ class TaskFormActionsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final EdgeInsetsGeometry resolvedPadding =
-        padding ?? EdgeInsets.all(context.spacing.m);
+    final resolvedPadding = padding ?? EdgeInsets.all(context.spacing.m);
     return Container(
       padding: resolvedPadding,
       decoration: BoxDecoration(color: backgroundColor),
@@ -1707,13 +1704,12 @@ class _TaskFormActionsLayout extends StatelessWidget {
         gap: gap,
       );
     }
-    final bool usesFlex = children.any(
+    final usesFlex = children.any(
       (widget) => widget is Expanded || widget is Flexible || widget is Spacer,
     );
-    final double spacing = gap ?? 0;
+    final spacing = gap ?? 0;
     if (usesFlex) {
       return Row(
-        mainAxisSize: MainAxisSize.max,
         children: gap == null ? children : _withGap(children, spacing),
       );
     }

@@ -359,11 +359,10 @@ class CalendarReminderController {
       return;
     }
 
-    final Map<int, PendingNotificationReference> current =
-        <int, PendingNotificationReference>{
-          for (final PendingNotificationReference notification in pending)
-            notification.id: notification,
-        };
+    final current = <int, PendingNotificationReference>{
+      for (final PendingNotificationReference notification in pending)
+        notification.id: notification,
+    };
     final obsolete = {
       for (final notification in pending)
         if ((managedIds.contains(notification.id) ||
@@ -380,10 +379,10 @@ class CalendarReminderController {
       final source = entry.value.source;
       if (!_registered(source)) return;
       final reminder = entry.value.reminder;
-      final String title = reminder.title(_l10n);
+      final title = reminder.title(_l10n);
       final body = reminder.body == '' ? null : reminder.body;
-      final String payload = entry.value.payload;
-      final PendingNotificationReference? existing = current[entry.key];
+      final payload = entry.value.payload;
+      final existing = current[entry.key];
       if (existing?.title == title &&
           existing?.body == body &&
           existing?.payload == payload &&

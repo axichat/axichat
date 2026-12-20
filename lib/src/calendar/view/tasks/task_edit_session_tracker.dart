@@ -9,7 +9,7 @@ class TaskEditSessionTracker {
   final Map<String, Object> _activeOwners = <String, Object>{};
 
   bool begin(String taskId, Object owner) {
-    final Object? existing = _activeOwners[taskId];
+    final existing = _activeOwners[taskId];
     if (existing != null) {
       return false;
     }
@@ -18,7 +18,7 @@ class TaskEditSessionTracker {
   }
 
   void end(String taskId, Object owner) {
-    final Object? existing = _activeOwners[taskId];
+    final existing = _activeOwners[taskId];
     if (existing == owner) {
       _activeOwners.remove(taskId);
     }

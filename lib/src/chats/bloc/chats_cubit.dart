@@ -169,8 +169,8 @@ class RequestPreviewsCubit extends Cubit<Map<String, ChatMessagePreview>> {
 
 class ChatsCubit extends Cubit<ChatsState> {
   ChatsCubit({
-    LinkedXmppAccountService? linkedXmpp,
     required XmppService xmppService,
+    LinkedXmppAccountService? linkedXmpp,
     EmailService? emailService,
     Future<bool>? Function(String currentChatId, String nextChatId)?
     prepareChatSwitch,
@@ -219,7 +219,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       search: null,
       unreadOnly: false,
       searchFilter: SearchFilterId.all,
-      searchSortOrder: SearchSortOrder.newestFirst,
+      searchSortOrder: .newestFirst,
       selectedJids: const <String>{},
     );
     return ChatsState(
@@ -615,11 +615,11 @@ class ChatsCubit extends Cubit<ChatsState> {
   }
 
   void updateSearchSnapshot({
-    AppLocalizations? strings,
     required bool active,
     required String query,
     required SearchFilterId? filterId,
     required SearchSortOrder sortOrder,
+    AppLocalizations? strings,
   }) {
     final normalizedQuery = active ? query.trim() : '';
     final nextStrings = strings ?? _search.strings;
@@ -898,8 +898,8 @@ class ChatsCubit extends Cubit<ChatsState> {
 
   void updateRequestSearchSnapshot({
     required String query,
-    SearchFilterId? filterId,
     required SearchSortOrder sortOrder,
+    SearchFilterId? filterId,
     bool refresh = false,
   }) {
     if (!refresh &&

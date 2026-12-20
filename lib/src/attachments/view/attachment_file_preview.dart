@@ -582,7 +582,7 @@ Future<void> showAttachmentPreviewDialog({
     semanticsLabel: sanitizeUnicodeControls(data.attachment.fileName).value,
     useRootNavigator: true,
     barrierDismissible: true,
-    builder: (dialogContext) {
+    builder: (_) {
       return AttachmentPreviewDialog(
         data: data,
         closeTooltip: closeTooltip,
@@ -685,8 +685,8 @@ class AttachmentPreviewFrame extends StatelessWidget {
     );
     if (context.isMobilePlatform) {
       final footer = Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         spacing: spacing.s,
         children: [
           metadata,
@@ -695,7 +695,7 @@ class AttachmentPreviewFrame extends StatelessWidget {
       );
       return SingleChildScrollView(
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           spacing: spacing.s,
           children: [
             body,
@@ -703,7 +703,7 @@ class AttachmentPreviewFrame extends StatelessWidget {
               AxiModalSurface(
                 backgroundColor: background,
                 borderColor: Colors.transparent,
-                padding: EdgeInsets.all(spacing.s),
+                padding: .all(spacing.s),
                 child: footer,
               )
             else
@@ -719,7 +719,7 @@ class AttachmentPreviewFrame extends StatelessWidget {
         header: ColoredBox(
           color: background,
           child: Padding(
-            padding: EdgeInsets.all(spacing.s),
+            padding: .all(spacing.s),
             child: OverflowBar(
               spacing: spacing.m,
               alignment: MainAxisAlignment.spaceBetween,
@@ -780,13 +780,13 @@ class _AttachmentPreviewActionRowState extends State<AttachmentPreviewActionRow>
     final colors = context.colorScheme;
     final ghostColors = AttachmentPreviewGhostColors.resolve(context);
     return Column(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         if (_error case final error?)
           ColoredBox(
             color: colors.card,
             child: Padding(
-              padding: EdgeInsets.all(spacing.s),
+              padding: .all(spacing.s),
               child: Semantics(liveRegion: true, child: AxiErrorText(error)),
             ),
           ),
@@ -884,8 +884,8 @@ class AttachmentPreviewMetadataSummary extends StatelessWidget {
         : '$sizeLabel - $mimeType';
     return AxiSelectionArea(
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: .min,
+        crossAxisAlignment: .start,
         children: [
           Text(
             sanitizeUnicodeControls(attachment.fileName).value,
@@ -1249,7 +1249,7 @@ class _AttachmentImageViewerState extends State<AttachmentImageViewer> {
           final scale = _transform.value.getMaxScaleOnAxis();
           final translation = _transform.value.getTranslation();
           return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               Expanded(
                 child: Focus(
@@ -1322,7 +1322,7 @@ class _AttachmentImageViewerState extends State<AttachmentImageViewer> {
                 ),
               ),
               Padding(
-                padding: EdgeInsets.all(spacing.s),
+                padding: .all(spacing.s),
                 child: Wrap(
                   alignment: WrapAlignment.end,
                   spacing: spacing.xs,
@@ -1508,7 +1508,7 @@ class _AttachmentVideoPreviewContentState
         height: null,
         child: AxiModalSurface(
           backgroundColor: colors.card,
-          padding: EdgeInsets.zero,
+
           child: controller == null
               ? SizedBox(
                   height: targetSize.height,
@@ -1522,9 +1522,9 @@ class _AttachmentVideoPreviewContentState
                 )
               : ValueListenableBuilder<VideoPlayerValue>(
                   valueListenable: controller,
-                  builder: (context, value, child) {
+                  builder: (context, value, _) {
                     return Column(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisSize: .min,
                       children: [
                         Flexible(
                           child: AspectRatio(
@@ -1552,7 +1552,7 @@ class _AttachmentVideoPreviewContentState
                           ),
                         if (_playbackError != null || value.hasError)
                           Padding(
-                            padding: EdgeInsets.all(context.spacing.s),
+                            padding: .all(context.spacing.s),
                             child: Semantics(
                               liveRegion: true,
                               child: AxiErrorText(
@@ -1687,7 +1687,7 @@ class _AttachmentVideoControls extends StatelessWidget {
     return ColoredBox(
       color: context.colorScheme.card,
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           LinearProgressIndicator(
             value: value.duration.inMilliseconds > 0
@@ -1700,7 +1700,7 @@ class _AttachmentVideoControls extends StatelessWidget {
             backgroundColor: context.colorScheme.muted,
           ),
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: context.spacing.s),
+            padding: .symmetric(horizontal: context.spacing.s),
             child: Row(
               children: [
                 AxiIconButton.ghost(
@@ -1785,13 +1785,13 @@ class _AttachmentCalendarPreviewContentState
       height: widget.maxHeight,
       child: AxiModalSurface(
         backgroundColor: context.colorScheme.background,
-        padding: EdgeInsets.all(context.spacing.m),
+        padding: .all(context.spacing.m),
         child: ScrollConfiguration(
           behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
           child: Scrollbar(
             child: SingleChildScrollView(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 children: [
                   CalendarAttachmentPreview(model: widget.model),
                   SizedBox(height: context.spacing.m),
@@ -1843,7 +1843,7 @@ class AttachmentTextPreviewContent extends StatelessWidget {
       width: maxWidth,
       child: AxiModalSurface(
         backgroundColor: colors.background,
-        padding: EdgeInsets.all(spacing.m),
+        padding: .all(spacing.m),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: maxHeight),
           child: ScrollConfiguration(
@@ -1885,11 +1885,11 @@ class AttachmentUnsupportedPreviewContent extends StatelessWidget {
       constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight),
       child: AxiModalSurface(
         backgroundColor: colors.card,
-        padding: EdgeInsets.all(spacing.m),
+        padding: .all(spacing.m),
         child: SingleChildScrollView(
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: .min,
+            crossAxisAlignment: .start,
             children: [
               Text(
                 sanitizeUnicodeControls(fileName).value,

@@ -331,7 +331,7 @@ class OmemoDevice extends omemo.OmemoDevice {
     );
 
     final result = <String, String>{};
-    for (int i = 0; i < entries.length; i++) {
+    for (var i = 0; i < entries.length; i++) {
       result[entries[i].key.toString()] = serializedKeys[i];
     }
 

@@ -26,7 +26,7 @@ class UpdatePromptOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<UpdateCubit, UpdateState>(
-      builder: (context, state) => _UpdatePromptPresentation(
+      builder: (_, state) => _UpdatePromptPresentation(
         state: state,
         offer: canPresentPrompt ? state.pendingOffer : null,
         backButtonDispatcher: backButtonDispatcher,
@@ -379,10 +379,10 @@ class _UpdatePromptContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return AxiModalSurface(
-      padding: EdgeInsets.all(context.spacing.l),
+      padding: .all(context.spacing.l),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         spacing: context.spacing.m,
         children: [
           Text(title(context, offer), style: context.modalHeaderTextStyle),
@@ -448,10 +448,10 @@ class UpdateStatusBanner extends StatelessWidget {
           child: currentOffer == null
               ? const SizedBox.shrink()
               : Padding(
-                  padding: EdgeInsets.all(context.spacing.xs),
+                  padding: .all(context.spacing.xs),
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: .min,
+                    crossAxisAlignment: .start,
                     children: [
                       Semantics(
                         liveRegion: true,

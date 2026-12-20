@@ -22,11 +22,11 @@ class AxiTooltip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final EdgeInsets padding = EdgeInsets.symmetric(
+    final padding = EdgeInsets.symmetric(
       horizontal: context.spacing.s,
       vertical: context.spacing.xs,
     );
-    final double verticalOffset =
+    final verticalOffset =
         (context.sizing.iconButtonTapTarget / 2) + context.spacing.xxs;
     final content = builder(context);
     final colors = context.colorScheme;
@@ -35,7 +35,7 @@ class AxiTooltip extends StatelessWidget {
         ? content.style!
         : context.textTheme.muted;
     final plainText = _plainText(content);
-    final bool hasPlainText = plainText != null;
+    final hasPlainText = plainText != null;
     final spacing = context.spacing;
     final direction = Directionality.of(context);
     return Tooltip(

@@ -30,23 +30,23 @@ class TaskFieldCharacterHint extends StatelessWidget {
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: controller,
       builder: (context, value, _) {
-        final int length = TaskTitleValidation.characterCount(value.text);
+        final length = TaskTitleValidation.characterCount(value.text);
         if (length < limit * _warningThreshold) {
           return const SizedBox.shrink();
         }
-        final bool overLimit = length > limit;
-        final Color counterColor = overLimit
+        final overLimit = length > limit;
+        final counterColor = overLimit
             ? calendarDangerColor
             : calendarSubtitleColor;
 
         return Padding(
           padding: padding ?? EdgeInsets.only(top: context.spacing.xs),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
               if (showWarningText && overLimit)
                 Padding(
-                  padding: EdgeInsets.only(bottom: context.spacing.xs),
+                  padding: .only(bottom: context.spacing.xs),
                   child: _TaskTitleLimitWarningText(
                     message: context.l10n.calendarTaskTitleLimitWarning(limit),
                   ),

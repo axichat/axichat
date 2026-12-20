@@ -37,8 +37,8 @@ Future<CalendarCriticalPathCopyDecision?> showCalendarCriticalPathCopySheet({
     isScrollControlled: true,
     useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
     preferDialogOnMobile: true,
-    surfacePadding: EdgeInsets.zero,
-    builder: (sheetContext) => CalendarCriticalPathCopyDecisionSheet(
+    surfacePadding: .zero,
+    builder: (_) => CalendarCriticalPathCopyDecisionSheet(
       path: path,
       tasks: tasks,
       canAddToPersonal: canAddToPersonal,
@@ -168,7 +168,7 @@ class _CriticalPathCopySectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(bottom: context.spacing.s),
+      padding: .only(bottom: context.spacing.s),
       child: Text(text, style: context.textTheme.sectionLabelM),
     );
   }

@@ -285,7 +285,6 @@ bool _sameOccupantId(String left, String right) {
 })
 resolveMainChatTimelineMessageAuthor({
   required Message message,
-  String? meetingMailbox,
   required bool isGroupChat,
   required String? profileJid,
   required String? resolvedEmailSelfJid,
@@ -298,6 +297,7 @@ resolveMainChatTimelineMessageAuthor({
   required chat_models.Chat? chat,
   required String unknownLabel,
   required String? Function(String jid) avatarPathForBareJid,
+  String? meetingMailbox,
 }) {
   final normalizedSenderBare = normalizedAddressKey(message.senderJid);
   final isSelfXmpp = message.isFromAccount(chat?.accountJid);
@@ -400,9 +400,6 @@ resolveMainChatTimelineMessageAuthor({
 }
 
 List<ChatTimelineItem> buildMainChatTimelineItems({
-  bool searchFiltering = false,
-  DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
-  Map<String, EmailTimelineBody> emailTimelineBodies = const {},
   required List<Message> messages,
   required bool loadingMessages,
   required String? unreadBoundaryMessageId,
@@ -411,12 +408,9 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
   required String unreadDividerLabel,
   required String emptyStateItemId,
   required String emptyStateLabel,
-  String? unavailableEmailContentLabel,
   required String emailEncryptionStatusLabel,
-  bool deriveEmailHtmlIfMissing = true,
   required bool isGroupChat,
   required bool isEmailChat,
-  DateTime? staleUnackedCutoff,
   required String? profileJid,
   required String? resolvedEmailSelfJid,
   required String? currentUserId,
@@ -432,7 +426,6 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
   required Map<String, ShareContext> shareContexts,
   required Map<int, String> emailFullHtmlByDeltaId,
   required Set<int> emailFullHtmlUnavailable,
-  Set<int> emailFullMessageLoading = const <int>{},
   required Set<String> revokedInviteTokens,
   required Set<String> acceptedInviteTokens,
   required String inviteRoomFallbackLabel,
@@ -444,9 +437,6 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
   required bool supportsMarkers,
   required bool supportsReceipts,
   required List<String> Function(Message message) attachmentsForMessage,
-  String? Function(Message message, String attachmentId)?
-  meetingMailboxForAttachment,
-  FileMetadataData? Function(String metadataId)? metadataFor,
   required List<ReactionPreview> Function(Message message)
   reactionPreviewsForMessage,
   required List<chat_models.Chat> Function(
@@ -459,6 +449,16 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
   required String? Function(String shareId) ownerJidForShare,
   required String Function(MessageError error) errorLabel,
   required String Function(MessageError error, String body) errorLabelWithBody,
+  bool searchFiltering = false,
+  DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
+  Map<String, EmailTimelineBody> emailTimelineBodies = const {},
+  String? unavailableEmailContentLabel,
+  bool deriveEmailHtmlIfMissing = true,
+  DateTime? staleUnackedCutoff,
+  Set<int> emailFullMessageLoading = const <int>{},
+  String? Function(Message message, String attachmentId)?
+  meetingMailboxForAttachment,
+  FileMetadataData? Function(String metadataId)? metadataFor,
 }) {
   final timelineItems = <ChatTimelineItem>[];
   final shownSubjectShares = <String>{};
@@ -805,8 +805,8 @@ _meetingEmailsByMessageId({
 
 ChatTimelineSystemStatusItem? buildSystemStatusTimelineItem(
   Message message, {
-  DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
   required Set<String> loadedOpenPgpEmailStanzaIds,
+  DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
   String? emailEncryptionStatusLabel,
 }) {
   if (!message.isRenderableEmailEncryptionStatusMarker(
@@ -887,17 +887,10 @@ resolveActiveInviteLifecycleTokens({
 }
 
 ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
-  DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
-  Map<String, EmailTimelineBody> emailTimelineBodies = const {},
   required Message message,
-  ChatTimelineMeetingEmail? meetingEmail,
-  RfcEmailGroup? rfcEmailGroup,
-  bool includeRfcEmailBodyBlocks = false,
-  bool suppressRfcEmailBody = false,
   required Set<String> shownSubjectShares,
   required bool isGroupChat,
   required bool isEmailChat,
-  DateTime? staleUnackedCutoff,
   required String? profileJid,
   required String? resolvedEmailSelfJid,
   required String? currentUserId,
@@ -913,21 +906,17 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
   required Map<String, ShareContext> shareContexts,
   required Map<int, String> emailFullHtmlByDeltaId,
   required Set<int> emailFullHtmlUnavailable,
-  Set<int> emailFullMessageLoading = const <int>{},
   required Set<String> revokedInviteTokens,
   required Set<String> acceptedInviteTokens,
   required String inviteRoomFallbackLabel,
   required String inviteBodyLabel,
   required String inviteRevokedBodyLabel,
   required String inviteAcceptedBodyLabel,
-  String? unavailableEmailContentLabel,
   required String unknownAuthorLabel,
   required String Function(String roomDisplayName) inviteActionLabel,
-  bool deriveEmailHtmlIfMissing = true,
   required bool supportsMarkers,
   required bool supportsReceipts,
   required List<String> Function(Message message) attachmentsForMessage,
-  FileMetadataData? Function(String metadataId)? metadataFor,
   required List<ReactionPreview> Function(Message message)
   reactionPreviewsForMessage,
   required List<chat_models.Chat> Function(
@@ -940,6 +929,17 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
   required String? Function(String shareId) ownerJidForShare,
   required String Function(MessageError error) errorLabel,
   required String Function(MessageError error, String body) errorLabelWithBody,
+  DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
+  Map<String, EmailTimelineBody> emailTimelineBodies = const {},
+  ChatTimelineMeetingEmail? meetingEmail,
+  RfcEmailGroup? rfcEmailGroup,
+  bool includeRfcEmailBodyBlocks = false,
+  bool suppressRfcEmailBody = false,
+  DateTime? staleUnackedCutoff,
+  Set<int> emailFullMessageLoading = const <int>{},
+  String? unavailableEmailContentLabel,
+  bool deriveEmailHtmlIfMissing = true,
+  FileMetadataData? Function(String metadataId)? metadataFor,
 }) {
   if (message.retracted) {
     message = message.retractedCopy;
@@ -978,9 +978,9 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
   final bannerParticipants = List<chat_models.Chat>.of(
     participantsForBanner(shareContext, chat?.chatId, currentUserId),
   );
-  bool showSubjectHeader = false;
+  var showSubjectHeader = false;
   String? subjectLabel;
-  String bodyText = message.body ?? '';
+  var bodyText = message.body ?? '';
   final rawInviteToken = message.pseudoMessageData?['token'];
   final inviteToken =
       rawInviteToken is String &&
@@ -1308,13 +1308,11 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
 }
 
 ChatTimelineMessageItem? buildPreviewChatTimelineMessageItem({
-  DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
   required Message message,
   required String? messageIdPrefix,
   required Set<String> shownSubjectShares,
   required bool isGroupChat,
   required bool isEmailChat,
-  DateTime? staleUnackedCutoff,
   required String? profileJid,
   required String? resolvedEmailSelfJid,
   required String? currentUserId,
@@ -1330,21 +1328,17 @@ ChatTimelineMessageItem? buildPreviewChatTimelineMessageItem({
   required Map<String, ShareContext> shareContexts,
   required Map<int, String> emailFullHtmlByDeltaId,
   required Set<int> emailFullHtmlUnavailable,
-  Set<int> emailFullMessageLoading = const <int>{},
   required Set<String> revokedInviteTokens,
   required Set<String> acceptedInviteTokens,
   required String inviteRoomFallbackLabel,
   required String inviteBodyLabel,
   required String inviteRevokedBodyLabel,
   required String inviteAcceptedBodyLabel,
-  String? unavailableEmailContentLabel,
   required String unknownAuthorLabel,
   required String Function(String roomDisplayName) inviteActionLabel,
-  bool deriveEmailHtmlIfMissing = true,
   required bool supportsMarkers,
   required bool supportsReceipts,
   required List<String> Function(Message message) attachmentsForMessage,
-  FileMetadataData? Function(String metadataId)? metadataFor,
   required List<ReactionPreview> Function(Message message)
   reactionPreviewsForMessage,
   required List<chat_models.Chat> Function(
@@ -1357,6 +1351,12 @@ ChatTimelineMessageItem? buildPreviewChatTimelineMessageItem({
   required String? Function(String shareId) ownerJidForShare,
   required String Function(MessageError error) errorLabel,
   required String Function(MessageError error, String body) errorLabelWithBody,
+  DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
+  DateTime? staleUnackedCutoff,
+  Set<int> emailFullMessageLoading = const <int>{},
+  String? unavailableEmailContentLabel,
+  bool deriveEmailHtmlIfMissing = true,
+  FileMetadataData? Function(String metadataId)? metadataFor,
 }) {
   final timelineItem = buildMainChatTimelineMessageItem(
     displayTimeZone: displayTimeZone,

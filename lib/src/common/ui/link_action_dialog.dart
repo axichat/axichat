@@ -42,7 +42,7 @@ Future<LinkAction?> showLinkActionDialog(
         child: SelectableText(
           message,
           style: context.textTheme.small,
-          textAlign: TextAlign.start,
+          textAlign: .start,
         ),
       );
     },

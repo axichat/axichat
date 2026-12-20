@@ -135,26 +135,20 @@ class _CalendarAvailabilityShareViewerScreenState
     final l10n = context.l10n;
     final colors = context.colorScheme;
     final share = widget.share;
-    final DateTime rangeStart = share.overlay.rangeStart.displayIn(
+    final rangeStart = share.overlay.rangeStart.displayIn(
       context.displayTimeZone,
     );
-    final DateTime rangeEnd = share.overlay.rangeEnd.displayIn(
-      context.displayTimeZone,
-    );
-    final String ownerLabel = _resolveOwnerLabel(
+    final rangeEnd = share.overlay.rangeEnd.displayIn(context.displayTimeZone);
+    final ownerLabel = _resolveOwnerLabel(
       l10n: l10n,
       overrideLabel: widget.ownerLabel,
       fallbackLabel: share.overlay.owner,
     );
-    final String title = _formatOwnerTitle(l10n, ownerLabel);
-    final String rangeLabel = _formatRange(l10n, rangeStart, rangeEnd);
-    final String? rangeHint = _formatRangeDurationHint(
-      l10n,
-      rangeStart,
-      rangeEnd,
-    );
-    final bool canUseChat = widget.enableChatCalendar;
-    final bool showRequestHint = widget.onRequest != null;
+    final title = _formatOwnerTitle(l10n, ownerLabel);
+    final rangeLabel = _formatRange(l10n, rangeStart, rangeEnd);
+    final rangeHint = _formatRangeDurationHint(l10n, rangeStart, rangeEnd);
+    final canUseChat = widget.enableChatCalendar;
+    final showRequestHint = widget.onRequest != null;
     final Widget header = _AvailabilityViewerHeader(
       title: title,
       rangeLabel: rangeLabel,
@@ -169,7 +163,7 @@ class _CalendarAvailabilityShareViewerScreenState
             chatLabel: widget.chatLabel,
           )
         : null;
-    final bool showControls = sourceToggle != null || showRequestHint;
+    final showControls = sourceToggle != null || showRequestHint;
     final Widget controls = _AvailabilityViewerControls(
       sourceToggle: sourceToggle,
       showRequestHint: showRequestHint,
@@ -177,7 +171,7 @@ class _CalendarAvailabilityShareViewerScreenState
     final Widget summary = ResponsiveHelper.layoutBuilder(
       context,
       mobile: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           header,
           if (showControls)
@@ -186,7 +180,7 @@ class _CalendarAvailabilityShareViewerScreenState
         ],
       ),
       tablet: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           Expanded(child: header),
           if (showControls)
@@ -195,7 +189,7 @@ class _CalendarAvailabilityShareViewerScreenState
         ],
       ),
       desktop: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           Expanded(child: header),
           if (showControls)
@@ -267,7 +261,7 @@ class _AvailabilityViewerHeader extends StatelessWidget {
         const SizedBox(width: _availabilityViewerSourceSpacing),
         Expanded(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
               Text(
                 title,
@@ -291,9 +285,9 @@ class _AvailabilityViewerRangeRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color muted = context.colorScheme.mutedForeground;
-    final String? trimmedHint = hint?.trim();
-    final bool hasHint = trimmedHint != null && trimmedHint.isNotEmpty;
+    final muted = context.colorScheme.mutedForeground;
+    final trimmedHint = hint?.trim();
+    final hasHint = trimmedHint != null && trimmedHint.isNotEmpty;
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: _availabilityViewerRangeHintSpacing,
@@ -321,7 +315,7 @@ class _AvailabilityViewerControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<Widget> children = <Widget>[];
+    final children = <Widget>[];
     if (sourceToggle != null) {
       children.add(sourceToggle!);
     }
@@ -341,10 +335,7 @@ class _AvailabilityViewerControls extends StatelessWidget {
     if (children.isEmpty) {
       return const SizedBox.shrink();
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: children,
-    );
+    return Column(crossAxisAlignment: .start, children: children);
   }
 }
 
@@ -364,10 +355,7 @@ class _AvailabilityViewerSourceToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = context.textTheme;
-    final String resolvedChatLabel = _formatChatCalendarLabel(
-      context.l10n,
-      chatLabel,
-    );
+    final resolvedChatLabel = _formatChatCalendarLabel(context.l10n, chatLabel);
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: _availabilityViewerSourceButtonSpacing,
@@ -453,7 +441,7 @@ class _AvailabilityViewerGrid extends StatelessWidget {
 
     final Widget builder = source.isChat
         ? BlocBuilder<ChatCalendarBloc, CalendarState>(
-            builder: (context, state) {
+            builder: (_, state) {
               return _AvailabilityViewerGridContent(
                 share: share,
                 model: state.model,
@@ -463,7 +451,7 @@ class _AvailabilityViewerGrid extends StatelessWidget {
             },
           )
         : BlocBuilder<CalendarBloc, CalendarState>(
-            builder: (context, state) {
+            builder: (_, state) {
               return _AvailabilityViewerGridContent(
                 share: share,
                 model: state.model,
@@ -492,26 +480,22 @@ class _AvailabilityViewerGridContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final CalendarAvailabilityOverlay overlay = share.overlay;
-    final CalendarAvailabilityOverlay base = CalendarAvailabilityOverlay(
+    final overlay = share.overlay;
+    final base = CalendarAvailabilityOverlay(
       owner: _availabilityViewerLocalOwner,
       rangeStart: overlay.rangeStart,
       rangeEnd: overlay.rangeEnd,
       isRedacted: false,
     );
-    final CalendarAvailabilityOverlay comparison = deriveAvailabilityOverlay(
-      model: model,
-      base: base,
+    final comparison = deriveAvailabilityOverlay(model: model, base: base);
+    final intervals = buildAvailabilityDisplayIntervals(
+      rangeOverlay: overlay,
+      comparisonOverlay: comparison,
     );
-    final List<CalendarFreeBusyInterval> intervals =
-        buildAvailabilityDisplayIntervals(
-          rangeOverlay: overlay,
-          comparisonOverlay: comparison,
-        );
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final double height = constraints.maxHeight.isFinite
+        final height = constraints.maxHeight.isFinite
             ? constraints.maxHeight
             : _freeBusyGridFallbackHeight;
         return CalendarFreeBusyEditor.preview(
@@ -577,11 +561,11 @@ String _resolveOwnerLabel({
   required String? overrideLabel,
   required String fallbackLabel,
 }) {
-  final String? trimmedOverride = overrideLabel?.trim();
+  final trimmedOverride = overrideLabel?.trim();
   if (trimmedOverride != null && trimmedOverride.isNotEmpty) {
     return trimmedOverride;
   }
-  final String trimmedFallback = fallbackLabel.trim();
+  final trimmedFallback = fallbackLabel.trim();
   if (trimmedFallback.isNotEmpty) {
     return trimmedFallback;
   }
@@ -589,7 +573,7 @@ String _resolveOwnerLabel({
 }
 
 String _formatOwnerTitle(AppLocalizations l10n, String ownerLabel) {
-  final String trimmedOwner = ownerLabel.trim();
+  final trimmedOwner = ownerLabel.trim();
   if (trimmedOwner.isEmpty) {
     return l10n.calendarAvailabilityViewerTitleFallback;
   }
@@ -597,7 +581,7 @@ String _formatOwnerTitle(AppLocalizations l10n, String ownerLabel) {
 }
 
 String _formatChatCalendarLabel(AppLocalizations l10n, String? chatLabel) {
-  final String trimmed = chatLabel?.trim() ?? '';
+  final trimmed = chatLabel?.trim() ?? '';
   if (trimmed.isEmpty) {
     return l10n.calendarAvailabilityViewerChatLabel;
   }
@@ -605,8 +589,8 @@ String _formatChatCalendarLabel(AppLocalizations l10n, String? chatLabel) {
 }
 
 String _formatRange(AppLocalizations l10n, DateTime start, DateTime end) {
-  final String startLabel = TimeFormatter.formatFriendlyDateTime(l10n, start);
-  final String endLabel = TimeFormatter.formatFriendlyDateTime(l10n, end);
+  final startLabel = TimeFormatter.formatFriendlyDateTime(l10n, start);
+  final endLabel = TimeFormatter.formatFriendlyDateTime(l10n, end);
   if (startLabel == endLabel) {
     return startLabel;
   }
@@ -618,17 +602,17 @@ String? _formatRangeDurationHint(
   DateTime start,
   DateTime end,
 ) {
-  final Duration duration = end.difference(start);
-  final int minutes = duration.inMinutes;
+  final duration = end.difference(start);
+  final minutes = duration.inMinutes;
   if (minutes <= 0 || minutes % _availabilityViewerMinutesPerDay != 0) {
     return null;
   }
-  final int days = minutes ~/ _availabilityViewerMinutesPerDay;
+  final days = minutes ~/ _availabilityViewerMinutesPerDay;
   if (days <= 0) {
     return null;
   }
   if (days % _availabilityViewerDaysPerWeek == 0) {
-    final int weeks = days ~/ _availabilityViewerDaysPerWeek;
+    final weeks = days ~/ _availabilityViewerDaysPerWeek;
     return l10n.commonDurationWeeks(weeks);
   }
   return l10n.commonDurationDays(days);
@@ -641,8 +625,8 @@ String _formatTileTitle({
   required String ownerLabel,
   required BuildContext context,
 }) {
-  final String timeLabel = _formatTimeRange(context, start, end);
-  final String baseLabel = _formatTileBaseLabel(
+  final timeLabel = _formatTimeRange(context, start, end);
+  final baseLabel = _formatTileBaseLabel(
     type: type,
     ownerLabel: ownerLabel,
     l10n: context.l10n,
@@ -659,7 +643,7 @@ String _formatTileBaseLabel({
   required AppLocalizations l10n,
 }) {
   if (type.isBusy || type.isBusyUnavailable) {
-    final String trimmedOwner = ownerLabel.trim();
+    final trimmedOwner = ownerLabel.trim();
     if (trimmedOwner.isEmpty) {
       return l10n.calendarFreeBusyBusy;
     }
@@ -672,8 +656,8 @@ String _formatTileBaseLabel({
 }
 
 String _formatTimeRange(BuildContext context, DateTime start, DateTime end) {
-  final String startLabel = TimeFormatter.formatLocalTime(context, start);
-  final String endLabel = TimeFormatter.formatLocalTime(context, end);
+  final startLabel = TimeFormatter.formatLocalTime(context, start);
+  final endLabel = TimeFormatter.formatLocalTime(context, end);
   if (startLabel == endLabel) {
     return startLabel;
   }

@@ -102,7 +102,7 @@ class _ChatsFilterButtonState extends State<ChatsFilterButton> {
     return BlocSelector<ChatsCubit, ChatsState, bool>(
       bloc: widget.locate<ChatsCubit>(),
       selector: (state) => state.unreadOnly,
-      builder: (context, unreadOnly) => BlocBuilder<HomeBloc, HomeState>(
+      builder: (_, unreadOnly) => BlocBuilder<HomeBloc, HomeState>(
         bloc: widget.locate<HomeBloc>(),
         builder: (context, searchState) {
           final l10n = context.l10n;
@@ -137,7 +137,7 @@ class _ChatsFilterButtonState extends State<ChatsFilterButton> {
           return AxiPopover(
             controller: popoverController,
             closeOnTapOutside: true,
-            padding: EdgeInsets.zero,
+            padding: .zero,
             decoration: ShadDecoration.none,
             shadows: const <BoxShadow>[],
             popover: (context) {
@@ -225,10 +225,10 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
       return AxiPopover(
         controller: _controller,
         closeOnTapOutside: true,
-        padding: EdgeInsets.zero,
+        padding: .zero,
         decoration: ShadDecoration.none,
         shadows: const <BoxShadow>[],
-        popover: (popoverContext) => MultiBlocProvider(
+        popover: (_) => MultiBlocProvider(
           providers: [
             BlocProvider.value(value: widget.locate<ProfileCubit>()),
             BlocProvider.value(value: widget.locate<SettingsCubit>()),
@@ -257,10 +257,10 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
                 semanticLabel: tooltip,
                 tooltip: tooltip,
                 size: AxiButtonSize.toolbar,
-                padding: EdgeInsets.symmetric(horizontal: context.spacing.xs),
+                padding: .symmetric(horizontal: context.spacing.xs),
                 onPressed: _controller.toggle,
                 leading: Row(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: .min,
                   spacing: context.spacing.xxs,
                   children: [
                     Icon(
@@ -321,7 +321,7 @@ class _ChatsAccountFilterMenu extends StatelessWidget {
           principalJid: profile.jid,
         ),
         child: BlocBuilder<LinkedXmppAccountsCubit, LinkedXmppAccountsState>(
-          builder: (context, linkedAccounts) => _ChatsAccountFilterActions(
+          builder: (_, linkedAccounts) => _ChatsAccountFilterActions(
             state: state,
             linkedAccounts: linkedAccounts,
             onSelected: onSelected,
@@ -352,7 +352,7 @@ class _ChatsAccountFilterActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       BlocBuilder<AuthenticationCubit, AuthenticationState>(
-        builder: (context, authentication) =>
+        builder: (_, authentication) =>
             BlocBuilder<ConnectivityCubit, ConnectivityState>(
               builder: (context, connectivity) {
                 final l10n = context.l10n;
@@ -478,7 +478,7 @@ class _AccountMenuAddress extends StatelessWidget {
       excludeSemantics: true,
       child: Text(
         address,
-        textDirection: TextDirection.ltr,
+        textDirection: .ltr,
         style: context.textTheme.menuLabel,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,

@@ -56,7 +56,7 @@ class _GuestCalendarWidgetState
   final FocusScopeNode _calendarFocusScope = FocusScopeNode(
     debugLabel: 'Guest calendar preview',
     skipTraversal: true,
-    traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+    traversalEdgeBehavior: .parentScope,
   );
 
   bool get _previewCovered => widget.onActivatePreview != null;
@@ -164,8 +164,8 @@ class _GuestCalendarWidgetState
     if (showingPrimary) {
       final Widget navContent = CalendarNavSurface(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: .stretch,
+          mainAxisSize: .min,
           children: [navigation, ?errorBanner],
         ),
       );
@@ -192,8 +192,8 @@ class _GuestCalendarWidgetState
       return const SizedBox.shrink();
     }
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: .stretch,
+      mainAxisSize: .min,
       children: children,
     );
   }
@@ -227,7 +227,7 @@ class _GuestCalendarWidgetState
                         showBackButton: widget.showBackButton,
                         transferMenu: ListenableBuilder(
                           listenable: mobileTabController,
-                          builder: (context, child) =>
+                          builder: (_, child) =>
                               usesDesktopLayout ||
                                   mobileTabController.index == 0
                               ? child!
@@ -294,7 +294,7 @@ class _GuestCalendarWidgetState
 
   @override
   Widget buildLoadingOverlay(BuildContext context) {
-    const double guestLoadingScrimAlpha = 0.3;
+    const guestLoadingScrimAlpha = 0.3;
     return CalendarLoadingOverlay(
       color: context.colorScheme.foreground.withValues(
         alpha: guestLoadingScrimAlpha,
@@ -389,9 +389,9 @@ class _GuestBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final responsive = ResponsiveHelper.spec(context);
-    final EdgeInsets basePadding = responsive.contentPadding;
+    final basePadding = responsive.contentPadding;
     final spacing = context.spacing;
-    final EdgeInsets bannerPadding = EdgeInsets.fromLTRB(
+    final bannerPadding = EdgeInsets.fromLTRB(
       basePadding.left,
       spacing.s,
       basePadding.right,
@@ -464,7 +464,7 @@ class _GuestDesktopOverlay extends StatelessWidget {
           color: colorScheme.background.withValues(alpha: 0.82),
           child: SafeArea(
             child: Padding(
-              padding: EdgeInsets.all(spacing.l),
+              padding: .all(spacing.l),
               child: Center(
                 child: IntrinsicWidth(
                   child: SizedBox(

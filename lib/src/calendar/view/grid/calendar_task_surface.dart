@@ -59,8 +59,6 @@ class CalendarTaskEntryBindings {
     required this.resizeHandleExtent,
     required this.interactionController,
     required this.cancelBucketHoverNotifier,
-    this.composeWindowDragRegionHoverNotifier =
-        const AlwaysStoppedAnimation<bool>(false),
     required this.callbacks,
     required this.geometryProvider,
     required this.globalRectProvider,
@@ -72,6 +70,8 @@ class CalendarTaskEntryBindings {
     required this.removeGeometryListener,
     required this.requiresLongPressToDrag,
     required this.longPressToDragDelay,
+    this.composeWindowDragRegionHoverNotifier =
+        const AlwaysStoppedAnimation<bool>(false),
     this.dragTipOrder = 0,
   });
 
@@ -148,8 +148,7 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
     super.initState();
     _menuController = AxiPopoverController();
     _controllerListener = () {
-      final String? nextId =
-          _interactionController.draggingTaskIdNotifier.value;
+      final nextId = _interactionController.draggingTaskIdNotifier.value;
       if (_lastDraggingTaskId == nextId || !mounted) {
         return;
       }
@@ -160,8 +159,8 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
       if (!mounted) {
         return;
       }
-      final CalendarTaskGeometry geometry = _resolveGeometry();
-      final double height = geometry.rect.height;
+      final geometry = _resolveGeometry();
+      final height = geometry.rect.height;
       if (height.isFinite && height > 0) {
         _interactionController.applyPendingPointerOffsetFraction(
           taskId: widget.task.id,
@@ -225,7 +224,7 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
   }
 
   void _detachGeometryListener() {
-    final CalendarTaskEntryBindings? bindings = _geometryBindings;
+    final bindings = _geometryBindings;
     if (bindings == null) {
       return;
     }
@@ -237,7 +236,7 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
     if (!mounted) {
       return;
     }
-    final SchedulerBinding scheduler = SchedulerBinding.instance;
+    final scheduler = SchedulerBinding.instance;
     if (scheduler.schedulerPhase == SchedulerPhase.idle) {
       setState(() {});
       return;
@@ -252,50 +251,48 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
 
   @override
   Widget build(BuildContext context) {
-    final CalendarTask task = widget.task;
-    final CalendarTaskEntryBindings bindings = widget.bindings;
-    final ShadThemeData shadTheme = ShadTheme.of(context);
+    final task = widget.task;
+    final bindings = widget.bindings;
+    final shadTheme = ShadTheme.of(context);
 
     final TaskContextMenuBuilder? contextMenuBuilder =
         widget.readOnly || !widget.supportsTaskActions
         ? null
         : bindings.contextMenuBuilderFactory();
 
-    final CalendarTaskGeometry geometry = _resolveGeometry();
+    final geometry = _resolveGeometry();
     if (geometry.rect.width <= 0 || geometry.rect.height <= 0) {
       return const SizedBox.shrink();
     }
 
     return ValueListenableBuilder<DragPreview?>(
       valueListenable: _interactionController.preview,
-      builder: (context, preview, _) {
+      builder: (_, preview, _) {
         return ValueListenableBuilder<String?>(
           valueListenable: _interactionController.dropHoverTaskId,
           builder: (context, dropHoverTaskId, _) {
-            final bool isDraggingTask = _interactionController.isDraggingTask(
-              task,
-            );
-            final bool isHoverTarget =
+            final isDraggingTask = _interactionController.isDraggingTask(task);
+            final isHoverTarget =
                 !widget.readOnly &&
                 widget.supportsTaskActions &&
                 dropHoverTaskId == task.id;
-            final CalendarTask? previewTaskCandidate = _previewTaskCandidate(
+            final previewTaskCandidate = _previewTaskCandidate(
               preview: preview,
               task: task,
               isHoverTarget: isHoverTarget,
             );
-            final bool showSplitPreview = previewTaskCandidate != null;
-            final bool allowNarrowing =
+            final showSplitPreview = previewTaskCandidate != null;
+            final allowNarrowing =
                 _interactionController.dragHasMoved &&
                 !_interactionController.isWidthDebounceActive;
 
-            final double width = geometry.rect.width;
-            final double height = geometry.rect.height;
-            final double primaryWidth = showSplitPreview && allowNarrowing
+            final width = geometry.rect.width;
+            final height = geometry.rect.height;
+            final primaryWidth = showSplitPreview && allowNarrowing
                 ? geometry.narrowedWidth
                 : width;
 
-            final void Function(CalendarTask, Rect)? taskTap = _callbacks.onTap;
+            final taskTap = _callbacks.onTap;
             final enableMutations = !widget.readOnly;
             final resizable = ResizableTaskWidget(
               key: ValueKey(task.id),
@@ -360,8 +357,7 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
               accentColorOverride: widget.accentColorOverride,
               overlay: widget.overlay,
             );
-            final Widget dragTipTarget =
-                widget.readOnly || !widget.supportsTaskActions
+            final dragTipTarget = widget.readOnly || !widget.supportsTaskActions
                 ? resizable
                 : CalendarTaskDragTipCandidate(
                     source: CalendarTaskDragTipSource.grid,
@@ -380,7 +376,7 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
               onDragUpdate: _callbacks.onDragUpdate,
               onDragEnded: _callbacks.onDragEnded,
               snapshotBuilder: () => task.copyWith(),
-              feedbackBuilder: (context, dragTask, dragGeometry) =>
+              feedbackBuilder: (_, dragTask, dragGeometry) =>
                   _CalendarTaskDragFeedback(
                     task: dragTask,
                     geometry: dragGeometry,
@@ -399,18 +395,15 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
             if (widget.supportsTaskActions &&
                 previewTaskCandidate != null &&
                 !isDraggingTask) {
-              final double occupantWidth = math.min(
-                primaryWidth,
-                geometry.rect.width,
-              );
-              final double ghostWidth = math.max(
+              final occupantWidth = math.min(primaryWidth, geometry.rect.width);
+              final ghostWidth = math.max(
                 geometry.rect.width - occupantWidth,
                 0.0,
               );
-              final bool widthAllowsSplit =
+              final widthAllowsSplit =
                   ghostWidth >= _minSideBySideGhostWidth &&
                   occupantWidth >= _minSideBySideGhostWidth;
-              final bool useSideBySide =
+              final useSideBySide =
                   widthAllowsSplit &&
                   geometry.splitWidthFactor < _splitOverlayFallbackThreshold;
 
@@ -476,7 +469,7 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
               }
             }
 
-            final bool paintSplitBorder = showSplitPreview && !isDraggingTask;
+            final paintSplitBorder = showSplitPreview && !isDraggingTask;
 
             final Widget paintedTask = AnimatedContainer(
               duration: bindings.splitPreviewAnimationDuration,
@@ -506,7 +499,7 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
     required CalendarTask task,
     required bool isHoverTarget,
   }) {
-    final CalendarTask? dragging = _interactionController.draggingTaskSnapshot;
+    final dragging = _interactionController.draggingTaskSnapshot;
     if (dragging == null) {
       return null;
     }
@@ -523,13 +516,13 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
   }
 
   bool _previewIntersectsTask(DragPreview preview, CalendarTask task) {
-    final DateTime? taskStart = task.scheduledTime;
+    final taskStart = task.scheduledTime;
     if (taskStart == null) {
       return false;
     }
-    final Duration duration = task.duration ?? const Duration(hours: 1);
-    final DateTime taskEnd = taskStart.add(duration);
-    final DateTime previewEnd = preview.start.add(preview.duration);
+    final duration = task.duration ?? const Duration(hours: 1);
+    final taskEnd = taskStart.add(duration);
+    final previewEnd = preview.start.add(preview.duration);
     return preview.start.isBefore(taskEnd) && previewEnd.isAfter(taskStart);
   }
 }
@@ -571,10 +564,10 @@ class _CalendarTaskDragFeedback extends StatelessWidget {
     );
     return ValueListenableBuilder<bool>(
       valueListenable: cancelHover,
-      builder: (context, cancelHovering, child) {
+      builder: (_, cancelHovering, child) {
         return ValueListenableBuilder<bool>(
           valueListenable: composeHover,
-          builder: (context, composeHovering, child) {
+          builder: (_, composeHovering, child) {
             return AnimatedOpacity(
               duration: calendarTaskSplitPreviewAnimationDuration,
               opacity: composeHovering ? 0.0 : (cancelHovering ? 0.45 : 0.8),

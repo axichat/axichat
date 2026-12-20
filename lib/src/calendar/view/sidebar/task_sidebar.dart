@@ -10,10 +10,7 @@ import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_meta_utils.dart';
 import 'package:axichat/src/calendar/view/calendar_export_saver.dart';
-import 'package:axichat/src/calendar/models/calendar_alarm.dart';
-import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
-import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
@@ -363,8 +360,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     if (!isTouchMode) {
       return;
     }
-    final CalendarSidebarSection? current =
-        _sidebarController.state.expandedSection;
+    final current = _sidebarController.state.expandedSection;
     if (current == CalendarSidebarSection.unscheduled) {
       return;
     }
@@ -402,7 +398,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     for (final MapEntry<CalendarSidebarSection, GlobalKey> entry
         in _sectionKeys.entries) {
       if (!entry.key.acceptsTaskDrop(isScheduled: true)) continue;
-      final BuildContext? context = entry.value.currentContext;
+      final context = entry.value.currentContext;
       if (context == null) {
         continue;
       }
@@ -411,7 +407,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
           renderObject.geometry?.visible != true) {
         continue;
       }
-      final Rect rect = MatrixUtils.transformRect(
+      final rect = MatrixUtils.transformRect(
         renderObject.getTransformTo(null),
         renderObject.paintBounds,
       );
@@ -469,7 +465,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   void _pruneTaskPopovers(CalendarState state) {
-    final String? activeId = _sidebarController.state.activePopoverTaskId;
+    final activeId = _sidebarController.state.activePopoverTaskId;
     if (activeId == null) {
       return;
     }
@@ -551,9 +547,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       child: AnimatedBuilder(
         animation: _sidebarController,
         builder: (context, _) {
-          final CalendarSidebarState uiState = _sidebarController.state;
+          final uiState = _sidebarController.state;
           final mediaQuery = MediaQuery.of(context);
-          final double keyboardInset = mediaQuery.viewInsets.bottom;
+          final keyboardInset = mediaQuery.viewInsets.bottom;
           final meetings = keyboardInset == 0 ? widget.onOpenMeetings : null;
           final EdgeInsetsGeometry scrollPadding = EdgeInsets.only(
             bottom:
@@ -585,7 +581,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               previous,
                               _failedReminderIds,
                             ),
-                        listener: (context, state) => setState(() {
+                        listener: (_, _) => setState(() {
                           _selectionRevision++;
                           _selectionMessageTimer?.cancel();
                           _selectionMessage = null;
@@ -596,10 +592,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                           builder: (context, state) {
                             final locationHelper =
                                 LocationAutocompleteHelper.fromState(state);
-                            final SettingsState settingsState = context
+                            final settingsState = context
                                 .watch<SettingsCubit>()
                                 .state;
-                            final CalendarTaskListSortMode taskListSortMode =
+                            final taskListSortMode =
                                 settingsState.calendarTaskListSortMode;
                             List<CalendarTask> selectionTasks = const [];
                             if (state.isSelectionMode) {
@@ -636,15 +632,14 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                 return true;
                               }).toList();
                             }
-                            final String? activeOrderingPathId =
+                            final activeOrderingPathId =
                                 state
                                         .model
                                         .criticalPaths[_activeCriticalPathId] !=
                                     null
                                 ? _activeCriticalPathId
                                 : null;
-                            final bool showAddTaskSection =
-                                !_criticalPathsExpanded;
+                            final showAddTaskSection = !_criticalPathsExpanded;
                             final Widget criticalPathsPanel = CriticalPathPanel(
                               paths: state.criticalPaths,
                               tasks: state.model.tasks,
@@ -692,8 +687,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                             List<CalendarTask> reminderTasks = const [];
                             List<CalendarTask> orderedUnscheduled = const [];
                             List<CalendarTask> orderedReminders = const [];
-                            final List<CalendarCriticalPath>
-                            queuedCriticalPaths = _queuedPathsForState(state);
+                            final queuedCriticalPaths = _queuedPathsForState(
+                              state,
+                            );
                             final reminderTaskIds = {
                               for (final task in selectionTasks) task.baseId,
                             };
@@ -832,14 +828,11 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                 ),
                               );
                             } else {
-                              final List<CalendarTask> allUnscheduledTasks =
-                                  _sortTasksByDeadline(
-                                    state
-                                        .tasksInFocusedPath(
-                                          state.unscheduledTasks,
-                                        )
-                                        .toList(),
-                                  );
+                              final allUnscheduledTasks = _sortTasksByDeadline(
+                                state
+                                    .tasksInFocusedPath(state.unscheduledTasks)
+                                    .toList(),
+                              );
                               unscheduledTasks = allUnscheduledTasks.where((
                                 task,
                               ) {
@@ -867,12 +860,11 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                   taskListSortMode,
                                 );
                               }
-                              final List<CalendarTask> allReminderTasks =
-                                  _sortTasksByDeadline(
-                                    state
-                                        .tasksInFocusedPath(state.reminderTasks)
-                                        .toList(),
-                                  );
+                              final allReminderTasks = _sortTasksByDeadline(
+                                state
+                                    .tasksInFocusedPath(state.reminderTasks)
+                                    .toList(),
+                              );
                               reminderTasks = allReminderTasks.where((task) {
                                 if (settingsState.hideCompletedReminders &&
                                     task.isCompleted) {
@@ -1047,7 +1039,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                             }
 
                             final Widget header = Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              crossAxisAlignment: .stretch,
                               children: [
                                 ValueListenableBuilder<TaskClipboardState>(
                                   valueListenable: _taskClipboardController,
@@ -1055,7 +1047,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                       clipboard.template == null
                                       ? const SizedBox.shrink()
                                       : Padding(
-                                          padding: EdgeInsets.only(
+                                          padding: .only(
                                             bottom: context.spacing.s,
                                           ),
                                           child: AxiButton.outline(
@@ -1171,9 +1163,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _draftController.timeZone = context.displayTimeZone;
-    final CalendarLayoutTheme layoutTheme = CalendarLayoutTheme.fromContext(
-      context,
-    );
+    final layoutTheme = CalendarLayoutTheme.fromContext(context);
     if (!_sidebarControllerInitialized) {
       _sidebarController = CalendarSidebarController(
         width: layoutTheme.sidebarMinWidth,
@@ -1395,12 +1385,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       return;
     }
     setState(() {
-      final String normalized = _checklistSignature(
+      final normalized = _checklistSignature(
         _selectionChecklistController.items,
       );
-      final String baseline = _checklistSignature(
-        _selectionChecklistInitialValue,
-      );
+      final baseline = _checklistSignature(_selectionChecklistInitialValue);
       _selectionChecklistDirty =
           _selectionChecklistController.hasPendingEntry ||
           normalized != baseline;
@@ -1413,7 +1401,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       return;
     }
     final revision = _selectionRevision;
-    final _SelectionCloseAction? action = await _confirmSelectionCloseAction();
+    final action = await _confirmSelectionCloseAction();
     if (!mounted || revision != _selectionRevision) {
       return;
     }
@@ -1490,13 +1478,13 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }) async {
     if (_applyingSelection) return false;
     if (!(_selectionFormKey.currentState?.validate() ?? false)) return false;
-    final String? titleError = _selectionTitleDirty
+    final titleError = _selectionTitleDirty
         ? TaskTitleValidation.validate(
             _selectionTitleController.text,
             context.l10n,
           )
         : null;
-    final String? descriptionError = _selectionDescriptionDirty
+    final descriptionError = _selectionDescriptionDirty
         ? TaskTitleValidation.validateDescription(
             _selectionDescriptionController.text,
             context.l10n,
@@ -1688,7 +1676,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
 
   void _syncSelectionFieldControllers(List<CalendarTask> tasks) {
     final signature = _selectionFieldsSignatureFor(tasks);
-    final bool selectionChanged = signature != _selectionFieldsSignature;
+    final selectionChanged = signature != _selectionFieldsSignature;
     if (selectionChanged) {
       final ids = tasks.map((task) => task.id).toSet();
       if (_hasTaskEdits && setEquals(ids, _draftSelectionIds)) return;
@@ -1703,7 +1691,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         tasks,
         (task) => task.location,
       );
-      final List<TaskChecklistItem>? sharedChecklist = _sharedChecklist(tasks);
+      final sharedChecklist = _sharedChecklist(tasks);
       _selectionTitleInitialValue = sharedTitle ?? '';
       _selectionDescriptionInitialValue = sharedDescription ?? '';
       _selectionLocationInitialValue = sharedLocation ?? '';
@@ -1789,9 +1777,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   String _checklistSignature(List<TaskChecklistItem> items) {
-    final StringBuffer buffer = StringBuffer();
+    final buffer = StringBuffer();
     for (final TaskChecklistItem item in items) {
-      final String label = item.label.trim();
+      final label = item.label.trim();
       if (label.isEmpty) {
         continue;
       }
@@ -1834,12 +1822,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     if (tasks.isEmpty) {
       return null;
     }
-    final List<TaskChecklistItem> baseline = TaskChecklistController.normalize(
-      tasks.first.checklist,
-    );
+    final baseline = TaskChecklistController.normalize(tasks.first.checklist);
     for (final CalendarTask task in tasks.skip(1)) {
-      final List<TaskChecklistItem> candidate =
-          TaskChecklistController.normalize(task.checklist);
+      final candidate = TaskChecklistController.normalize(task.checklist);
       if (!_checklistsEqual(baseline, candidate)) {
         return null;
       }
@@ -1855,8 +1840,8 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       return false;
     }
     for (var i = 0; i < a.length; i++) {
-      final TaskChecklistItem left = a[i];
-      final TaskChecklistItem right = b[i];
+      final left = a[i];
+      final right = b[i];
       if (left.label.trim() != right.label.trim() ||
           left.isCompleted != right.isCompleted) {
         return false;
@@ -1874,7 +1859,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   String _formValueSignature(RecurrenceFormValue value) {
-    final RecurrenceFormValue normalized = value.normalizeLimitFields();
+    final normalized = value.normalizeLimitFields();
     return <String>[
       normalized.frequency.name,
       normalized.interval.toString(),
@@ -1966,20 +1951,20 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   String _intListSignature(Iterable<int> values) {
-    final List<int> sorted = List<int>.from(values)..sort();
+    final sorted = List<int>.from(values)..sort();
     return sorted.join(',');
   }
 
   String _recurrenceWeekdayListSignature(Iterable<RecurrenceWeekday> values) {
-    final List<String> sorted = values.map((entry) {
-      final String position = entry.position?.toString() ?? '';
+    final sorted = values.map((entry) {
+      final position = entry.position?.toString() ?? '';
       return '${entry.weekday.icsValue}:$position';
     }).toList()..sort();
     return sorted.join(',');
   }
 
   String _calendarDateTimeListSignature(Iterable<CalendarDateTime> values) {
-    final List<String> sorted = values.map((entry) {
+    final sorted = values.map((entry) {
       return <String>[
         entry.value.toIso8601String(),
         entry.tzid ?? '',
@@ -1991,10 +1976,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   String _rawPropertiesSignature(Iterable<CalendarRawProperty> values) {
-    final List<String> sorted = values.map((property) {
-      final List<String> parameters = property.parameters.map((parameter) {
-        final List<String> parameterValues = List<String>.from(parameter.values)
-          ..sort();
+    final sorted = values.map((property) {
+      final parameters = property.parameters.map((parameter) {
+        final parameterValues = List<String>.from(parameter.values)..sort();
         return '${parameter.name}=${parameterValues.join('&')}';
       }).toList()..sort();
       return '${property.name}=${property.value}[${parameters.join(';')}]';
@@ -2007,21 +1991,21 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   String _selectionScheduleLabel(CalendarTask task) {
-    final DateTime? start = task.scheduledTime;
+    final start = task.scheduledTime;
     if (start == null) {
       return context.l10n.draftTaskNoSchedule;
     }
 
-    final DateTime? end = task.effectiveEndDate;
+    final end = task.effectiveEndDate;
     if (end != null && end.isAfter(start)) {
       if (DateUtils.isSameDay(start, end)) {
-        final String dateLabel = TimeFormatter.formatFriendlyDate(start);
-        final String startTime = TimeFormatter.formatLocalTime(context, start);
-        final String endTime = TimeFormatter.formatLocalTime(context, end);
+        final dateLabel = TimeFormatter.formatFriendlyDate(start);
+        final startTime = TimeFormatter.formatLocalTime(context, start);
+        final endTime = TimeFormatter.formatLocalTime(context, end);
         return '$dateLabel · $startTime – $endTime';
       }
-      final String startLabel = TimeFormatter.formatFriendlyDate(start);
-      final String endLabel = TimeFormatter.formatFriendlyDate(end);
+      final startLabel = TimeFormatter.formatFriendlyDate(start);
+      final endLabel = TimeFormatter.formatFriendlyDate(end);
       return '$startLabel → $endLabel';
     }
 
@@ -2036,7 +2020,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       return false;
     }
     for (final String id in path.taskIds) {
-      final CalendarTask? task = state.model.tasks[id];
+      final task = state.model.tasks[id];
       if (task == null || !task.isCompleted) {
         return false;
       }
@@ -2045,7 +2029,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   bool _isTaskOnlyInCompletedPaths(CalendarTask task, CalendarState state) {
-    final List<CalendarCriticalPath> paths = state.criticalPathsForTask(task);
+    final paths = state.criticalPathsForTask(task);
     if (paths.isEmpty) {
       return false;
     }
@@ -2104,11 +2088,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     CalendarSidebarSection section,
     CalendarTask dropped,
   ) {
-    final CalendarTask? source = context
-        .read<B>()
-        .state
-        .model
-        .tasks[dropped.id];
+    final source = context.read<B>().state.model.tasks[dropped.id];
     if (source == null ||
         source.id != dropped.id ||
         dropped.occurrenceSeriesId != null) {
@@ -2163,33 +2143,32 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       _stopSidebarAutoScroll();
       return;
     }
-    final ScrollPosition position = _scrollController.position;
+    final position = _scrollController.position;
     if (!position.hasPixels ||
         (position.maxScrollExtent - position.minScrollExtent).abs() <= 0.5) {
       _stopSidebarAutoScroll();
       return;
     }
-    final BuildContext? viewportContext = _scrollViewportKey.currentContext;
-    final RenderBox? viewport =
-        viewportContext?.findRenderObject() as RenderBox?;
+    final viewportContext = _scrollViewportKey.currentContext;
+    final viewport = viewportContext?.findRenderObject() as RenderBox?;
     if (viewport == null || !viewport.hasSize) {
       _stopSidebarAutoScroll();
       return;
     }
-    final Size viewportSize = viewport.size;
-    final double height = viewportSize.height;
+    final viewportSize = viewport.size;
+    final height = viewportSize.height;
     if (!height.isFinite || height <= 0) {
       _stopSidebarAutoScroll();
       return;
     }
-    final double width = viewportSize.width;
+    final width = viewportSize.width;
     if (!width.isFinite || width <= 0) {
       _stopSidebarAutoScroll();
       return;
     }
-    final Offset local = viewport.globalToLocal(globalPosition);
-    final double pointerX = local.dx;
-    final bool isPointerWithinSidebar =
+    final local = viewport.globalToLocal(globalPosition);
+    final pointerX = local.dx;
+    final isPointerWithinSidebar =
         pointerX >= -_autoScrollHorizontalSlop &&
         pointerX <= width + _autoScrollHorizontalSlop;
     if (!isPointerWithinSidebar) {
@@ -2201,16 +2180,16 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       return;
     }
 
-    final double fastBandHeight = math.min(
+    final fastBandHeight = math.min(
       _layoutTheme.edgeScrollFastBandHeight,
       height / 2,
     );
-    final double slowBandHeight = math.min(
+    final slowBandHeight = math.min(
       _layoutTheme.edgeScrollSlowBandHeight,
       height / 2,
     );
-    final double fastSpeed = _layoutTheme.edgeScrollFastOffsetPerFrame;
-    final double slowSpeed = _layoutTheme.edgeScrollSlowOffsetPerFrame;
+    final fastSpeed = _layoutTheme.edgeScrollFastOffsetPerFrame;
+    final slowSpeed = _layoutTheme.edgeScrollSlowOffsetPerFrame;
 
     double? offsetPerFrame;
     if (local.dy <= fastBandHeight || local.dy < 0) {
@@ -2228,7 +2207,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       return;
     }
 
-    final double currentOffset = position.pixels;
+    final currentOffset = position.pixels;
     if ((offsetPerFrame < 0 &&
             currentOffset <= position.minScrollExtent + 0.5) ||
         (offsetPerFrame > 0 &&
@@ -2254,14 +2233,16 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       _stopSidebarAutoScroll();
       return;
     }
-    final ScrollPosition position = _scrollController.position;
+    final position = _scrollController.position;
     if (!position.hasPixels) {
       _stopSidebarAutoScroll();
       return;
     }
-    final double currentOffset = _scrollController.offset;
-    final double nextOffset = (currentOffset + _sidebarAutoScrollOffsetPerFrame)
-        .clamp(position.minScrollExtent, position.maxScrollExtent);
+    final currentOffset = _scrollController.offset;
+    final nextOffset = (currentOffset + _sidebarAutoScrollOffsetPerFrame).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
     if ((nextOffset - currentOffset).abs() <= 0.1) {
       _stopSidebarAutoScroll();
       return;
@@ -2308,7 +2289,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       context: context.calendarModalContext,
       isScrollControlled: true,
       preferDialogOnMobile: true,
-      surfacePadding: EdgeInsets.zero,
+      surfacePadding: .zero,
       useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
       builder: (_) => CalendarTaskPasteSheet(
         taskTitle: template.title,
@@ -2362,7 +2343,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   Future<void> _handleDeleteCriticalPath(CalendarCriticalPath path) async {
-    final bool confirmed = await _confirmCriticalPathDeletion(path);
+    final confirmed = await _confirmCriticalPathDeletion(path);
     if (!mounted) {
       return;
     }
@@ -2437,7 +2418,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   Future<void> _openCriticalPathSearch() async {
-    final CalendarCriticalPath? targetPath = _activeCriticalPathId != null
+    final targetPath = _activeCriticalPathId != null
         ? context.read<B>().state.model.criticalPaths[_activeCriticalPathId!]
         : context.read<B>().state.focusedCriticalPath;
     if (targetPath == null) {
@@ -2447,7 +2428,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   Future<void> _openCriticalPathSearchForPath(CalendarCriticalPath path) async {
-    final Set<String> excludedTaskIds = <String>{}..addAll(path.taskIds);
+    final excludedTaskIds = <String>{}..addAll(path.taskIds);
     await showCalendarTaskSearch(
       context: context,
       bloc: context.read<B>(),
@@ -2491,10 +2472,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
 
   Future<void> _promptForCriticalPathName({
     required String title,
-    String? initialValue,
     required ValueChanged<String> onSubmit,
+    String? initialValue,
   }) async {
-    final String? name = await promptCriticalPathName(
+    final name = await promptCriticalPathName(
       context: context,
       title: title,
       initialValue: initialValue,
@@ -2505,7 +2486,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   Future<bool> _confirmCriticalPathDeletion(CalendarCriticalPath path) async {
-    final BuildContext modalContext = context.calendarModalContext;
+    final modalContext = context.calendarModalContext;
     final result = await confirm(
       modalContext,
       title: context.l10n.calendarCriticalPathDeleteTitle,
@@ -2589,8 +2570,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   bool _shouldUseSheetMenus(BuildContext context) {
-    final bool hasMouse =
-        RendererBinding.instance.mouseTracker.mouseIsConnected;
+    final hasMouse = RendererBinding.instance.mouseTracker.mouseIsConnected;
     final commandSurface = resolveCommandSurface(context);
     if (commandSurface == CommandSurface.menu) {
       return false;
@@ -2607,9 +2587,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     final calendarBloc = context.read<B>();
     final calendarState = calendarBloc.state;
     final zone = context.read<SettingsCubit?>()?.state.displayTimeZone;
-    final CalendarTask? displayTask = calendarState.model.resolveTaskInstance(
-      task.id,
-    );
+    final displayTask = calendarState.model.resolveTaskInstance(task.id);
     if (displayTask == null || displayTask.id != task.id) {
       FeedbackSystem.showError(context, context.l10n.calendarTaskNotFound);
       return false;
@@ -2619,27 +2597,25 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     }
 
     final scaffoldMessenger = ScaffoldMessenger.maybeOf(context);
-    final LocationAutocompleteHelper locationHelper =
-        LocationAutocompleteHelper.fromState(calendarState);
-    final CalendarMethod? collectionMethod =
-        calendarState.model.collection?.method;
+    final locationHelper = LocationAutocompleteHelper.fromState(calendarState);
+    final collectionMethod = calendarState.model.collection?.method;
     final closeController = EditTaskCloseController();
     try {
-      final FocusNode? focusedInput = FocusManager.instance.primaryFocus;
+      final focusedInput = FocusManager.instance.primaryFocus;
       if (focusedInput != null && focusedInput.isTextInputFocused) {
         focusedInput.unfocus();
       }
-      final BuildContext modalContext = context.calendarModalContext;
+      final modalContext = context.calendarModalContext;
       final selected = await showAdaptiveBottomSheet<bool>(
         context: modalContext,
         enableDrag: false,
         isScrollControlled: true,
         useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
-        surfacePadding: EdgeInsets.zero,
+        surfacePadding: .zero,
         showCloseButton: false,
         builder: (sheetContext) {
           final mediaQuery = MediaQuery.of(sheetContext);
-          final double maxHeight =
+          final maxHeight =
               mediaQuery.size.height - mediaQuery.viewPadding.vertical;
           void closeSheet({bool selected = false}) {
             _sidebarController.setActivePopoverTaskId(null);
@@ -2745,7 +2721,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     if (mode.allowsManualReorder) {
       return tasks;
     }
-    final List<CalendarTask> sorted = List<CalendarTask>.from(tasks);
+    final sorted = List<CalendarTask>.from(tasks);
     sorted.sort(switch (mode) {
       CalendarTaskListSortMode.manual => _compareByDateAdded,
       CalendarTaskListSortMode.dateAdded => _compareByDateAdded,
@@ -2759,7 +2735,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   int _compareByDateAdded(CalendarTask a, CalendarTask b) {
-    final int createdComparison = b.createdAt.compareTo(a.createdAt);
+    final createdComparison = b.createdAt.compareTo(a.createdAt);
     if (createdComparison != 0) {
       return createdComparison;
     }
@@ -2767,7 +2743,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   int _compareByImportance(CalendarTask a, CalendarTask b) {
-    final int priorityComparison = a.effectivePriority.sidebarImportanceRank
+    final priorityComparison = a.effectivePriority.sidebarImportanceRank
         .compareTo(b.effectivePriority.sidebarImportanceRank);
     if (priorityComparison != 0) {
       return priorityComparison;
@@ -2776,9 +2752,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   List<String> _deriveOrder(List<CalendarTask> tasks, List<String> cache) {
-    final Set<String> presentIds = tasks.map((task) => task.id).toSet();
-    final Set<String> seen = <String>{};
-    final List<String> order = <String>[];
+    final presentIds = tasks.map((task) => task.id).toSet();
+    final seen = <String>{};
+    final order = <String>[];
     for (final String id in cache) {
       if (presentIds.contains(id) && seen.add(id)) {
         order.add(id);
@@ -2813,9 +2789,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     if (visibleTasks.isEmpty) {
       return;
     }
-    final List<String> fullOrder = _deriveOrder(allTasks, cache);
-    final Set<String> allIds = allTasks.map((task) => task.id).toSet();
-    final List<String> visibleOrder = [
+    final fullOrder = _deriveOrder(allTasks, cache);
+    final allIds = allTasks.map((task) => task.id).toSet();
+    final visibleOrder = [
       for (final CalendarTask task in visibleTasks)
         if (allIds.contains(task.id)) task.id,
     ];
@@ -2897,7 +2873,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   List<CalendarCriticalPath> _queuedPathsForState(CalendarState state) {
-    final Map<String, CalendarCriticalPath> byId = state.model.criticalPaths;
+    final byId = state.model.criticalPaths;
     return _queuedCriticalPathIds
         .map((id) => byId[id])
         .whereType<CalendarCriticalPath>()
@@ -2976,7 +2952,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
           (pendingTaskCreation.phase == _TaskCreationPhase.submitting ||
               state.taskCreationError != null)) {
         _pendingTaskCreation = null;
-        final CalendarTaskCreationError? error = state.taskCreationError;
+        final error = state.taskCreationError;
         if (error != null || state.lastCreatedTaskId == null) {
           if (pendingTaskCreation.origin == _TaskCreationOrigin.main) {
             setState(() {
@@ -3048,7 +3024,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         return pickerContext.l10n.calendarCriticalPathQueuedAdd(path.name);
       },
       onCreateNewPath: (pickerContext) async {
-        final String? name = await promptCriticalPathName(
+        final name = await promptCriticalPathName(
           context: pickerContext,
           title: pickerContext.l10n.calendarCriticalPathsNew,
         );
@@ -3109,23 +3085,24 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       );
       return;
     }
-    final List<String>? categories = resolveCategoryOverride(
+    final categories = resolveCategoryOverride(
       base: null,
       categories: _draftController.categories,
     );
-    final bool hasIcsMetaFields =
+    final hasIcsMetaFields =
         _draftController.status != null ||
         _draftController.transparency != null ||
         (categories?.isNotEmpty ?? false) ||
         _draftController.url != null ||
         _draftController.geo != null ||
         _draftController.advancedAlarms.isNotEmpty;
-    final List<CalendarAlarm> mergedAlarms = _draftController.reminders
-        .mergeWithAdvancedAlarms(_draftController.advancedAlarms);
-    final List<CalendarAlarm>? alarms = hasIcsMetaFields
+    final mergedAlarms = _draftController.reminders.mergeWithAdvancedAlarms(
+      _draftController.advancedAlarms,
+    );
+    final alarms = hasIcsMetaFields
         ? resolveAlarmOverride(base: null, alarms: mergedAlarms)
         : null;
-    final CalendarIcsMeta? icsMeta = applyIcsMetaOverrides(
+    final icsMeta = applyIcsMetaOverrides(
       base: null,
       status: _draftController.status,
       transparency: _draftController.transparency,
@@ -3134,11 +3111,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       geo: _draftController.geo,
       alarms: alarms,
     );
-    final bool hasIcsMeta = icsMeta != null;
+    final hasIcsMeta = icsMeta != null;
 
-    final List<String> queuedPathIds = List<String>.from(
-      _queuedCriticalPathIds,
-    );
+    final queuedPathIds = List<String>.from(_queuedCriticalPathIds);
     final locate = context.read;
     setState(() {
       _pendingTaskCreation = (
@@ -3268,14 +3243,14 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         context.read<B>().state.isTaskCreationSubmitting) {
       return;
     }
-    final bool isReminder = origin == _TaskCreationOrigin.reminderInline;
-    final TextEditingController titleController = isReminder
+    final isReminder = origin == _TaskCreationOrigin.reminderInline;
+    final titleController = isReminder
         ? _reminderInlineTitleController
         : _unscheduledInlineTitleController;
-    final FocusNode titleFocusNode = isReminder
+    final titleFocusNode = isReminder
         ? _reminderInlineTitleFocusNode
         : _unscheduledInlineTitleFocusNode;
-    final String title = titleController.text.trim();
+    final title = titleController.text.trim();
     if (title.isEmpty) {
       titleFocusNode.requestFocus();
       return;
@@ -3332,8 +3307,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     required bool restoreTitleFocus,
     required String submittedTitleText,
   }) {
-    final String? titleTextAfterReset =
-        _titleController.text == submittedTitleText
+    final titleTextAfterReset = _titleController.text == submittedTitleText
         ? null
         : _titleController.text;
     _resetForm(
@@ -3381,8 +3355,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     String taskId,
     CalendarSidebarSection? section,
   ) {
-    final AxiPopoverController? existing =
-        _popoverControllersByAnchor[anchorToken];
+    final existing = _popoverControllersByAnchor[anchorToken];
     if (existing != null) {
       return existing;
     }
@@ -3404,7 +3377,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     required String taskId,
     TaskPopoverAnchorToken? anchorToken,
   }) {
-    final CalendarSidebarState uiState = _sidebarController.state;
+    final uiState = _sidebarController.state;
     if (uiState.activePopoverTaskId != taskId) {
       return;
     }
@@ -3440,7 +3413,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     required TaskPopoverAnchorToken anchorToken,
     required AxiPopoverController controller,
   }) {
-    final String? activeId = _sidebarController.state.activePopoverTaskId;
+    final activeId = _sidebarController.state.activePopoverTaskId;
     if (activeId != null && activeId != taskId) {
       unawaited(
         _replaceTaskPopover(
@@ -3491,15 +3464,15 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   void _closeTaskPopover([String? taskId]) {
-    final CalendarSidebarState uiState = _sidebarController.state;
-    final String? activeId = uiState.activePopoverTaskId;
+    final uiState = _sidebarController.state;
+    final activeId = uiState.activePopoverTaskId;
     if (activeId == null) {
       return;
     }
     if (taskId != null && activeId != taskId) {
       return;
     }
-    final AxiPopoverController? controller = _activePopoverController;
+    final controller = _activePopoverController;
     if (controller == null) {
       _handlePopoverClosed(
         taskId: activeId,
@@ -3525,14 +3498,13 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     if (!mounted) {
       return true;
     }
-    final EditTaskCloseController? controller =
-        _editCloseControllersByTaskId[taskId];
+    final controller = _editCloseControllersByTaskId[taskId];
     return controller == null || await controller.requestPassiveClose();
   }
 
   Future<void> _requestCloseTaskPopover([String? taskId]) async {
-    final CalendarSidebarState uiState = _sidebarController.state;
-    final String? activeId = uiState.activePopoverTaskId;
+    final uiState = _sidebarController.state;
+    final activeId = uiState.activePopoverTaskId;
     if (activeId == null) {
       return;
     }
@@ -3548,9 +3520,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     TaskPopoverAnchorToken anchorToken,
     String taskId,
   ) {
-    final AxiPopoverController? controller = _popoverControllersByAnchor.remove(
-      anchorToken,
-    );
+    final controller = _popoverControllersByAnchor.remove(anchorToken);
     if (controller == null) {
       _handlePopoverClosed(taskId: taskId, anchorToken: anchorToken);
       return;
@@ -3679,12 +3649,10 @@ class _SelectionPanel<B extends BaseCalendarBloc> extends StatelessWidget {
     final l10n = context.l10n;
     final total = tasks.length;
     final hasTasks = total > 0;
-    final bool allCompleted =
-        hasTasks && tasks.every((task) => task.isCompleted);
-    final bool anyCompleted = tasks.any((task) => task.isCompleted);
-    final bool completionIndeterminate =
-        hasTasks && anyCompleted && !allCompleted;
-    final bool hasReminderCapableTasks = tasks.any(
+    final allCompleted = hasTasks && tasks.every((task) => task.isCompleted);
+    final anyCompleted = tasks.any((task) => task.isCompleted);
+    final completionIndeterminate = hasTasks && anyCompleted && !allCompleted;
+    final hasReminderCapableTasks = tasks.any(
       (task) => ReminderPreferences.supportsAnchors(
         scheduledTime: task.scheduledTime,
         deadline: task.deadline,
@@ -3692,21 +3660,21 @@ class _SelectionPanel<B extends BaseCalendarBloc> extends StatelessWidget {
     );
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         AnimatedSwitcher(
           duration: baseAnimationDuration,
           child: selectionMessage == null
               ? const SizedBox.shrink()
               : Padding(
-                  padding: EdgeInsets.fromLTRB(
+                  padding: .fromLTRB(
                     context.spacing.m,
                     0,
                     context.spacing.m,
                     context.spacing.s,
                   ),
                   child: Container(
-                    padding: EdgeInsets.symmetric(
+                    padding: .symmetric(
                       horizontal: context.spacing.m,
                       vertical: context.spacing.s,
                     ),
@@ -3739,7 +3707,7 @@ class _SelectionPanel<B extends BaseCalendarBloc> extends StatelessWidget {
                 ),
         ),
         Container(
-          padding: EdgeInsets.symmetric(vertical: context.spacing.m),
+          padding: .symmetric(vertical: context.spacing.m),
           decoration: BoxDecoration(
             color: calendarContainerColor,
             border: Border(
@@ -3750,13 +3718,13 @@ class _SelectionPanel<B extends BaseCalendarBloc> extends StatelessWidget {
             ),
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               _SelectionFields(
                 children: [
                   TaskSectionHeader(
                     title: l10n.calendarSelectionMode,
-                    padding: EdgeInsets.only(bottom: context.spacing.s),
+                    padding: .only(bottom: context.spacing.s),
                     trailing: AxiButton.outline(
                       onPressed: onExitSelection,
                       child: Text(l10n.calendarExit),
@@ -3775,15 +3743,14 @@ class _SelectionPanel<B extends BaseCalendarBloc> extends StatelessWidget {
                   SizedBox(height: context.spacing.s),
                   ValueListenableBuilder<RecurrenceFormValue>(
                     valueListenable: recurrenceNotifier,
-                    builder: (context, recurrence, _) =>
-                        _SelectionActionsRow<B>(
-                          hasTasks: hasTasks,
-                          tasks: tasks,
-                          repeating: recurrence.isActive,
-                          onClearSelection: onClearSelection,
-                          onExportSelected: onExportSelected,
-                          onDeleteSelected: onDeleteSelected,
-                        ),
+                    builder: (_, recurrence, _) => _SelectionActionsRow<B>(
+                      hasTasks: hasTasks,
+                      tasks: tasks,
+                      repeating: recurrence.isActive,
+                      onClearSelection: onClearSelection,
+                      onExportSelected: onExportSelected,
+                      onDeleteSelected: onDeleteSelected,
+                    ),
                   ),
                 ],
               ),
@@ -3840,7 +3807,7 @@ class _SelectionPanel<B extends BaseCalendarBloc> extends StatelessWidget {
                 onRecurrenceChanged: onRecurrenceChanged,
               ),
               Padding(
-                padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+                padding: .symmetric(horizontal: context.spacing.m),
                 child: _SelectionReminderSaveFeedback<B>(
                   taskIds: reminderTaskIds,
                 ),
@@ -3850,7 +3817,7 @@ class _SelectionPanel<B extends BaseCalendarBloc> extends StatelessWidget {
         ),
         SizedBox(height: context.spacing.m),
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+          padding: .symmetric(horizontal: context.spacing.m),
           child: _SelectedTaskList(
             tasks: tasks,
             uiState: uiState,
@@ -3872,11 +3839,8 @@ class _SelectionFields extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: children,
-    ),
+    padding: .symmetric(horizontal: context.spacing.m),
+    child: Column(crossAxisAlignment: .stretch, children: children),
   );
 }
 
@@ -3903,7 +3867,7 @@ class _SelectionActionsRow<B extends BaseCalendarBloc> extends StatelessWidget {
     final canAddToPath =
         hasTasks && !repeating && !tasks.any((task) => task.hasRecurrenceData);
     return TaskFormActionsRow(
-      padding: EdgeInsets.zero,
+      padding: .zero,
       gap: context.spacing.s,
       children: [
         AxiButton.destructiveGhost(
@@ -3978,7 +3942,7 @@ class _SelectionBatchEditSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         _SelectionFields(
           children: [
@@ -3989,7 +3953,7 @@ class _SelectionBatchEditSection extends StatelessWidget {
               controller: titleController,
               hint: l10n.calendarBatchTitleHint,
               maxLines: null,
-              textInputAction: TextInputAction.done,
+              textInputAction: .done,
               enabled: hasTasks,
               onChanged: onTitleChanged,
             ),
@@ -4114,7 +4078,7 @@ class _SelectionLocationField extends StatelessWidget {
       controller: controller,
       labelText: label,
       hintText: hint,
-      textCapitalization: TextCapitalization.words,
+
       enabled: enabled,
       onChanged: onChanged,
       autocomplete: helper,
@@ -4187,29 +4151,27 @@ class _SelectionPriorityControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool hasTasks = tasks.isNotEmpty;
-    final bool allImportant =
+    final hasTasks = tasks.isNotEmpty;
+    final allImportant =
         hasTasks && tasks.every((task) => task.isImportant || task.isCritical);
-    final bool anyImportant = tasks.any(
+    final anyImportant = tasks.any(
       (task) => task.isImportant || task.isCritical,
     );
 
-    final bool allUrgent =
+    final allUrgent =
         hasTasks && tasks.every((task) => task.isUrgent || task.isCritical);
-    final bool anyUrgent = tasks.any(
-      (task) => task.isUrgent || task.isCritical,
-    );
-    final bool displayedImportant = pendingPriority == null
+    final anyUrgent = tasks.any((task) => task.isUrgent || task.isCritical);
+    final displayedImportant = pendingPriority == null
         ? allImportant
         : pendingPriority == TaskPriority.important ||
               pendingPriority == TaskPriority.critical;
-    final bool displayedUrgent = pendingPriority == null
+    final displayedUrgent = pendingPriority == null
         ? allUrgent
         : pendingPriority == TaskPriority.urgent ||
               pendingPriority == TaskPriority.critical;
-    final bool importantIndeterminate =
+    final importantIndeterminate =
         pendingPriority == null && anyImportant && !allImportant;
-    final bool urgentIndeterminate =
+    final urgentIndeterminate =
         pendingPriority == null && anyUrgent && !allUrgent;
 
     TaskPriority targetPriority({
@@ -4301,7 +4263,7 @@ class _SelectionReminderAndRepeatSections<B extends BaseCalendarBloc>
   Widget build(BuildContext context) {
     if (!hasTasks) {
       return Padding(
-        padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+        padding: .symmetric(horizontal: context.spacing.m),
         child: Text(
           context.l10n.calendarSelectionNoneShort,
           style: context.textTheme.label.copyWith(color: calendarSubtitleColor),
@@ -4311,12 +4273,12 @@ class _SelectionReminderAndRepeatSections<B extends BaseCalendarBloc>
 
     return ValueListenableBuilder<RecurrenceFormValue>(
       valueListenable: recurrenceListenable,
-      builder: (context, recurrence, _) {
+      builder: (_, recurrence, _) {
         return ValueListenableBuilder<bool>(
           valueListenable: recurrenceMixedListenable,
           builder: (context, recurrenceMixed, _) {
             return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 if (hasReminderCapableTasks) ...[
                   _SelectionFields(
@@ -4399,7 +4361,7 @@ class _SelectionReminderSaveFeedback<B extends BaseCalendarBloc>
       final result = state.reminderEditsForTaskIds(taskIds);
       if (result.failures.isEmpty) return const SizedBox.shrink();
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           SizedBox(height: context.spacing.s),
           Text(
@@ -4422,7 +4384,7 @@ class _SelectionMixedRecurrenceNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: context.spacing.m,
         vertical: context.spacing.s,
       ),
@@ -4467,7 +4429,7 @@ class _SelectedTaskList extends StatelessWidget {
   Widget build(BuildContext context) {
     if (tasks.isEmpty) {
       return Container(
-        padding: EdgeInsets.all(context.spacing.m),
+        padding: .all(context.spacing.m),
         decoration: BoxDecoration(
           color: calendarContainerColor,
           borderRadius: context.radius,
@@ -4481,7 +4443,7 @@ class _SelectedTaskList extends StatelessWidget {
     }
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         for (final task in tasks)
           _SelectionTaskTile(
@@ -4518,7 +4480,7 @@ class _SelectionTaskTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     final borderColor = task.priorityColor;
-    final bool isActive = uiState.activePopoverTaskId == task.id;
+    final isActive = uiState.activePopoverTaskId == task.id;
 
     return CalendarTaskTitleHoverReporter(
       title: task.title,
@@ -4536,7 +4498,7 @@ class _SelectionTaskTile extends StatelessWidget {
         leadingStripeWidth: context.spacing.xs,
         onTap: () => onFocusTask(task),
         child: Padding(
-          padding: EdgeInsets.only(left: context.spacing.xs),
+          padding: .only(left: context.spacing.xs),
           child: CalendarTaskListTile(
             task: task,
             scheduleLabel: scheduleLabel,
@@ -4680,7 +4642,7 @@ class _AddTaskSection extends StatelessWidget {
             if (!uiState.showAdvancedOptions)
               ListenableBuilder(
                 listenable: formActivityListenable,
-                builder: (context, _) => AxiButton(
+                builder: (_, _) => AxiButton(
                   variant: AxiButtonVariant.ghost,
                   onPressed: hasSidebarFormValues() && !isTaskFormActionLocked
                       ? onClearFieldsPressed
@@ -4695,10 +4657,10 @@ class _AddTaskSection extends StatelessWidget {
           autovalidateMode: ShadAutovalidateMode.disabled,
           fieldIdSeparator: null,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               Padding(
-                padding: EdgeInsets.only(
+                padding: .only(
                   left: spacing.m,
                   right: spacing.m,
                   top: spacing.s,
@@ -4745,7 +4707,7 @@ class _AddTaskSection extends StatelessWidget {
                 ),
               ),
               if (uiState.showAdvancedOptions)
-                Padding(padding: EdgeInsets.all(spacing.m), child: toggle),
+                Padding(padding: .all(spacing.m), child: toggle),
             ],
           ),
         ),
@@ -4943,7 +4905,7 @@ class _UnscheduledSidebarContent extends StatelessWidget {
         if (!showAddTaskSection)
           SliverToBoxAdapter(
             child: Padding(
-              padding: EdgeInsets.only(bottom: context.spacing.xs),
+              padding: .only(bottom: context.spacing.xs),
               child: _CollapsedAddTaskSection(onExpand: onShowAddTaskSection),
             ),
           ),
@@ -5236,7 +5198,7 @@ class _SidebarAccordionSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isExpanded = uiState.expandedSection == section;
+    final isExpanded = uiState.expandedSection == section;
     final spacing = context.spacing;
     final mobile = ResponsiveHelper.usesMobileControls(context);
     final visibilityIcon = hideCompleted
@@ -5253,12 +5215,12 @@ class _SidebarAccordionSection extends StatelessWidget {
     final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     final heading = AxiPlainHeaderButton(
       onPressed: () => onToggleSection(section),
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: desktop ? spacing.s : 0,
         vertical: spacing.s,
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           AnimatedRotation(
             turns: isExpanded ? -0.5 : 0,
@@ -5313,7 +5275,7 @@ class _SidebarAccordionSection extends StatelessWidget {
           duration: context.reduceOrnamentalMotion
               ? Duration.zero
               : calendarSlotHoverAnimationDuration,
-          builder: (context, decoration, child) => DecoratedSliver(
+          builder: (_, decoration, child) => DecoratedSliver(
             key: sectionKey,
             decoration: decoration,
             sliver: child,
@@ -5353,7 +5315,7 @@ class _SidebarAccordionSection extends StatelessWidget {
                           children: [
                             heading,
                             Padding(
-                              padding: EdgeInsets.symmetric(
+                              padding: .symmetric(
                                 horizontal: spacing.xs,
                                 vertical: spacing.s,
                               ),
@@ -5364,7 +5326,7 @@ class _SidebarAccordionSection extends StatelessWidget {
                                 onPressed: () =>
                                     onToggleCompleted(!hideCompleted),
                                 child: Row(
-                                  mainAxisSize: MainAxisSize.min,
+                                  mainAxisSize: .min,
                                   children: [
                                     Icon(
                                       visibilityIcon,
@@ -5416,7 +5378,7 @@ class _SidebarAccordionSection extends StatelessWidget {
               _SidebarSectionTransition(
                 expanded: isExpanded,
                 expandedBody: SliverPadding(
-                  padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
+                  padding: .symmetric(vertical: context.spacing.xs),
                   sliver: expandedChild,
                 ),
                 preview: _CollapsedTaskPreview(
@@ -5452,7 +5414,7 @@ class _SidebarSectionTransition extends StatelessWidget {
           ? Duration.zero
           : calendarSidebarToggleDuration,
       curve: Curves.easeInOut,
-      builder: (context, progress, _) => SliverMainAxisGroup(
+      builder: (_, progress, _) => SliverMainAxisGroup(
         slivers: [
           if (progress > 0)
             _SidebarSectionBody(
@@ -5625,7 +5587,7 @@ class _CollapsedTaskPreview extends StatelessWidget {
       ),
     );
     if (!desktop) return rows;
-    return SliverPadding(padding: EdgeInsets.all(spacing.xs), sliver: rows);
+    return SliverPadding(padding: .all(spacing.xs), sliver: rows);
   }
 }
 
@@ -5988,12 +5950,12 @@ class _SidebarTaskList extends StatefulWidget {
     required this.dragTipLocation,
     required this.emptyLabel,
     required this.emptyHint,
-    this.reorderable = false,
-    this.onReorder,
-    this.requiresLongPressForReorder = false,
     required this.showDragTipCandidates,
     required this.taskTileBuilder,
     required this.trailingAddForm,
+    this.reorderable = false,
+    this.onReorder,
+    this.requiresLongPressForReorder = false,
   });
 
   final List<CalendarTask> tasks;
@@ -6103,18 +6065,17 @@ class _SidebarTaskListState extends State<_SidebarTaskList> {
                           >()!;
                       return ValueListenableBuilder<CalendarSidebarSection?>(
                         valueListenable: scope.hover,
-                        builder: (context, hoveredSection, _) =>
-                            _SidebarEmptyState(
-                              label: widget.emptyLabel,
-                              hint: widget.emptyHint,
-                              isHovering: hoveredSection == scope.section,
-                            ),
+                        builder: (_, hoveredSection, _) => _SidebarEmptyState(
+                          label: widget.emptyLabel,
+                          hint: widget.emptyHint,
+                          isHovering: hoveredSection == scope.section,
+                        ),
                       );
                     },
                   ),
                 )
               : SliverPadding(
-                  padding: EdgeInsets.symmetric(vertical: context.spacing.xxs),
+                  padding: .symmetric(vertical: context.spacing.xxs),
                   sliver: _SidebarListLayout(
                     extents: _extents,
                     child: widget.reorderable && onReorder != null
@@ -6126,7 +6087,7 @@ class _SidebarTaskListState extends State<_SidebarTaskList> {
                               child: Material(
                                 color: Colors.transparent,
                                 child: Padding(
-                                  padding: EdgeInsets.symmetric(
+                                  padding: .symmetric(
                                     horizontal: context.spacing.s,
                                   ),
                                   child: widget.taskTileBuilder(
@@ -6160,9 +6121,9 @@ class _SidebarTaskListState extends State<_SidebarTaskList> {
 
 class _SidebarCollectionTask extends StatelessWidget {
   const _SidebarCollectionTask({
-    this.focusKey,
     required this.owner,
     required this.index,
+    this.focusKey,
   });
 
   final _SidebarTaskList owner;
@@ -6200,7 +6161,7 @@ class _SidebarCollectionTask extends StatelessWidget {
           order: index,
           enabled: owner.showDragTipCandidates,
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: context.spacing.s),
+            padding: .symmetric(horizontal: context.spacing.s),
             child: owner.taskTileBuilder(
               task,
               actions.isEmpty
@@ -6251,7 +6212,7 @@ class _InlineTaskAddFormState extends State<_InlineTaskAddForm> {
   bool? _titleFocusedAtPointerDown;
 
   void _submit() {
-    final bool restoreTitleFocus =
+    final restoreTitleFocus =
         _titleFocusedAtPointerDown ?? widget.titleFocusNode.hasFocus;
     _titleFocusedAtPointerDown = null;
     widget.onSubmit(restoreTitleFocus);
@@ -6263,19 +6224,19 @@ class _InlineTaskAddFormState extends State<_InlineTaskAddForm> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final bool requiresDeadline = widget.onDeadlineChanged != null;
+    final requiresDeadline = widget.onDeadlineChanged != null;
     return Padding(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: context.spacing.s,
         vertical: context.spacing.s,
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           ValueListenableBuilder<TextEditingValue>(
             valueListenable: widget.titleController,
             builder: (context, value, _) {
-              final bool hasTitle =
+              final hasTitle =
                   TaskTitleValidation.validate(value.text, l10n) == null;
               return TaskTextFormField(
                 controller: widget.titleController,
@@ -6284,8 +6245,8 @@ class _InlineTaskAddFormState extends State<_InlineTaskAddForm> {
                 minLines: 1,
                 maxLines: null,
                 keyboardType: TextInputType.text,
-                textCapitalization: TextCapitalization.sentences,
-                textInputAction: TextInputAction.done,
+                textCapitalization: .sentences,
+                textInputAction: .done,
                 enabled: true,
                 onFieldSubmitted: hasTitle && widget.enabled && !widget.loading
                     ? (_) => _submit()
@@ -6293,7 +6254,7 @@ class _InlineTaskAddFormState extends State<_InlineTaskAddForm> {
                 validator: (title) =>
                     TaskTitleValidation.validate(title ?? '', l10n),
                 variant: AxiInputVariant.outlined,
-                contentPadding: EdgeInsets.symmetric(
+                contentPadding: .symmetric(
                   horizontal: context.spacing.m,
                   vertical: context.spacing.s,
                 ),
@@ -6369,14 +6330,14 @@ class _SidebarEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: context.spacing.m,
         vertical: context.spacing.m,
       ),
       child: Center(
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: .min,
+          mainAxisAlignment: .center,
           children: [
             Icon(
               isHovering ? Icons.add_task : Icons.inbox_outlined,
@@ -6391,7 +6352,7 @@ class _SidebarEmptyState extends StatelessWidget {
                     ? calendarPrimaryColor
                     : calendarTimeLabelColor,
               ),
-              textAlign: TextAlign.center,
+              textAlign: .center,
             ),
             if (hint != null) ...[
               SizedBox(height: context.spacing.xxs),
@@ -6400,7 +6361,7 @@ class _SidebarEmptyState extends StatelessWidget {
                 style: context.textTheme.label.copyWith(
                   color: calendarSubtitleColor,
                 ),
-                textAlign: TextAlign.center,
+                textAlign: .center,
               ),
             ],
           ],
@@ -6419,7 +6380,7 @@ class _SectionCountBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: context.spacing.s,
         vertical: context.spacing.xs,
       ),
@@ -6621,21 +6582,21 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final TaskSidebarState<B> host = widget.host;
-    final CalendarTask task = widget.task;
-    final CalendarSidebarState uiState = widget.uiState;
-    final bool enableInteraction = widget.enableInteraction;
-    final Widget? metadata = widget.metadata;
-    final Widget? trailing = widget.trailing;
+    final host = widget.host;
+    final task = widget.task;
+    final uiState = widget.uiState;
+    final enableInteraction = widget.enableInteraction;
+    final metadata = widget.metadata;
+    final trailing = widget.trailing;
     final ValueChanged<bool>? onToggleCompletion = widget.onToggleCompletion;
     final VoidCallback? onTapOverride = widget.onTapOverride;
-    final bool allowContextMenu = widget.allowContextMenu;
-    final bool compact = widget.compact;
-    final BorderSide borderSide = context.borderSide;
+    final allowContextMenu = widget.allowContextMenu;
+    final compact = widget.compact;
+    final borderSide = context.borderSide;
     final borderColor = task.priorityColor;
-    final bool isActive = uiState.activePopoverAnchorToken == _anchorToken;
+    final isActive = uiState.activePopoverAnchorToken == _anchorToken;
 
-    final BoxDecoration tileDecoration = BoxDecoration(
+    final tileDecoration = BoxDecoration(
       color: isActive ? calendarSidebarBackgroundColor : calendarContainerColor,
       border: Border.all(color: calendarBorderColor, width: borderSide.width),
     );
@@ -6682,7 +6643,7 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
             );
           }
 
-          final AxiPopoverController controller = host._popoverControllerFor(
+          final controller = host._popoverControllerFor(
             _anchorToken,
             task.id,
             tileContext
@@ -6715,36 +6676,34 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
               gap: layoutTheme.popoverGap,
               margin: spacing.m,
             ),
-            padding: EdgeInsets.zero,
-            popover: (context) {
+            padding: .zero,
+            popover: (_) {
               return BlocBuilder<B, CalendarState>(
                 builder: (context, state) {
-                  final CalendarTask? displayTask = state.model
-                      .resolveTaskInstance(task.id);
+                  final displayTask = state.model.resolveTaskInstance(task.id);
                   if (displayTask == null || displayTask.id != task.id) {
                     return Text(context.l10n.calendarTaskNotFound);
                   }
 
-                  final List<TaskContextAction> inlineActions = host
-                      ._sidebarInlineActions(
-                        displayTask,
-                        state,
-                        onSelectionRequested: (event) async {
-                          if (!await host._canCloseTaskPopover(task.id) ||
-                              !context.mounted ||
-                              !host.mounted ||
-                              !controller.isOpen ||
-                              host
-                                      ._sidebarController
-                                      .state
-                                      .activePopoverAnchorToken !=
-                                  _anchorToken) {
-                            return;
-                          }
-                          context.read<B>().add(event);
-                          host._closeTaskPopover(task.id);
-                        },
-                      );
+                  final inlineActions = host._sidebarInlineActions(
+                    displayTask,
+                    state,
+                    onSelectionRequested: (event) async {
+                      if (!await host._canCloseTaskPopover(task.id) ||
+                          !context.mounted ||
+                          !host.mounted ||
+                          !controller.isOpen ||
+                          host
+                                  ._sidebarController
+                                  .state
+                                  .activePopoverAnchorToken !=
+                              _anchorToken) {
+                        return;
+                      }
+                      context.read<B>().add(event);
+                      host._closeTaskPopover(task.id);
+                    },
+                  );
 
                   return EditTaskDropdown<B>(
                     task: displayTask,
@@ -6864,11 +6823,11 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: widget.controller,
       child: widget.details,
-      builder: (context, value, details) {
-        final String? validationError = widget.validator(value.text);
-        final bool canSubmit =
+      builder: (_, value, details) {
+        final validationError = widget.validator(value.text);
+        final canSubmit =
             TaskTitleValidation.validate(value.text, l10n) == null;
-        final bool canAdd = canSubmit && widget.enabled && !widget.loading;
+        final canAdd = canSubmit && widget.enabled && !widget.loading;
         final submitButton = Listener(
           onPointerDown: (_) {
             if (canAdd) {
@@ -6902,8 +6861,8 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
               minLines: 1,
               maxLines: null,
               keyboardType: TextInputType.text,
-              textCapitalization: TextCapitalization.sentences,
-              textInputAction: TextInputAction.done,
+              textCapitalization: .sentences,
+              textInputAction: .done,
               enabled: widget.enabled,
               onChanged: widget.onChanged,
               onFieldSubmitted: canAdd ? (_) => _submitFromKeyboard() : null,
@@ -6933,7 +6892,7 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
                       top: spacing.m,
                     ),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      crossAxisAlignment: .stretch,
                       children: [
                         widget.header,
                         SizedBox(
@@ -7015,7 +6974,7 @@ class _PriorityToggles extends StatelessWidget {
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: draftController,
-      builder: (context, _) {
+      builder: (_, _) {
         return TaskPriorityToggles(
           isImportant: draftController.isImportant,
           isUrgent: draftController.isUrgent,
@@ -7088,7 +7047,7 @@ class _AdvancedOptions extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         SizedBox(height: context.spacing.m),
         TaskFormSection(
@@ -7102,7 +7061,7 @@ class _AdvancedOptions extends StatelessWidget {
         TaskFormSection(
           label: l10n.calendarTaskDetailsSection,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               TaskDescriptionField(
                 controller: descriptionController,
@@ -7149,7 +7108,7 @@ class _AdvancedOptions extends StatelessWidget {
                     )
                   : null,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 children: [
                   _AdvancedScheduleSection(
                     draftController: draftController,
@@ -7175,7 +7134,7 @@ class _AdvancedOptions extends StatelessWidget {
         ),
         AnimatedBuilder(
           animation: draftController,
-          builder: (context, _) {
+          builder: (_, _) {
             if (!draftController.canHaveReminders) {
               return const SizedBox.shrink();
             }
@@ -7209,7 +7168,7 @@ class _AdvancedOptions extends StatelessWidget {
                 intervalController:
                     draftController.recurrenceIntervalController,
                 countController: draftController.recurrenceCountController,
-                autovalidateMode: AutovalidateMode.always,
+                autovalidateMode: .always,
                 onChanged: onRecurrenceChanged,
                 referenceStart: referenceStart,
                 fallbackWeekday:
@@ -7229,7 +7188,7 @@ class _AdvancedOptions extends StatelessWidget {
         TaskFormSection(
           label: l10n.calendarOptionalDetails,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               CalendarCategoriesField(
                 controller: draftController.metadata,
@@ -7248,7 +7207,7 @@ class _AdvancedOptions extends StatelessWidget {
           label: l10n.calendarFragmentCriticalPathLabel,
           child: AnimatedBuilder(
             animation: draftController,
-            builder: (context, _) => CriticalPathMembershipControls(
+            builder: (_, _) => CriticalPathMembershipControls(
               addButton: CriticalPathAddButton(
                 repeating: draftController.recurrence.isActive,
                 onAddPath: onAddToCriticalPath,

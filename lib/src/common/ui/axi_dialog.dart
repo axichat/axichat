@@ -39,8 +39,8 @@ class AxiDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool hasHeader = title != null || description != null;
-    final Widget header = hasHeader
+    final hasHeader = title != null || description != null;
+    final header = hasHeader
         ? AxiDialogHeader(
             title: title ?? const SizedBox.shrink(),
             subtitle: description,
@@ -100,7 +100,7 @@ class AxiDialog extends StatelessWidget {
           constraints:
               constraints ??
               BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
-          child: AxiModalSurface(padding: EdgeInsets.zero, child: scaffold),
+          child: AxiModalSurface(child: scaffold),
         ),
       ),
     );

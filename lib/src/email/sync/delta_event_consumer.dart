@@ -960,7 +960,7 @@ class DeltaEventConsumer {
     if (filteredMsgIds.isEmpty) {
       return;
     }
-    const int batchSize = 32;
+    const batchSize = 32;
     for (var index = 0; index < filteredMsgIds.length; index += batchSize) {
       final end = index + batchSize > filteredMsgIds.length
           ? filteredMsgIds.length
@@ -1017,7 +1017,7 @@ class DeltaEventConsumer {
     bool projectUnread = true,
   }) async {
     bool cancelled() => isCurrent?.call() == false;
-    final int deltaAccountId = _deltaAccountId;
+    final deltaAccountId = _deltaAccountId;
     final chatlist = await _core.getChatlist();
     if (cancelled()) return false;
     final archivedChatlist = await _core.getChatlist(
@@ -1827,7 +1827,7 @@ class DeltaEventConsumer {
     var storedExactCount = 0;
     var storedMissingContentCount = 0;
     var hydratedCount = 0;
-    const int batchSize = 32;
+    const batchSize = 32;
     for (var start = 0; start < freshIds.length; start += batchSize) {
       if (cancelled()) break;
       final batch = freshIds.sublist(
@@ -2183,8 +2183,8 @@ class DeltaEventConsumer {
     }
 
     try {
-      final int deltaAccountId = _deltaAccountId;
-      final int chatId = msg.chatId > 0 ? msg.chatId : eventChatId;
+      final deltaAccountId = _deltaAccountId;
+      final chatId = msg.chatId > 0 ? msg.chatId : eventChatId;
       if (chatId != eventChatId) {
         chat = null;
       }
@@ -2388,7 +2388,7 @@ class DeltaEventConsumer {
           changedLocalProjection: update.changedLocalProjection,
         );
       }
-      final String? nativeOriginId = await _resolveNativeOriginId(msg);
+      final nativeOriginId = await _resolveNativeOriginId(msg);
       final timestamp = msg.timestamp ?? DateTime.timestamp();
       final isOutgoing = msg.isOutgoing;
       final senderJid = isOutgoing
@@ -2874,7 +2874,7 @@ class DeltaEventConsumer {
     if (!msg.isOutgoing || !_isSelfEmailChat(chat)) {
       return false;
     }
-    final String? inferredBody = msg.text?.trim().isNotEmpty == true
+    final inferredBody = msg.text?.trim().isNotEmpty == true
         ? msg.text
         : (msg.html?.trim().isNotEmpty == true
               ? HtmlContentCodec.toPlainText(msg.html!)
@@ -2925,7 +2925,7 @@ class DeltaEventConsumer {
     required DeltaMessage msg,
   }) {
     var next = existing;
-    final DateTime? timestamp = msg.timestamp;
+    final timestamp = msg.timestamp;
     if (timestamp != null && next.timestamp != timestamp) {
       next = next.copyWith(timestamp: timestamp);
     }
@@ -2942,7 +2942,7 @@ class DeltaEventConsumer {
     required DeltaMessageStatus status,
   }) {
     var next = existing;
-    final DateTime? timestamp = status.timestamp;
+    final timestamp = status.timestamp;
     if (timestamp != null && next.timestamp != timestamp) {
       next = next.copyWith(timestamp: timestamp);
     }
@@ -3238,9 +3238,7 @@ class DeltaEventConsumer {
     if (updatedFields.first != MessageDiffField.htmlBody) {
       return false;
     }
-    final String? existingHtml = HtmlContentCodec.normalizeHtml(
-      existing.htmlBody,
-    );
+    final existingHtml = HtmlContentCodec.normalizeHtml(existing.htmlBody);
     return existingHtml != null;
   }
 
@@ -3510,13 +3508,13 @@ class DeltaEventConsumer {
     required Message existing,
     required Message next,
   }) {
-    final String? existingHtml = existing.htmlBody;
-    final String? nextHtml = next.htmlBody;
+    final existingHtml = existing.htmlBody;
+    final nextHtml = next.htmlBody;
     if (existingHtml == nextHtml) {
       return next;
     }
-    final String existingCanonical = _canonicalHtml(existingHtml);
-    final String nextCanonical = _canonicalHtml(nextHtml);
+    final existingCanonical = _canonicalHtml(existingHtml);
+    final nextCanonical = _canonicalHtml(nextHtml);
     if (existingCanonical == nextCanonical) {
       return next.copyWith(htmlBody: existingHtml);
     }
@@ -3762,7 +3760,7 @@ class DeltaEventConsumer {
     int chatId,
   ) async {
     final db = await _db();
-    final int deltaAccountId = _deltaAccountId;
+    final deltaAccountId = _deltaAccountId;
     final existingMapping = await db.getChatByDeltaChatId(
       chatId,
       accountId: deltaAccountId,
@@ -4376,7 +4374,7 @@ class DeltaEventConsumer {
   }) {
     final path = delta.filePath?.trim();
     final sanitizedPath = path == null || path.isEmpty ? null : path;
-    final ContentType? calendarContentType = declaredCalendarContentType(delta);
+    final calendarContentType = declaredCalendarContentType(delta);
     final String? sanitizedMimeType;
     if (calendarContentType == null) {
       sanitizedMimeType = email_headers.sanitizeEmailMimeType(delta.fileMime);
@@ -4630,7 +4628,7 @@ class DeltaEventConsumer {
 }
 
 ContentType? declaredCalendarContentType(DeltaMessage delta) {
-  final String? rawMimeType = delta.fileMime?.trim();
+  final rawMimeType = delta.fileMime?.trim();
   if (rawMimeType == null || rawMimeType.isEmpty) {
     return null;
   }
@@ -4643,7 +4641,7 @@ ContentType? declaredCalendarContentType(DeltaMessage delta) {
   if (contentType.mimeType.toLowerCase() != 'text/calendar') {
     return null;
   }
-  final String? component = contentType.parameters['component']?.trim();
+  final component = contentType.parameters['component']?.trim();
   if (component != null &&
       component.isNotEmpty &&
       component.toUpperCase() != 'VEVENT') {

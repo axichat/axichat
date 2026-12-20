@@ -137,7 +137,7 @@ class EmailDemoCubit extends Cubit<EmailDemoState> {
         ),
       );
     } on EmailProvisioningException catch (error, stackTrace) {
-      const String logMessage = 'Provisioning failed';
+      const logMessage = 'Provisioning failed';
       _log.warning(logMessage, error, stackTrace);
       emit(
         state.copyWith(
@@ -147,7 +147,7 @@ class EmailDemoCubit extends Cubit<EmailDemoState> {
         ),
       );
     } on EmailServiceException catch (error, stackTrace) {
-      const String logMessage = 'Provisioning failed';
+      const logMessage = 'Provisioning failed';
       _log.warning(logMessage, error, stackTrace);
       emit(
         state.copyWith(
@@ -272,7 +272,7 @@ class EmailDemoCubit extends Cubit<EmailDemoState> {
           );
       }
     } on FanOutValidationException catch (error, stackTrace) {
-      const String logMessage = 'Failed to send demo message';
+      const logMessage = 'Failed to send demo message';
       _log.warning(logMessage, error, stackTrace);
       emit(
         state.copyWith(
@@ -282,7 +282,7 @@ class EmailDemoCubit extends Cubit<EmailDemoState> {
         ),
       );
     } on DeltaChatException catch (error, stackTrace) {
-      const String logMessage = 'Failed to send demo message';
+      const logMessage = 'Failed to send demo message';
       _log.warning(logMessage, error, stackTrace);
       emit(
         state.copyWith(

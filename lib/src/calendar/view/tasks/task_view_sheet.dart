@@ -60,7 +60,7 @@ class _TaskViewSectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: _taskViewSheetGap),
+      padding: const .only(bottom: _taskViewSheetGap),
       child: Text(
         text,
         style: context.textTheme.small.copyWith(

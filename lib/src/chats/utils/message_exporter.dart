@@ -99,8 +99,8 @@ class MessageExporter {
   }
 
   Future<MessageExportResult> exportAllXmppMessages() async {
-    const int chatExportStart = 0;
-    const int chatExportEnd = 0;
+    const chatExportStart = 0;
+    const chatExportEnd = 0;
     final chats = await _xmppService.loadChats(
       start: chatExportStart,
       end: chatExportEnd,
@@ -109,8 +109,8 @@ class MessageExporter {
   }
 
   Future<MessageExportResult> exportAllEmailMessages() async {
-    const int chatExportStart = 0;
-    const int chatExportEnd = 0;
+    const chatExportStart = 0;
+    const chatExportEnd = 0;
     final chats = await _xmppService.loadChats(
       start: chatExportStart,
       end: chatExportEnd,

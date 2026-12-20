@@ -27,16 +27,15 @@ TaskPopoverLayout calculateTaskPopoverLayout({
   double dropdownWidth = calendarTaskPopoverWidth,
   double dropdownMaxHeight = calendarGridPopoverMaxHeight,
 }) {
-  final double usableLeft = safePadding.left + screenMargin;
-  final double usableRight =
-      screenSize.width - safePadding.right - screenMargin;
-  final double usableTop = safePadding.top + screenMargin;
-  final double usableBottom =
+  final usableLeft = safePadding.left + screenMargin;
+  final usableRight = screenSize.width - safePadding.right - screenMargin;
+  final usableTop = safePadding.top + screenMargin;
+  final usableBottom =
       screenSize.height - safePadding.bottom - bottomInset - screenMargin;
   final double usableHeight = math.max(0, usableBottom - usableTop);
 
-  final double leftSpace = bounds.left - usableLeft;
-  final double rightSpace = usableRight - bounds.right;
+  final leftSpace = bounds.left - usableLeft;
+  final rightSpace = usableRight - bounds.right;
 
   final bool placeOnRight;
   if (rightSpace >= dropdownWidth && leftSpace < dropdownWidth) {
@@ -54,7 +53,7 @@ TaskPopoverLayout calculateTaskPopoverLayout({
     math.max(usableTop, usableBottom - height),
   );
 
-  double left = placeOnRight
+  var left = placeOnRight
       ? bounds.right + popoverGap
       : bounds.left - dropdownWidth - popoverGap;
   left = left.clamp(
@@ -85,7 +84,7 @@ class TaskPopoverLayoutDelegate extends SingleChildLayoutDelegate {
       calculateTaskPopoverLayout(
         bounds: anchor,
         screenSize: size,
-        safePadding: EdgeInsets.zero,
+        safePadding: .zero,
         screenMargin: margin,
         popoverGap: gap,
         dropdownWidth: childSize.width,

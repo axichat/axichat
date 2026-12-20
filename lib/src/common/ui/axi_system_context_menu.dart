@@ -99,10 +99,8 @@ class _AxiSystemContextMenuState extends State<AxiSystemContextMenu> {
     assert(AxiSystemContextMenu.isSupported(context));
 
     if (widget.items.isNotEmpty) {
-      final WidgetsLocalizations localizations = WidgetsLocalizations.of(
-        context,
-      );
-      final List<IOSSystemContextMenuItemData> itemDatas = widget.items
+      final localizations = WidgetsLocalizations.of(context);
+      final itemDatas = widget.items
           .map((IOSSystemContextMenuItem item) => item.getData(localizations))
           .toList();
       _controller.showWithItems(widget.anchor, itemDatas);

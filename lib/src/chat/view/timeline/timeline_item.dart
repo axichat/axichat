@@ -17,27 +17,27 @@ final class _ChatTimelineSpecialItemView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => switch (item) {
     ChatTimelineUnreadDividerItem(:final label) => Column(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         KeyedSubtree(key: unreadDividerKey, child: const SizedBox.shrink()),
         _UnreadDivider(label: label),
       ],
     ),
     ChatTimelineSystemStatusItem(:final label) => Padding(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         vertical: context.spacing.s,
         horizontal: context.spacing.m,
       ),
       child: Center(
         child: Text(
           label,
-          textAlign: TextAlign.center,
-          style: context.textTheme.muted.copyWith(fontStyle: FontStyle.italic),
+          textAlign: .center,
+          style: context.textTheme.muted.copyWith(fontStyle: .italic),
         ),
       ),
     ),
     ChatTimelineEmptyStateItem(:final label) => Padding(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         vertical: context.spacing.l,
         horizontal: context.spacing.m,
       ),
@@ -64,14 +64,14 @@ class _RelatedChatHistoryShelf extends StatelessWidget {
     final spacing = context.spacing;
     final inset = EdgeInsets.symmetric(horizontal: spacing.s);
     return Padding(
-      padding: EdgeInsets.all(spacing.m),
+      padding: .all(spacing.m),
       child: AxiModalSurface(
-        padding: EdgeInsets.symmetric(vertical: spacing.s),
+        padding: .symmetric(vertical: spacing.s),
         borderColor: _ChatHistoryFocusScope.highlightedOf(context)
             ? context.colorScheme.ring
             : context.borderSide.color,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           spacing: spacing.s,
           children: [
             Padding(
@@ -130,7 +130,7 @@ class _RelatedChatHistorySource extends StatelessWidget {
       child: Text(context.l10n.chatLinkedViewHistory),
     );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: spacing.xs,
       children: [
         Row(
@@ -163,7 +163,7 @@ class _RelatedChatHistorySource extends StatelessWidget {
                 ),
               ))
             Padding(
-              padding: EdgeInsets.only(
+              padding: .only(
                 top: spacing.xs,
                 left: spacing.m,
                 right: spacing.m,
@@ -251,7 +251,7 @@ class _RelatedChatHistoryMessage extends StatelessWidget {
         ),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         spacing: spacing.xxs,
         children: [
           Text.rich(
@@ -362,8 +362,6 @@ class _ChatTimelineItemView extends StatelessWidget {
     required this.resolveViewData,
     required this.resolveInteractionData,
     required this.composeBubbleContent,
-    this.replyResolving = false,
-    this.replyEnabled = true,
     required this.onReplyRequested,
     required this.onForwardRequested,
     required this.onCopyRequested,
@@ -384,6 +382,8 @@ class _ChatTimelineItemView extends StatelessWidget {
     required this.onReactionSelectionRequested,
     required this.onBubbleSizeChanged,
     required this.onBubbleLayoutAnimationEnd,
+    this.replyResolving = false,
+    this.replyEnabled = true,
   });
 
   final ChatTimelineItem currentItem;

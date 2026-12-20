@@ -265,7 +265,7 @@ class _AxiToasterState extends State<ShadToaster>
             child: Align(
               alignment: alignment,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(
+                padding: .fromLTRB(
                   horizontal,
                   top,
                   horizontal,
@@ -387,14 +387,12 @@ class _ToastCardStack extends StatelessWidget {
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: context.sizing.toastMaxWidth),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         children: [
           Flexible(
             child: Padding(
-              padding: EdgeInsets.only(
-                bottom: covered.length * context.spacing.xs,
-              ),
+              padding: .only(bottom: covered.length * context.spacing.xs),
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
@@ -442,7 +440,7 @@ class _ToastCardStack extends StatelessWidget {
               child: AxiModalSurface(
                 cornerRadius: context.radii.container,
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: .min,
                   children: [
                     AxiIconButton.ghost(
                       iconData: LucideIcons.chevronLeft,

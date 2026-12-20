@@ -25,7 +25,7 @@ class ButtonSpinnerSlot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         AnimatedContainer(
           duration: duration,

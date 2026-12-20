@@ -203,7 +203,7 @@ class _ConnectivityIndicatorState extends State<ConnectivityIndicator> {
     };
 
     return BlocListener<ConnectivityCubit, ConnectivityState>(
-      listener: (context, state) => _handleConnectivityState(state),
+      listener: (_, state) => _handleConnectivityState(state),
       child: _ConnectivityIndicatorContainer(
         presentation: presentation,
         reserveTopInsetWhenHidden: widget.reserveTopInsetWhenHidden,
@@ -243,7 +243,7 @@ class _ConnectivityIndicatorContainer extends StatelessWidget {
     final topInset = MediaQuery.paddingOf(context).top;
     final hasBanner = presentation != null;
     const hiddenKey = ValueKey<String>('hidden');
-    final Widget child = hasBanner
+    final child = hasBanner
         ? _ConnectivityIndicatorBanner(
             key: ValueKey<String>(presentation!.text),
             color: presentation!.color,
@@ -313,14 +313,14 @@ class _ConnectivityIndicatorBanner extends StatelessWidget {
       child: SizedBox(
         width: double.infinity,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(
+          padding: .fromLTRB(
             spacing.xs,
             topInset + spacing.xs,
             spacing.xs,
             spacing.xs,
           ),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisAlignment: .center,
             children: [
               Icon(
                 iconData,
@@ -329,11 +329,7 @@ class _ConnectivityIndicatorBanner extends StatelessWidget {
               ),
               SizedBox.square(dimension: spacing.s),
               Flexible(
-                child: Text(
-                  text,
-                  style: textStyle,
-                  textAlign: TextAlign.center,
-                ),
+                child: Text(text, style: textStyle, textAlign: .center),
               ),
               if (showProgress) ...[
                 SizedBox(width: spacing.m),

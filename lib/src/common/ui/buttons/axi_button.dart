@@ -488,11 +488,11 @@ class _AxiButtonState extends State<AxiButton> {
 
   @override
   Widget build(BuildContext context) {
-    const Duration animationDuration = baseAnimationDuration;
+    const animationDuration = baseAnimationDuration;
     return ValueListenableBuilder<Set<WidgetState>>(
       valueListenable: _states,
       builder: (context, states, _) {
-        final bool enabled =
+        final enabled =
             (widget.onPressed != null || widget.onLongPress != null) &&
             !widget.loading &&
             !widget.busy;
@@ -509,20 +509,18 @@ class _AxiButtonState extends State<AxiButton> {
                 _bounceController.setPressed(false);
                 handleLongPress();
               };
-        final bool hovered = enabled && states.contains(WidgetState.hovered);
-        final bool pressed = enabled && states.contains(WidgetState.pressed);
-        final bool focused = states.contains(WidgetState.focused);
-        final bool hoverOrFocus = hovered || focused || widget.selected == true;
-        final ShadButtonTheme buttonTheme = widget.variant.themeFor(
-          ShadTheme.of(context),
-        );
-        final Color background = widget.variant.backgroundColor(
+        final hovered = enabled && states.contains(WidgetState.hovered);
+        final pressed = enabled && states.contains(WidgetState.pressed);
+        final focused = states.contains(WidgetState.focused);
+        final hoverOrFocus = hovered || focused || widget.selected == true;
+        final buttonTheme = widget.variant.themeFor(ShadTheme.of(context));
+        final background = widget.variant.backgroundColor(
           theme: buttonTheme,
           colors: context.colorScheme,
           hovered: hoverOrFocus,
           pressed: pressed,
         );
-        final Color foreground =
+        final foreground =
             widget.foregroundColor ??
             widget.variant.foregroundColor(
               theme: buttonTheme,
@@ -530,7 +528,7 @@ class _AxiButtonState extends State<AxiButton> {
               hovered: hoverOrFocus,
               pressed: pressed,
             );
-        final BorderSide? borderSide = focused
+        final borderSide = focused
             ? context.borderSide.copyWith(color: foreground)
             : widget.variant == AxiButtonVariant.outline
             ? BorderSide(
@@ -551,7 +549,7 @@ class _AxiButtonState extends State<AxiButton> {
           ),
           side: borderSide ?? BorderSide.none,
         );
-        final TextStyle baseTextStyle = widget.size == AxiButtonSize.inline
+        final baseTextStyle = widget.size == AxiButtonSize.inline
             ? context.textTheme.small
             : compact
             ? context.textTheme.compactButtonLabel
@@ -567,10 +565,10 @@ class _AxiButtonState extends State<AxiButton> {
         final reserveProgress =
             widget.widthBehavior == AxiButtonWidth.fitWithProgress &&
             widget.leading == null;
-        final Widget? leading = reserveProgress
+        final leading = reserveProgress
             ? SizedBox.square(dimension: context.sizing.progressIndicatorSize)
             : widget.leading;
-        final Widget? leadingContent = switch (leading) {
+        final leadingContent = switch (leading) {
           null => null,
           _ when widget.loading => AxiProgressIndicator(
             color: foreground,
@@ -657,8 +655,8 @@ class _AxiButtonState extends State<AxiButton> {
                       widget.width != null
                   ? MainAxisSize.max
                   : MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
+              mainAxisAlignment: .center,
+
               children: rowChildren,
             ),
           ),
@@ -668,7 +666,7 @@ class _AxiButtonState extends State<AxiButton> {
           data: IconThemeData(color: foreground, size: defaultIconSize),
           child: DefaultTextStyle(
             style: textStyle,
-            textAlign: TextAlign.center,
+            textAlign: .center,
             child: content,
           ),
         );
@@ -744,13 +742,13 @@ class _AxiButtonState extends State<AxiButton> {
           child: content,
         );
 
-        final Duration pressDuration = Duration(
+        final pressDuration = Duration(
           milliseconds:
               (baseAnimationDuration.inMilliseconds *
                       context.motion.buttonPressDurationFactor)
                   .round(),
         );
-        final Duration releaseDuration = Duration(
+        final releaseDuration = Duration(
           milliseconds:
               (baseAnimationDuration.inMilliseconds *
                       context.motion.buttonReleaseDurationFactor)

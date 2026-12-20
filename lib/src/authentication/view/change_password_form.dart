@@ -206,11 +206,11 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
               maxWidth: context.sizing.authFormMaxWidth,
             ),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisAlignment: .center,
               crossAxisAlignment: alignment,
               children: [
                 Padding(
-                  padding: EdgeInsets.symmetric(horizontal: spacing.s),
+                  padding: .symmetric(horizontal: spacing.s),
                   child: Text(
                     ChangePasswordForm.title(context.l10n),
                     style: context.textTheme.authTitle,
@@ -218,10 +218,10 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
                 ),
                 if (state is AuthenticationPasswordChangeSuccess)
                   Padding(
-                    padding: EdgeInsets.all(spacing.s),
+                    padding: .all(spacing.s),
                     child: Text(
                       state.message.resolve(context.l10n),
-                      textAlign: TextAlign.start,
+                      textAlign: .start,
                       style: context.textTheme.supporting,
                     ),
                   )
@@ -229,19 +229,19 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
                   SizedBox(height: spacing.l),
                 if (passwordWasSkipped)
                   Padding(
-                    padding: EdgeInsets.all(spacing.s),
+                    padding: .all(spacing.s),
                     child: Text(
                       context.l10n.authDeviceOnlyPasswordManagedChangeHint,
-                      textAlign: TextAlign.start,
+                      textAlign: .start,
                       style: context.textTheme.supporting,
                     ),
                   ),
                 if (state is AuthenticationPasswordChangeFailure)
                   Padding(
-                    padding: EdgeInsets.all(spacing.s),
+                    padding: .all(spacing.s),
                     child: Text(
                       state.message.resolve(context.l10n),
-                      textAlign: TextAlign.start,
+                      textAlign: .start,
                       style: context.textTheme.small.copyWith(
                         color: context.colorScheme.destructive,
                       ),
@@ -254,7 +254,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
                     children: [
                       if (!passwordWasSkipped)
                         Padding(
-                          padding: EdgeInsets.fromLTRB(
+                          padding: .fromLTRB(
                             spacing.s,
                             spacing.s,
                             spacing.s,
@@ -271,7 +271,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
                           ),
                         ),
                       Padding(
-                        padding: EdgeInsets.all(spacing.s),
+                        padding: .all(spacing.s),
                         child: PasswordInput(
                           autofocus: false,
                           placeholder: context.l10n.authPasswordNewPlaceholder,
@@ -281,11 +281,11 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
                         ),
                       ),
                       Padding(
-                        padding: EdgeInsets.all(spacing.s),
+                        padding: .all(spacing.s),
                         child: PasswordInput(
                           placeholder:
                               context.l10n.authPasswordConfirmNewPlaceholder,
-                          textInputAction: TextInputAction.done,
+                          textInputAction: .done,
                           onSubmitted: (_) => _onPressed(context),
                           readOnly: submitting,
                           controller: _newPassword2TextController,
@@ -305,7 +305,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
                   ),
                 ),
                 Padding(
-                  padding: EdgeInsets.all(spacing.s),
+                  padding: .all(spacing.s),
                   child: AuthPasswordStrengthMeter(
                     assessment: _newPasswordAssessment,
                     showBreachWarning:
@@ -342,7 +342,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
                 ),
                 SizedBox(height: spacing.l),
                 Padding(
-                  padding: EdgeInsets.symmetric(horizontal: spacing.s),
+                  padding: .symmetric(horizontal: spacing.s),
                   child: AxiFormActions(
                     primaryAction: AxiButton.primary(
                       widthBehavior: context.dialogSubmitWidth,

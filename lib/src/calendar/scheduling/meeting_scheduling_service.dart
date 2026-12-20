@@ -25,7 +25,6 @@ import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/transport.dart';
-import 'package:axichat/src/email/models/fan_out_send_report.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart';
@@ -149,8 +148,7 @@ final class MeetingSchedulingService {
           );
 
   void _startOrResumeMeetingDetails() {
-    final StreamSubscription<List<MeetingDetails>>? subscription =
-        _meetingDetailsSubscription;
+    final subscription = _meetingDetailsSubscription;
     if (subscription != null) {
       subscription.resume();
       return;
@@ -171,16 +169,15 @@ final class MeetingSchedulingService {
 
   Stream<List<MeetingDetails>> get meetingDetailsStream =>
       Stream<List<MeetingDetails>>.multi((listener) {
-        final List<MeetingDetails>? latest = _latestMeetingDetails;
+        final latest = _latestMeetingDetails;
         if (latest != null) {
           listener.add(latest);
         }
-        final StreamSubscription<List<MeetingDetails>> subscription =
-            _meetingDetailsController.stream.listen(
-              listener.add,
-              onError: listener.addError,
-              onDone: listener.close,
-            );
+        final subscription = _meetingDetailsController.stream.listen(
+          listener.add,
+          onError: listener.addError,
+          onDone: listener.close,
+        );
         listener
           ..onPause = subscription.pause
           ..onResume = subscription.resume
@@ -191,9 +188,9 @@ final class MeetingSchedulingService {
       'meeting_reminder_preferences_v1';
 
   List<MeetingAccount> _meetingAccounts(List<int> accountIds) {
-    final List<MeetingAccount> accounts = <MeetingAccount>[];
+    final accounts = <MeetingAccount>[];
     for (final int deltaAccountId in accountIds) {
-      final String? address = normalizedAddressKey(
+      final address = normalizedAddressKey(
         _emailService.addressForDeltaAccount(deltaAccountId),
       );
       if (deltaAccountId <= 0 || address == null || !isValidAddress(address)) {
@@ -259,17 +256,17 @@ final class MeetingSchedulingService {
     records,
     List<MeetingAccount> accounts,
   ) async {
-    final Map<int, String> accountAddresses = <int, String>{
+    final accountAddresses = <int, String>{
       for (final MeetingAccount account in accounts)
         account.deltaAccountId: account.address,
     };
-    final List<MeetingMessage> messages = <MeetingMessage>[];
+    final messages = <MeetingMessage>[];
     for (final record in records) {
-      final int? deltaAccountId = record.message.deltaAccountId;
+      final deltaAccountId = record.message.deltaAccountId;
       if (deltaAccountId == null || deltaAccountId <= 0) {
         continue;
       }
-      final String? accountAddress = accountAddresses[deltaAccountId];
+      final accountAddress = accountAddresses[deltaAccountId];
       if (accountAddress == null) {
         continue;
       }
@@ -277,12 +274,14 @@ final class MeetingSchedulingService {
           record.message.warning == MessageWarning.emailSpamQuarantined) {
         continue;
       }
-      final String? body = await _readSchedulingFile(record.metadata.path);
+      final body = await _readSchedulingFile(record.metadata.path);
       if (body == null) {
         continue;
       }
-      final CalendarSchedulingMimePart? calendarPart =
-          _storedCalendarSchedulingPart(record.metadata.mimeType, body);
+      final calendarPart = _storedCalendarSchedulingPart(
+        record.metadata.mimeType,
+        body,
+      );
       if (calendarPart == null) {
         continue;
       }
@@ -322,7 +321,7 @@ final class MeetingSchedulingService {
     String? mimeType,
     String body,
   ) {
-    final String? rawMimeType = mimeType?.trim();
+    final rawMimeType = mimeType?.trim();
     if (rawMimeType == null || rawMimeType.isEmpty) {
       return null;
     }
@@ -337,13 +336,13 @@ final class MeetingSchedulingService {
     if (contentType.mimeType.toLowerCase() != 'text/calendar') {
       return null;
     }
-    final String? component = contentType.parameters['component']?.trim();
+    final component = contentType.parameters['component']?.trim();
     if (component != null &&
         component.isNotEmpty &&
         component.toUpperCase() != 'VEVENT') {
       return null;
     }
-    final String? rawMethod = contentType.parameters['method']?.trim();
+    final rawMethod = contentType.parameters['method']?.trim();
     CalendarMethod? method;
     if (contentType.parameters.containsKey('method')) {
       if (rawMethod == null || rawMethod.isEmpty) {
@@ -371,11 +370,11 @@ final class MeetingSchedulingService {
   };
 
   Future<String?> _readSchedulingFile(String? path) async {
-    final String? resolvedPath = path?.trim();
+    final resolvedPath = path?.trim();
     if (resolvedPath == null || resolvedPath.isEmpty) {
       return null;
     }
-    final File file = File(resolvedPath);
+    final file = File(resolvedPath);
     final int fileLength;
     try {
       fileLength = await file.length();
@@ -459,8 +458,7 @@ final class MeetingSchedulingService {
     if (raw is! Map) {
       return <String, ReminderPreferences>{};
     }
-    final Map<String, ReminderPreferences> preferences =
-        <String, ReminderPreferences>{};
+    final preferences = <String, ReminderPreferences>{};
     for (final MapEntry<Object?, Object?> entry in raw.entries) {
       if (entry.key is! String || entry.value is! Map) {
         continue;
@@ -477,8 +475,7 @@ final class MeetingSchedulingService {
     Map<ReminderTarget, ReminderRule> reminderRules,
     Map<String, MeetingAttendanceChoice> attendance,
   ) {
-    final Map<String, List<MeetingMessage>> histories =
-        <String, List<MeetingMessage>>{};
+    final histories = <String, List<MeetingMessage>>{};
     for (final MeetingMessage message in messages) {
       histories
           .putIfAbsent(message.key.value, () => <MeetingMessage>[])
@@ -529,7 +526,7 @@ final class MeetingSchedulingService {
     String? existingMeetingKey,
     String? htmlBody,
   }) async {
-    final int deltaAccountId = draft.deltaAccountId;
+    final deltaAccountId = draft.deltaAccountId;
     if (deltaAccountId <= 0) {
       throw const MeetingSchedulingInvalidRecipientsException();
     }
@@ -629,7 +626,7 @@ final class MeetingSchedulingService {
             meeting.sequence != currentSequence + 1) {
       throw const MeetingSchedulingInvalidModelException();
     }
-    final CalendarSchedulingMessage? scheduling = meeting.scheduling;
+    final scheduling = meeting.scheduling;
     final model = scheduling?.model;
     if (model == null) {
       throw const MeetingSchedulingInvalidModelException();
@@ -637,8 +634,9 @@ final class MeetingSchedulingService {
     final CalendarModel updated;
     final task = model.tasks.values.firstOrNull;
     if (meeting.sequence == currentSequence + 1) {
-      final MeetingOccurrence? rescheduledOccurrence = meeting
-          .nextOccurrenceStartingAtOrAfter(newStart);
+      final rescheduledOccurrence = meeting.nextOccurrenceStartingAtOrAfter(
+        newStart,
+      );
       if (rescheduledOccurrence == null ||
           !rescheduledOccurrence.start.isAtSameMomentAs(newStart) ||
           !rescheduledOccurrence.end.isAtSameMomentAs(newEnd)) {
@@ -646,8 +644,9 @@ final class MeetingSchedulingService {
       }
       updated = model;
     } else {
-      final MeetingOccurrence? currentOccurrence = meeting
-          .nextOccurrenceStartingAtOrAfter(currentStart);
+      final currentOccurrence = meeting.nextOccurrenceStartingAtOrAfter(
+        currentStart,
+      );
       if (currentOccurrence == null ||
           !currentOccurrence.start.isAtSameMomentAs(currentStart) ||
           !currentOccurrence.end.isAtSameMomentAs(currentEnd)) {
@@ -709,7 +708,7 @@ final class MeetingSchedulingService {
       }
     }
     final rescheduled = updated.copyWith(checksum: updated.calculateChecksum());
-    final List<CalendarAttendee> participants = meeting.participants;
+    final participants = meeting.participants;
     return _sendUpdateModel(
       meeting: meeting,
       model: rescheduled,
@@ -794,19 +793,15 @@ final class MeetingSchedulingService {
       currentMeeting: currentMeeting,
       existingMeetingKey: existingMeetingKey,
     );
-    final Map<ComposerRecipientKey, MeetingGuestIntent> visibleGuestsByKey =
-        <ComposerRecipientKey, MeetingGuestIntent>{
-          for (final MeetingGuestIntent guest in visibleGuests)
-            guest.recipient.recipientKey: guest,
-        };
+    final visibleGuestsByKey = <ComposerRecipientKey, MeetingGuestIntent>{
+      for (final MeetingGuestIntent guest in visibleGuests)
+        guest.recipient.recipientKey: guest,
+    };
     _validatedRecipients(sendRecipients);
-    final List<EmailRecipientIntent> requestRecipients =
-        <EmailRecipientIntent>[];
-    final List<EmailRecipientIntent> removedRecipients =
-        <EmailRecipientIntent>[];
+    final requestRecipients = <EmailRecipientIntent>[];
+    final removedRecipients = <EmailRecipientIntent>[];
     for (final EmailRecipientIntent recipient in sendRecipients) {
-      final MeetingGuestIntent? guest =
-          visibleGuestsByKey[recipient.recipientKey];
+      final guest = visibleGuestsByKey[recipient.recipientKey];
       if (guest == null ||
           !sameBareAddress(guest.recipient.address, recipient.address)) {
         throw const MeetingSchedulingInvalidRecipientsException();
@@ -823,12 +818,12 @@ final class MeetingSchedulingService {
     if (removedRecipients.isNotEmpty) {
       _validateSchedulingSubject(removedGuestSubject);
     }
-    final ComposerSendProgress sendProgress = ComposerSendProgress(
+    final sendProgress = ComposerSendProgress(
       sendRecipients.map((recipient) => recipient.recipientKey),
     );
     var localPersistenceFailed = false;
     if (removedRecipients.isNotEmpty) {
-      final String cancellationIcs = _codec.encodeScheduling(
+      final cancellationIcs = _codec.encodeScheduling(
         method: CalendarMethod.cancel,
         cancellationScope: CalendarCancellationScope.attendeeRemoval,
         uid: revision.key.uid,
@@ -888,7 +883,7 @@ final class MeetingSchedulingService {
       currentMeeting: meeting,
       existingMeetingKey: meeting?.key.value,
     );
-    final bool changed =
+    final changed =
         meeting == null ||
         revision.request.sequence != meeting.sequence ||
         !_codec.hasSameSchedulingContent(meeting.scheduling, revision.request);
@@ -911,21 +906,16 @@ final class MeetingSchedulingService {
     if (draft.title.trim().isEmpty) {
       throw const MeetingSchedulingInvalidModelException();
     }
-    final DateTime now = _now();
-    final String title = draft.title.trim();
-    final String? description = _nonEmpty(draft.description);
-    final String? location = _nonEmpty(draft.location);
+    final now = _now();
+    final title = draft.title.trim();
+    final description = _nonEmpty(draft.description);
+    final location = _nonEmpty(draft.location);
     final meta = (draft.icsMeta ?? const CalendarIcsMeta()).copyWith(
       url: _nonEmpty(draft.url),
     );
-    final CalendarCollection collection = _calendarCollectionForDraft(
-      draft: draft,
-      title: title,
-    );
-    final DateTime createdAt = draft.createdAt ?? now;
-    final CalendarModel base = CalendarModel.empty().copyWith(
-      collection: collection,
-    );
+    final collection = _calendarCollectionForDraft(draft: draft, title: title);
+    final createdAt = draft.createdAt ?? now;
+    final base = CalendarModel.empty().copyWith(collection: collection);
     if (draft.allDay) {
       if (_codec.resolveSchedulingRange(
             start: draft.start,
@@ -935,7 +925,7 @@ final class MeetingSchedulingService {
           null) {
         throw const MeetingSchedulingInvalidModelException();
       }
-      final DayEvent dayEvent = DayEvent(
+      final dayEvent = DayEvent(
         id: draft.componentId,
         title: title,
         startDate: draft.start.value,
@@ -954,7 +944,7 @@ final class MeetingSchedulingService {
       ).normalizedCopy();
       return base.addDayEvent(dayEvent);
     }
-    final CalendarTask task = CalendarTask(
+    final task = CalendarTask(
       id: draft.componentId,
       title: title,
       description: description,
@@ -985,11 +975,11 @@ final class MeetingSchedulingService {
     required MeetingDraft draft,
     required String title,
   }) {
-    final String collectionId = draft.collectionId.trim();
+    final collectionId = draft.collectionId.trim();
     if (collectionId.isEmpty) {
       throw const MeetingSchedulingInvalidModelException();
     }
-    final CalendarCollection? sourceCollection = draft.collection;
+    final sourceCollection = draft.collection;
     if (sourceCollection == null) {
       return CalendarCollection(
         id: collectionId,
@@ -1005,7 +995,7 @@ final class MeetingSchedulingService {
   }
 
   String? _nonEmpty(String? value) {
-    final String? trimmed = value?.trim();
+    final trimmed = value?.trim();
     return trimmed == null || trimmed.isEmpty ? null : trimmed;
   }
 
@@ -1024,13 +1014,13 @@ final class MeetingSchedulingService {
   }) {
     _validateMeetingModel(model);
     _validatedMeetingGuests(visibleGuests);
-    final CalendarModel wireModel = _modelWithoutLocalReminders(model);
+    final wireModel = _modelWithoutLocalReminders(model);
     final canonicalModel = _codec.withSchedulingTimeZoneDefinition(wireModel);
     if (!_codec.schedulingTimeZoneIsResolvable(canonicalModel)) {
       throw const MeetingSchedulingInvalidModelException();
     }
     final organizerAddress = _requiredLocalAddress(deltaAccountId);
-    final MeetingDetails? existing = currentMeeting;
+    final existing = currentMeeting;
     if (existingMeetingKey == null && existing != null ||
         existingMeetingKey != null &&
             existing != null &&
@@ -1047,25 +1037,23 @@ final class MeetingSchedulingService {
         existing?.lifecycle == MeetingLifecycle.invalid) {
       throw const MeetingSchedulingInvalidModelException();
     }
-    final List<CalendarAttendee> previousParticipants =
+    final previousParticipants =
         existing?.participants ?? const <CalendarAttendee>[];
-    final Map<String, CalendarAttendee> previousByAddress =
-        <String, CalendarAttendee>{
-          for (final CalendarAttendee participant in previousParticipants)
-            normalizedAddressKeyOrEmpty(participant.address): participant,
-        };
-    final Set<String> knownParticipantAddresses = <String>{
+    final previousByAddress = <String, CalendarAttendee>{
+      for (final CalendarAttendee participant in previousParticipants)
+        normalizedAddressKeyOrEmpty(participant.address): participant,
+    };
+    final knownParticipantAddresses = <String>{
       ...previousByAddress.keys,
       for (final MeetingMessage message
           in existing?.messages ?? const <MeetingMessage>[])
         for (final CalendarAttendee attendee in message.scheduling.attendees)
           normalizedAddressKeyOrEmpty(attendee.address),
     };
-    final Map<String, MeetingGuestIntent> visibleByAddress =
-        <String, MeetingGuestIntent>{
-          for (final MeetingGuestIntent guest in visibleGuests)
-            normalizedAddressKeyOrEmpty(guest.recipient.address): guest,
-        };
+    final visibleByAddress = <String, MeetingGuestIntent>{
+      for (final MeetingGuestIntent guest in visibleGuests)
+        normalizedAddressKeyOrEmpty(guest.recipient.address): guest,
+    };
     if (existing == null && visibleGuests.any((guest) => !guest.included) ||
         existing != null &&
             !visibleByAddress.keys.toSet().containsAll(
@@ -1074,27 +1062,25 @@ final class MeetingSchedulingService {
       throw const MeetingSchedulingInvalidRecipientsException();
     }
     for (final MeetingGuestIntent guest in visibleGuests) {
-      final String address = normalizedAddressKeyOrEmpty(
-        guest.recipient.address,
-      );
-      final CalendarAttendee? previous = previousByAddress[address];
+      final address = normalizedAddressKeyOrEmpty(guest.recipient.address);
+      final previous = previousByAddress[address];
       if (!guest.included && !knownParticipantAddresses.contains(address) ||
           !guest.hasEditableRole && previous?.role != guest.role) {
         throw const MeetingSchedulingInvalidRecipientsException();
       }
     }
-    final List<MeetingGuestIntent> activeGuests = visibleGuests
+    final activeGuests = visibleGuests
         .where((guest) => guest.included)
         .toList(growable: false);
     if (activeGuests.isEmpty) {
       throw const MeetingSchedulingInvalidRecipientsException();
     }
-    final CalendarSchedulingMessage? previousRequest = existing?.scheduling;
+    final previousRequest = existing?.scheduling;
     if (existing != null && previousRequest?.model == null) {
       throw const MeetingSchedulingInvalidModelException();
     }
-    final String uid = _organizerRevisionUid(existing: existing, model: model);
-    final MeetingKey key = _organizerRevisionKey(
+    final uid = _organizerRevisionUid(existing: existing, model: model);
+    final key = _organizerRevisionKey(
       existing: existing,
       deltaAccountId: deltaAccountId,
       uid: uid,
@@ -1102,13 +1088,12 @@ final class MeetingSchedulingService {
     if (existingMeetingKey != null && existingMeetingKey != key.value) {
       throw const MeetingSchedulingInvalidModelException();
     }
-    final DateTime now = _now().toUtc();
-    final List<CalendarAttendee> candidateAttendees =
-        _attendeesFromVisibleGuests(
-          activeGuests,
-          requestResponses: requestResponses,
-        );
-    final String candidateIcs = _codec.encodeScheduling(
+    final now = _now().toUtc();
+    final candidateAttendees = _attendeesFromVisibleGuests(
+      activeGuests,
+      requestResponses: requestResponses,
+    );
+    final candidateIcs = _codec.encodeScheduling(
       method: CalendarMethod.request,
       uid: uid,
       sequence: existing?.sequence ?? 0,
@@ -1117,26 +1102,23 @@ final class MeetingSchedulingService {
       attendees: candidateAttendees,
       model: canonicalModel,
     );
-    final CalendarSchedulingMessage candidate = _codec.decodeScheduling(
-      candidateIcs,
-    );
-    final bool modelChanged =
+    final candidate = _codec.decodeScheduling(candidateIcs);
+    final modelChanged =
         existing != null &&
         !_codec.hasSameSchedulingContent(
           previousRequest,
           candidate,
           includeAttendees: false,
         );
-    final Map<String, CalendarAttendee> previousAttendeesByAddress =
-        <String, CalendarAttendee>{
-          for (final CalendarAttendee attendee
-              in previousRequest?.attendees ?? const <CalendarAttendee>[])
-            normalizedAddressKeyOrEmpty(attendee.address): attendee,
-        };
-    final bool participantSettingsChanged =
+    final previousAttendeesByAddress = <String, CalendarAttendee>{
+      for (final CalendarAttendee attendee
+          in previousRequest?.attendees ?? const <CalendarAttendee>[])
+        normalizedAddressKeyOrEmpty(attendee.address): attendee,
+    };
+    final participantSettingsChanged =
         existing != null &&
         activeGuests.any((guest) {
-          final CalendarAttendee? previous =
+          final previous =
               previousAttendeesByAddress[normalizedAddressKeyOrEmpty(
                 guest.recipient.address,
               )];
@@ -1144,14 +1126,14 @@ final class MeetingSchedulingService {
               (previous.role != guest.role ||
                   previous.rsvp != requestResponses);
         });
-    final bool notifyAllActive =
+    final notifyAllActive =
         existing == null || modelChanged || participantSettingsChanged;
-    final int sequence = existing == null || !notifyAllActive
+    final sequence = existing == null || !notifyAllActive
         ? existing?.sequence ?? 0
         : existing.sequence + 1;
-    final List<CalendarAttendee> attendees = candidateAttendees
+    final attendees = candidateAttendees
         .map((attendee) {
-          final CalendarAttendee? previous =
+          final previous =
               previousByAddress[normalizedAddressKeyOrEmpty(attendee.address)];
           return attendee.copyWith(
             status: notifyAllActive
@@ -1160,7 +1142,7 @@ final class MeetingSchedulingService {
           );
         })
         .toList(growable: false);
-    final String canonicalIcs = _codec.encodeScheduling(
+    final canonicalIcs = _codec.encodeScheduling(
       method: CalendarMethod.request,
       uid: uid,
       sequence: sequence,
@@ -1170,9 +1152,7 @@ final class MeetingSchedulingService {
       model: canonicalModel,
     );
     _validateSchedulingPayload(canonicalIcs);
-    final CalendarSchedulingMessage request = _codec.decodeScheduling(
-      canonicalIcs,
-    );
+    final request = _codec.decodeScheduling(canonicalIcs);
     return (key: key, request: request, previousRequest: previousRequest);
   }
 
@@ -1183,11 +1163,11 @@ final class MeetingSchedulingService {
     if (existing != null) {
       return existing.key.uid;
     }
-    final String? taskId = model.tasks.keys.firstOrNull;
+    final taskId = model.tasks.keys.firstOrNull;
     if (taskId != null && taskId.trim().isNotEmpty) {
       return taskId;
     }
-    final String? dayEventId = model.dayEvents.keys.singleOrNull;
+    final dayEventId = model.dayEvents.keys.singleOrNull;
     if (dayEventId == null || dayEventId.trim().isEmpty) {
       throw const MeetingSchedulingInvalidModelException();
     }
@@ -1241,32 +1221,32 @@ final class MeetingSchedulingService {
       throw const MeetingSchedulingInvalidRecipientsException();
     }
     final localAddress = _requiredLocalAddress(meeting.key.deltaAccountId);
-    final List<CalendarAttendee> participants = meeting.participants;
-    final int localParticipantIndex = participants.indexWhere(
+    final participants = meeting.participants;
+    final localParticipantIndex = participants.indexWhere(
       (participant) => sameBareAddress(participant.address, localAddress),
     );
     if (localParticipantIndex < 0) {
       throw const MeetingSchedulingInvalidRecipientsException();
     }
-    final CalendarSchedulingMessage? stored = meeting.scheduling;
+    final stored = meeting.scheduling;
     if (stored == null) {
       throw const MeetingSchedulingNotFoundException();
     }
-    final CalendarAttendee? requestedAttendee = stored.attendees
+    final requestedAttendee = stored.attendees
         .where((attendee) => sameBareAddress(attendee.address, localAddress))
         .firstOrNull;
     if (requestedAttendee == null) {
       throw const MeetingSchedulingInvalidRecipientsException();
     }
-    final DateTime respondedAt = _responseTimestamp(meeting, forEmail: true);
-    final CalendarAttendee replyAttendee = CalendarAttendee(
+    final respondedAt = _responseTimestamp(meeting, forEmail: true);
+    final replyAttendee = CalendarAttendee(
       address: localAddress,
       role:
           requestedAttendee.role ?? CalendarParticipantRole.requiredParticipant,
       status: status,
       rsvp: false,
     );
-    final String ics = _codec.encodeScheduling(
+    final ics = _codec.encodeScheduling(
       method: CalendarMethod.reply,
       uid: meeting.key.uid,
       sequence: meeting.sequence,
@@ -1312,18 +1292,16 @@ final class MeetingSchedulingService {
     if (!meeting.role.canManage) {
       throw const MeetingSchedulingNotFoundException();
     }
-    final Set<String> visibleRecipientAddresses = _validatedRecipients(
+    final visibleRecipientAddresses = _validatedRecipients(
       visibleRecipients,
     ).toSet();
     _validatedRecipients(sendRecipients);
-    final Map<ComposerRecipientKey, EmailRecipientIntent>
-    visibleRecipientsByKey = <ComposerRecipientKey, EmailRecipientIntent>{
+    final visibleRecipientsByKey = <ComposerRecipientKey, EmailRecipientIntent>{
       for (final EmailRecipientIntent recipient in visibleRecipients)
         recipient.recipientKey: recipient,
     };
     for (final EmailRecipientIntent recipient in sendRecipients) {
-      final EmailRecipientIntent? visibleRecipient =
-          visibleRecipientsByKey[recipient.recipientKey];
+      final visibleRecipient = visibleRecipientsByKey[recipient.recipientKey];
       if (visibleRecipient == null ||
           !sameBareAddress(visibleRecipient.address, recipient.address)) {
         throw const MeetingSchedulingInvalidRecipientsException();
@@ -1333,21 +1311,21 @@ final class MeetingSchedulingService {
     if (!sameBareAddress(organizerAddress, meeting.organizerAddress)) {
       throw const MeetingSchedulingInvalidRecipientsException();
     }
-    final CalendarSchedulingMessage? stored = meeting.scheduling;
+    final stored = meeting.scheduling;
     if (stored == null) {
       throw const MeetingSchedulingNotFoundException();
     }
-    final List<CalendarAttendee> participants = meeting.participants;
-    final Set<String> participantAddresses = participants
+    final participants = meeting.participants;
+    final participantAddresses = participants
         .map((participant) => normalizedAddressKeyOrEmpty(participant.address))
         .toSet();
     if (participantAddresses.length != visibleRecipientAddresses.length ||
         !participantAddresses.containsAll(visibleRecipientAddresses)) {
       throw const MeetingSchedulingInvalidRecipientsException();
     }
-    final int sequence = meeting.sequence + 1;
-    final DateTime cancelledAt = _now().toUtc();
-    final String ics = _codec.encodeScheduling(
+    final sequence = meeting.sequence + 1;
+    final cancelledAt = _now().toUtc();
+    final ics = _codec.encodeScheduling(
       method: CalendarMethod.cancel,
       cancellationScope: CalendarCancellationScope.entireEvent,
       uid: meeting.key.uid,
@@ -1429,7 +1407,7 @@ final class MeetingSchedulingService {
   }
 
   String _requiredLocalAddress(int deltaAccountId) {
-    final String? address = normalizedAddressKey(
+    final address = normalizedAddressKey(
       _emailService.addressForDeltaAccount(deltaAccountId),
     );
     if (address == null || !isValidAddress(address)) {
@@ -1511,21 +1489,20 @@ final class MeetingSchedulingService {
     List<CalendarAttendee> participants,
   ) {
     _validatedRecipients(visibleRecipients);
-    final Map<String, CalendarAttendee> participantsByAddress =
-        <String, CalendarAttendee>{
-          for (final CalendarAttendee participant in participants)
-            normalizedAddressKeyOrEmpty(participant.address): participant,
-        };
+    final participantsByAddress = <String, CalendarAttendee>{
+      for (final CalendarAttendee participant in participants)
+        normalizedAddressKeyOrEmpty(participant.address): participant,
+    };
     return visibleRecipients
         .map((EmailRecipientIntent recipient) {
-          final CalendarAttendee? participant =
+          final participant =
               participantsByAddress[normalizedAddressKeyOrEmpty(
                 recipient.address,
               )];
           if (participant == null) {
             throw const MeetingSchedulingInvalidRecipientsException();
           }
-          final CalendarParticipantRole role =
+          final role =
               participant.role ?? CalendarParticipantRole.requiredParticipant;
           return MeetingGuestIntent(recipient: recipient, role: role);
         })
@@ -1564,20 +1541,20 @@ final class MeetingSchedulingService {
   }
 
   CalendarModel _modelWithoutLocalReminders(CalendarModel model) {
-    final CalendarTask? task = model.tasks.values.firstOrNull;
+    final task = model.tasks.values.firstOrNull;
     if (task != null) {
-      final CalendarTask updatedTask = task.copyWith(reminders: null);
-      final CalendarModel updated = model.copyWith(
+      final updatedTask = task.copyWith(reminders: null);
+      final updated = model.copyWith(
         tasks: <String, CalendarTask>{updatedTask.id: updatedTask},
       );
       return updated.copyWith(checksum: updated.calculateChecksum());
     }
-    final DayEvent? event = model.dayEvents.values.firstOrNull;
+    final event = model.dayEvents.values.firstOrNull;
     if (event == null) {
       return model;
     }
-    final DayEvent updatedEvent = event.copyWith(reminders: null);
-    final CalendarModel updated = model.copyWith(
+    final updatedEvent = event.copyWith(reminders: null);
+    final updated = model.copyWith(
       dayEvents: <String, DayEvent>{updatedEvent.id: updatedEvent},
     );
     return updated.copyWith(checksum: updated.calculateChecksum());

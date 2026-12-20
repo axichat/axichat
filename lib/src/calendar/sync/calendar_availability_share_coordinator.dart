@@ -64,7 +64,7 @@ CalendarAvailabilityOverlay deriveAvailabilityOverlay({
     busyRanges: busyRanges,
     availabilityRanges: availabilityRanges,
   );
-  final CalendarAvailabilityOverlay next = base.copyWith(
+  final next = base.copyWith(
     rangeStart: CalendarDateTime(value: rangeStart),
     rangeEnd: CalendarDateTime(value: rangeEnd),
     intervals: [
@@ -97,7 +97,7 @@ CalendarAvailabilityOverlay _applyOverlayRedaction(
   if (!overlay.isRedacted) {
     return overlay;
   }
-  final List<CalendarFreeBusyInterval> freeIntervals = overlay.intervals
+  final freeIntervals = overlay.intervals
       .where((interval) => interval.type.isFree)
       .toList(growable: false);
   return overlay.copyWith(intervals: freeIntervals);
@@ -129,7 +129,7 @@ List<_TimeRange> _taskBusyRanges(
 }
 
 DateTime _resolveTaskEnd(CalendarTask task, DateTime start) {
-  final DateTime? effectiveEnd = task.effectiveEndDate;
+  final effectiveEnd = task.effectiveEndDate;
   if (effectiveEnd == null || !effectiveEnd.isAfter(start)) {
     return start.add(calendarDefaultTaskDuration);
   }
@@ -251,8 +251,8 @@ List<_TypedRange> _applyBusyRange(List<_TypedRange> current, _TimeRange busy) {
       next.add(segment);
       continue;
     }
-    final DateTime overlapStart = _maxDateTime(segment.range.start, busy.start);
-    final DateTime overlapEnd = _minDateTime(segment.range.end, busy.end);
+    final overlapStart = _maxDateTime(segment.range.start, busy.start);
+    final overlapEnd = _minDateTime(segment.range.end, busy.end);
     if (segment.range.start.isBefore(overlapStart)) {
       next.add(
         segment.copyWith(
@@ -294,7 +294,7 @@ List<_TypedRange> _mergeTypedRanges(List<_TypedRange> ranges) {
       current = range;
       continue;
     }
-    final DateTime end = range.range.end.isAfter(current.range.end)
+    final end = range.range.end.isAfter(current.range.end)
         ? range.range.end
         : current.range.end;
     current = current.copyWith(
@@ -317,8 +317,8 @@ List<_TimeRange> _invertRanges(
   final gaps = <_TimeRange>[];
   var cursor = rangeStart;
   for (final range in merged) {
-    final DateTime start = _maxDateTime(range.start, rangeStart);
-    final DateTime end = _minDateTime(range.end, rangeEnd);
+    final start = _maxDateTime(range.start, rangeStart);
+    final end = _minDateTime(range.end, rangeEnd);
     if (end.isBefore(rangeStart)) {
       continue;
     }
@@ -351,9 +351,7 @@ List<_TimeRange> _mergeRanges(List<_TimeRange> ranges) {
       current = range;
       continue;
     }
-    final DateTime end = range.end.isAfter(current.end)
-        ? range.end
-        : current.end;
+    final end = range.end.isAfter(current.end) ? range.end : current.end;
     current = _TimeRange(start: current.start, end: end);
   }
   merged.add(current);
@@ -365,8 +363,8 @@ _TimeRange? _clipRange(
   DateTime rangeStart,
   DateTime rangeEnd,
 ) {
-  final DateTime start = _maxDateTime(range.start, rangeStart);
-  final DateTime end = _minDateTime(range.end, rangeEnd);
+  final start = _maxDateTime(range.start, rangeStart);
+  final end = _minDateTime(range.end, rangeEnd);
   if (!end.isAfter(start)) {
     return null;
   }
@@ -374,8 +372,8 @@ _TimeRange? _clipRange(
 }
 
 _TimeRange? _intersectRange(_TimeRange first, _TimeRange second) {
-  final DateTime start = _maxDateTime(first.start, second.start);
-  final DateTime end = _minDateTime(first.end, second.end);
+  final start = _maxDateTime(first.start, second.start);
+  final end = _minDateTime(first.end, second.end);
   if (!end.isAfter(start)) {
     return null;
   }

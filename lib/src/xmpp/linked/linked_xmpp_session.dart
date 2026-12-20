@@ -1122,9 +1122,9 @@ final class _LinkedXmppSession {
   });
 
   Future<MamPageResult> fetchHistoricalArchivePage({
-    String? peerJid,
     required String before,
     required int pageSize,
+    String? peerJid,
   }) => _archiveOperations.run(
     () => _fetchHistoricalArchivePage(
       peerJid: peerJid,
@@ -1134,10 +1134,10 @@ final class _LinkedXmppSession {
   );
 
   Future<MamPageResult> _fetchHistoricalArchivePage({
-    String? peerJid,
-    DateTime? end,
     required String before,
     required int pageSize,
+    String? peerJid,
+    DateTime? end,
     HistorySaveProgress? onProgress,
   }) async {
     if (!canQueryArchive) {
@@ -1179,14 +1179,14 @@ final class _LinkedXmppSession {
   _queryArchivePage({
     required mox.MAMManager manager,
     required _LinkedXmppMamQueryPurpose purpose,
+    required int pageSize,
+    required int streamEpoch,
     HistorySaveProgress? onProgress,
     String? before,
     String? after,
     DateTime? start,
     DateTime? end,
     String? withJid,
-    required int pageSize,
-    required int streamEpoch,
   }) async {
     final connection = _connection;
     if (connection == null) {

@@ -88,12 +88,12 @@ enum ReminderMessage {
   };
 
   String _humanizeDuration(AppLocalizations l10n, Duration duration) {
-    final int totalMinutes = max((duration.inSeconds / 60).ceil(), 1);
-    final int days = totalMinutes ~/ Duration.minutesPerDay;
-    final int hours =
+    final totalMinutes = max((duration.inSeconds / 60).ceil(), 1);
+    final days = totalMinutes ~/ Duration.minutesPerDay;
+    final hours =
         (totalMinutes % Duration.minutesPerDay) ~/ Duration.minutesPerHour;
-    final int minutes = totalMinutes % Duration.minutesPerHour;
-    final List<String> parts = <String>[];
+    final minutes = totalMinutes % Duration.minutesPerHour;
+    final parts = <String>[];
 
     if (days > 0) {
       parts.add(
@@ -174,7 +174,7 @@ class ScheduledReminder {
   }
 
   int _notificationId(String? sourceId) {
-    final String input = <String>[
+    final input = <String>[
       if (sourceId == null) 'calendar-reminder-v1' else 'calendar-reminder-v2',
       ?sourceId,
       kind.storageKey,
@@ -188,7 +188,7 @@ class ScheduledReminder {
   }
 
   static int _digestId(String input) {
-    final Digest digest = sha256.convert(utf8.encode(input));
+    final digest = sha256.convert(utf8.encode(input));
     return reserveForegroundNotificationId(
       ((digest.bytes[0] << 24) |
               (digest.bytes[1] << 16) |
@@ -248,16 +248,16 @@ mixin Reminder {
     if (!reminderActive) {
       return const <ScheduledReminder>[];
     }
-    final ReminderPreferences preferences = activeReminderPreferences;
+    final preferences = activeReminderPreferences;
     if (!preferences.isEnabled) {
       return const <ScheduledReminder>[];
     }
 
-    final List<ScheduledReminder> scheduled = <ScheduledReminder>[];
-    final DateTime? deadline = reminderDeadline?.toLocal();
+    final scheduled = <ScheduledReminder>[];
+    final deadline = reminderDeadline?.toLocal();
     if (deadline != null) {
       for (final Duration offset in preferences.deadlineOffsets) {
-        final DateTime time = deadline.subtract(offset);
+        final time = deadline.subtract(offset);
         if (time.isAfter(now)) {
           scheduled.add(
             ScheduledReminder(
@@ -276,10 +276,10 @@ mixin Reminder {
       }
     }
 
-    final DateTime? start = reminderStart?.toLocal();
+    final start = reminderStart?.toLocal();
     if (start != null) {
       for (final Duration offset in preferences.startOffsets) {
-        final DateTime time = start.subtract(offset);
+        final time = start.subtract(offset);
         if (time.isAfter(now)) {
           scheduled.add(
             ScheduledReminder(
@@ -329,10 +329,8 @@ abstract class ReminderPreferences with _$ReminderPreferences {
   );
 
   ReminderPreferences alignedTo(ReminderAnchor anchor) {
-    final List<Duration> activeOffsets = anchor.isDeadline
-        ? deadlineOffsets
-        : startOffsets;
-    final List<Duration> normalizedActive = _normalizeOffsets(activeOffsets);
+    final activeOffsets = anchor.isDeadline ? deadlineOffsets : startOffsets;
+    final normalizedActive = _normalizeOffsets(activeOffsets);
 
     return copyWith(
       enabled: enabled && normalizedActive.isNotEmpty,
@@ -344,13 +342,11 @@ abstract class ReminderPreferences with _$ReminderPreferences {
   }
 
   ReminderPreferences normalized({bool? forceEnabled}) {
-    final List<Duration> normalizedStart = _normalizeOffsets(startOffsets);
-    final List<Duration> normalizedDeadline = _normalizeOffsets(
-      deadlineOffsets,
-    );
-    final bool hasOffsets =
+    final normalizedStart = _normalizeOffsets(startOffsets);
+    final normalizedDeadline = _normalizeOffsets(deadlineOffsets);
+    final hasOffsets =
         normalizedStart.isNotEmpty || normalizedDeadline.isNotEmpty;
-    final bool resolvedEnabled = (forceEnabled ?? enabled) && hasOffsets;
+    final resolvedEnabled = (forceEnabled ?? enabled) && hasOffsets;
     return copyWith(
       enabled: resolvedEnabled,
       startOffsets: normalizedStart,
@@ -396,8 +392,8 @@ abstract class ReminderPreferences with _$ReminderPreferences {
   ).normalized();
 
   List<Duration> get combinedOffsets {
-    final Set<int> seen = <int>{};
-    final List<Duration> offsets = <Duration>[];
+    final seen = <int>{};
+    final offsets = <Duration>[];
     for (final Duration offset in <Duration>[
       ...startOffsets,
       ...deadlineOffsets,
@@ -434,7 +430,7 @@ abstract class ReminderPreferences with _$ReminderPreferences {
     if (scheduledTime != null &&
         deadline != null &&
         deadlineOffsets.isNotEmpty) {
-      final Duration span = deadline.difference(scheduledTime);
+      final span = deadline.difference(scheduledTime);
       if (span > result) {
         result = span;
       }
@@ -450,12 +446,12 @@ abstract class ReminderPreferences with _$ReminderPreferences {
         advancedAlarms: emptyAlarms,
       );
     }
-    final List<Duration> startOffsets = <Duration>[];
-    final List<Duration> deadlineOffsets = <Duration>[];
-    final List<CalendarAlarm> advanced = <CalendarAlarm>[];
+    final startOffsets = <Duration>[];
+    final deadlineOffsets = <Duration>[];
+    final advanced = <CalendarAlarm>[];
     for (final CalendarAlarm alarm in alarms) {
-      final ReminderAnchor? anchor = alarm.reminderAnchor;
-      final Duration? offset = alarm.reminderOffset;
+      final anchor = alarm.reminderAnchor;
+      final offset = alarm.reminderOffset;
       if (anchor == null || offset == null) {
         advanced.add(alarm);
       } else if (anchor.isDeadline) {
@@ -464,7 +460,7 @@ abstract class ReminderPreferences with _$ReminderPreferences {
         startOffsets.add(offset);
       }
     }
-    final ReminderPreferences reminders = ReminderPreferences(
+    final reminders = ReminderPreferences(
       enabled: startOffsets.isNotEmpty || deadlineOffsets.isNotEmpty,
       startOffsets: startOffsets,
       deadlineOffsets: deadlineOffsets,
@@ -480,7 +476,7 @@ abstract class ReminderPreferences with _$ReminderPreferences {
   }
 
   List<CalendarAlarm> toAlarms() {
-    final ReminderPreferences resolved = normalized();
+    final resolved = normalized();
     if (!resolved.isEnabled) {
       return emptyAlarms;
     }
@@ -495,7 +491,7 @@ abstract class ReminderPreferences with _$ReminderPreferences {
   List<CalendarAlarm> mergeWithAdvancedAlarms(
     List<CalendarAlarm> advancedAlarms,
   ) {
-    final List<CalendarAlarm> merged = <CalendarAlarm>[...advancedAlarms];
+    final merged = <CalendarAlarm>[...advancedAlarms];
     for (final CalendarAlarm alarm in toAlarms()) {
       if (!merged.contains(alarm)) {
         merged.add(alarm);
@@ -524,13 +520,13 @@ abstract class ReminderPreferences with _$ReminderPreferences {
       _$ReminderPreferencesFromJson(json);
 
   List<Duration> _normalizeOffsets(List<Duration> offsets) {
-    final Set<int> seen = <int>{};
-    final List<Duration> normalized = <Duration>[];
+    final seen = <int>{};
+    final normalized = <Duration>[];
     for (final Duration offset in offsets) {
       if (offset.isNegative) {
         continue;
       }
-      final int micros = offset.inMicroseconds;
+      final micros = offset.inMicroseconds;
       if (seen.add(micros)) {
         normalized.add(offset);
       }

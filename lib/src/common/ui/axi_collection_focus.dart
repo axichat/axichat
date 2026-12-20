@@ -9,11 +9,11 @@ import 'package:flutter/widgets.dart';
 
 extension AxiFocusOwnership on FocusNode {
   FocusNode? get focusedControlInTree {
-    FocusScopeNode? scope = nearestScope;
+    var scope = nearestScope;
     while (scope != null && !scope.hasFocus) {
       scope = scope.enclosingScope;
     }
-    FocusNode? node = scope?.focusedChild;
+    var node = scope?.focusedChild;
     while (node is FocusScopeNode && node.focusedChild != null) {
       node = node.focusedChild;
     }
@@ -504,7 +504,7 @@ class _AxiCollectionFocusState extends State<AxiCollectionFocus> {
       child: widget._sliver
           ? AnimatedBuilder(
               animation: _entryNode,
-              builder: (context, child) => SliverSemantics(
+              builder: (_, child) => SliverSemantics(
                 label: widget.itemKeys.isEmpty ? widget.emptyLabel : null,
                 focusable: widget.itemKeys.isEmpty ? true : null,
                 focused: widget.itemKeys.isEmpty
@@ -519,7 +519,7 @@ class _AxiCollectionFocusState extends State<AxiCollectionFocus> {
             )
           : AnimatedBuilder(
               animation: _entryNode,
-              builder: (context, child) => Semantics(
+              builder: (_, child) => Semantics(
                 label: widget.itemKeys.isEmpty ? widget.emptyLabel : null,
                 focusable: widget.itemKeys.isEmpty ? true : null,
                 focused: widget.itemKeys.isEmpty
@@ -648,7 +648,7 @@ class _AxiCollectionItemState extends State<AxiCollectionItem>
     super.build(context);
     return AnimatedBuilder(
       animation: _controller!,
-      builder: (context, child) => ExcludeFocusTraversal(
+      builder: (_, child) => ExcludeFocusTraversal(
         excluding:
             !widget.traverseChildren ||
             _controller!.currentItemKey != widget.itemKey,

@@ -44,21 +44,20 @@ class CalendarDragCancelBucket extends StatelessWidget {
   Widget build(BuildContext context) {
     const duration = calendarSlotHoverAnimationDuration;
     const curve = Curves.easeInOutCubic;
-    final double safeBottomPadding = math.max(bottomInset, 0.0);
-    final double bucketHeight = context.sizing.buttonHeightLg;
-    final double totalHeight = bucketHeight + safeBottomPadding;
+    final safeBottomPadding = math.max(bottomInset, 0.0);
+    final bucketHeight = context.sizing.buttonHeightLg;
+    final totalHeight = bucketHeight + safeBottomPadding;
     final double targetHeight = visible ? totalHeight : 0;
     final Widget bucket = SizedBox(
       width: double.infinity,
       height: totalHeight,
       child: DragTarget<CalendarDragPayload>(
-        hitTestBehavior: HitTestBehavior.translucent,
         onWillAcceptWithDetails: onWillAcceptWithDetails,
         onMove: onMove,
         onLeave: onLeave,
         onAcceptWithDetails: onAcceptWithDetails,
         builder: (context, candidate, _) {
-          final bool active = hovering || candidate.isNotEmpty;
+          final active = hovering || candidate.isNotEmpty;
           final colors = context.colorScheme;
           final fillColor = colors.destructive.withValues(
             alpha: active ? 0.24 : 0.12,
@@ -74,7 +73,7 @@ class CalendarDragCancelBucket extends StatelessWidget {
             curve: curve,
             width: double.infinity,
             height: totalHeight,
-            padding: EdgeInsets.only(bottom: safeBottomPadding),
+            padding: .only(bottom: safeBottomPadding),
             decoration: BoxDecoration(
               color: fillColor,
               border: Border(
@@ -86,7 +85,7 @@ class CalendarDragCancelBucket extends StatelessWidget {
             ),
             child: Center(
               child: Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: .min,
                 children: [
                   Icon(
                     Icons.close_rounded,
@@ -115,7 +114,7 @@ class CalendarDragCancelBucket extends StatelessWidget {
       onTap: semanticEnabled ? onSemanticTap : null,
       child: bucket,
     );
-    final Widget focusableBucket = focusNode == null
+    final focusableBucket = focusNode == null
         ? semanticBucket
         : FocusableActionDetector(
             focusNode: focusNode,

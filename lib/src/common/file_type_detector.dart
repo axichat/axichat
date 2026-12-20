@@ -202,8 +202,8 @@ Future<String?> resolveMimeTypeFromPath({
   String? fileName,
   String? declaredMimeType,
 }) async {
-  final File file = File(path);
-  final FileTypeReport report = await inspectFileType(
+  final file = File(path);
+  final report = await inspectFileType(
     file: file,
     declaredMimeType: declaredMimeType,
     fileName: fileName,
@@ -216,8 +216,8 @@ FileTypeReport buildDeclaredFileTypeReport({
   required String? fileName,
   String? path,
 }) {
-  final String? resolvedName = _resolveMimeTypeFileName(fileName, path);
-  final String? extensionMimeType = resolvedName == null
+  final resolvedName = _resolveMimeTypeFileName(fileName, path);
+  final extensionMimeType = resolvedName == null
       ? null
       : _normalizeMimeType(lookupMimeType(resolvedName));
   return FileTypeReport(
@@ -250,11 +250,11 @@ String? _normalizeMimeType(String? mimeType) {
 }
 
 String? _resolveMimeTypeFileName(String? fileName, String? path) {
-  final String? trimmedName = fileName?.trim();
+  final trimmedName = fileName?.trim();
   if (trimmedName?.isNotEmpty == true) {
     return trimmedName;
   }
-  final String? trimmedPath = path?.trim();
+  final trimmedPath = path?.trim();
   if (trimmedPath?.isNotEmpty == true) {
     return trimmedPath;
   }

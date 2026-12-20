@@ -11,12 +11,12 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 
 List<AxiMenuAction> taskListReorderActions({
   required BuildContext context,
-  String? disabledReason,
   required Object listKey,
   required int index,
   required int itemCount,
   required String taskId,
   required void Function(int oldIndex, int newIndex) onReorder,
+  String? disabledReason,
 }) {
   if (index < 0 || index >= itemCount) return const <AxiMenuAction>[];
   final l10n = context.l10n;
@@ -55,7 +55,7 @@ class TaskListReorderHandle extends StatelessWidget {
   Widget build(BuildContext context) {
     final handle = ExcludeSemantics(
       child: Container(
-        padding: EdgeInsets.all(context.spacing.xs),
+        padding: .all(context.spacing.xs),
         decoration: ShapeDecoration(
           color: context.colorScheme.muted.withValues(
             alpha: context.motion.tapHoverAlpha,
@@ -82,9 +82,9 @@ class TaskTileFocus extends InheritedWidget {
   const TaskTileFocus({
     super.key,
     required this.focusNode,
+    required super.child,
     this.actions = const <AxiMenuAction>[],
     this.busy = false,
-    required super.child,
   });
 
   final FocusNode focusNode;
@@ -181,22 +181,20 @@ class _TaskTileSurfaceState extends State<TaskTileSurface> {
 
   @override
   Widget build(BuildContext context) {
-    final RoundedSuperellipseBorder shape = RoundedSuperellipseBorder(
+    final shape = RoundedSuperellipseBorder(
       borderRadius: BorderRadius.circular(context.radii.squircle),
     );
     final scope = TaskTileFocus.maybeOf(context);
-    final bool busy = scope?.busy ?? false;
-    final bool enabled = widget.onTap != null && !busy;
-    final MouseCursor effectiveCursor = enabled
+    final busy = scope?.busy ?? false;
+    final enabled = widget.onTap != null && !busy;
+    final effectiveCursor = enabled
         ? (widget.mouseCursor ?? SystemMouseCursors.click)
         : SystemMouseCursors.forbidden;
-    final Border? border = widget.decoration.border is Border
+    final border = widget.decoration.border is Border
         ? widget.decoration.border as Border
         : null;
-    final BorderSide? uniformSide = border == null || !border.isUniform
-        ? null
-        : border.top;
-    final RoundedSuperellipseBorder decoratedShape = _focused
+    final uniformSide = border == null || !border.isUniform ? null : border.top;
+    final decoratedShape = _focused
         ? RoundedSuperellipseBorder(
             borderRadius: context.radius,
             side: context.borderSide.copyWith(color: context.colorScheme.ring),
@@ -207,14 +205,14 @@ class _TaskTileSurfaceState extends State<TaskTileSurface> {
             borderRadius: BorderRadius.circular(context.radii.squircle),
             side: uniformSide,
           );
-    final ShapeDecoration shapedDecoration = ShapeDecoration(
+    final shapedDecoration = ShapeDecoration(
       color: widget.decoration.color,
       shape: decoratedShape,
       shadows: widget.decoration.boxShadow,
     );
-    final double? stripeWidth = widget.leadingStripeWidth;
-    final Color? stripeColor = widget.leadingStripeColor;
-    final Widget content =
+    final stripeWidth = widget.leadingStripeWidth;
+    final stripeColor = widget.leadingStripeColor;
+    final content =
         stripeColor != null && stripeWidth != null && stripeWidth > 0
         ? CustomPaint(
             painter: _TaskTileStripePainter(
@@ -241,10 +239,8 @@ class _TaskTileSurfaceState extends State<TaskTileSurface> {
           enabled: enabled,
           controller: _bounceController,
           child: Builder(
-            builder: (context) {
-              final Color? overlayColor = _resolveOverlayColor(
-                focused: _focused,
-              );
+            builder: (_) {
+              final overlayColor = _resolveOverlayColor(focused: _focused);
               final Widget overlay = overlayColor == null
                   ? const SizedBox.shrink()
                   : DecoratedBox(
@@ -315,15 +311,15 @@ class _TaskTileStripePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final Rect bounds = Offset.zero & size;
-    final Path shapePath = shape.getOuterPath(bounds);
-    final Rect stripeRect = Rect.fromLTWH(0, 0, width, size.height);
-    final Path stripePath = Path.combine(
+    final bounds = Offset.zero & size;
+    final shapePath = shape.getOuterPath(bounds);
+    final stripeRect = Rect.fromLTWH(0, 0, width, size.height);
+    final stripePath = Path.combine(
       PathOperation.intersect,
       shapePath,
       Path()..addRect(stripeRect),
     );
-    final Paint paint = Paint()..color = color;
+    final paint = Paint()..color = color;
     canvas.drawPath(stripePath, paint);
   }
 

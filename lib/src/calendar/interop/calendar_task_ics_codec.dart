@@ -14,7 +14,7 @@ class CalendarTaskIcsCodec {
   static const CalendarIcsCodec _icsCodec = CalendarIcsCodec();
 
   String encode(CalendarTask task) {
-    final CalendarModel model = _modelFromTask(task);
+    final model = _modelFromTask(task);
     return _icsCodec.encode(model);
   }
 
@@ -22,10 +22,7 @@ class CalendarTaskIcsCodec {
 
   CalendarTaskIcsMessage? decodeMessage(String data) {
     try {
-      final CalendarModel model = _icsCodec.decode(
-        data,
-        preserveImportedDates: true,
-      );
+      final model = _icsCodec.decode(data, preserveImportedDates: true);
       if (model.tasks.isEmpty) {
         return null;
       }
@@ -39,8 +36,8 @@ class CalendarTaskIcsCodec {
   }
 
   CalendarModel _modelFromTask(CalendarTask task) {
-    final DateTime now = DateTime.now();
-    final CalendarModel model = CalendarModel(
+    final now = DateTime.now();
+    final model = CalendarModel(
       tasks: <String, CalendarTask>{task.id: task},
       lastModified: now,
       checksum: _emptyCalendarChecksum,

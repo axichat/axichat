@@ -63,19 +63,19 @@ Future<void> showCalendarAvailabilityShareSheet({
   Chat? initialChat,
   bool lockToChat = false,
 }) async {
-  final BuildContext modalContext = context.calendarModalContext;
+  final modalContext = context.calendarModalContext;
   final locate = context.read;
   final l10n = context.l10n;
-  final List<Chat> chats = await locate<ChatsCubit>().allChats();
+  final chats = await locate<ChatsCubit>().allChats();
   if (!context.mounted || !modalContext.mounted) {
     return;
   }
-  final Chat? lockedChat = lockToChat ? initialChat : null;
-  final bool canLockToChat =
+  final lockedChat = lockToChat ? initialChat : null;
+  final canLockToChat =
       lockedChat != null &&
       lockedChat.type != ChatType.note &&
       !lockedChat.isXmppRoom;
-  final List<Chat> available = lockToChat
+  final available = lockToChat
       ? (canLockToChat ? <Chat>[lockedChat] : const <Chat>[])
       : chats
             .where((chat) => chat.type != ChatType.note)
@@ -206,7 +206,7 @@ class _CalendarAvailabilityShareScreenState
       return;
     }
     _didInitRecipients = true;
-    final Chat? lockedChat = _lockedChat;
+    final lockedChat = _lockedChat;
     if (lockedChat == null) {
       return;
     }
@@ -253,7 +253,7 @@ class _CalendarAvailabilityShareScreenState
     final isSending =
         _sendRequest != null ||
         context.watch<DraftCubit>().state.isSendingOwner(_sendOwnerId);
-    final String subtitleText = widget.lockToChat
+    final subtitleText = widget.lockToChat
         ? l10n.calendarAvailabilityShareChatSubtitle
         : l10n.calendarAvailabilityShareSubtitle;
     final Widget stepChild = _step.isEditor
@@ -305,9 +305,9 @@ class _CalendarAvailabilityShareScreenState
                 : null,
             errorMessage: _errorMessage,
           );
-    final Widget paddedStepChild = _step.isEditor
+    final paddedStepChild = _step.isEditor
         ? Padding(
-            padding: EdgeInsets.symmetric(
+            padding: .symmetric(
               horizontal: context.spacing.m,
               vertical: context.spacing.s,
             ),
@@ -371,8 +371,8 @@ class _CalendarAvailabilityShareScreenState
     if (_step == next) {
       return;
     }
-    final int currentIndex = _stepIndex(_step);
-    final int nextIndex = _stepIndex(next);
+    final currentIndex = _stepIndex(_step);
+    final nextIndex = _stepIndex(next);
     setState(() {
       _stepReversing = nextIndex < currentIndex;
       _step = next;
@@ -380,19 +380,16 @@ class _CalendarAvailabilityShareScreenState
   }
 
   String _rangeSummaryLabel() {
-    final DateTime? start = _rangeStart;
-    final DateTime? end = _rangeEnd;
+    final start = _rangeStart;
+    final end = _rangeEnd;
     if (start == null || end == null || !end.isAfter(start)) {
       return context.l10n.calendarAvailabilityShareInvalidRange;
     }
-    final String startLabel = TimeFormatter.formatFriendlyDateTime(
+    final startLabel = TimeFormatter.formatFriendlyDateTime(
       context.l10n,
       start,
     );
-    final String endLabel = TimeFormatter.formatFriendlyDateTime(
-      context.l10n,
-      end,
-    );
+    final endLabel = TimeFormatter.formatFriendlyDateTime(context.l10n, end);
     if (startLabel == endLabel) {
       return startLabel;
     }
@@ -462,8 +459,8 @@ class _CalendarAvailabilityShareScreenState
   }
 
   Future<void> _handleSavePresetPressed() async {
-    final DateTime? start = _rangeStart;
-    final DateTime? end = _rangeEnd;
+    final start = _rangeStart;
+    final end = _rangeEnd;
     if (start == null || end == null || !end.isAfter(start)) {
       FeedbackSystem.showError(
         context,
@@ -471,11 +468,11 @@ class _CalendarAvailabilityShareScreenState
       );
       return;
     }
-    final String? name = await _promptPresetName();
+    final name = await _promptPresetName();
     if (!mounted) {
       return;
     }
-    final String trimmed = name?.trim() ?? '';
+    final trimmed = name?.trim() ?? '';
     if (trimmed.isEmpty) {
       if (name != null) {
         FeedbackSystem.showError(
@@ -485,11 +482,11 @@ class _CalendarAvailabilityShareScreenState
       }
       return;
     }
-    final String ownerJid = widget.ownerJid.trim().isNotEmpty
+    final ownerJid = widget.ownerJid.trim().isNotEmpty
         ? widget.ownerJid.trim()
         : context.l10n.commonOwnerFallback;
-    final String? tzid = _zone.id;
-    final CalendarAvailabilityOverlay overlay = CalendarAvailabilityOverlay(
+    final tzid = _zone.id;
+    final overlay = CalendarAvailabilityOverlay(
       owner: ownerJid,
       rangeStart: CalendarDateTime(value: start, tzid: tzid),
       rangeEnd: CalendarDateTime(value: end, tzid: tzid),
@@ -500,7 +497,7 @@ class _CalendarAvailabilityShareScreenState
   }
 
   Future<String?> _promptPresetName() async {
-    final TextEditingController controller = TextEditingController();
+    final controller = TextEditingController();
     try {
       return await showFadeScaleDialog<String>(
         context: context,
@@ -608,8 +605,8 @@ class _CalendarAvailabilityShareScreenState
   Future<void> _prepareAndSend() async {
     final route = ModalRoute.of(context);
     final navigator = Navigator.of(context);
-    final DateTime? start = _rangeStart;
-    final DateTime? end = _rangeEnd;
+    final start = _rangeStart;
+    final end = _rangeEnd;
     if (start == null || end == null || !end.isAfter(start)) {
       _showError(context.l10n.calendarAvailabilityShareInvalidRange);
       return;
@@ -674,14 +671,11 @@ class _CalendarAvailabilityShareScreenState
       _showError(context.l10n.conversationAccountUnavailable);
       return;
     }
-    final String? tzid = _zone.id;
-    final CalendarAvailabilityOverlay? customOverlay = _hasCustomDraft
+    final tzid = _zone.id;
+    final customOverlay = _hasCustomDraft
         ? _buildCustomOverlay(ownerJid, tzid)
         : null;
-    final CalendarAvailabilityOverlay recentOverlay = _buildRecentOverlay(
-      ownerJid,
-      tzid,
-    );
+    final recentOverlay = _buildRecentOverlay(ownerJid, tzid);
     final sendDraft = context.read<DraftCubit>().sendDraft;
     final releaseIcsAttachment = context
         .read<CalendarBloc>()
@@ -742,7 +736,7 @@ class _CalendarAvailabilityShareScreenState
       if (!mounted) {
         return;
       }
-      final DraftSendOutcome outcome = await sendDraft(
+      final outcome = await sendDraft(
         recipients: sendRecipients,
         source: source,
         body: '',
@@ -780,12 +774,12 @@ class _CalendarAvailabilityShareScreenState
     String ownerJid,
     String? tzid,
   ) {
-    final DateTime? start = _rangeStart;
-    final DateTime? end = _rangeEnd;
+    final start = _rangeStart;
+    final end = _rangeEnd;
     if (start == null || end == null || !end.isAfter(start)) {
       return null;
     }
-    final String resolvedOwner = ownerJid.isEmpty
+    final resolvedOwner = ownerJid.isEmpty
         ? context.l10n.commonOwnerFallback
         : ownerJid;
     return CalendarAvailabilityOverlay(
@@ -801,9 +795,9 @@ class _CalendarAvailabilityShareScreenState
     String ownerJid,
     String? tzid,
   ) {
-    final DateTime start = _rangeStart ?? _zone.inputClock(DateTime.now());
-    final DateTime end = _rangeEnd ?? start;
-    final String resolvedOwner = ownerJid.isEmpty
+    final start = _rangeStart ?? _zone.inputClock(DateTime.now());
+    final end = _rangeEnd ?? start;
+    final resolvedOwner = ownerJid.isEmpty
         ? context.l10n.commonOwnerFallback
         : ownerJid;
     return CalendarAvailabilityOverlay(
@@ -816,23 +810,20 @@ class _CalendarAvailabilityShareScreenState
   }
 
   void _resetDraftIntervals() {
-    final DateTime? start = _rangeStart;
-    final DateTime? end = _rangeEnd;
+    final start = _rangeStart;
+    final end = _rangeEnd;
     if (start == null || end == null || !end.isAfter(start)) {
       _draftIntervals = const <CalendarFreeBusyInterval>[];
       return;
     }
-    final String? tzid = _zone.id;
-    final CalendarAvailabilityOverlay base = CalendarAvailabilityOverlay(
+    final tzid = _zone.id;
+    final base = CalendarAvailabilityOverlay(
       owner: context.l10n.commonOwnerFallback,
       rangeStart: CalendarDateTime(value: start, tzid: tzid),
       rangeEnd: CalendarDateTime(value: end, tzid: tzid),
       isRedacted: false,
     );
-    final CalendarAvailabilityOverlay overlay = deriveAvailabilityOverlay(
-      model: _localModel,
-      base: base,
-    );
+    final overlay = deriveAvailabilityOverlay(model: _localModel, base: base);
     CalendarDateTime inEditorClock(CalendarDateTime date) =>
         CalendarDateTime(value: _zone.inputClock(date.value), tzid: _zone.id);
 
@@ -851,7 +842,7 @@ class _CalendarAvailabilityShareScreenState
 
   List<CalendarAvailabilityPreset> _loadPresets() {
     final records = _presetStore.readAll();
-    final List<CalendarAvailabilityPreset> presets = records.values
+    final presets = records.values
         .where((preset) => preset.name?.trim().isNotEmpty == true)
         .toList(growable: false);
     presets.sort(
@@ -865,18 +856,18 @@ class _CalendarAvailabilityShareScreenState
     CalendarAvailabilityOverlay overlay, {
     required String name,
   }) async {
-    final String trimmedName = name.trim();
+    final trimmedName = name.trim();
     if (trimmedName.isEmpty) {
       return;
     }
-    final CalendarAvailabilityPreset preset = CalendarAvailabilityPreset(
+    final preset = CalendarAvailabilityPreset(
       id: _availabilityPresetIdGenerator.v4(),
       overlay: overlay,
       name: trimmedName,
       updatedAt: DateTime.now(),
     );
     final records = _presetStore.readAll()..[preset.id] = preset;
-    final List<CalendarAvailabilityPreset> sorted =
+    final sorted =
         records.values
             .where((preset) => preset.name?.trim().isNotEmpty == true)
             .toList(growable: false)
@@ -886,7 +877,7 @@ class _CalendarAvailabilityShareScreenState
                   a.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0),
                 ),
           );
-    final Map<String, CalendarAvailabilityPreset> trimmed = {
+    final trimmed = {
       for (final preset in sorted.take(_availabilityPresetMaxCount))
         preset.id: preset,
     };
@@ -900,19 +891,19 @@ class _CalendarAvailabilityShareScreenState
   }
 
   Future<void> _saveRecentPreset(CalendarAvailabilityOverlay overlay) async {
-    final DateTime start = overlay.rangeStart.value;
-    final DateTime end = overlay.rangeEnd.value;
+    final start = overlay.rangeStart.value;
+    final end = overlay.rangeEnd.value;
     if (!end.isAfter(start)) {
       return;
     }
-    final String name = _autoPresetName(start, end);
+    final name = _autoPresetName(start, end);
     await _savePreset(overlay, name: name);
   }
 
   String _autoPresetName(DateTime start, DateTime end) {
-    final String startLabel = TimeFormatter.formatShortDate(start);
-    final String endLabel = TimeFormatter.formatShortDate(end);
-    final String rangeLabel = startLabel == endLabel
+    final startLabel = TimeFormatter.formatShortDate(start);
+    final endLabel = TimeFormatter.formatShortDate(end);
+    final rangeLabel = startLabel == endLabel
         ? startLabel
         : context.l10n.commonRangeLabel(startLabel, endLabel);
     return context.l10n.calendarAvailabilityShareRecentPreset(rangeLabel);
@@ -944,7 +935,7 @@ class _AvailabilityEditorStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final CalendarResponsiveSpec spec = ResponsiveHelper.spec(context);
+    final spec = ResponsiveHelper.spec(context);
     final Widget panel = _AvailabilityEditorPanel(
       rangeStart: rangeStart,
       rangeEnd: rangeEnd,
@@ -974,7 +965,7 @@ class _AvailabilityEditorCompactLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     return SingleChildScrollView(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           panel,
           SizedBox(height: context.spacing.m),
@@ -996,13 +987,12 @@ class _AvailabilityEditorWideLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final CalendarSidebarDimensions sidebar =
-        ResponsiveHelper.sidebarDimensions(context);
-    final double panelWidth = sidebar.defaultWidth
+    final sidebar = ResponsiveHelper.sidebarDimensions(context);
+    final panelWidth = sidebar.defaultWidth
         .clamp(0, _availabilityEditorPanelMaxWidth)
         .toDouble();
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         SizedBox(
           width: panelWidth,
@@ -1039,11 +1029,11 @@ class _AvailabilityEditorPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final TextStyle hintStyle = context.textTheme.small.copyWith(
+    final hintStyle = context.textTheme.small.copyWith(
       color: context.colorScheme.mutedForeground,
     );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         _AvailabilitySheetSectionLabel(
           text: l10n.calendarAvailabilityShareRangeLabel,
@@ -1091,8 +1081,8 @@ class _AvailabilityEditorGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
-      builder: (context, constraints) {
-        final double height = constraints.maxHeight.isFinite
+      builder: (_, constraints) {
+        final height = constraints.maxHeight.isFinite
             ? constraints.maxHeight
             : _availabilityShareEditorFallbackHeight;
         return CalendarFreeBusyEditor(
@@ -1121,8 +1111,8 @@ class _AvailabilityShareHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle titleStyle = context.textTheme.h4.strong;
-    final TextStyle subtitleStyle = context.textTheme.small.copyWith(
+    final titleStyle = context.textTheme.h4.strong;
+    final subtitleStyle = context.textTheme.small.copyWith(
       color: context.colorScheme.mutedForeground,
     );
     return DecoratedBox(
@@ -1130,12 +1120,12 @@ class _AvailabilityShareHeader extends StatelessWidget {
         border: Border(bottom: BorderSide(color: context.colorScheme.border)),
       ),
       child: Padding(
-        padding: EdgeInsets.symmetric(
+        padding: .symmetric(
           horizontal: context.spacing.m,
           vertical: context.spacing.s,
         ),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             AxiIconButton.ghost(
               iconData: LucideIcons.arrowLeft,
@@ -1146,7 +1136,7 @@ class _AvailabilityShareHeader extends StatelessWidget {
             const SizedBox(width: _availabilityShareHeaderSpacing),
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 children: [
                   Text(title, style: titleStyle),
                   const SizedBox(height: _availabilityShareHeaderGap),
@@ -1218,9 +1208,7 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
     final chatsSelfJid = context.select((ChatsCubit cubit) => cubit.selfJid);
     final profileJid = context.watch<ProfileCubit>().state.jid;
     final resolvedProfileJid = profileJid.trim();
-    final String? selfJid = resolvedProfileJid.isNotEmpty
-        ? resolvedProfileJid
-        : null;
+    final selfJid = resolvedProfileJid.isNotEmpty ? resolvedProfileJid : null;
     final selfIdentity = SelfAvatar(
       jid: selfJid,
       avatar: Avatar.tryParse(
@@ -1231,12 +1219,12 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
     );
     return SingleChildScrollView(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           Padding(
             padding: _availabilityRecipientsContentPadding(context),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 _AvailabilitySheetSectionLabel(
                   text: context.l10n.commonRecipients,
@@ -1321,8 +1309,8 @@ class _AvailabilityEditorContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final DateTime? start = rangeStart;
-    final DateTime? end = rangeEnd;
+    final start = rangeStart;
+    final end = rangeEnd;
     if (start == null || end == null || !end.isAfter(start)) {
       return _AvailabilitySheetEmptyMessage(message: invalidMessage);
     }
@@ -1344,7 +1332,7 @@ class _AvailabilitySheetSectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: _availabilitySheetSectionGap),
+      padding: const .only(bottom: _availabilitySheetSectionGap),
       child: Text(text, style: context.textTheme.sectionLabelM),
     );
   }
@@ -1358,7 +1346,7 @@ class _AvailabilitySheetEmptyMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: _availabilitySheetSectionGap),
+      padding: const .only(bottom: _availabilitySheetSectionGap),
       child: Text(
         message,
         style: context.textTheme.small.copyWith(
@@ -1377,8 +1365,8 @@ class _AvailabilityPresetNameField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
       children: [
         Text(
           context.l10n.calendarAvailabilitySharePresetNameLabel,
@@ -1391,7 +1379,7 @@ class _AvailabilityPresetNameField extends StatelessWidget {
           semanticsLabel: context.l10n.calendarAvailabilitySharePresetNameLabel,
           controller: controller,
           autofocus: false,
-          textInputAction: TextInputAction.done,
+          textInputAction: .done,
           onSubmitted: (_) => Navigator.of(context).pop(controller.text),
           variant: AxiInputVariant.outlined,
           placeholder: Text(
@@ -1422,7 +1410,7 @@ class _AvailabilityPresetSection extends StatelessWidget {
           ),
         )
         .toList(growable: false);
-    final List<Widget> chipRow = <Widget>[];
+    final chipRow = <Widget>[];
     for (final chip in chips) {
       if (chipRow.isNotEmpty) {
         chipRow.add(const SizedBox(width: _availabilityPresetChipSpacing));
@@ -1430,7 +1418,7 @@ class _AvailabilityPresetSection extends StatelessWidget {
       chipRow.add(chip);
     }
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         _AvailabilitySheetSectionLabel(
           text: context.l10n.calendarAvailabilitySharePresetLabel,
@@ -1460,8 +1448,7 @@ class _AvailabilityPresetChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String label =
-        preset.name?.trim() ?? _presetRangeLabel(context, preset);
+    final label = preset.name?.trim() ?? _presetRangeLabel(context, preset);
     return AxiButton.ghost(onPressed: onPressed, child: Text(label));
   }
 
@@ -1469,12 +1456,8 @@ class _AvailabilityPresetChip extends StatelessWidget {
     BuildContext context,
     CalendarAvailabilityPreset preset,
   ) {
-    final DateTime start = preset.overlay.rangeStart.displayIn(
-      context.displayTimeZone,
-    );
-    final DateTime end = preset.overlay.rangeEnd.displayIn(
-      context.displayTimeZone,
-    );
+    final start = preset.overlay.rangeStart.displayIn(context.displayTimeZone);
+    final end = preset.overlay.rangeEnd.displayIn(context.displayTimeZone);
     return context.l10n.commonRangeLabel(
       DateFormat.Md().format(start),
       DateFormat.Md().format(end),

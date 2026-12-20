@@ -47,7 +47,7 @@ class DisplayFingerprint extends StatelessWidget {
       measurementStyle = measurementStyle.copyWith(fontWeight: FontWeight.bold);
     }
     final painter = TextPainter(
-      textDirection: TextDirection.ltr,
+      textDirection: .ltr,
       textScaler: MediaQuery.textScalerOf(context),
       locale: Localizations.maybeLocaleOf(context),
     );
@@ -69,7 +69,7 @@ class DisplayFingerprint extends StatelessWidget {
             maxWidth: chunkWidth * _columns + context.spacing.m,
           ),
           child: Wrap(
-            textDirection: TextDirection.ltr,
+            textDirection: .ltr,
             alignment: WrapAlignment.center,
             spacing: context.spacing.m,
             runSpacing: context.spacing.s,
@@ -79,7 +79,7 @@ class DisplayFingerprint extends StatelessWidget {
                   width: chunkWidth,
                   child: Text(
                     chunk,
-                    textDirection: TextDirection.ltr,
+                    textDirection: .ltr,
                     style: context.textTheme.small.copyWith(
                       color: stringToColor(
                         chunk,

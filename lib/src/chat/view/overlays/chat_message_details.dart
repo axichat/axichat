@@ -6,12 +6,12 @@ part of '../chat.dart';
 class ChatMessageDetails extends StatefulWidget {
   const ChatMessageDetails({
     super.key,
-    this.onAddRecipient,
     required this.loadedEmailImageMessageIds,
     required this.onEmailImagesApproved,
     required this.originalEmailContentKeys,
     required this.onOriginalEmailContentRequested,
     required this.focusedTimelineMessageItem,
+    this.onAddRecipient,
   });
 
   final Future<bool> Function(storage_models.Chat recipient)? onAddRecipient;
@@ -58,7 +58,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
               return const Center(child: AxiProgressIndicator());
             }
             final bareSender = bareAddress(message.senderJid);
-            final bool isPlaceholderSender =
+            final isPlaceholderSender =
                 bareSender?.isDeltaPlaceholderJid ?? false;
             final isFromSelf =
                 isPlaceholderSender || message.isFromAccount(chat.accountJid);
@@ -130,13 +130,13 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                 : resolvedSenderAddress.trim();
             final hideSenderAddress =
                 state.chat?.isAxichatWelcomeThread == true;
-            final String? rawHeaders = deltaMessageId == null
+            final rawHeaders = deltaMessageId == null
                 ? null
                 : state.emailRawHeadersByDeltaId[deltaMessageId];
-            final bool isHeadersLoading =
+            final isHeadersLoading =
                 deltaMessageId != null &&
                 state.emailRawHeadersLoading.contains(deltaMessageId);
-            final bool isHeadersUnavailable =
+            final isHeadersUnavailable =
                 deltaMessageId != null &&
                 state.emailRawHeadersUnavailable.contains(deltaMessageId);
             final VoidCallback? onHeadersRequested = deltaMessageId == null
@@ -144,7 +144,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                 : () => locate<ChatBloc>().add(
                     ChatEmailHeadersRequested(message),
                   );
-            final String? resolvedHtmlBody =
+            final resolvedHtmlBody =
                 widget.focusedTimelineMessageItem?.resolvedHtmlBody ??
                 resolvedEmailHtmlBodyForMessage(
                   message: message,
@@ -178,19 +178,18 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                 : null;
             void onRemoteImagesApproved() =>
                 widget.onEmailImagesApproved(message.stanzaID);
-            final String? fallbackBodyText = switch (message.body?.trim()) {
+            final fallbackBodyText = switch (message.body?.trim()) {
               final String text when text.isNotEmpty => text,
               _ => null,
             };
-            final String? fallbackQuotedText = deltaMessageId == null
+            final fallbackQuotedText = deltaMessageId == null
                 ? null
                 : switch (state.emailQuotedTextByDeltaId[deltaMessageId]
                       ?.trim()) {
                     final String text when text.isNotEmpty => text,
                     _ => null,
                   };
-            final String? emailFallbackText =
-                fallbackBodyText ?? fallbackQuotedText;
+            final emailFallbackText = fallbackBodyText ?? fallbackQuotedText;
             final projectedEmailBodyEntries =
                 _emailDetailBodyEntriesForTimelineItem(
                   widget.focusedTimelineMessageItem,
@@ -212,13 +211,13 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                 : message.displayed ||
                       hasDeliveryFailure ||
                       supportsXmppMarkers;
-            final bool? sentStatus = message.acked
+            final sentStatus = message.acked
                 ? true
                 : (hasDeliveryFailure ? false : null);
-            final bool? receivedStatus = message.received
+            final receivedStatus = message.received
                 ? true
                 : (hasDeliveryFailure ? false : null);
-            final bool? displayedStatus = message.displayed
+            final displayedStatus = message.displayed
                 ? true
                 : (hasDeliveryFailure ? false : null);
             final metadataItems = <Widget>[];
@@ -290,15 +289,15 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
             return SingleChildScrollView(
               child: Container(
                 width: double.maxFinite,
-                padding: EdgeInsets.all(spacing.m),
+                padding: .all(spacing.m),
                 child: Column(
                   spacing: spacing.l,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   children: [
                     if (projectedEmailBodyEntries.isNotEmpty)
                       Column(
                         spacing: spacing.m,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        crossAxisAlignment: .stretch,
                         children: [
                           for (final entry in projectedEmailBodyEntries)
                             if (entry.html != null)
@@ -362,7 +361,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                     if (shareContext?.subject?.isNotEmpty == true)
                       Column(
                         spacing: spacing.s,
-                        crossAxisAlignment: CrossAxisAlignment.center,
+
                         children: [
                           AxiSelectionArea(
                             child: Text(
@@ -376,7 +375,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                               style: textTheme.p.copyWith(
                                 fontWeight: FontWeight.w600,
                               ),
-                              textAlign: TextAlign.center,
+                              textAlign: .center,
                             ),
                           ),
                         ],
@@ -384,7 +383,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                     if (showEmailRecipients)
                       Column(
                         spacing: spacing.s,
-                        crossAxisAlignment: CrossAxisAlignment.center,
+
                         children: [
                           AxiSelectionArea(
                             child: Text(
@@ -418,7 +417,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                     else if (shareParticipants.isNotEmpty)
                       Column(
                         spacing: spacing.s,
-                        crossAxisAlignment: CrossAxisAlignment.center,
+
                         children: [
                           AxiSelectionArea(
                             child: Text(
@@ -487,7 +486,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                       ),
                     Column(
                       spacing: spacing.m,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      crossAxisAlignment: .stretch,
                       children: [
                         _MessageDetailsInfo(
                           label: l10n.chatMessageInfoTimestamp,
@@ -547,7 +546,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                     if (metadataItems.isNotEmpty)
                       Column(
                         spacing: spacing.s,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        crossAxisAlignment: .stretch,
                         children: [
                           AxiSelectionArea(
                             child: Text(
@@ -557,7 +556,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                           ),
                           Column(
                             spacing: spacing.m,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            crossAxisAlignment: .stretch,
                             children: metadataItems,
                           ),
                         ],
@@ -579,8 +578,8 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                     if (message.error.isNotNone)
                       Column(
                         spacing: spacing.s,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        mainAxisSize: MainAxisSize.min,
+
+                        mainAxisSize: .min,
                         children: [
                           if (hasDeliveryFailure)
                             AxiSelectionArea(
@@ -592,7 +591,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                           AxiSelectionArea(
                             child: Text(
                               message.error.label(l10n),
-                              textAlign: TextAlign.center,
+                              textAlign: .center,
                             ),
                           ),
                         ],
@@ -672,12 +671,12 @@ class _MessageTextDumpSection extends StatelessWidget {
     required this.content,
     required this.title,
     required this.buttonLabel,
-    this.onLoadRequested,
     required this.note,
     required this.loadingLabel,
     required this.unavailableLabel,
     required this.isLoading,
     required this.isUnavailable,
+    this.onLoadRequested,
   });
 
   final String? content;
@@ -706,7 +705,7 @@ class _MessageTextDumpSection extends StatelessWidget {
     final hasNote = trimmedNote.isNotEmpty;
     return Column(
       spacing: spacing.s,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         AxiSelectionArea(
           child: Text(title, style: context.textTheme.sectionTitle),
@@ -749,7 +748,7 @@ class _MessageTextDumpSection extends StatelessWidget {
           ),
         if (_canOpen)
           ShadCard(
-            padding: EdgeInsets.all(spacing.m),
+            padding: .all(spacing.m),
             child: SelectableText(content!, style: context.textTheme.small),
           ),
       ],
@@ -762,7 +761,7 @@ class _MessageTextDumpSection extends StatelessWidget {
     final l10n = context.l10n;
     await showFadeScaleDialog<void>(
       context: context,
-      builder: (dialogContext) {
+      builder: (_) {
         return _TextDumpDialog(
           content: text,
           title: title,
@@ -820,14 +819,14 @@ class _TextDumpDialog extends StatelessWidget {
         child: SingleChildScrollView(
           child: Column(
             spacing: spacing.s,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               if (hasNote)
                 AxiSelectionArea(
                   child: Text(trimmedNote, style: context.textTheme.muted),
                 ),
               ShadCard(
-                padding: EdgeInsets.all(spacing.m),
+                padding: .all(spacing.m),
                 child: SelectableText(content, style: context.textTheme.small),
               ),
             ],
@@ -858,10 +857,10 @@ class _MessageStatusBadge extends StatelessWidget {
       },
       excludeSemantics: true,
       child: ShadBadge.secondary(
-        padding: EdgeInsets.all(spacing.s),
+        padding: .all(spacing.s),
         child: Row(
           spacing: spacing.xs,
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             Text(label),
             _MessageStatusIndicator(status: status),
@@ -1006,12 +1005,12 @@ class _MessageDetailsInfo extends StatelessWidget {
         : null;
     final valueText = SelectableText(
       value,
-      textAlign: TextAlign.start,
+      textAlign: .start,
       style: context.textTheme.body,
     );
     final valueRow = Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.start,
+      mainAxisSize: .min,
+
       children: [
         if (leading != null) ...[leading!, SizedBox(width: spacing.xs)],
         Flexible(fit: FlexFit.loose, child: valueText),
@@ -1019,8 +1018,8 @@ class _MessageDetailsInfo extends StatelessWidget {
       ],
     );
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
       children: [
         AxiSelectionArea(
           child: Text(label, style: context.textTheme.supporting),
@@ -1046,7 +1045,7 @@ class _RecipientChip extends StatelessWidget {
       variant: AxiButtonVariant.secondary,
       onPressed: onPressed,
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           Icon(LucideIcons.mail, size: sizing.menuItemIconSize),
           SizedBox(width: spacing.xs),
@@ -1159,15 +1158,15 @@ class _RecipientActionsChipState extends State<_RecipientActionsChip> {
     return AxiPopover(
       controller: _controller,
       closeOnTapOutside: !_creatingEmailChat,
-      padding: EdgeInsets.zero,
+      padding: .zero,
       decoration: ShadDecoration.none,
       shadows: const <BoxShadow>[],
-      popover: (context) => AxiMenu(actions: actions),
+      popover: (_) => AxiMenu(actions: actions),
       child: AxiButton(
         variant: AxiButtonVariant.secondary,
         onPressed: _creatingEmailChat ? null : _controller.toggle,
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             Icon(LucideIcons.mail, size: sizing.menuItemIconSize),
             SizedBox(width: spacing.xs),
@@ -1196,12 +1195,9 @@ class _MessageDetailsReactionChip extends StatelessWidget {
         border: Border.all(color: colors.border),
       ),
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: spacing.m,
-          vertical: spacing.xs,
-        ),
+        padding: .symmetric(horizontal: spacing.m, vertical: spacing.xs),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             Text(reaction.emoji, style: context.textTheme.p),
             SizedBox(width: spacing.xs),
@@ -1227,7 +1223,7 @@ class _RecipientsRow extends StatelessWidget {
     final spacing = context.spacing;
     return Column(
       spacing: spacing.s,
-      crossAxisAlignment: CrossAxisAlignment.center,
+
       children: [
         if (sender != null)
           AxiSelectionArea(
@@ -1268,7 +1264,7 @@ class _ReactionsRow extends StatelessWidget {
     final spacing = context.spacing;
     return Column(
       spacing: spacing.s,
-      crossAxisAlignment: CrossAxisAlignment.center,
+
       children: [
         AxiSelectionArea(
           child: Text(

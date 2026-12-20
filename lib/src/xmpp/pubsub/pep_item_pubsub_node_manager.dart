@@ -989,7 +989,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       for (var i = 0; i < missing.length; i += itemsPerRequest)
         missing.skip(i).take(itemsPerRequest).toSet(),
     ]);
-    mox.PubSubError? error = inventory.error;
+    var error = inventory.error;
     var requestCount = 0;
     while (groups.isNotEmpty) {
       final batch = groups.take(maxConcurrentItemRequests).toList();

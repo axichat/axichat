@@ -243,14 +243,11 @@ class EmailContactImportService {
     }
     _validateFileExtension(file, format: format);
     onProgress?.call(ExportStage.reading, null, null);
-    final String content = await _readFile(file, onProgress);
+    final content = await _readFile(file, onProgress);
     if (content.trim().isEmpty) {
       throw const EmailContactImportEmptyFileException();
     }
-    final List<EmailContactImportContact> contacts = _parseContacts(
-      content,
-      format: format,
-    );
+    final contacts = _parseContacts(content, format: format);
     if (contacts.isEmpty) {
       throw const EmailContactImportNoContactsException();
     }
@@ -261,11 +258,11 @@ class EmailContactImportService {
     File file, {
     required EmailContactImportFormat format,
   }) {
-    final String extension = p.extension(file.path).toLowerCase();
+    final extension = p.extension(file.path).toLowerCase();
     if (extension.isEmpty) {
       return;
     }
-    final String normalizedExtension = extension.startsWith(_extensionDelimiter)
+    final normalizedExtension = extension.startsWith(_extensionDelimiter)
         ? extension.substring(_nextIndex)
         : extension;
     if (!format.allowedExtensions.contains(normalizedExtension)) {
@@ -284,7 +281,7 @@ class EmailContactImportService {
       }
       final List<int> bytes = await file.readAsBytes();
       onProgress?.call(ExportStage.decoding, null, null);
-      final String content = _decodeFileBytes(bytes);
+      final content = _decodeFileBytes(bytes);
       return _stripBom(content);
     } on EmailContactImportException {
       rethrow;
@@ -318,7 +315,7 @@ class EmailContactImportService {
     if (bytes.length < prefix.length) {
       return false;
     }
-    for (int index = _startIndex; index < prefix.length; index += _nextIndex) {
+    for (var index = _startIndex; index < prefix.length; index += _nextIndex) {
       if (bytes[index] != prefix[index]) {
         return false;
       }
@@ -330,18 +327,16 @@ class EmailContactImportService {
     if (bytes.isEmpty) {
       return _emptyValue;
     }
-    final int length = bytes.length - (bytes.length % _utf16CodeUnitSize);
+    final length = bytes.length - (bytes.length % _utf16CodeUnitSize);
     if (length <= _startIndex) {
       return _emptyValue;
     }
-    final Uint8List data = Uint8List.fromList(
-      bytes.sublist(_startIndex, length),
-    );
-    final ByteData byteData = ByteData.sublistView(data);
-    final int codeUnitCount = length ~/ _utf16CodeUnitSize;
-    final List<int> codeUnits = List<int>.filled(codeUnitCount, _startIndex);
-    for (int index = _startIndex; index < codeUnitCount; index += _nextIndex) {
-      final int offset = index * _utf16CodeUnitSize;
+    final data = Uint8List.fromList(bytes.sublist(_startIndex, length));
+    final byteData = ByteData.sublistView(data);
+    final codeUnitCount = length ~/ _utf16CodeUnitSize;
+    final codeUnits = List<int>.filled(codeUnitCount, _startIndex);
+    for (var index = _startIndex; index < codeUnitCount; index += _nextIndex) {
+      final offset = index * _utf16CodeUnitSize;
       codeUnits[index] = byteData.getUint16(offset, endian);
     }
     return String.fromCharCodes(codeUnits);
@@ -374,33 +369,30 @@ class EmailContactImportService {
   }
 
   List<EmailContactImportContact> _parseCsvContacts(String content) {
-    final String delimiter = _detectCsvDelimiter(content);
-    final List<List<String>> rows = _CsvParser(
-      delimiter: delimiter,
-    ).parse(content);
+    final delimiter = _detectCsvDelimiter(content);
+    final rows = _CsvParser(delimiter: delimiter).parse(content);
     if (rows.isEmpty) {
       return const <EmailContactImportContact>[];
     }
-    final List<String> headers = rows[_headerRowIndex];
-    final _CsvHeaderMap headerMap = _CsvHeaderMap.fromHeaders(headers);
+    final headers = rows[_headerRowIndex];
+    final headerMap = _CsvHeaderMap.fromHeaders(headers);
     if (headerMap.emailIndices.isEmpty) {
       return _parseHeaderlessCsvContacts(rows);
     }
-    final List<EmailContactImportContact> contacts =
-        <EmailContactImportContact>[];
+    final contacts = <EmailContactImportContact>[];
     for (
-      int index = _firstDataRowIndex;
+      var index = _firstDataRowIndex;
       index < rows.length;
       index += _nextIndex
     ) {
-      final List<String> row = rows[index];
-      final String? displayName = headerMap.displayNameFor(row);
+      final row = rows[index];
+      final displayName = headerMap.displayNameFor(row);
       for (final int emailIndex in headerMap.emailIndices) {
-        final String? email = _fieldAt(row, emailIndex);
+        final email = _fieldAt(row, emailIndex);
         if (email == null) {
           continue;
         }
-        final List<String> candidates = _extractEmailCandidates(
+        final candidates = _extractEmailCandidates(
           email,
           xmpp: const [
             _jidHeaderToken,
@@ -428,10 +420,9 @@ class EmailContactImportService {
   List<EmailContactImportContact> _parseHeaderlessCsvContacts(
     List<List<String>> rows,
   ) {
-    final List<EmailContactImportContact> contacts =
-        <EmailContactImportContact>[];
+    final contacts = <EmailContactImportContact>[];
     for (final List<String> row in rows) {
-      final _HeaderlessRowParseResult parsed = _parseHeaderlessRow(row);
+      final parsed = _parseHeaderlessRow(row);
       if (parsed.emails.isEmpty) {
         continue;
       }
@@ -449,21 +440,21 @@ class EmailContactImportService {
   }
 
   _HeaderlessRowParseResult _parseHeaderlessRow(List<String> row) {
-    final List<String> emails = <String>[];
-    final List<String> nameParts = <String>[];
+    final emails = <String>[];
+    final nameParts = <String>[];
     for (final String value in row) {
-      final String trimmed = value.trim();
+      final trimmed = value.trim();
       if (trimmed.isEmpty) {
         continue;
       }
-      final String? bracketed = _extractBracketedEmail(trimmed);
+      final bracketed = _extractBracketedEmail(trimmed);
       if (bracketed != null) {
-        final List<String> resolved = _filterEmailCandidates(
+        final resolved = _filterEmailCandidates(
           _extractEmailCandidates(bracketed),
         );
         if (resolved.isNotEmpty) {
           emails.addAll(resolved);
-          final String nameCandidate = trimmed
+          final nameCandidate = trimmed
               .substring(_startIndex, trimmed.indexOf(_angleBracketOpen))
               .trim();
           if (nameCandidate.isNotEmpty) {
@@ -472,25 +463,25 @@ class EmailContactImportService {
           continue;
         }
       }
-      final List<String> candidates = _extractEmailCandidates(trimmed);
-      final List<String> resolved = _filterEmailCandidates(candidates);
+      final candidates = _extractEmailCandidates(trimmed);
+      final resolved = _filterEmailCandidates(candidates);
       if (resolved.isNotEmpty) {
         emails.addAll(resolved);
         continue;
       }
       nameParts.add(trimmed);
     }
-    final String? displayName = nameParts.isEmpty ? null : nameParts.first;
+    final displayName = nameParts.isEmpty ? null : nameParts.first;
     return _HeaderlessRowParseResult(emails: emails, displayName: displayName);
   }
 
   List<String> _extractEmailCandidates(String value, {bool xmpp = false}) {
-    final String trimmed = value.trim();
+    final trimmed = value.trim();
     if (trimmed.isEmpty) {
       return const <String>[];
     }
-    final String? bracketed = _extractBracketedEmail(trimmed);
-    final String candidate = bracketed ?? trimmed;
+    final bracketed = _extractBracketedEmail(trimmed);
+    final candidate = bracketed ?? trimmed;
     final Iterable<String> parts = candidate.split(_vcardEmailSplitExpression);
     return parts
         .map((part) => _normalizeImportedContactAddress(part, xmpp: xmpp))
@@ -499,11 +490,11 @@ class EmailContactImportService {
   }
 
   String? _extractBracketedEmail(String value) {
-    final int start = value.indexOf(_angleBracketOpen);
+    final start = value.indexOf(_angleBracketOpen);
     if (start < _startIndex) {
       return null;
     }
-    final int end = value.indexOf(_angleBracketClose, start + _nextIndex);
+    final end = value.indexOf(_angleBracketClose, start + _nextIndex);
     if (end <= start) {
       return null;
     }
@@ -539,9 +530,9 @@ class EmailContactImportService {
   }
 
   List<String> _filterEmailCandidates(Iterable<String> candidates) {
-    final List<String> resolved = <String>[];
+    final resolved = <String>[];
     for (final String candidate in candidates) {
-      final String normalized = _normalizeImportedContactAddress(candidate);
+      final normalized = _normalizeImportedContactAddress(candidate);
       if (normalized.isEmpty) {
         continue;
       }
@@ -553,18 +544,18 @@ class EmailContactImportService {
   }
 
   bool _looksLikeEmail(String value) {
-    final String normalized = _normalizeImportedContactAddress(value);
+    final normalized = _normalizeImportedContactAddress(value);
     if (normalized.isEmpty) {
       return false;
     }
     if (normalized.isValidEmailAddress) {
       return true;
     }
-    final int atIndex = normalized.indexOf(_emailAtSymbol);
+    final atIndex = normalized.indexOf(_emailAtSymbol);
     if (atIndex <= _startIndex || atIndex >= normalized.length - _nextIndex) {
       return false;
     }
-    final int dotIndex = normalized.indexOf(_dotValue, atIndex + _nextIndex);
+    final dotIndex = normalized.indexOf(_dotValue, atIndex + _nextIndex);
     if (dotIndex <= atIndex + _nextIndex) {
       return false;
     }
@@ -572,15 +563,12 @@ class EmailContactImportService {
   }
 
   String _detectCsvDelimiter(String content) {
-    final int lineBreakIndex = content.indexOf(_lineSplitExpression);
-    final String sample = lineBreakIndex < _startIndex
+    final lineBreakIndex = content.indexOf(_lineSplitExpression);
+    final sample = lineBreakIndex < _startIndex
         ? content
         : content.substring(_startIndex, lineBreakIndex);
-    final int commaCount = _countOccurrences(sample, _csvDelimiter);
-    final int semicolonCount = _countOccurrences(
-      sample,
-      _csvAlternateDelimiter,
-    );
+    final commaCount = _countOccurrences(sample, _csvDelimiter);
+    final semicolonCount = _countOccurrences(sample, _csvAlternateDelimiter);
     return semicolonCount > commaCount ? _csvAlternateDelimiter : _csvDelimiter;
   }
 
@@ -588,10 +576,10 @@ class EmailContactImportService {
     if (pattern.isEmpty) {
       return _startIndex;
     }
-    int count = _startIndex;
-    int start = _startIndex;
+    var count = _startIndex;
+    var start = _startIndex;
     while (true) {
-      final int index = value.indexOf(pattern, start);
+      final index = value.indexOf(pattern, start);
       if (index < _startIndex) {
         break;
       }
@@ -602,11 +590,10 @@ class EmailContactImportService {
   }
 
   List<EmailContactImportContact> _parseVcardContacts(String content) {
-    final List<String> lines = _unfoldVcardLines(content);
-    final List<EmailContactImportContact> contacts =
-        <EmailContactImportContact>[];
+    final lines = _unfoldVcardLines(content);
+    final contacts = <EmailContactImportContact>[];
     String? currentName;
-    List<String> currentEmails = <String>[];
+    var currentEmails = <String>[];
 
     void flushCurrentCard() {
       if (currentEmails.isEmpty) {
@@ -625,11 +612,11 @@ class EmailContactImportService {
     }
 
     for (final String line in lines) {
-      final String trimmed = line.trim();
+      final trimmed = line.trim();
       if (trimmed.isEmpty) {
         continue;
       }
-      final String upper = trimmed.toUpperCase();
+      final upper = trimmed.toUpperCase();
       if (upper.startsWith(_vcardBeginKey)) {
         currentName = null;
         currentEmails = <String>[];
@@ -640,7 +627,7 @@ class EmailContactImportService {
         continue;
       }
       if (_isVcardField(upper, _vcardFullNameKey)) {
-        final String? value = _vcardValue(trimmed);
+        final value = _vcardValue(trimmed);
         if (value != null && value.trim().isNotEmpty) {
           currentName = value.trim();
         }
@@ -648,19 +635,19 @@ class EmailContactImportService {
       }
       if (_isVcardField(upper, _vcardNameKey) &&
           (currentName == null || currentName!.trim().isEmpty)) {
-        final String? value = _vcardValue(trimmed);
-        final String? name = _displayNameFromVcardName(value);
+        final value = _vcardValue(trimmed);
+        final name = _displayNameFromVcardName(value);
         if (name != null && name.isNotEmpty) {
           currentName = name;
         }
         continue;
       }
       if (_isVcardAddressField(upper)) {
-        final String? value = _vcardValue(trimmed);
+        final value = _vcardValue(trimmed);
         if (value == null || value.trim().isEmpty) {
           continue;
         }
-        final List<String> emails = _splitVcardEmails(
+        final emails = _splitVcardEmails(
           value,
           xmpp: const {
             _vcardJabberKey,
@@ -679,10 +666,10 @@ class EmailContactImportService {
   }
 
   List<String> _unfoldVcardLines(String content) {
-    final List<String> rawLines = content.split(_lineSplitExpression);
-    final List<String> unfolded = <String>[];
-    final StringBuffer buffer = StringBuffer();
-    bool hasBuffer = false;
+    final rawLines = content.split(_lineSplitExpression);
+    final unfolded = <String>[];
+    final buffer = StringBuffer();
+    var hasBuffer = false;
     for (final String line in rawLines) {
       if (_isVcardContinuationLine(line)) {
         buffer.write(line.trimLeft());
@@ -710,12 +697,12 @@ class EmailContactImportService {
   }
 
   bool _isVcardField(String upperLine, String key) {
-    final String? field = _vcardFieldName(upperLine);
+    final field = _vcardFieldName(upperLine);
     return field == key;
   }
 
   bool _isVcardAddressField(String upperLine) {
-    final String? field = _vcardFieldName(upperLine);
+    final field = _vcardFieldName(upperLine);
     return field == _vcardEmailKey ||
         field == _vcardImppKey ||
         field == _vcardJabberKey ||
@@ -724,12 +711,12 @@ class EmailContactImportService {
   }
 
   String? _vcardFieldName(String upperLine) {
-    final int delimiterIndex = _vcardDelimiterIndex(upperLine);
+    final delimiterIndex = _vcardDelimiterIndex(upperLine);
     if (delimiterIndex <= _startIndex) {
       return null;
     }
-    final String rawName = upperLine.substring(_startIndex, delimiterIndex);
-    final int groupIndex = rawName.lastIndexOf(_vcardGroupDelimiter);
+    final rawName = upperLine.substring(_startIndex, delimiterIndex);
+    final groupIndex = rawName.lastIndexOf(_vcardGroupDelimiter);
     if (groupIndex < _startIndex) {
       return rawName;
     }
@@ -737,8 +724,8 @@ class EmailContactImportService {
   }
 
   int _vcardDelimiterIndex(String value) {
-    final int valueIndex = value.indexOf(_vcardValueDelimiter);
-    final int paramIndex = value.indexOf(_vcardNameSeparator);
+    final valueIndex = value.indexOf(_vcardValueDelimiter);
+    final paramIndex = value.indexOf(_vcardNameSeparator);
     if (valueIndex < _startIndex) {
       return paramIndex;
     }
@@ -749,7 +736,7 @@ class EmailContactImportService {
   }
 
   String? _vcardValue(String line) {
-    final int index = line.indexOf(_vcardValueDelimiter);
+    final index = line.indexOf(_vcardValueDelimiter);
     if (index < _startIndex) {
       return null;
     }
@@ -757,12 +744,12 @@ class EmailContactImportService {
   }
 
   String? _displayNameFromVcardName(String? value) {
-    final String? normalized = value?.trim();
+    final normalized = value?.trim();
     if (normalized == null || normalized.isEmpty) {
       return null;
     }
-    final List<String> parts = normalized.split(_vcardNameSeparator);
-    final List<String?> ordered = <String?>[
+    final parts = normalized.split(_vcardNameSeparator);
+    final ordered = <String?>[
       _safePart(parts, _vcardPrefixIndex),
       _safePart(parts, _vcardFirstNameIndex),
       _safePart(parts, _vcardAdditionalNameIndex),
@@ -776,12 +763,12 @@ class EmailContactImportService {
     if (index < _startIndex || index >= parts.length) {
       return null;
     }
-    final String value = parts[index].trim();
+    final value = parts[index].trim();
     return value.isEmpty ? null : value;
   }
 
   List<String> _splitVcardEmails(String value, {required bool xmpp}) {
-    final String trimmed = value.trim();
+    final trimmed = value.trim();
     if (trimmed.isEmpty) {
       return const <String>[];
     }
@@ -796,18 +783,15 @@ class EmailContactImportService {
     List<EmailContactImportContact> contacts,
     void Function(ExportStage, int?, int?)? onProgress,
   ) async {
-    final Set<String> seen = <String>{};
-    int duplicates = _startIndex;
-    int invalid = _startIndex;
-    int failed = _startIndex;
-    int imported = _startIndex;
+    final seen = <String>{};
+    var duplicates = _startIndex;
+    var invalid = _startIndex;
+    var failed = _startIndex;
+    var imported = _startIndex;
 
-    final List<EmailContactImportContact> toImport =
-        <EmailContactImportContact>[];
+    final toImport = <EmailContactImportContact>[];
     for (final EmailContactImportContact contact in contacts) {
-      final String normalized = _normalizeImportedContactAddress(
-        contact.address,
-      );
+      final normalized = _normalizeImportedContactAddress(contact.address);
       if (normalized.isEmpty || !normalized.isValidEmailAddress) {
         invalid += _nextIndex;
         continue;
@@ -824,11 +808,11 @@ class EmailContactImportService {
       );
     }
 
-    const int batchSize = 25;
+    const batchSize = 25;
     onProgress?.call(ExportStage.writing, 0, toImport.length);
-    for (int index = _startIndex; index < toImport.length; index += batchSize) {
-      final int rawEnd = index + batchSize;
-      final int end = rawEnd > toImport.length ? toImport.length : rawEnd;
+    for (var index = _startIndex; index < toImport.length; index += batchSize) {
+      final rawEnd = index + batchSize;
+      final end = rawEnd > toImport.length ? toImport.length : rawEnd;
       final batch = toImport.sublist(index, end);
       for (final contact in batch) {
         try {
@@ -897,12 +881,12 @@ class _CsvHeaderMap {
   final int? nicknameIndex;
 
   factory _CsvHeaderMap.fromHeaders(List<String> headers) {
-    final List<String> normalized = headers
+    final normalized = headers
         .map((header) => _canonicalHeaderKey(header))
         .toList();
-    final List<int> emailIndices = <int>[];
+    final emailIndices = <int>[];
     for (
-      int index = _startIndex;
+      var index = _startIndex;
       index < normalized.length;
       index += _nextIndex
     ) {
@@ -921,11 +905,11 @@ class _CsvHeaderMap {
   }
 
   String? displayNameFor(List<String> row) {
-    final String? direct = _fieldAt(row, nameIndex);
+    final direct = _fieldAt(row, nameIndex);
     if (direct != null) {
       return direct;
     }
-    final String? composed = _joinNonEmpty(<String?>[
+    final composed = _joinNonEmpty(<String?>[
       _fieldAt(row, firstNameIndex),
       _fieldAt(row, middleNameIndex),
       _fieldAt(row, lastNameIndex),
@@ -946,11 +930,11 @@ class _CsvParser {
     if (content.isEmpty) {
       return const <List<String>>[];
     }
-    final List<List<String>> rows = <List<String>>[];
-    List<String> row = <String>[];
-    final StringBuffer field = StringBuffer();
-    bool inQuotes = false;
-    int index = _startIndex;
+    final rows = <List<String>>[];
+    var row = <String>[];
+    final field = StringBuffer();
+    var inQuotes = false;
+    var index = _startIndex;
 
     void flushField() {
       row.add(field.toString());
@@ -965,11 +949,11 @@ class _CsvParser {
     }
 
     while (index < content.length) {
-      final String char = content[index];
+      final char = content[index];
       if (char == _csvQuote) {
-        final int next = index + _nextIndex;
-        final bool hasNext = next < content.length;
-        final bool escaped = hasNext && content[next] == _csvQuote;
+        final next = index + _nextIndex;
+        final hasNext = next < content.length;
+        final escaped = hasNext && content[next] == _csvQuote;
         if (inQuotes && escaped) {
           field.write(_csvQuote);
           index = next;
@@ -981,7 +965,7 @@ class _CsvParser {
       } else if (!inQuotes && _isLineBreak(char)) {
         flushField();
         flushRow();
-        final int next = index + _nextIndex;
+        final next = index + _nextIndex;
         if (char == _carriageReturn &&
             next < content.length &&
             content[next] == _lineFeed) {
@@ -1023,12 +1007,12 @@ class _HeaderlessRowParseResult {
 }
 
 String _canonicalHeaderKey(String value) {
-  final String normalized = value.trim().toLowerCase();
+  final normalized = value.trim().toLowerCase();
   return normalized.replaceAll(_headerSanitizer, _emptyValue);
 }
 
 int? _firstIndexForKeys(List<String> headers, Set<String> keys) {
-  for (int index = _startIndex; index < headers.length; index += _nextIndex) {
+  for (var index = _startIndex; index < headers.length; index += _nextIndex) {
     if (keys.contains(headers[index])) {
       return index;
     }
@@ -1051,9 +1035,9 @@ bool _isAddressHeader(String header) {
 }
 
 String? _joinNonEmpty(List<String?> parts) {
-  final List<String> filtered = <String>[];
+  final filtered = <String>[];
   for (final String? part in parts) {
-    final String? value = part?.trim();
+    final value = part?.trim();
     if (value != null && value.isNotEmpty) {
       filtered.add(value);
     }
@@ -1068,6 +1052,6 @@ String? _fieldAt(List<String> row, int? index) {
   if (index == null || index < _startIndex || index >= row.length) {
     return null;
   }
-  final String value = row[index].trim();
+  final value = row[index].trim();
   return value.isEmpty ? null : value;
 }

@@ -233,7 +233,7 @@ class DemoChats {
           timestamp: timestamp,
           occupantId: occupantId,
         ).copyWith(
-          pseudoMessageType: PseudoMessageType.calendarTaskIcs,
+          pseudoMessageType: .calendarTaskIcs,
           pseudoMessageData: CalendarTaskIcsMessage(task: task).toJson(),
         );
 
@@ -421,7 +421,6 @@ class DemoChats {
         realJid: kDemoSelfJid,
         affiliation: OccupantAffiliation.owner,
         role: OccupantRole.moderator,
-        chatType: ChatType.groupChat,
       ),
       '$groupJid/George': Occupant(
         occupantId: '$groupJid/George',
@@ -429,7 +428,6 @@ class DemoChats {
         realJid: washingtonJid,
         affiliation: OccupantAffiliation.admin,
         role: OccupantRole.participant,
-        chatType: ChatType.groupChat,
       ),
       '$groupJid/Thomas': Occupant(
         occupantId: '$groupJid/Thomas',
@@ -437,7 +435,6 @@ class DemoChats {
         realJid: jeffersonJid,
         affiliation: OccupantAffiliation.member,
         role: OccupantRole.participant,
-        chatType: ChatType.groupChat,
       ),
       '$groupJid/John': Occupant(
         occupantId: '$groupJid/John',
@@ -445,7 +442,6 @@ class DemoChats {
         realJid: adamsJid,
         affiliation: OccupantAffiliation.member,
         role: OccupantRole.participant,
-        chatType: ChatType.groupChat,
       ),
       '$groupJid/James': Occupant(
         occupantId: '$groupJid/James',
@@ -453,7 +449,6 @@ class DemoChats {
         realJid: madisonJid,
         affiliation: OccupantAffiliation.member,
         role: OccupantRole.participant,
-        chatType: ChatType.groupChat,
       ),
       '$groupJid/Alex': Occupant(
         occupantId: '$groupJid/Alex',
@@ -461,7 +456,6 @@ class DemoChats {
         realJid: hamiltonJid,
         affiliation: OccupantAffiliation.member,
         role: OccupantRole.participant,
-        chatType: ChatType.groupChat,
       ),
     };
 

@@ -2109,9 +2109,9 @@ class PubSubManager extends mox.PubSubManager {
   Future<moxlib.Result<mox.PubSubError, List<mox.PubSubItem>>> _getItems(
     mox.JID jid,
     String node, {
+    required bool emitOperationEvents,
     int? maxItems,
     Set<String>? itemIds,
-    required bool emitOperationEvents,
   }) async {
     logger.fine('PubSub getItems start. node=${_safeNodeLabel(node)}.');
     final operationKind = _operationKindForNode(node);

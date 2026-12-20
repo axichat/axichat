@@ -44,10 +44,10 @@ class MeetingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final addMeeting = BlocSelector<MeetingBloc, MeetingState, bool>(
       selector: (state) => state.canCreateMeeting,
-      builder: (context, canCreateMeeting) =>
+      builder: (_, canCreateMeeting) =>
           BlocSelector<CalendarBloc, CalendarState, CalendarCollection?>(
             selector: (state) => state.model.collection,
-            builder: (context, collection) => _NewMeetingButton(
+            builder: (_, collection) => _NewMeetingButton(
               collection: collection,
               enabled: canCreateMeeting,
             ),
@@ -68,7 +68,7 @@ class MeetingsPage extends StatelessWidget {
               previous.requests != current.requests ||
               previous.upcoming != current.upcoming ||
               previous.history != current.history,
-          builder: (context, state) => _MeetingsView(
+          builder: (_, state) => _MeetingsView(
             showBack: showBack,
             action: addMeeting,
             inline: inline,
@@ -182,7 +182,7 @@ class _MeetingsViewState extends State<_MeetingsView>
             : widget.action,
         body: SafeArea(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               if (!reading) ...[
                 MeetingsHeader(
@@ -365,7 +365,7 @@ class _MeetingsTabContent extends StatelessWidget {
     if (entries.isEmpty) {
       return Center(
         child: Padding(
-          padding: EdgeInsets.all(context.spacing.l),
+          padding: .all(context.spacing.l),
           child: Text(emptyLabel, style: context.textTheme.muted),
         ),
       );
@@ -416,7 +416,7 @@ class _MeetingsList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: EdgeInsets.all(context.spacing.m),
+      padding: .all(context.spacing.m),
       children: [
         for (final MeetingDetails entry in entries) ...[
           _MeetingListEntry(
@@ -447,7 +447,7 @@ class _MeetingListEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String? title = meeting.title?.trim();
+    final title = meeting.title?.trim();
     final zone = context.displayTimeZone;
     return BlocSelector<
       MeetingBloc,
@@ -527,7 +527,7 @@ class _MeetingListEntry extends StatelessWidget {
                   const SizedBox.shrink(),
                   const SizedBox.shrink(),
                   Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: .start,
                     children: [
                       SizedBox(height: context.spacing.xxs),
                       Wrap(
@@ -644,7 +644,7 @@ class MeetingDetailsPage extends StatelessWidget {
                 ? context.sizing.desktopColumnInset(constraints.maxWidth)
                 : 0.0;
             return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               children: [
                 _MeetingDetailsHeader(
                   inset: inset,
@@ -655,7 +655,7 @@ class MeetingDetailsPage extends StatelessWidget {
                 ),
                 Expanded(
                   child: ListView(
-                    padding: EdgeInsets.symmetric(
+                    padding: .symmetric(
                       horizontal: inset + context.spacing.m,
                       vertical: context.spacing.m,
                     ),
@@ -791,7 +791,7 @@ class _MeetingDetailsActions extends StatelessWidget {
           void changeMonth(DateTime date) => setState(() => month = date);
           return SingleChildScrollView(
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               children: [
                 CalendarDatePickerHeader(
                   label: DateFormat.yMMMM().format(month),
@@ -918,10 +918,10 @@ class _MeetingUnavailable extends StatelessWidget {
   Widget build(BuildContext context) {
     final Widget message = Center(
       child: Padding(
-        padding: EdgeInsets.all(context.spacing.l),
+        padding: .all(context.spacing.l),
         child: Text(
           context.l10n.meetingUnavailable,
-          textAlign: TextAlign.center,
+          textAlign: .center,
           style: context.textTheme.muted,
         ),
       ),
@@ -933,10 +933,10 @@ class _MeetingUnavailable extends StatelessWidget {
       backgroundColor: context.colorScheme.background,
       body: SafeArea(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             Container(
-              padding: EdgeInsets.symmetric(
+              padding: .symmetric(
                 horizontal: context.spacing.m,
                 vertical: context.spacing.s,
               ),
@@ -973,8 +973,8 @@ class _MeetingDetailsHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String? meetingTitle = meeting.title?.trim();
-    final String title = meetingTitle == null || meetingTitle.isEmpty
+    final meetingTitle = meeting.title?.trim();
+    final title = meetingTitle == null || meetingTitle.isEmpty
         ? context.l10n.meetingUntitledTitle
         : meetingTitle;
     return Container(

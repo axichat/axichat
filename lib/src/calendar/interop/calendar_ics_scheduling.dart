@@ -1113,11 +1113,11 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     CalendarCollection? collection, {
     required bool initializeTimeZoneDatabase,
   }) {
-    final String? timeZone = value.tzid?.trim();
+    final timeZone = value.tzid?.trim();
     final definition = timeZone == null
         ? null
         : _schedulingTimeZoneDefinition(timeZone, collection);
-    final Duration? definitionOffset = definition == null
+    final definitionOffset = definition == null
         ? null
         : _timeZoneOffsetForWallTime(definition, value.value);
     return value.resolvedInstant(
@@ -1254,7 +1254,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     required bool includeAttendees,
   }) {
     final sourceModel = scheduling.model!;
-    final CalendarModel localModel = toLocalSchedulingModel(sourceModel);
+    final localModel = toLocalSchedulingModel(sourceModel);
     final task = localModel.tasks.values.firstOrNull;
     final dayEvent = localModel.dayEvents.values.firstOrNull;
     final collection = localModel.collection;
@@ -1307,15 +1307,12 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     String data, {
     String? incomingReplySender,
   }) {
-    final CalendarRawComponent root = _IcsParser().parse(data);
-    final CalendarRawComponent? calendar = _findComponent(
-      root,
-      _icsComponentVcalendar,
-    );
+    final root = _IcsParser().parse(data);
+    final calendar = _findComponent(root, _icsComponentVcalendar);
     if (calendar == null) {
       throw const FormatException('Missing VCALENDAR component');
     }
-    final CalendarMethod? method = CalendarMethod.fromIcsValue(
+    final method = CalendarMethod.fromIcsValue(
       _firstPropertyValue(
         calendar.properties,
         _icsPropertyMethod,
@@ -1325,13 +1322,13 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
         (!method.isRequest && !method.isReply && !method.isCancel)) {
       throw const FormatException('Unsupported scheduling METHOD');
     }
-    final List<CalendarRawComponent> events = calendar.components
+    final events = calendar.components
         .where((component) => component.name == _icsComponentVevent)
         .toList(growable: false);
     if (events.isEmpty) {
       throw const FormatException('Scheduling message has no VEVENT');
     }
-    final List<String?> eventUids = events
+    final eventUids = events
         .map(
           (component) => _firstPropertyValue(
             component.properties,
@@ -1345,10 +1342,10 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
         'Scheduling VEVENT components must share one UID',
       );
     }
-    final CalendarRawComponent primary = _findBaseComponent(events);
-    final CalendarIcsMeta meta = _parseMeta(primary);
-    final CalendarOrganizer? organizer = meta.organizer;
-    final String? organizerAddress = normalizedAddressKey(organizer?.address);
+    final primary = _findBaseComponent(events);
+    final meta = _parseMeta(primary);
+    final organizer = meta.organizer;
+    final organizerAddress = normalizedAddressKey(organizer?.address);
     if (organizer == null ||
         organizerAddress == null ||
         !isValidAddress(organizerAddress) ||
@@ -1368,7 +1365,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
         _firstProperty(primary.properties, _icsPropertyDtStart) == null) {
       throw const FormatException('A REQUEST must contain DTSTART');
     }
-    final List<String?> attendeeAddressList = meta.attendees
+    final attendeeAddressList = meta.attendees
         .map((attendee) => normalizedAddressKey(attendee.address))
         .toList(growable: false);
     if (attendeeAddressList.any(
@@ -1383,12 +1380,10 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
             attendeeAddressList.length) {
       throw const FormatException('Scheduling message has invalid ATTENDEE');
     }
-    final Set<String> attendeeAddresses = attendeeAddressList
-        .whereType<String>()
-        .toSet();
+    final attendeeAddresses = attendeeAddressList.whereType<String>().toSet();
     for (final CalendarRawComponent event in events) {
-      final CalendarIcsMeta eventMeta = _parseMeta(event);
-      final CalendarOrganizer? eventOrganizer = eventMeta.organizer;
+      final eventMeta = _parseMeta(event);
+      final eventOrganizer = eventMeta.organizer;
       if (eventOrganizer == null ||
           !sameBareAddress(eventOrganizer.address, organizer.address) ||
           (eventOrganizer.sentBy != null &&
@@ -1419,10 +1414,10 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
           'Scheduling VEVENT components have invalid attendees',
         );
       }
-      final List<String?> eventAttendeeAddressList = eventMeta.attendees
+      final eventAttendeeAddressList = eventMeta.attendees
           .map((attendee) => normalizedAddressKey(attendee.address))
           .toList(growable: false);
-      final Set<String> eventAttendeeAddresses = eventAttendeeAddressList
+      final eventAttendeeAddresses = eventAttendeeAddressList
           .whereType<String>()
           .toSet();
       if (eventAttendeeAddressList.any(
@@ -1478,17 +1473,17 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
       }
       attendees = [reply];
     }
-    final CalendarRawProperty? recurrenceProperty = _firstProperty(
+    final recurrenceProperty = _firstProperty(
       primary.properties,
       _icsPropertyRecurrenceId,
     );
-    final CalendarDateTime? recurrenceId = recurrenceProperty == null
+    final recurrenceId = recurrenceProperty == null
         ? null
         : _parseDateTime(recurrenceProperty, useSourceWallTime: true);
-    final String? rangeValue = recurrenceProperty?.parameters.firstValue(
+    final rangeValue = recurrenceProperty?.parameters.firstValue(
       _icsParamRange,
     );
-    final CalendarCancellationScope? cancellationScope = method.isCancel
+    final cancellationScope = method.isCancel
         ? switch (meta.status) {
             CalendarIcsStatus.cancelled =>
               CalendarCancellationScope.entireEvent,
@@ -1576,7 +1571,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
         'SEQUENCE must not be negative',
       );
     }
-    final String? organizerAddress = normalizedAddressKey(organizer.address);
+    final organizerAddress = normalizedAddressKey(organizer.address);
     if (organizerAddress == null || !isValidAddress(organizerAddress)) {
       throw ArgumentError.value(
         organizer.address,
@@ -1600,7 +1595,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
             : 'At least one attendee is required',
       );
     }
-    final List<String?> attendeeAddresses = attendees
+    final attendeeAddresses = attendees
         .map((attendee) => normalizedAddressKey(attendee.address))
         .toList(growable: false);
     if (attendeeAddresses.any(
@@ -1659,7 +1654,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
         'A meeting request requires a scheduled start',
       );
     }
-    final _IcsWriter writer = _IcsWriter(StringBuffer())
+    final writer = _IcsWriter(StringBuffer())
       ..beginComponent(_icsComponentVcalendar)
       ..writeProperty(_icsPropertyProdId, _icsDefaultProdId, escapeText: false)
       ..writeProperty(
@@ -1678,14 +1673,15 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
             const <CalendarTimeZoneDefinition>[]) {
       writer.writeRawComponent(zone.component);
     }
-    final String? modelTimeZone = model?.collection?.timeZone?.trim();
-    final String? requestedTimeZone =
-        modelTimeZone == null || modelTimeZone.isEmpty ? null : modelTimeZone;
-    final bool includesTimeZoneDefinition =
+    final modelTimeZone = model?.collection?.timeZone?.trim();
+    final requestedTimeZone = modelTimeZone == null || modelTimeZone.isEmpty
+        ? null
+        : modelTimeZone;
+    final includesTimeZoneDefinition =
         requestedTimeZone != null &&
         (model?.collection?.timeZones ?? const <CalendarTimeZoneDefinition>[])
             .any((definition) => definition.tzid == requestedTimeZone);
-    final bool preservesRecurringWallTime =
+    final preservesRecurringWallTime =
         task?.hasRecurrenceData == true ||
         (dayEvent?.recurrence ?? RecurrenceRule.none).isNone == false;
     tz.Location? utcLocation;
@@ -1858,7 +1854,7 @@ RecurrenceRule? _localSchedulingRecurrence(
   if (recurrence == null) {
     return null;
   }
-  DateTime? until = recurrence.until;
+  var until = recurrence.until;
   if (until != null && !recurrence.untilIsDate) {
     if (until.isUtc) {
       until = until.toLocal();
@@ -1975,24 +1971,24 @@ List<_TimeZoneTransition>? _expandTimeZoneTransitions(
   for (final observance in definition.component.components.where(
     (component) => component.name == 'STANDARD' || component.name == 'DAYLIGHT',
   )) {
-    final Duration? offset = _parseTimeZoneOffset(
+    final offset = _parseTimeZoneOffset(
       _firstPropertyValue(observance.properties, 'TZOFFSETTO'),
     );
-    final Duration? offsetFrom = _parseTimeZoneOffset(
+    final offsetFrom = _parseTimeZoneOffset(
       _firstPropertyValue(observance.properties, 'TZOFFSETFROM'),
     );
-    final CalendarRawProperty? startProperty = _firstProperty(
+    final startProperty = _firstProperty(
       observance.properties,
       _icsPropertyDtStart,
     );
-    final DateTime? start = startProperty == null
+    final start = startProperty == null
         ? null
         : _parseDateTimeValue(startProperty.value, isUtc: true);
     if (offset == null || offsetFrom == null || start == null) {
       return null;
     }
-    final List<DateTime> candidates = <DateTime>[start];
-    final RecurrenceRule? recurrence = _parseRecurrence([
+    final candidates = <DateTime>[start];
+    final recurrence = _parseRecurrence([
       for (final property in observance.properties)
         if (property.name == _icsPropertyRdate ||
             property.name == _icsPropertyExdate)
@@ -2197,7 +2193,7 @@ void _writeSchedulingEvent(
   required String? timeZone,
   required tz.Location? utcLocation,
 }) {
-  final CalendarTask? effectiveTask = task == null || recurrenceId == null
+  final effectiveTask = task == null || recurrenceId == null
       ? task
       : _schedulingTaskForOccurrence(task, recurrenceId);
   writer.beginComponent(_icsComponentVevent);
@@ -2213,8 +2209,11 @@ void _writeSchedulingEvent(
     escapeText: false,
   );
   if (recurrenceId != null) {
-    final CalendarDateTime schedulingRecurrenceId =
-        _withDefaultSchedulingTimeZone(recurrenceId, timeZone, utcLocation);
+    final schedulingRecurrenceId = _withDefaultSchedulingTimeZone(
+      recurrenceId,
+      timeZone,
+      utcLocation,
+    );
     _writeDateTimeProperty(
       writer,
       _icsPropertyRecurrenceId,
@@ -2271,7 +2270,7 @@ CalendarTask _schedulingTaskForOccurrence(
   TaskOccurrenceOverride? occurrenceOverride;
   for (final MapEntry<String, TaskOccurrenceOverride> entry
       in task.resolvedOccurrenceOverrides.entries) {
-    final CalendarDateTime? candidate =
+    final candidate =
         entry.value.recurrenceId ??
         _recurrenceIdFromOverrideKey(entry.key, task);
     if (candidate == recurrenceId) {
@@ -2285,7 +2284,7 @@ CalendarTask _schedulingTaskForOccurrence(
       occurrenceOverrides: const <String, TaskOccurrenceOverride>{},
     );
   }
-  CalendarIcsMeta? meta = occurrenceOverride.isCancelled == true
+  var meta = occurrenceOverride.isCancelled == true
       ? (task.icsMeta ?? const CalendarIcsMeta()).copyWith(
           status: CalendarIcsStatus.cancelled,
         )
@@ -2329,7 +2328,7 @@ void _writeSchedulingTaskFields(
   if (task.location?.isNotEmpty == true) {
     writer.writeProperty(_icsPropertyLocation, task.location!);
   }
-  final CalendarIcsMeta? meta = task.icsMeta;
+  final meta = task.icsMeta;
   for (final conference
       in meta?.attendeeConferences ?? <CalendarConference>[]) {
     writer.writeRawProperty(conference.property);
@@ -2358,12 +2357,9 @@ void _writeSchedulingTaskFields(
       escapeText: false,
     );
   }
-  final DateTime? start = task.scheduledTime;
+  final start = task.scheduledTime;
   if (start != null) {
-    final DateTime schedulingStart = _wireSchedulingDateTime(
-      start,
-      utcLocation,
-    );
+    final schedulingStart = _wireSchedulingDateTime(start, utcLocation);
     _writeDateTimeProperty(
       writer,
       _icsPropertyDtStart,
@@ -2374,10 +2370,7 @@ void _writeSchedulingTaskFields(
       isFloatingOverride: schedulingStart.isUtc ? false : null,
     );
     if (task.endDate != null) {
-      final DateTime schedulingEnd = _wireSchedulingDateTime(
-        task.endDate!,
-        utcLocation,
-      );
+      final schedulingEnd = _wireSchedulingDateTime(task.endDate!, utcLocation);
       _writeDateTimeProperty(
         writer,
         _icsPropertyDtEnd,
@@ -2406,7 +2399,7 @@ void _writeSchedulingTaskFields(
   if (_rawProperty(meta, _foldStartProperty) case final marker?) {
     writer.writeRawProperty(marker);
   }
-  final RecurrenceRule recurrence = task.effectiveRecurrence;
+  final recurrence = task.effectiveRecurrence;
   if (!recurrence.isNone) {
     writer.writeProperty(
       _icsPropertyRrule,
@@ -2438,7 +2431,7 @@ void _writeSchedulingDayEventFields(_IcsWriter writer, DayEvent event) {
   if (event.location?.isNotEmpty == true) {
     writer.writeProperty(_icsPropertyLocation, event.location!);
   }
-  final CalendarIcsMeta? meta = event.icsMeta;
+  final meta = event.icsMeta;
   for (final conference
       in meta?.attendeeConferences ?? <CalendarConference>[]) {
     writer.writeRawProperty(conference.property);
@@ -2453,7 +2446,7 @@ void _writeSchedulingDayEventFields(_IcsWriter writer, DayEvent event) {
     rawProperty: _rawProperty(meta, _icsPropertyDtStart),
     isAllDay: true,
   );
-  final RecurrenceRule recurrence = event.recurrence ?? RecurrenceRule.none;
+  final recurrence = event.recurrence ?? RecurrenceRule.none;
   if (!recurrence.isNone) {
     writer.writeProperty(
       _icsPropertyRrule,
@@ -2485,8 +2478,8 @@ void _writeSchedulingOverrides(
 }) {
   for (final MapEntry<String, TaskOccurrenceOverride> entry
       in task.resolvedOccurrenceOverrides.entries) {
-    final TaskOccurrenceOverride occurrenceOverride = entry.value;
-    final CalendarDateTime? recurrenceId =
+    final occurrenceOverride = entry.value;
+    final recurrenceId =
         occurrenceOverride.recurrenceId ??
         _recurrenceIdFromOverrideKey(entry.key, task);
     if (recurrenceId == null) {
@@ -2504,8 +2497,11 @@ void _writeSchedulingOverrides(
       sequence.toString(),
       escapeText: false,
     );
-    final CalendarDateTime schedulingRecurrenceId =
-        _withDefaultSchedulingTimeZone(recurrenceId, timeZone, utcLocation);
+    final schedulingRecurrenceId = _withDefaultSchedulingTimeZone(
+      recurrenceId,
+      timeZone,
+      utcLocation,
+    );
     _writeDateTimeProperty(
       writer,
       _icsPropertyRecurrenceId,
@@ -2541,7 +2537,7 @@ void _writeSchedulingOverrides(
       writer.writeRawProperty(conference.property);
     }
     if (occurrenceOverride.scheduledTime != null) {
-      final DateTime schedulingStart = _wireSchedulingDateTime(
+      final schedulingStart = _wireSchedulingDateTime(
         occurrenceOverride.scheduledTime!,
         utcLocation,
       );
@@ -2556,7 +2552,7 @@ void _writeSchedulingOverrides(
       );
     }
     if (occurrenceOverride.endDate != null) {
-      final DateTime schedulingEnd = _wireSchedulingDateTime(
+      final schedulingEnd = _wireSchedulingDateTime(
         occurrenceOverride.endDate!,
         utcLocation,
       );

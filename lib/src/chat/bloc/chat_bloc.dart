@@ -230,11 +230,11 @@ class ChatSettingsSnapshot extends Equatable {
     required this.language,
     required this.chatReadReceipts,
     required this.emailReadReceipts,
-    this.autoLoadEmailImages = false,
     required this.autoDownloadImages,
     required this.autoDownloadVideos,
     required this.autoDownloadDocuments,
     required this.autoDownloadArchives,
+    this.autoLoadEmailImages = false,
   });
 
   final AppLanguage language;
@@ -307,12 +307,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   ChatBloc({
     required this.chatId,
-    this.sessionMode = ChatSessionMode.live,
     required MessageService messageService,
     required ChatsService chatsService,
     required NotificationService notificationService,
     required MucService mucService,
     required ChatSettingsSnapshot settings,
+    this.sessionMode = ChatSessionMode.live,
     EmailService? emailService,
     OmemoService? omemoService,
     LinkedXmppAccountService? linkedXmppAccountService,
@@ -431,7 +431,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<ChatPinnedMessageNoticeHidden>(_onChatPinnedMessageNoticeHidden);
     on<ChatPinnedMessageSelected>(_onChatPinnedMessageSelected);
     on<ChatImportantMessageSelected>(_onChatImportantMessageSelected);
-    on<ChatHistoryJumpCancelled>((event, emit) {
+    on<ChatHistoryJumpCancelled>((_, _) {
       _historyJumpRequest = null;
       _pendingScrollTargetMessageId = null;
     });
@@ -4837,7 +4837,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (mimeType == _calendarTaskIcsAttachmentMimeType) {
       return true;
     }
-    final String path = metadata.path?.trim() ?? '';
+    final path = metadata.path?.trim() ?? '';
     return p.extension(metadata.filename).toLowerCase() == '.ics' ||
         (path.isNotEmpty && p.extension(path).toLowerCase() == '.ics');
   }
@@ -4847,17 +4847,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     FileMetadataData metadata, {
     required String metadataId,
   }) async {
-    final String path = metadata.path?.trim() ?? '';
+    final path = metadata.path?.trim() ?? '';
     if (path.isEmpty) {
       return null;
     }
-    final File file = File(path);
+    final file = File(path);
     try {
       if (!await file.exists()) {
         return null;
       }
-      final CalendarImportResult result = await const CalendarTransferService()
-          .importFromFile(file);
+      final result = await const CalendarTransferService().importFromFile(file);
       final model = result.model;
       if (model == null ||
           model.collection?.method?.isMeetingSchedulingMethod == true ||
@@ -5105,7 +5104,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         .listen(
           (metadataById) =>
               add(_FileMetadataBatchUpdated(metadataById: metadataById)),
-          onError: (Object error, StackTrace stackTrace) {
+          onError: (Object _, StackTrace _) {
             _fileMetadataSubscription = null;
             _retryFileMetadataSubscription();
           },
@@ -6015,7 +6014,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     ChatContactRenameRequested event,
     Emitter<ChatState> emit,
   ) async {
-    bool success = false;
+    var success = false;
     try {
       final chat = event.chat;
       if (!sessionMode.allowsRemoteActivity ||
@@ -7239,7 +7238,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         await _ensureMucMembership(chat);
       }
       if (requiresEmail) {
-        final EmailService emailService = service!;
+        final emailService = service!;
         Attachment? bundledEmailAttachment;
         if (shouldBundleEmailAttachments) {
           _markPendingAttachmentsPreparingInList(
@@ -10021,14 +10020,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   Future<_ChatXmppSendResult> _sendXmppAttachments({
-    Draft? draft,
-    ComposerSendProgress? progress,
     required Iterable<PendingAttachment> attachments,
     required List<PendingAttachment> pendingAttachments,
     required Chat chat,
     required List<ComposerRecipient> recipients,
     required Emitter<ChatState> emit,
     required String? subject,
+    Draft? draft,
+    ComposerSendProgress? progress,
     Message? quotedDraft,
     bool saveFailureDraft = true,
     String? caption,
@@ -11112,6 +11111,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   Future<_ChatEmailSendUnitResult> _sendFanOut({
     required List<ComposerRecipient> recipients,
+    required Chat chat,
+    required Emitter<ChatState> emit,
     EmailSubmissionSession? sendSession,
     String? text,
     String? htmlBody,
@@ -11119,8 +11120,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     String? htmlCaption,
     String? subject,
     Message? quotedMessage,
-    required Chat chat,
-    required Emitter<ChatState> emit,
   }) async {
     final service = _emailService;
     if (service == null || recipients.isEmpty) {
@@ -11603,7 +11602,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       final hasBody = resolvedBody.trim().isNotEmpty;
       if (attachments.isNotEmpty) {
         final caption = hasBody ? resolvedBody : null;
-        final bool shouldBundle =
+        final shouldBundle =
             attachments.length >= _emailAttachmentBundleMinimumCount;
         final bundled = await _bundleEmailAttachmentList(
           attachments: attachments,

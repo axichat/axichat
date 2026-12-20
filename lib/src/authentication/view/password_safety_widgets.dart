@@ -31,7 +31,7 @@ class AuthPasswordStrengthMeter extends StatelessWidget {
       tween: Tween<double>(begin: 0, end: assessment.strengthFraction),
       duration: animationDuration,
       curve: Curves.easeInOut,
-      builder: (context, animatedFraction, child) {
+      builder: (context, animatedFraction, _) {
         final fillColor =
             assessment.strengthLevel == AuthPasswordStrengthLevel.empty
             ? colors.mutedForeground
@@ -39,7 +39,7 @@ class AuthPasswordStrengthMeter extends StatelessWidget {
         final barHeight = sizing.progressIndicatorBarHeight;
         final barRadius = context.radius;
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             Wrap(
               alignment: WrapAlignment.spaceBetween,
@@ -137,7 +137,7 @@ class AuthPasswordRiskNotice extends StatelessWidget {
           ? const SizedBox.shrink()
           : Column(
               key: ValueKey(risk),
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 AxiCheckboxFormField(
                   key: ValueKey('${risk!.name}-$resetTick'),
@@ -179,7 +179,7 @@ class _AuthPasswordSafetyMessage extends StatelessWidget {
     final spacing = context.spacing;
     return Padding(
       key: ValueKey('$showBreachWarning-$showSafetyUnavailableWarning'),
-      padding: EdgeInsets.only(top: spacing.s),
+      padding: .only(top: spacing.s),
       child: Text(
         showBreachWarning
             ? context.l10n.authPasswordBreached

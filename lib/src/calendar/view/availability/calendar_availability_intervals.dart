@@ -11,7 +11,7 @@ List<CalendarFreeBusyInterval> buildAvailabilityDisplayIntervals({
   final rangeStart = rangeOverlay.rangeStart.resolvedInstant();
   final rangeEnd = rangeOverlay.rangeEnd.resolvedInstant();
   if (rangeStart == null || rangeEnd == null) return const [];
-  final List<_AvailabilitySegment> sender = _segmentsForOverlay(
+  final sender = _segmentsForOverlay(
     rangeOverlay,
     rangeStart: rangeStart,
     rangeEnd: rangeEnd,
@@ -19,15 +19,12 @@ List<CalendarFreeBusyInterval> buildAvailabilityDisplayIntervals({
   if (comparisonOverlay == null) {
     return _segmentsToIntervals(sender);
   }
-  final List<_AvailabilitySegment> comparison = _segmentsForOverlay(
+  final comparison = _segmentsForOverlay(
     comparisonOverlay,
     rangeStart: rangeStart,
     rangeEnd: rangeEnd,
   );
-  final List<_AvailabilitySegment> merged = _mergeSegments(
-    sender: sender,
-    comparison: comparison,
-  );
+  final merged = _mergeSegments(sender: sender, comparison: comparison);
   return _segmentsToIntervals(merged);
 }
 
@@ -35,11 +32,10 @@ List<CalendarFreeBusyInterval> buildMutualAvailabilityIntervals({
   required CalendarAvailabilityOverlay rangeOverlay,
   required CalendarAvailabilityOverlay comparisonOverlay,
 }) {
-  final List<CalendarFreeBusyInterval> intervals =
-      buildAvailabilityDisplayIntervals(
-        rangeOverlay: rangeOverlay,
-        comparisonOverlay: comparisonOverlay,
-      );
+  final intervals = buildAvailabilityDisplayIntervals(
+    rangeOverlay: rangeOverlay,
+    comparisonOverlay: comparisonOverlay,
+  );
   return intervals
       .where((interval) => interval.type == CalendarFreeBusyType.busyTentative)
       .toList(growable: false);
@@ -72,7 +68,7 @@ List<_AvailabilitySegment> _segmentsForOverlay(
   if (!rangeEnd.isAfter(rangeStart)) {
     return <_AvailabilitySegment>[];
   }
-  final CalendarFreeBusyType gapType = overlay.isRedacted
+  final gapType = overlay.isRedacted
       ? _availabilityGapTypeRedacted
       : _availabilityGapTypeDefault;
   final sorted = <_AvailabilitySegment>[];
@@ -85,8 +81,8 @@ List<_AvailabilitySegment> _segmentsForOverlay(
     );
   }
   sorted.sort((a, b) => a.start.compareTo(b.start));
-  final List<_AvailabilitySegment> segments = <_AvailabilitySegment>[];
-  DateTime cursor = rangeStart;
+  final segments = <_AvailabilitySegment>[];
+  var cursor = rangeStart;
   if (sorted.isEmpty) {
     return <_AvailabilitySegment>[
       _AvailabilitySegment(start: rangeStart, end: rangeEnd, type: gapType),
@@ -98,8 +94,8 @@ List<_AvailabilitySegment> _segmentsForOverlay(
     if (!end.isAfter(rangeStart) || !start.isBefore(rangeEnd)) {
       continue;
     }
-    final DateTime clippedStart = _maxDateTime(start, rangeStart);
-    final DateTime clippedEnd = _minDateTime(end, rangeEnd);
+    final clippedStart = _maxDateTime(start, rangeStart);
+    final clippedEnd = _minDateTime(end, rangeEnd);
     if (!clippedEnd.isAfter(clippedStart)) {
       continue;
     }
@@ -129,20 +125,14 @@ List<_AvailabilitySegment> _mergeSegments({
   required List<_AvailabilitySegment> sender,
   required List<_AvailabilitySegment> comparison,
 }) {
-  final List<_AvailabilitySegment> merged = <_AvailabilitySegment>[];
+  final merged = <_AvailabilitySegment>[];
   var senderIndex = 0;
   var comparisonIndex = 0;
   while (senderIndex < sender.length && comparisonIndex < comparison.length) {
-    final _AvailabilitySegment senderSegment = sender[senderIndex];
-    final _AvailabilitySegment comparisonSegment = comparison[comparisonIndex];
-    final DateTime maxStart = _maxDateTime(
-      senderSegment.start,
-      comparisonSegment.start,
-    );
-    final DateTime minEnd = _minDateTime(
-      senderSegment.end,
-      comparisonSegment.end,
-    );
+    final senderSegment = sender[senderIndex];
+    final comparisonSegment = comparison[comparisonIndex];
+    final maxStart = _maxDateTime(senderSegment.start, comparisonSegment.start);
+    final minEnd = _minDateTime(senderSegment.end, comparisonSegment.end);
     if (!minEnd.isAfter(maxStart)) {
       if (senderSegment.end.isBefore(comparisonSegment.end)) {
         senderIndex += 1;

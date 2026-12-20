@@ -34,8 +34,8 @@ extension SignupAvatarErrorLocalization on SignupAvatarErrorType {
   String resolve(
     AppLocalizations l10n, {
     required bool hasSourceBytes,
-    int? maxKilobytes,
     required int fallbackMaxKilobytes,
+    int? maxKilobytes,
   }) {
     return switch (this) {
       SignupAvatarErrorType.openFailed => l10n.signupAvatarOpenError,

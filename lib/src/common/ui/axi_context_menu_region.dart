@@ -250,7 +250,7 @@ class _AxiContextMenuItemsState extends State<_AxiContextMenuItems> {
       ),
       child: IntrinsicWidth(
         child: AxiModalSurface(
-          padding: EdgeInsets.all(context.spacing.xs),
+          padding: .all(context.spacing.xs),
           backgroundColor: context.colorScheme.popover,
           borderColor: context.colorScheme.border,
           child: AxiMenuItemFocusScope(
@@ -263,8 +263,8 @@ class _AxiContextMenuItemsState extends State<_AxiContextMenuItems> {
               child: FocusTraversalGroup(
                 policy: ReadingOrderTraversalPolicy(),
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .start,
                   children: [
                     for (final item in widget.items)
                       if (item is AxiMenuItem)
@@ -291,8 +291,8 @@ class AxiContextMenuRegion extends StatefulWidget {
   const AxiContextMenuRegion({
     super.key,
     required this.child,
-    this.secondaryTapEnabled = true,
     required this.items,
+    this.secondaryTapEnabled = true,
     this.groupId,
     this.controller,
     this.longPressEnabled,
@@ -316,8 +316,8 @@ class AxiActionContextMenuRegion extends StatelessWidget {
   const AxiActionContextMenuRegion({
     super.key,
     required this.child,
-    this.secondaryTapEnabled = true,
     required this.actions,
+    this.secondaryTapEnabled = true,
     this.groupId,
     this.controller,
     this.longPressEnabled,
@@ -403,7 +403,7 @@ class _AxiContextMenuRegionState extends State<AxiContextMenuRegion> {
     setState(() {
       _anchor = ShadGlobalAnchor(offset);
     });
-    final int? openingPointer = _pendingOpeningPointer;
+    final openingPointer = _pendingOpeningPointer;
     if (openingPointer == null) {
       controller.show();
     } else {

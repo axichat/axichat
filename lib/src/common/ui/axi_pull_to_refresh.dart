@@ -11,9 +11,9 @@ import 'package:shadcn_ui/shadcn_ui.dart' show LucideIcons;
 class AxiPullToRefresh extends StatefulWidget {
   const AxiPullToRefresh({
     super.key,
-    this.enabled = true,
     required this.onRefresh,
     required this.child,
+    this.enabled = true,
   });
 
   final Future<void> Function() onRefresh;
@@ -120,9 +120,7 @@ class _AxiPullToRefreshState extends State<AxiPullToRefresh> {
                         child: Align(
                           alignment: Alignment.bottomCenter,
                           child: Padding(
-                            padding: EdgeInsets.only(
-                              bottom: refreshIndicatorPadding,
-                            ),
+                            padding: .only(bottom: refreshIndicatorPadding),
                             child: SizedBox.square(
                               dimension: sizing.iconButtonIconSize,
                               child: Center(child: indicatorContent),

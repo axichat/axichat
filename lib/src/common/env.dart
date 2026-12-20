@@ -16,11 +16,11 @@ CommandSurface resolveCommandSurface(BuildContext context) {
   if (env != null) return env.commandSurface;
   final mediaQuery = MediaQuery.maybeOf(context);
   final platform = Theme.of(context).platform;
-  final bool desktopPlatform =
+  final desktopPlatform =
       platform == TargetPlatform.macOS ||
       platform == TargetPlatform.linux ||
       platform == TargetPlatform.windows;
-  final bool desktopWidth = (mediaQuery?.size.width ?? 0) >= smallScreen;
+  final desktopWidth = (mediaQuery?.size.width ?? 0) >= smallScreen;
   return desktopPlatform || desktopWidth
       ? CommandSurface.menu
       : CommandSurface.sheet;

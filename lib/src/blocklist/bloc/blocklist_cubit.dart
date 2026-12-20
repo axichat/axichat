@@ -1298,7 +1298,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
   }
 
   List<BlocklistEntry> _applyFilters(List<BlocklistEntry> items) {
-    List<BlocklistEntry> visibleItems = items;
+    var visibleItems = items;
     if (_filterQuery.isNotEmpty) {
       visibleItems = visibleItems
           .where((item) => item.address.toLowerCase().contains(_filterQuery))

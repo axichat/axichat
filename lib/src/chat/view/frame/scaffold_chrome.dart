@@ -29,7 +29,7 @@ class _ActionCountBadgeIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final double iconSize = context.iconTheme.size ?? sizing.iconButtonIconSize;
+    final iconSize = context.iconTheme.size ?? sizing.iconButtonIconSize;
     final icon = Icon(
       context.actionIcon(iconData),
       size: iconSize,
@@ -682,7 +682,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
 
   @override
   Widget build(BuildContext context) {
-    const IconData pinnedIcon = LucideIcons.pin;
+    const pinnedIcon = LucideIcons.pin;
     final titleInset =
         canRenameContact && EnvScope.maybeOf(context)?.isDesktopPlatform == true
         ? context.spacing.s
@@ -690,7 +690,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
     final Widget? recipientAddress = secondaryLabel.isEmpty
         ? null
         : AxiTooltip(
-            builder: (context) => Text(secondaryLabel),
+            builder: (_) => Text(secondaryLabel),
             child: AxiSelectionArea(
               child: Text(
                 secondaryLabel,
@@ -708,16 +708,16 @@ class _ChatScaffoldAppBar extends StatelessWidget
       centerTitle: false,
       titleSpacing: appBarTitleSpacing,
       shape: Border(bottom: context.borderSide),
-      actionsPadding: EdgeInsets.symmetric(horizontal: appBarActionsPadding),
+      actionsPadding: .symmetric(horizontal: appBarActionsPadding),
       leadingWidth: leadingWidth,
       leading: visibleLeadingButtonCount == 0
           ? null
           : Padding(
-              padding: EdgeInsets.only(left: leadingInset),
+              padding: .only(left: leadingInset),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: .min,
                   children: [
                     if (showCloseButton)
                       AxiIconButton.ghost(
@@ -750,9 +750,9 @@ class _ChatScaffoldAppBar extends StatelessWidget
           : MediaQuery(
               data: MediaQuery.of(context),
               child: Builder(
-                builder: (context) {
+                builder: (_) {
                   return Row(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize: .min,
                     children: [
                       if (showTitleAvatar)
                         Builder(
@@ -760,7 +760,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
                             final avatarData = chatEntity!.avatarPresentation(
                               selfAvatar: selfIdentity,
                             );
-                            Widget avatar = avatarData.isAppIcon
+                            var avatar = avatarData.isAppIcon
                                 ? AxichatAppIconAvatar(
                                     size: context.sizing.iconButtonSize,
                                   )
@@ -770,7 +770,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
                                   );
                             if (avatarTooltip != null) {
                               avatar = AxiTooltip(
-                                builder: (context) => Text(avatarTooltip!),
+                                builder: (_) => Text(avatarTooltip!),
                                 child: avatar,
                               );
                             }
@@ -790,11 +790,11 @@ class _ChatScaffoldAppBar extends StatelessWidget
                         SizedBox(width: avatarTitleSpacing - titleInset),
                       Flexible(
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: .start,
+                          mainAxisSize: .min,
                           children: [
                             AxiTooltip(
-                              builder: (context) => Text(chatTitle),
+                              builder: (_) => Text(chatTitle),
                               child: _ChatTitleLine(
                                 title: chatTitle,
                                 inset: titleInset,
@@ -980,7 +980,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
                   }
                 }
                 return Row(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: .min,
                   children: [
                     AppBarActions(
                       actions: visible,
@@ -1030,7 +1030,7 @@ class _ChatTitleLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final titleContent = Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         Flexible(
           fit: FlexFit.loose,
@@ -1073,7 +1073,7 @@ class _ChatTitleLine extends StatelessWidget {
     }
     return AxiPlainHeaderButton(
       onPressed: onRename,
-      padding: EdgeInsets.symmetric(horizontal: inset),
+      padding: .symmetric(horizontal: inset),
       semanticLabel: context.l10n.chatContactRenameTooltip,
       child: titleContent,
     );

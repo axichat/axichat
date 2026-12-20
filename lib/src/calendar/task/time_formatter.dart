@@ -64,8 +64,8 @@ class TimeFormatter {
     AppLocalizations l10n,
     DateTime dateTime,
   ) {
-    final String dateLabel = DateFormat.yMMMd(l10n.localeName).format(dateTime);
-    final String timeLabel = DateFormat.jm(l10n.localeName).format(dateTime);
+    final dateLabel = DateFormat.yMMMd(l10n.localeName).format(dateTime);
+    final timeLabel = DateFormat.jm(l10n.localeName).format(dateTime);
     return l10n.commonDateTimeLabel(dateLabel, timeLabel);
   }
 }

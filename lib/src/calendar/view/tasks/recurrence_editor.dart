@@ -219,16 +219,16 @@ class RecurrenceFormValue {
       return const RecurrenceFormValue();
     }
 
-    final List<RecurrenceWeekday> ruleByDays = List<RecurrenceWeekday>.from(
+    final ruleByDays = List<RecurrenceWeekday>.from(
       rule.byDays ?? const <RecurrenceWeekday>[],
     );
-    final Set<int> derivedWeekdays = _weekdaySetFromRule(rule, ruleByDays);
-    final List<RecurrenceWeekday> advancedByDays = _advancedByDaysForFrequency(
+    final derivedWeekdays = _weekdaySetFromRule(rule, ruleByDays);
+    final advancedByDays = _advancedByDaysForFrequency(
       rule.frequency,
       ruleByDays,
     );
 
-    final RecurrenceFormValue value = RecurrenceFormValue(
+    final value = RecurrenceFormValue(
       frequency: rule.frequency,
       interval: rule.interval,
       weekdays: derivedWeekdays,
@@ -399,8 +399,8 @@ class RecurrenceFormValue {
     required DateTime start,
     String? recurrenceTimeZone,
   }) {
-    final RecurrenceFormValue normalized = normalizeLimitFields();
-    final RecurrenceRule? sourceRule = normalized._sourceRule;
+    final normalized = normalizeLimitFields();
+    final sourceRule = normalized._sourceRule;
     final sourceValue = sourceRule == null
         ? null
         : RecurrenceFormValue.fromRule(sourceRule);
@@ -422,65 +422,57 @@ class RecurrenceFormValue {
       ];
     }
 
-    final RecurrenceLimitMode limitMode = normalized.resolvedLimitMode;
-    final DateTime? effectiveUntil = limitMode.isUntil
-        ? normalized.until
-        : null;
-    final int? effectiveCount = limitMode.isCount ? normalized.count : null;
-    final List<RecurrenceWeekday> normalizedByDays = _normalizeByDays(
-      normalized.byDays,
-    );
-    final List<int> normalizedByMonths = _normalizeNumericList(
+    final limitMode = normalized.resolvedLimitMode;
+    final effectiveUntil = limitMode.isUntil ? normalized.until : null;
+    final effectiveCount = limitMode.isCount ? normalized.count : null;
+    final normalizedByDays = _normalizeByDays(normalized.byDays);
+    final normalizedByMonths = _normalizeNumericList(
       normalized.byMonths,
       min: _recurrenceMonthMin,
       max: _recurrenceMonthMax,
       allowNegative: false,
     );
-    final List<int> normalizedByMonthDays = _normalizeNumericList(
+    final normalizedByMonthDays = _normalizeNumericList(
       normalized.byMonthDays,
       min: _recurrenceMonthMin,
       max: _recurrenceMonthDayMax,
       allowNegative: true,
     );
-    final List<int> normalizedByYearDays = _normalizeNumericList(
+    final normalizedByYearDays = _normalizeNumericList(
       normalized.byYearDays,
       min: _recurrenceMonthMin,
       max: _recurrenceYearDayMax,
       allowNegative: true,
     );
-    final List<int> normalizedByWeekNumbers = _normalizeNumericList(
+    final normalizedByWeekNumbers = _normalizeNumericList(
       normalized.byWeekNumbers,
       min: _recurrenceMonthMin,
       max: _recurrenceWeekNumberMax,
       allowNegative: true,
     );
-    final List<int> normalizedBySetPositions = _normalizeNumericList(
+    final normalizedBySetPositions = _normalizeNumericList(
       normalized.bySetPositions,
       min: _recurrenceMonthMin,
       max: _recurrenceSetPositionMax,
       allowNegative: true,
     );
-    final List<CalendarDateTime> normalizedRDates = _normalizeDateTimes(
-      normalized.rDates,
-    );
-    final List<CalendarDateTime> normalizedExDates = _normalizeDateTimes(
-      normalized.exDates,
-    );
-    final List<int> normalizedByHours = _normalizeNumericList(
+    final normalizedRDates = _normalizeDateTimes(normalized.rDates);
+    final normalizedExDates = _normalizeDateTimes(normalized.exDates);
+    final normalizedByHours = _normalizeNumericList(
       normalized.byHours,
       min: 0,
       max: _recurrenceHourMax,
       allowNegative: false,
       allowZero: true,
     );
-    final List<int> normalizedByMinutes = _normalizeNumericList(
+    final normalizedByMinutes = _normalizeNumericList(
       normalized.byMinutes,
       min: 0,
       max: _recurrenceMinuteMax,
       allowNegative: false,
       allowZero: true,
     );
-    final List<int> normalizedBySeconds = _normalizeNumericList(
+    final normalizedBySeconds = _normalizeNumericList(
       normalized.bySeconds,
       min: 0,
       max: _recurrenceSecondMax,
@@ -491,16 +483,14 @@ class RecurrenceFormValue {
     List<RecurrenceWeekday>? resolvedByDays;
     List<int>? resolvedByWeekdays;
     if (normalized.frequency.isWeekly) {
-      final List<RecurrenceWeekday> mergedByDays = _mergeWeekdaysIntoByDays(
+      final mergedByDays = _mergeWeekdaysIntoByDays(
         normalizedByDays,
         normalized.weekdays,
       );
       if (mergedByDays.isNotEmpty) {
         resolvedByDays = mergedByDays;
       } else {
-        final List<int> normalizedWeekdays = _normalizeWeekdayList(
-          normalized.weekdays,
-        );
+        final normalizedWeekdays = _normalizeWeekdayList(normalized.weekdays);
         resolvedByWeekdays = normalizedWeekdays.isEmpty
             ? _normalizeWeekdayList(<int>[start.weekday])
             : normalizedWeekdays;
@@ -514,12 +504,12 @@ class RecurrenceFormValue {
       List<int>? byWeekdays,
       List<RecurrenceWeekday>? byDays,
     }) {
-      final bool preserveWeekdays =
+      final preserveWeekdays =
           sourceValue != null &&
           normalized.frequency == sourceValue.frequency &&
           setEquals(normalized.weekdays, sourceValue.weekdays) &&
           listEquals(normalized.byDays, sourceValue.byDays);
-      final bool preserveLimit =
+      final preserveLimit =
           sourceValue != null &&
           normalized.resolvedLimitMode == sourceValue.resolvedLimitMode &&
           normalized.until == sourceValue.until &&
@@ -652,11 +642,11 @@ Set<int> _weekdaySetFromRule(
   RecurrenceRule rule,
   List<RecurrenceWeekday> byDays,
 ) {
-  final List<int>? byWeekdays = rule.byWeekdays;
+  final byWeekdays = rule.byWeekdays;
   if (byWeekdays != null && byWeekdays.isNotEmpty) {
     return Set<int>.from(byWeekdays);
   }
-  final Set<int> derived = <int>{};
+  final derived = <int>{};
   for (final RecurrenceWeekday entry in byDays) {
     if (entry.position != null) {
       continue;
@@ -674,7 +664,7 @@ List<RecurrenceWeekday> _advancedByDaysForFrequency(
     return const <RecurrenceWeekday>[];
   }
   if (frequency.isWeekly) {
-    final List<RecurrenceWeekday> advanced = byDays
+    final advanced = byDays
         .where((entry) => entry.position != null)
         .toList(growable: false);
     return advanced;
@@ -689,17 +679,16 @@ List<RecurrenceWeekday> _mergeWeekdaysIntoByDays(
   if (byDays.isEmpty) {
     return const <RecurrenceWeekday>[];
   }
-  final List<RecurrenceWeekday> merged = <RecurrenceWeekday>[...byDays];
-  final Set<String> seen = <String>{};
+  final merged = <RecurrenceWeekday>[...byDays];
+  final seen = <String>{};
   for (final RecurrenceWeekday entry in merged) {
-    final int? position = _normalizeOrdinal(entry.position);
-    final String key =
-        '${entry.weekday.icsValue}:${position ?? _recurrenceEveryKey}';
+    final position = _normalizeOrdinal(entry.position);
+    final key = '${entry.weekday.icsValue}:${position ?? _recurrenceEveryKey}';
     seen.add(key);
   }
   for (final int weekday in weekdays) {
-    final CalendarWeekday normalized = CalendarWeekday.fromIsoValue(weekday);
-    final String key = '${normalized.icsValue}:$_recurrenceEveryKey';
+    final normalized = CalendarWeekday.fromIsoValue(weekday);
+    final key = '${normalized.icsValue}:$_recurrenceEveryKey';
     if (!seen.add(key)) {
       continue;
     }
@@ -722,17 +711,16 @@ List<RecurrenceWeekday> _normalizeByDays(List<RecurrenceWeekday> values) {
   if (values.isEmpty) {
     return const <RecurrenceWeekday>[];
   }
-  final Map<String, RecurrenceWeekday> unique = <String, RecurrenceWeekday>{};
+  final unique = <String, RecurrenceWeekday>{};
   for (final RecurrenceWeekday entry in values) {
-    final int? position = _normalizeOrdinal(entry.position);
-    final String key =
-        '${entry.weekday.icsValue}:${position ?? _recurrenceEveryKey}';
+    final position = _normalizeOrdinal(entry.position);
+    final key = '${entry.weekday.icsValue}:${position ?? _recurrenceEveryKey}';
     unique[key] = RecurrenceWeekday(weekday: entry.weekday, position: position);
   }
-  final List<RecurrenceWeekday> normalized = unique.values.toList();
+  final normalized = unique.values.toList();
   normalized.sort((a, b) {
-    final int positionA = a.position ?? 0;
-    final int positionB = b.position ?? 0;
+    final positionA = a.position ?? 0;
+    final positionB = b.position ?? 0;
     if (positionA != positionB) {
       return positionA.compareTo(positionB);
     }
@@ -751,7 +739,7 @@ List<int> _normalizeNumericList(
   if (values.isEmpty) {
     return const <int>[];
   }
-  final Set<int> unique = <int>{};
+  final unique = <int>{};
   for (final int value in values) {
     if (value == 0 && !allowZero) {
       continue;
@@ -759,25 +747,25 @@ List<int> _normalizeNumericList(
     if (!allowNegative && value < 0) {
       continue;
     }
-    final int absValue = value.abs();
+    final absValue = value.abs();
     if (absValue < min || absValue > max) {
       continue;
     }
     unique.add(value);
   }
-  final List<int> normalized = unique.toList()..sort();
+  final normalized = unique.toList()..sort();
   return normalized;
 }
 
 List<int> _normalizeWeekdayList(Iterable<int> values) {
-  final Set<int> unique = <int>{};
+  final unique = <int>{};
   for (final int value in values) {
     if (value < DateTime.monday || value > DateTime.sunday) {
       continue;
     }
     unique.add(value);
   }
-  final List<int> normalized = unique.toList()..sort();
+  final normalized = unique.toList()..sort();
   return normalized;
 }
 
@@ -785,11 +773,11 @@ List<CalendarDateTime> _normalizeDateTimes(List<CalendarDateTime> values) {
   if (values.isEmpty) {
     return const <CalendarDateTime>[];
   }
-  final Map<int, CalendarDateTime> unique = <int, CalendarDateTime>{};
+  final unique = <int, CalendarDateTime>{};
   for (final CalendarDateTime entry in values) {
     unique[entry.value.microsecondsSinceEpoch] = entry;
   }
-  final List<CalendarDateTime> normalized = unique.values.toList()
+  final normalized = unique.values.toList()
     ..sort((a, b) => a.value.compareTo(b.value));
   return normalized;
 }
@@ -891,17 +879,17 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
     final enabled = widget.enabled && !widget.clearOnly;
     final selectedFrequency = value.frequency;
     final clock = CalendarDateInputClock.of(context);
-    final DateTime? referenceStart = widget.referenceStart;
-    final bool showAdvancedToggle = widget.showAdvancedToggle;
-    final bool forceAdvanced = widget.forceAdvanced;
-    final bool hasAdvancedData = value.hasAdvancedData;
-    final EdgeInsets resolvedChipPadding =
+    final referenceStart = widget.referenceStart;
+    final showAdvancedToggle = widget.showAdvancedToggle;
+    final forceAdvanced = widget.forceAdvanced;
+    final hasAdvancedData = value.hasAdvancedData;
+    final resolvedChipPadding =
         widget.chipPadding ??
         EdgeInsets.symmetric(
           horizontal: context.spacing.m,
           vertical: context.spacing.s,
         );
-    final EdgeInsets resolvedWeekdayChipPadding =
+    final resolvedWeekdayChipPadding =
         widget.weekdayChipPadding ??
         EdgeInsets.symmetric(
           horizontal: context.spacing.s,
@@ -979,7 +967,7 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
                   );
                   break;
                 case _RecurrenceEndMode.until:
-                  final DateTime initial =
+                  final initial =
                       value.until ??
                       _deriveUntilForCount(
                         start: referenceStart,
@@ -998,7 +986,7 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
                   );
                   break;
                 case _RecurrenceEndMode.count:
-                  final int count =
+                  final count =
                       value.count ??
                       _deriveCountForUntil(
                         start: referenceStart,
@@ -1070,21 +1058,18 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
       }
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: children,
-    );
+    return Column(crossAxisAlignment: .start, children: children);
   }
 
   Future<void> _openAdvancedRules(BuildContext context) async {
     var sheetValue = value;
-    final BuildContext modalContext = context.calendarModalContext;
+    final modalContext = context.calendarModalContext;
     await showAdaptiveBottomSheet<void>(
       context: modalContext,
       isScrollControlled: true,
       useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
       preferDialogOnMobile: true,
-      surfacePadding: EdgeInsets.zero,
+      surfacePadding: .zero,
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (context, setSheetState) {
@@ -1219,10 +1204,8 @@ class _RecurrenceFrequencyChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final EdgeInsets basePadding = AxiButtonSize.regular.padding(
-      context.spacing,
-    );
-    final EdgeInsets extraPadding = EdgeInsets.only(
+    final basePadding = AxiButtonSize.regular.padding(context.spacing);
+    final extraPadding = EdgeInsets.only(
       left: math.max(0, padding.left - basePadding.left),
       right: math.max(0, padding.right - basePadding.right),
       top: math.max(0, padding.top - basePadding.top),
@@ -1263,10 +1246,8 @@ class _RecurrenceWeekdaySelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final EdgeInsets basePadding = AxiButtonSize.regular.padding(
-      context.spacing,
-    );
-    final EdgeInsets extraPadding = EdgeInsets.only(
+    final basePadding = AxiButtonSize.regular.padding(context.spacing);
+    final extraPadding = EdgeInsets.only(
       left: math.max(0, padding.left - basePadding.left),
       right: math.max(0, padding.right - basePadding.right),
       top: math.max(0, padding.top - basePadding.top),
@@ -1302,8 +1283,8 @@ class _RecurrenceIntervalRow extends StatefulWidget {
     required this.fieldGap,
     required this.unitLabel,
     required this.onIntervalChanged,
-    this.controller,
     required this.autovalidateMode,
+    this.controller,
   });
 
   final bool enabled;
@@ -1358,7 +1339,7 @@ class _RecurrenceIntervalRowState extends State<_RecurrenceIntervalRow> {
   }
 
   void _restoreCurrentInterval() {
-    final String currentText = widget.currentInterval.toString();
+    final currentText = widget.currentInterval.toString();
     if (_controller.text == currentText) {
       return;
     }
@@ -1369,7 +1350,7 @@ class _RecurrenceIntervalRowState extends State<_RecurrenceIntervalRow> {
   }
 
   void _handleChanged(String value) {
-    final int? interval = _parsePositiveRecurrenceInteger(value);
+    final interval = _parsePositiveRecurrenceInteger(value);
     if (interval == null) {
       return;
     }
@@ -1401,7 +1382,7 @@ class _RecurrenceIntervalRowState extends State<_RecurrenceIntervalRow> {
                 : context.l10n.calendarErrorInputInvalid,
             autovalidateMode: widget.autovalidateMode,
             builder: (state) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 AxiTextInput(
                   key: const ValueKey('calendar-recurrence-interval-input'),
@@ -1411,7 +1392,7 @@ class _RecurrenceIntervalRowState extends State<_RecurrenceIntervalRow> {
                   focusNode: _focusNode,
                   enabled: widget.enabled,
                   keyboardType: TextInputType.number,
-                  textInputAction: TextInputAction.done,
+                  textInputAction: .done,
                   variant: AxiInputVariant.outlined,
                   padding: null,
                   onChanged: (value) {
@@ -1470,23 +1451,23 @@ class _RecurrenceEndControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final _RecurrenceEndMode mode = _endModeForValue(value);
+    final mode = _endModeForValue(value);
     final l10n = context.l10n;
-    final TextStyle labelStyle = context.textTheme.fieldLabelSecondary;
-    final TextStyle helperStyle = context.textTheme.supporting;
-    final DateTime? derivedUntil = _deriveUntilForCount(
+    final labelStyle = context.textTheme.fieldLabelSecondary;
+    final helperStyle = context.textTheme.supporting;
+    final derivedUntil = _deriveUntilForCount(
       start: referenceStart,
       value: value,
       mode: mode,
     );
-    final int? derivedCount = _deriveCountForUntil(
+    final derivedCount = _deriveCountForUntil(
       start: referenceStart,
       value: value,
       mode: mode,
     );
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Text(l10n.calendarRecurrenceEndHeaderLabel, style: labelStyle),
         SizedBox(height: context.spacing.s),
@@ -1530,7 +1511,7 @@ class _RecurrenceEndControls extends StatelessWidget {
                 : l10n.calendarErrorInputInvalid,
             autovalidateMode: autovalidateMode,
             builder: (state) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 AxiTextInput(
                   key: const ValueKey('calendar-recurrence-count-input'),
@@ -1585,14 +1566,12 @@ class _RecurrenceEndModeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final EdgeInsets padding = EdgeInsets.symmetric(
+    final padding = EdgeInsets.symmetric(
       horizontal: context.spacing.m,
       vertical: context.spacing.s,
     );
-    final EdgeInsets basePadding = AxiButtonSize.regular.padding(
-      context.spacing,
-    );
-    final EdgeInsets extraPadding = EdgeInsets.only(
+    final basePadding = AxiButtonSize.regular.padding(context.spacing);
+    final extraPadding = EdgeInsets.only(
       left: math.max(0, padding.left - basePadding.left),
       right: math.max(0, padding.right - basePadding.right),
       top: math.max(0, padding.top - basePadding.top),
@@ -1645,7 +1624,7 @@ String _formatDerivedDate(
   DateTime value,
   DateTime? referenceStart,
 ) {
-  final bool showTime = referenceStart != null && !_isMidnight(referenceStart);
+  final showTime = referenceStart != null && !_isMidnight(referenceStart);
   return showTime
       ? TimeFormatter.formatFriendlyDateTime(l10n, value)
       : TimeFormatter.formatFriendlyDate(value);
@@ -1668,7 +1647,7 @@ DateTime _inclusiveDateLimit(DateTime date) {
 
 String _ordinalLabelForValue(AppLocalizations l10n, int value) {
   for (final _OrdinalOption option in _ordinalOptions) {
-    final int optionValue = option.position ?? _recurrenceOrdinalEveryValue;
+    final optionValue = option.position ?? _recurrenceOrdinalEveryValue;
     if (optionValue == value) {
       return _ordinalLabelForPosition(l10n, option.position);
     }
@@ -1677,8 +1656,8 @@ String _ordinalLabelForValue(AppLocalizations l10n, int value) {
 }
 
 String _formatByDayEntry(AppLocalizations l10n, RecurrenceWeekday entry) {
-  final int? position = entry.position;
-  final int resolvedValue = position ?? _recurrenceOrdinalEveryValue;
+  final position = entry.position;
+  final resolvedValue = position ?? _recurrenceOrdinalEveryValue;
   return '${_ordinalLabelForValue(l10n, resolvedValue)}'
       '$_recurrenceLabelSpacer'
       '${_weekdayShortLabel(l10n, entry.weekday)}';
@@ -1688,15 +1667,15 @@ String _formatRecurrenceDateLabel(
   AppLocalizations l10n,
   CalendarDateTime entry,
 ) {
-  final DateTime value = entry.value;
-  final bool showTime = !entry.isAllDay && !_isMidnight(value);
+  final value = entry.value;
+  final showTime = !entry.isAllDay && !_isMidnight(value);
   return showTime
       ? TimeFormatter.formatFriendlyDateTime(l10n, value)
       : TimeFormatter.formatFriendlyDate(value);
 }
 
 String _formatTimeUnits(List<int> values, {required int pad}) {
-  final List<int> sorted = List<int>.from(values)..sort();
+  final sorted = List<int>.from(values)..sort();
   return sorted
       .map((value) => value.toString().padLeft(pad, _recurrenceValuePadChar))
       .join(_recurrenceValueSeparator);
@@ -1706,7 +1685,7 @@ DateTime _mergeDateAndTime({
   required DateTime date,
   required DateTime? referenceStart,
 }) {
-  final DateTime reference = referenceStart ?? date;
+  final reference = referenceStart ?? date;
   if (reference.isUtc) {
     return DateTime.utc(
       date.year,
@@ -1736,18 +1715,15 @@ CalendarDateTime _calendarDateTimeForDate({
   required DateTime? referenceStart,
   required CalendarDateTime? template,
 }) {
-  final DateTime merged = _mergeDateAndTime(
-    date: date,
-    referenceStart: referenceStart,
-  );
-  final CalendarDateTime resolvedTemplate =
+  final merged = _mergeDateAndTime(date: date, referenceStart: referenceStart);
+  final resolvedTemplate =
       template ??
       CalendarDateTime(
         value: merged,
         isAllDay: false,
         isFloating: !merged.isUtc,
       );
-  final bool isFloating =
+  final isFloating =
       resolvedTemplate.isFloating ||
       (!merged.isUtc && resolvedTemplate.tzid == null);
   return CalendarDateTime(
@@ -1769,11 +1745,11 @@ class _RecurrenceAdvancedToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle labelStyle = context.textTheme.secondaryControl;
-    final Color iconColor = calendarSubtitleColor;
+    final labelStyle = context.textTheme.secondaryControl;
+    final iconColor = calendarSubtitleColor;
     return AxiPlainHeaderButton(
       onPressed: onPressed,
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: context.isMobilePlatform ? 0 : context.spacing.s,
         vertical: context.spacing.s,
       ),
@@ -1812,12 +1788,10 @@ class _RecurrenceAdvancedActiveBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ShadColorScheme colors = context.colorScheme;
-    final Color background = colors.muted.withValues(
-      alpha: enabled ? 0.18 : 0.12,
-    );
+    final colors = context.colorScheme;
+    final background = colors.muted.withValues(alpha: enabled ? 0.18 : 0.12);
     return Container(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: context.spacing.s,
         vertical: context.spacing.xxs,
       ),
@@ -1862,9 +1836,9 @@ class _RecurrenceAdvancedSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle labelStyle = context.textTheme.fieldLabelSecondary;
+    final labelStyle = context.textTheme.fieldLabelSecondary;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Text(label, style: labelStyle),
         if (helper != null) ...[
@@ -1894,20 +1868,19 @@ class _RecurrenceAdvancedFields extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final List<Widget> children = <Widget>[];
-    final bool showByDays =
+    final children = <Widget>[];
+    final showByDays =
         value.frequency.isMonthlyOrYearly || value.byDays.isNotEmpty;
-    final bool showByMonths =
-        value.frequency.isYearly || value.byMonths.isNotEmpty;
-    final bool showByMonthDays =
+    final showByMonths = value.frequency.isYearly || value.byMonths.isNotEmpty;
+    final showByMonthDays =
         value.frequency.isMonthlyOrYearly || value.byMonthDays.isNotEmpty;
-    final bool showByYearDays =
+    final showByYearDays =
         value.frequency.isYearly || value.byYearDays.isNotEmpty;
-    final bool showByWeekNumbers =
+    final showByWeekNumbers =
         value.frequency.isYearly || value.byWeekNumbers.isNotEmpty;
-    final bool showBySetPositions =
+    final showBySetPositions =
         value.frequency.isMonthlyOrYearly || value.bySetPositions.isNotEmpty;
-    final bool showTimeSummary =
+    final showTimeSummary =
         value.byHours.isNotEmpty ||
         value.byMinutes.isNotEmpty ||
         value.bySeconds.isNotEmpty;
@@ -2063,10 +2036,7 @@ class _RecurrenceAdvancedFields extends StatelessWidget {
         );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: children,
-    );
+    return Column(crossAxisAlignment: .start, children: children);
   }
 }
 
@@ -2084,7 +2054,7 @@ class _RecurrenceMonthSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final Set<int> selected = selectedMonths.toSet();
+    final selected = selectedMonths.toSet();
     return Wrap(
       spacing: context.spacing.s,
       runSpacing: context.spacing.xxs,
@@ -2096,7 +2066,7 @@ class _RecurrenceMonthSelector extends StatelessWidget {
               label: _monthLabel(l10n, option.value),
               onPressed: enabled
                   ? () {
-                      final Set<int> next = Set<int>.from(selected);
+                      final next = Set<int>.from(selected);
                       if (!next.add(option.value)) {
                         next.remove(option.value);
                       }
@@ -2160,11 +2130,11 @@ class _RecurrenceNumberListFieldState
     if (!widget.enabled) {
       return;
     }
-    final String raw = _controller.text.trim();
+    final raw = _controller.text.trim();
     if (raw.isEmpty) {
       return;
     }
-    final List<int>? parsed = _parseNumbers(raw);
+    final parsed = _parseNumbers(raw);
     if (parsed == null ||
         parsed.any(
           (value) =>
@@ -2176,7 +2146,7 @@ class _RecurrenceNumberListFieldState
       return;
     }
     setState(() => _inputError = null);
-    final List<int> merged = _normalizeNumericList(
+    final merged = _normalizeNumericList(
       <int>[...widget.values, ...parsed],
       min: widget.min,
       max: widget.max,
@@ -2198,13 +2168,13 @@ class _RecurrenceNumberListFieldState
 
   List<int>? _parseNumbers(String input) {
     final Iterable<String> tokens = input.split(_splitter);
-    final List<int> values = <int>[];
+    final values = <int>[];
     for (final String token in tokens) {
-      final String trimmed = token.trim();
+      final trimmed = token.trim();
       if (trimmed.isEmpty) {
         continue;
       }
-      final int? parsed = int.tryParse(trimmed);
+      final parsed = int.tryParse(trimmed);
       if (parsed == null || !RegExp(r'^[+-]?[0-9]+$').hasMatch(trimmed)) {
         return null;
       }
@@ -2214,17 +2184,17 @@ class _RecurrenceNumberListFieldState
   }
 
   void _removeValue(int value) {
-    final List<int> next = List<int>.from(widget.values)..remove(value);
+    final next = List<int>.from(widget.values)..remove(value);
     widget.onChanged(next);
   }
 
   @override
   Widget build(BuildContext context) {
-    final List<int> values = widget.values;
+    final values = widget.values;
     final Widget inputRow = ValueListenableBuilder<TextEditingValue>(
       valueListenable: _controller,
       builder: (context, value, _) {
-        final bool canSubmit = widget.enabled && value.text.trim().isNotEmpty;
+        final canSubmit = widget.enabled && value.text.trim().isNotEmpty;
         return Row(
           children: [
             Expanded(
@@ -2232,7 +2202,7 @@ class _RecurrenceNumberListFieldState
                 controller: _controller,
                 focusNode: _focusNode,
                 hintText: widget.hintText,
-                textInputAction: TextInputAction.done,
+                textInputAction: .done,
                 onSubmitted: (_) => _submitInput(),
                 enabled: widget.enabled,
                 errorText: _inputError,
@@ -2258,7 +2228,7 @@ class _RecurrenceNumberListFieldState
     );
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         inputRow,
         if (values.isNotEmpty) ...[
@@ -2289,11 +2259,11 @@ class _RecurrenceNumberChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle labelStyle = context.textTheme.small.strong.copyWith(
+    final labelStyle = context.textTheme.small.strong.copyWith(
       color: calendarTitleColor,
     );
     return Container(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: context.spacing.s,
         vertical: context.spacing.xs,
       ),
@@ -2303,7 +2273,7 @@ class _RecurrenceNumberChip extends StatelessWidget {
         border: Border.all(color: calendarBorderColor),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           Text(value.toString(), style: labelStyle),
           if (onRemove != null) ...[
@@ -2371,19 +2341,17 @@ class _RecurrenceDateListEditorState extends State<_RecurrenceDateListEditor> {
     if (!widget.enabled) {
       return;
     }
-    final DateTime? pending = _pendingDate;
+    final pending = _pendingDate;
     if (pending == null) {
       return;
     }
-    final CalendarDateTime? template = widget.values.isNotEmpty
-        ? widget.values.first
-        : null;
-    final CalendarDateTime entry = _calendarDateTimeForDate(
+    final template = widget.values.isNotEmpty ? widget.values.first : null;
+    final entry = _calendarDateTimeForDate(
       date: pending,
       referenceStart: widget.referenceStart,
       template: template,
     );
-    final List<CalendarDateTime> next = _normalizeDateTimes(<CalendarDateTime>[
+    final next = _normalizeDateTimes(<CalendarDateTime>[
       ...widget.values,
       entry,
     ]);
@@ -2394,17 +2362,16 @@ class _RecurrenceDateListEditorState extends State<_RecurrenceDateListEditor> {
   }
 
   void _removeDate(CalendarDateTime entry) {
-    final List<CalendarDateTime> next = List<CalendarDateTime>.from(
-      widget.values,
-    )..removeWhere((value) => value.value == entry.value);
+    final next = List<CalendarDateTime>.from(widget.values)
+      ..removeWhere((value) => value.value == entry.value);
     widget.onChanged(next);
   }
 
   @override
   Widget build(BuildContext context) {
-    final bool canSubmit = widget.enabled && _pendingDate != null;
+    final canSubmit = widget.enabled && _pendingDate != null;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Row(
           children: [
@@ -2459,12 +2426,12 @@ class _RecurrenceDateChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final TextStyle labelStyle = context.textTheme.small.strong.copyWith(
+    final labelStyle = context.textTheme.small.strong.copyWith(
       color: calendarTitleColor,
     );
-    final String label = _formatRecurrenceDateLabel(l10n, entry);
+    final label = _formatRecurrenceDateLabel(l10n, entry);
     return Container(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: context.spacing.s,
         vertical: context.spacing.xs,
       ),
@@ -2474,7 +2441,7 @@ class _RecurrenceDateChip extends StatelessWidget {
         border: Border.all(color: calendarBorderColor),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           Text(label, style: labelStyle),
           if (onRemove != null) ...[
@@ -2512,14 +2479,14 @@ class _RecurrenceOrdinalWeekdayEditorState
     if (!widget.enabled) {
       return;
     }
-    final int? position = _selectedOrdinal == _recurrenceOrdinalEveryValue
+    final position = _selectedOrdinal == _recurrenceOrdinalEveryValue
         ? null
         : _selectedOrdinal;
-    final RecurrenceWeekday entry = RecurrenceWeekday(
+    final entry = RecurrenceWeekday(
       weekday: _selectedWeekday,
       position: position,
     );
-    final List<RecurrenceWeekday> merged = _normalizeByDays(<RecurrenceWeekday>[
+    final merged = _normalizeByDays(<RecurrenceWeekday>[
       ...widget.value,
       entry,
     ]);
@@ -2545,19 +2512,17 @@ class _RecurrenceOrdinalWeekdayEditorState
   }
 
   void _removeEntry(RecurrenceWeekday entry) {
-    final List<RecurrenceWeekday> next = List<RecurrenceWeekday>.from(
-      widget.value,
-    )..remove(entry);
+    final next = List<RecurrenceWeekday>.from(widget.value)..remove(entry);
     widget.onChanged(next);
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final List<RecurrenceWeekday> entries = widget.value;
-    final bool canSubmit = widget.enabled;
+    final entries = widget.value;
+    final canSubmit = widget.enabled;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Row(
           children: [
@@ -2582,7 +2547,7 @@ class _RecurrenceOrdinalWeekdayEditorState
                       ),
                     )
                     .toList(),
-                selectedBuilder: (context, selected) =>
+                selectedBuilder: (_, selected) =>
                     Text(_ordinalLabelForValue(l10n, selected)),
                 decoration: ShadDecoration(
                   color: calendarContainerColor,
@@ -2592,7 +2557,7 @@ class _RecurrenceOrdinalWeekdayEditorState
                     width: context.borderSide.width,
                   ),
                 ),
-                padding: EdgeInsets.symmetric(
+                padding: .symmetric(
                   horizontal: context.spacing.m,
                   vertical: context.spacing.s,
                 ),
@@ -2623,7 +2588,7 @@ class _RecurrenceOrdinalWeekdayEditorState
                       ),
                     )
                     .toList(),
-                selectedBuilder: (context, selected) =>
+                selectedBuilder: (_, selected) =>
                     Text(_weekdayLongLabel(l10n, selected)),
                 decoration: ShadDecoration(
                   color: calendarContainerColor,
@@ -2633,7 +2598,7 @@ class _RecurrenceOrdinalWeekdayEditorState
                     width: context.borderSide.width,
                   ),
                 ),
-                padding: EdgeInsets.symmetric(
+                padding: .symmetric(
                   horizontal: context.spacing.m,
                   vertical: context.spacing.s,
                 ),
@@ -2685,12 +2650,12 @@ class _RecurrenceWeekdayChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle labelStyle = context.textTheme.small.strong.copyWith(
+    final labelStyle = context.textTheme.small.strong.copyWith(
       color: calendarTitleColor,
     );
-    final String label = _formatByDayEntry(context.l10n, entry);
+    final label = _formatByDayEntry(context.l10n, entry);
     return Container(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: context.spacing.s,
         vertical: context.spacing.xs,
       ),
@@ -2700,7 +2665,7 @@ class _RecurrenceWeekdayChip extends StatelessWidget {
         border: Border.all(color: calendarBorderColor),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           Text(label, style: labelStyle),
           if (onRemove != null) ...[
@@ -2727,7 +2692,7 @@ class _RecurrenceTimeSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final List<_RecurrenceTimeSummaryRow> rows = <_RecurrenceTimeSummaryRow>[];
+    final rows = <_RecurrenceTimeSummaryRow>[];
     if (byHours.isNotEmpty) {
       rows.add(
         _RecurrenceTimeSummaryRow(
@@ -2752,7 +2717,7 @@ class _RecurrenceTimeSummary extends StatelessWidget {
         ),
       );
     }
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: rows);
+    return Column(crossAxisAlignment: .start, children: rows);
   }
 }
 
@@ -2764,11 +2729,11 @@ class _RecurrenceTimeSummaryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle labelStyle = context.textTheme.label.strong.copyWith(
+    final labelStyle = context.textTheme.label.strong.copyWith(
       color: calendarSubtitleColor,
     );
     return Padding(
-      padding: EdgeInsets.only(bottom: context.spacing.xxs),
+      padding: .only(bottom: context.spacing.xxs),
       child: Row(
         children: [
           Text(label, style: labelStyle),
@@ -2819,7 +2784,7 @@ class _RecurrenceLimitSolver {
       produced < count && produced < _maxIterations;
       produced++
     ) {
-      final DateTime? next = _nextOccurrence(current);
+      final next = _nextOccurrence(current);
       if (next == null) {
         return null;
       }
@@ -2835,7 +2800,7 @@ class _RecurrenceLimitSolver {
     var current = anchor;
     var occurrences = 1;
     for (var guard = 0; guard < _maxIterations; guard++) {
-      final DateTime? next = _nextOccurrence(current);
+      final next = _nextOccurrence(current);
       if (next == null) {
         break;
       }
@@ -2853,7 +2818,7 @@ class _RecurrenceLimitSolver {
 
   DateTime? _nextOccurrence(DateTime current) {
     try {
-      final DateTime next = switch (value.frequency) {
+      final next = switch (value.frequency) {
         RecurrenceFrequency.none => current,
         RecurrenceFrequency.daily => current.add(
           Duration(days: math.max(value.interval, 1)),
@@ -2879,9 +2844,9 @@ class _RecurrenceLimitSolver {
         return current.add(Duration(days: day - current.weekday));
       }
     }
-    final int firstDay = sorted.first;
-    final int intervalWeeks = math.max(value.interval, 1);
-    final int daysToNextCycle =
+    final firstDay = sorted.first;
+    final intervalWeeks = math.max(value.interval, 1);
+    final daysToNextCycle =
         ((intervalWeeks - 1) * 7) +
         ((DateTime.sunday - current.weekday + 7) % 7) +
         firstDay;
@@ -2889,11 +2854,11 @@ class _RecurrenceLimitSolver {
   }
 
   DateTime _advanceMonthly(DateTime current) {
-    final int intervalMonths = math.max(value.interval, 1);
-    final int newMonthIndex = (current.month - 1) + intervalMonths;
-    final int year = current.year + (newMonthIndex ~/ 12);
-    final int month = (newMonthIndex % 12) + 1;
-    final int day = _clampDay(_anchorDay, year, month);
+    final intervalMonths = math.max(value.interval, 1);
+    final newMonthIndex = (current.month - 1) + intervalMonths;
+    final year = current.year + (newMonthIndex ~/ 12);
+    final month = (newMonthIndex % 12) + 1;
+    final day = _clampDay(_anchorDay, year, month);
     return DateTime(
       year,
       month,
@@ -2907,9 +2872,9 @@ class _RecurrenceLimitSolver {
   }
 
   DateTime _advanceYearly(DateTime current) {
-    final int intervalYears = math.max(value.interval, 1);
-    final int year = current.year + intervalYears;
-    final int day = _clampDay(_anchorDay, year, _anchorMonth);
+    final intervalYears = math.max(value.interval, 1);
+    final year = current.year + intervalYears;
+    final day = _clampDay(_anchorDay, year, _anchorMonth);
     return DateTime(
       year,
       _anchorMonth,
@@ -2927,7 +2892,7 @@ class _RecurrenceLimitSolver {
   }
 
   int _daysInMonth(int year, int month) {
-    final DateTime firstNext = month == 12
+    final firstNext = month == 12
         ? DateTime(year + 1, 1, 1)
         : DateTime(year, month + 1, 1);
     return firstNext.subtract(const Duration(days: 1)).day;

@@ -26,7 +26,7 @@ class CalendarAttachmentsField extends StatelessWidget {
     }
     final spacing = context.spacing;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         TaskSectionHeader(
           title: title ?? context.l10n.calendarAttachmentsTitle,
@@ -34,7 +34,7 @@ class CalendarAttachmentsField extends StatelessWidget {
         SizedBox(height: spacing.s),
         ...attachments.map(
           (attachment) => Padding(
-            padding: EdgeInsets.only(bottom: spacing.s),
+            padding: .only(bottom: spacing.s),
             child: _AttachmentTile(attachment: attachment),
           ),
         ),
@@ -50,21 +50,18 @@ class _AttachmentTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle primaryStyle = context.textTheme.small.strong.copyWith(
+    final primaryStyle = context.textTheme.small.strong.copyWith(
       color: calendarTitleColor,
     );
-    final TextStyle secondaryStyle = context.textTheme.muted.copyWith(
+    final secondaryStyle = context.textTheme.muted.copyWith(
       color: calendarSubtitleColor,
     );
     final spacing = context.spacing;
-    final String title = _attachmentTitle();
-    final String? subtitle = _attachmentSubtitle();
+    final title = _attachmentTitle();
+    final subtitle = _attachmentSubtitle();
 
     return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: spacing.s,
-        vertical: spacing.xs,
-      ),
+      padding: .symmetric(horizontal: spacing.s, vertical: spacing.xs),
       decoration: BoxDecoration(
         color: calendarContainerColor,
         borderRadius: context.radius,
@@ -80,7 +77,7 @@ class _AttachmentTile extends StatelessWidget {
           SizedBox(width: spacing.xs),
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 Text(title, style: primaryStyle),
                 if (subtitle != null) ...[
@@ -96,11 +93,11 @@ class _AttachmentTile extends StatelessWidget {
   }
 
   String _attachmentTitle() {
-    final String? label = attachment.label?.trim();
+    final label = attachment.label?.trim();
     if (label != null && label.isNotEmpty) {
       return label;
     }
-    final Uri? uri = Uri.tryParse(attachment.value);
+    final uri = Uri.tryParse(attachment.value);
     if (uri != null && uri.pathSegments.isNotEmpty) {
       return uri.pathSegments.last;
     }
@@ -108,11 +105,11 @@ class _AttachmentTile extends StatelessWidget {
   }
 
   String? _attachmentSubtitle() {
-    final String? formatType = attachment.formatType?.trim();
+    final formatType = attachment.formatType?.trim();
     if (formatType != null && formatType.isNotEmpty) {
       return formatType;
     }
-    final String? encoding = attachment.encoding?.trim();
+    final encoding = attachment.encoding?.trim();
     if (encoding != null && encoding.isNotEmpty) {
       return encoding;
     }

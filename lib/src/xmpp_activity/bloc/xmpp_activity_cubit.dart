@@ -227,9 +227,9 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     required bool manualRefresh,
     required String? accountJid,
     required String? accountLabel,
-    XmppPubSubOperation? pubSubOperation,
     required bool retryable,
     required String? existingId,
+    XmppPubSubOperation? pubSubOperation,
     String? restoredFailureId,
   }) {
     final operations = List<XmppOperation>.of(_operations);
@@ -265,7 +265,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       final String original => original,
       null => '${kind.name}-${generateRandomString(length: 10)}',
     };
-    final XmppOperation operation = XmppOperation(
+    final operation = XmppOperation(
       id: id,
       kind: kind,
       manualRefresh: manualRefresh,
@@ -557,8 +557,8 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       return;
     }
     final now = _now();
-    final List<String> staleIds = <String>[];
-    final Map<String, XmppOperation> staleById = <String, XmppOperation>{};
+    final staleIds = <String>[];
+    final staleById = <String, XmppOperation>{};
     for (final operation in operations) {
       if (operation.status != XmppOperationStatus.inProgress ||
           operation.retryable) {

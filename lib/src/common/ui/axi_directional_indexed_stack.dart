@@ -96,7 +96,7 @@ class _AxiDirectionalIndexedStackState
       fit: StackFit.expand,
       alignment: widget.alignment,
       children: [
-        for (int i = 0; i < widget.children.length; i++)
+        for (var i = 0; i < widget.children.length; i++)
           _AxiDirectionalIndexedStackChild(
             active: i == _activeIndex,
             visible: i == _activeIndex || i == _outgoingIndex,

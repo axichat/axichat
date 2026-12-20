@@ -145,7 +145,7 @@ class CalendarTimeLabelLayout extends StatelessWidget {
       textScaler: MediaQuery.textScalerOf(context),
       horizontalPadding: context.spacing.xs * 2,
       verticalPadding: context.spacing.xxs,
-      builder: (context, extent) => _CalendarTimeLabelScope(
+      builder: (_, extent) => _CalendarTimeLabelScope(
         extent: extent,
         hourLabels: hours,
         child: child,
@@ -253,7 +253,7 @@ class _RenderCalendarTimeLabelBuilder extends RenderProxyBox
   ({Size timeAxis, double dayColumnWidth}) _measureLabels() {
     final configuration = _configuration;
     final painter = TextPainter(
-      textDirection: TextDirection.ltr,
+      textDirection: .ltr,
       textScaler: configuration.textScaler,
     );
     double width = 0;
@@ -451,17 +451,14 @@ class CalendarLayoutMetrics {
   final int slotsPerHour;
 
   double heightForDuration(Duration duration) {
-    final double totalMinutes =
+    final totalMinutes =
         duration.inMicroseconds / Duration.microsecondsPerMinute;
-    final double normalizedMinutes = math.max(
-      totalMinutes,
-      minutesPerSlot.toDouble(),
-    );
+    final normalizedMinutes = math.max(totalMinutes, minutesPerSlot.toDouble());
     return (normalizedMinutes / minutesPerSlot) * slotHeight;
   }
 
   double verticalOffsetForMinutes(double minutesFromStart) {
-    final double slots = minutesFromStart / minutesPerSlot;
+    final slots = minutesFromStart / minutesPerSlot;
     return slots * slotHeight;
   }
 }
@@ -494,17 +491,17 @@ CalendarLayoutMetrics resolveCalendarLayoutMetrics({
   required double availableHeight,
   bool allowDayViewZoom = false,
 }) {
-  final CalendarZoomLevel zoom = zoomLevels[zoomIndex];
-  final bool useDayViewTheme = isDayView && !allowDayViewZoom;
-  final int subdivisions = useDayViewTheme
+  final zoom = zoomLevels[zoomIndex];
+  final useDayViewTheme = isDayView && !allowDayViewZoom;
+  final subdivisions = useDayViewTheme
       ? theme.dayViewSubdivisions
       : zoom.daySubdivisions;
-  final double desiredHourHeight = math.max(
+  final desiredHourHeight = math.max(
     useDayViewTheme ? theme.dayViewHourHeight : zoom.hourHeight,
     theme.minimumSlotHeight * subdivisions,
   );
-  final double baseSlotHeight = desiredHourHeight / subdivisions;
-  final int totalSlots = theme.visibleHourRows * subdivisions;
+  final baseSlotHeight = desiredHourHeight / subdivisions;
+  final totalSlots = theme.visibleHourRows * subdivisions;
 
   if (!availableHeight.isFinite || availableHeight <= 0) {
     return CalendarLayoutMetrics(
@@ -515,7 +512,7 @@ CalendarLayoutMetrics resolveCalendarLayoutMetrics({
     );
   }
 
-  final double minRequiredHeight = totalSlots * baseSlotHeight;
+  final minRequiredHeight = totalSlots * baseSlotHeight;
   if (availableHeight <= minRequiredHeight) {
     return CalendarLayoutMetrics(
       hourHeight: desiredHourHeight,
@@ -525,8 +522,8 @@ CalendarLayoutMetrics resolveCalendarLayoutMetrics({
     );
   }
 
-  final double slotHeight = availableHeight / totalSlots;
-  final double resolvedHourHeight = isDayView
+  final slotHeight = availableHeight / totalSlots;
+  final resolvedHourHeight = isDayView
       ? math.max<double>(desiredHourHeight, slotHeight * subdivisions)
       : math.max<double>(desiredHourHeight, slotHeight);
 
@@ -545,9 +542,9 @@ double calendarEventLeftOffset({
 }) {
   final totalColumns = math.max(1, overlap.totalColumns);
   final columnWidth = dayWidth / totalColumns;
-  final double inset = theme.eventHorizontalInset;
+  final inset = theme.eventHorizontalInset;
 
-  double offset = columnWidth * overlap.columnIndex;
+  var offset = columnWidth * overlap.columnIndex;
   if (totalColumns == 1 || overlap.columnIndex == 0) {
     offset += inset;
   }
@@ -563,16 +560,16 @@ double calendarEventWidth({
 }) {
   final totalColumns = math.max(1, overlap.totalColumns);
   final columnWidth = dayWidth / totalColumns;
-  final double inset = theme.eventHorizontalInset;
-  final int effectiveSpan = math.max(1, spanDays);
+  final inset = theme.eventHorizontalInset;
+  final effectiveSpan = math.max(1, spanDays);
 
-  double width = columnWidth * effectiveSpan;
+  var width = columnWidth * effectiveSpan;
 
   if (totalColumns == 1) {
     width -= inset * 2;
   } else {
-    final bool touchesLeftEdge = overlap.columnIndex == 0;
-    final bool touchesRightEdge =
+    final touchesLeftEdge = overlap.columnIndex == 0;
+    final touchesRightEdge =
         overlap.columnIndex + effectiveSpan >= totalColumns;
     if (touchesLeftEdge) {
       width -= inset;
@@ -588,7 +585,7 @@ double calendarEventWidth({
     return width;
   }
 
-  final double adjustedWidth = width - (theme.eventColumnGap * 2);
+  final adjustedWidth = width - (theme.eventColumnGap * 2);
   return math.max(adjustedWidth, theme.eventMinWidth);
 }
 
@@ -604,19 +601,19 @@ double calendarComputeNarrowedWidth({
   required double slotWidth,
   required double baselineWidth,
 }) {
-  final double effectiveSlotWidth = math.max(
+  final effectiveSlotWidth = math.max(
     slotWidth - (theme.eventColumnGap * 2),
     0.0,
   );
-  final double thresholdWidth =
+  final thresholdWidth =
       effectiveSlotWidth * theme.narrowedWidthThresholdFactor;
 
   if (baselineWidth <= thresholdWidth) {
     return baselineWidth;
   }
 
-  final double narrowed = effectiveSlotWidth * theme.narrowedWidthFactor;
-  final double minimumAllowed = math.min(theme.eventMinWidth, baselineWidth);
+  final narrowed = effectiveSlotWidth * theme.narrowedWidthFactor;
+  final minimumAllowed = math.min(theme.eventMinWidth, baselineWidth);
   return narrowed.clamp(minimumAllowed, baselineWidth);
 }
 
@@ -633,33 +630,33 @@ CalendarTaskLayout? resolveCalendarTaskLayout({
   required CalendarLayoutMetrics metrics,
   required OverlapInfo overlap,
 }) {
-  final DateTime? scheduledTime = task.scheduledTime;
+  final scheduledTime = task.scheduledTime;
   if (scheduledTime == null) {
     return null;
   }
 
-  final DateTime eventStartDate = DateTime(
+  final eventStartDate = DateTime(
     scheduledTime.year,
     scheduledTime.month,
     scheduledTime.day,
   );
-  DateTime? effectiveEnd = task.effectiveEndDate;
+  var effectiveEnd = task.effectiveEndDate;
   effectiveEnd ??= task.duration != null
       ? scheduledTime.add(task.duration!)
       : null;
-  final DateTime layoutEndReference = effectiveEnd == null
+  final layoutEndReference = effectiveEnd == null
       ? scheduledTime
       : _normalizeEndBoundary(scheduledTime, effectiveEnd);
-  final DateTime eventEndDate = DateTime(
+  final eventEndDate = DateTime(
     layoutEndReference.year,
     layoutEndReference.month,
     layoutEndReference.day,
   );
 
-  final DateTime clampedWeekStart = eventStartDate.isBefore(weekStartDate)
+  final clampedWeekStart = eventStartDate.isBefore(weekStartDate)
       ? weekStartDate
       : eventStartDate;
-  final DateTime clampedWeekEnd = eventEndDate.isAfter(weekEndDate)
+  final clampedWeekEnd = eventEndDate.isAfter(weekEndDate)
       ? weekEndDate
       : eventEndDate;
 
@@ -671,7 +668,7 @@ CalendarTaskLayout? resolveCalendarTaskLayout({
     return null;
   }
 
-  final int minuteDelta =
+  final minuteDelta =
       (scheduledTime.hour * 60 + scheduledTime.minute) - (startHour * 60);
   if (minuteDelta < 0) {
     return null;
@@ -681,25 +678,25 @@ CalendarTaskLayout? resolveCalendarTaskLayout({
     return null;
   }
 
-  final double minutesFromStart = minuteDelta.toDouble();
-  final double topOffset = metrics.verticalOffsetForMinutes(minutesFromStart);
-  final Duration duration = task.duration ?? const Duration(hours: 1);
-  final double height = calendarClampEventHeight(
+  final minutesFromStart = minuteDelta.toDouble();
+  final topOffset = metrics.verticalOffsetForMinutes(minutesFromStart);
+  final duration = task.duration ?? const Duration(hours: 1);
+  final height = calendarClampEventHeight(
     theme: theme,
     rawHeight: metrics.heightForDuration(duration),
   );
 
-  final int spanDays = isDayView
+  final spanDays = isDayView
       ? 1
       : ((clampedWeekEnd.difference(clampedWeekStart).inDays + 1).clamp(1, 7));
 
-  final double left = calendarEventLeftOffset(
+  final left = calendarEventLeftOffset(
     theme: theme,
     dayWidth: dayWidth,
     overlap: overlap,
   );
 
-  final double width = calendarEventWidth(
+  final width = calendarEventWidth(
     theme: theme,
     dayWidth: dayWidth,
     overlap: overlap,
@@ -762,11 +759,11 @@ DateTime _stripSubMinute(DateTime value) {
 }
 
 DateTime _resolveOverlapEnd(CalendarTask task, DateTime start) {
-  final DateTime? effectiveEnd = task.effectiveEndDate;
+  final effectiveEnd = task.effectiveEndDate;
   if (effectiveEnd != null && effectiveEnd.isAfter(start)) {
     return effectiveEnd;
   }
-  final Duration resolvedDuration = task.duration ?? _overlapFallbackDuration;
+  final resolvedDuration = task.duration ?? _overlapFallbackDuration;
   if (resolvedDuration <= Duration.zero) {
     return start;
   }
@@ -776,7 +773,7 @@ DateTime _resolveOverlapEnd(CalendarTask task, DateTime start) {
 Map<String, OverlapInfo> calculateOverlapColumns(List<CalendarTask> tasks) {
   return calculateTimedOverlapColumns(
     tasks.where((task) => task.scheduledTime != null).map((task) {
-      final DateTime scheduled = task.scheduledTime!;
+      final scheduled = task.scheduledTime!;
       return (
         id: task.id,
         start: scheduled,
@@ -789,9 +786,9 @@ Map<String, OverlapInfo> calculateOverlapColumns(List<CalendarTask> tasks) {
 Map<String, OverlapInfo> calculateTimedOverlapColumns(
   Iterable<({String id, DateTime start, DateTime end})> entries,
 ) {
-  final List<_OverlapCandidate> sortedTasks = entries.map((entry) {
-    final DateTime normalizedStart = _stripSubMinute(entry.start);
-    final DateTime normalizedEnd = _stripSubMinute(entry.end);
+  final sortedTasks = entries.map((entry) {
+    final normalizedStart = _stripSubMinute(entry.start);
+    final normalizedEnd = _stripSubMinute(entry.end);
     return _OverlapCandidate(
       taskId: entry.id,
       start: normalizedStart,
@@ -802,17 +799,17 @@ Map<String, OverlapInfo> calculateTimedOverlapColumns(
   }).toList()..sort((a, b) => a.start.compareTo(b.start));
 
   final active = SplayTreeSet<({DateTime end, int columnIndex})>((a, b) {
-    final int endOrder = a.end.compareTo(b.end);
+    final endOrder = a.end.compareTo(b.end);
     return endOrder != 0 ? endOrder : a.columnIndex.compareTo(b.columnIndex);
   });
   final freeColumns = SplayTreeSet<int>();
   final placements = <String, ({int columnIndex, int index, DateTime end})>{};
-  final int count = sortedTasks.length;
-  final List<int> peakCounts = List<int>.filled(count * 2, 0);
+  final count = sortedTasks.length;
+  final peakCounts = List<int>.filled(count * 2, 0);
   var nextColumn = 0;
 
   for (var index = 0; index < count; index++) {
-    final _OverlapCandidate task = sortedTasks[index];
+    final task = sortedTasks[index];
     while (active.isNotEmpty && !active.first.end.isAfter(task.start)) {
       final expired = active.first;
       active.remove(expired);
@@ -848,7 +845,7 @@ Map<String, OverlapInfo> calculateTimedOverlapColumns(
     var low = placement.index;
     var high = count;
     while (low < high) {
-      final int middle = (low + high) ~/ 2;
+      final middle = (low + high) ~/ 2;
       if (sortedTasks[middle].start.isBefore(placement.end)) {
         low = middle + 1;
       } else {

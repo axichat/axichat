@@ -20,8 +20,8 @@ class AvatarPresentation extends Equatable {
   const AvatarPresentation.avatar({
     required this.label,
     required this.colorSeed,
-    Avatar? avatar,
     required this.loading,
+    Avatar? avatar,
   }) : kind = AvatarPresentationKind.avatar,
        _avatar = avatar;
 

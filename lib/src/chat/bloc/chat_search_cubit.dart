@@ -218,7 +218,7 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
             );
           })
           .handleError(
-            (Object error, StackTrace stack) {
+            (Object error, StackTrace _) {
               if (generation != _searchGeneration) return;
               emit(
                 state.copyWith(

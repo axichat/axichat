@@ -79,9 +79,9 @@ String notificationSenderLabel({
 }
 
 String? sanitizeNotificationPreview(String? body) {
-  final String trimmed = body?.trim() ?? '';
+  final trimmed = body?.trim() ?? '';
   if (trimmed.isEmpty) return null;
-  String sanitized = trimmed.replaceAll(
+  var sanitized = trimmed.replaceAll(
     _notificationWhitespaceRegex,
     _notificationWhitespaceReplacement,
   );
@@ -114,7 +114,7 @@ String? sanitizeNotificationPreview(String? body) {
   if (sanitized.length <= _notificationPreviewMaxLength) {
     return sanitized;
   }
-  final String truncated = sanitized
+  final truncated = sanitized
       .substring(0, _notificationPreviewMaxLength)
       .trimRight();
   if (truncated.isEmpty) return null;

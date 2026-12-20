@@ -387,8 +387,8 @@ abstract interface class XmppDatabase implements Database {
     String jid, {
     required DateTime beforeTimestamp,
     required String beforeMessageId,
-    int? beforeDeltaMsgId,
     required int limit,
+    int? beforeDeltaMsgId,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
   });
 
@@ -673,8 +673,8 @@ abstract interface class XmppDatabase implements Database {
     required int deltaChatId,
     required String chatId,
     required String senderJid,
-    String? selfJid,
     required String emailSelfJid,
+    String? selfJid,
   });
 
   Future<void> clearChatDeltaChatId(String jid);
@@ -913,12 +913,12 @@ abstract interface class XmppDatabase implements Database {
   );
 
   Future<void> storeEmailRecipients({
-    List<String>? from,
     required String accountJid,
     required String chatId,
     required String messageId,
     required List<String> to,
     required List<String> cc,
+    List<String>? from,
     ({String? fromName, List<String> subaddresses})? displayMetadata,
   });
 
@@ -1123,13 +1123,13 @@ abstract interface class XmppDatabase implements Database {
   Future<void> applyMessagePinMutation({
     required String chatId,
     required String messageReferenceId,
-    String? messageStanzaId,
-    String? messageOriginId,
-    String? messageMucStanzaId,
     required String pinnerJid,
     required DateTime pinnedAt,
     required bool active,
     required bool identityVerified,
+    String? messageStanzaId,
+    String? messageOriginId,
+    String? messageMucStanzaId,
   });
 
   Future<void> clearMessagePins({
@@ -1279,8 +1279,6 @@ abstract interface class XmppDatabase implements Database {
   Stream<List<DraftSyncIssueEntry>> watchDraftReplicaSyncIssues();
 
   Future<({Draft draft, DraftReplicaValue value})> saveDraftReplicaValue({
-    bool preparingSend = false,
-    int? id,
     required String draftSyncId,
     required String itemId,
     required String actorId,
@@ -1289,6 +1287,8 @@ abstract interface class XmppDatabase implements Database {
     required DraftDocument document,
     required List<FileMetadataData> attachmentMetadata,
     required bool autosaveEnabled,
+    bool preparingSend = false,
+    int? id,
   });
 
   Future<bool> applyDraftReplicaValue({
@@ -1427,8 +1427,8 @@ abstract interface class XmppDatabase implements Database {
   Future<List<Chat>> getChats({required int start, required int end});
 
   Stream<List<Chat>> watchHomeChats({
-    int? archiveLimit,
     required int recentLimit,
+    int? archiveLimit,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
     Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
@@ -1446,11 +1446,11 @@ abstract interface class XmppDatabase implements Database {
   });
 
   Stream<List<Chat>> watchMessageRequests({
-    int? limit,
     required UnknownSenderPolicy unknownSenderPolicy,
-    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
+    int? limit,
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
   });
 
   Stream<Map<String, ChatMessagePreview>> watchRequestPreviews(
@@ -1459,9 +1459,9 @@ abstract interface class XmppDatabase implements Database {
 
   Stream<ChatUnreadCounts> watchChatUnreadCounts({
     required UnknownSenderPolicy unknownSenderPolicy,
-    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
   });
 
   Stream<List<Chat>> watchAllChats({bool includePreviews = true});
@@ -3496,8 +3496,8 @@ ORDER BY
     String jid, {
     required DateTime beforeTimestamp,
     required String beforeMessageId,
-    int? beforeDeltaMsgId,
     required int limit,
+    int? beforeDeltaMsgId,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
   }) async {
     final beforeRowId = await _chatMessageCursorRowId(
@@ -4300,9 +4300,7 @@ ORDER BY
     if (scope == null) return false;
     return await (select(messageDeletions)
               ..where((row) {
-                Expression<bool> reference = row.stanzaId.equals(
-                  message.stanzaID,
-                );
+                var reference = row.stanzaId.equals(message.stanzaID);
                 final digest = message.omemoEnvelopeDigest;
                 if (digest != null && digest.isNotEmpty) {
                   reference =
@@ -4895,9 +4893,9 @@ ORDER BY
     String jid, {
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
   }) async {
-    const int startOffset = 0;
-    const int pageSize = 25;
-    int offset = startOffset;
+    const startOffset = 0;
+    const pageSize = 25;
+    var offset = startOffset;
     while (true) {
       final messages = await getChatMessages(
         jid,
@@ -4912,7 +4910,7 @@ ORDER BY
         if (_messageExcludedFromChatSummary(message)) {
           continue;
         }
-        final bool isInternalSync = await _isInternalSyncMessage(
+        final isInternalSync = await _isInternalSyncMessage(
           subject: message.subject,
           body: message.body,
           fileMetadataId: message.fileMetadataID,
@@ -5787,8 +5785,8 @@ ${_timelineOrderSql(messages, newestFirst: false)}
     required int deltaChatId,
     required String chatId,
     required String senderJid,
-    String? selfJid,
     required String emailSelfJid,
+    String? selfJid,
   }) async {
     return transaction(() async {
       final existing = await getMessageByDeltaId(
@@ -7158,13 +7156,11 @@ ${_timelineOrderSql(messages, newestFirst: false)}
     if (isMultiDeviceSyncMessage(subject: subject, body: body)) {
       return true;
     }
-    final String? trimmedMetadataId = fileMetadataId?.trim();
+    final trimmedMetadataId = fileMetadataId?.trim();
     if (trimmedMetadataId == null || trimmedMetadataId.isEmpty) {
       return false;
     }
-    final FileMetadataData? metadata = await fileMetadataAccessor.selectOne(
-      trimmedMetadataId,
-    );
+    final metadata = await fileMetadataAccessor.selectOne(trimmedMetadataId);
     if (metadata == null) {
       return false;
     }
@@ -7192,7 +7188,7 @@ ${_timelineOrderSql(messages, newestFirst: false)}
     final normalizedMetadataId = _normalizedFileMetadataId(
       message.fileMetadataID,
     );
-    final bool isInternalSync = await _isInternalSyncMessage(
+    final isInternalSync = await _isInternalSyncMessage(
       subject: message.subject,
       body: message.body,
       fileMetadataId: normalizedMetadataId,
@@ -7201,7 +7197,7 @@ ${_timelineOrderSql(messages, newestFirst: false)}
     if (currentChat == null) {
       throw const FormatException('Message has no canonical owning chat.');
     }
-    final bool updatesChatActivity =
+    final updatesChatActivity =
         !isInternalSync &&
         !_messageExcludedFromChatSummary(message) &&
         (!message.providerSpam || currentChat.spam);
@@ -7262,7 +7258,7 @@ ${_timelineOrderSql(messages, newestFirst: false)}
         );
       }
     }
-    final int unreadIncrement = existingMessage == null
+    final unreadIncrement = existingMessage == null
         ? await _unreadIncrementForIncomingMessage(
             message: message,
             updatesChatActivity: updatesChatActivity,
@@ -8081,8 +8077,8 @@ WHERE chat_jid = ?
     String? selfJid,
     String? emailSelfJid,
   }) async {
-    const String sqlPlaceholderToken = '?';
-    const String sqlPlaceholderSeparator = ', ';
+    const sqlPlaceholderToken = '?';
+    const sqlPlaceholderSeparator = ', ';
     final normalizedAddress = normalizedAddressValue(resolvedAddress);
     if (normalizedAddress == null || normalizedAddress.isEmpty) {
       return;
@@ -8226,13 +8222,12 @@ WHERE delta_account_id = ?
   Future<void> _refreshChatSummaryAfterMessageRemoval({
     required String jid,
   }) async {
-    const int emptyUnreadCount = 0;
+    const emptyUnreadCount = 0;
     final chat = await getChat(jid);
     if (chat == null) return;
     final lastMessage = chat.latestMessage;
-    final DateTime nextTimestamp =
-        lastMessage?.timestamp ?? Chat.emptyActivityTimestamp;
-    final int nextUnreadCount = lastMessage == null
+    final nextTimestamp = lastMessage?.timestamp ?? Chat.emptyActivityTimestamp;
+    final nextUnreadCount = lastMessage == null
         ? emptyUnreadCount
         : await countUnreadMessagesForChat(jid);
     if (chat.lastChangeTimestamp != nextTimestamp ||
@@ -8419,7 +8414,7 @@ WHERE delta_account_id = ?
             acked: true,
             received: true,
             displayed: true,
-            pseudoMessageType: PseudoMessageType.emailEncryptionStatus,
+            pseudoMessageType: .emailEncryptionStatus,
             pseudoMessageData: markerData,
           ),
         );
@@ -9121,8 +9116,6 @@ WHERE chat_jid = ? AND stanza_i_d = ?
 
   @override
   Future<({Draft draft, DraftReplicaValue value})> saveDraftReplicaValue({
-    bool preparingSend = false,
-    int? id,
     required String draftSyncId,
     required String itemId,
     required String actorId,
@@ -9131,6 +9124,8 @@ WHERE chat_jid = ? AND stanza_i_d = ?
     required DraftDocument document,
     required List<FileMetadataData> attachmentMetadata,
     required bool autosaveEnabled,
+    bool preparingSend = false,
+    int? id,
   }) {
     return transaction(() async {
       final existing = id == null ? null : await getDraft(id);
@@ -9157,7 +9152,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
       if (counter < currentContext.nextCounter(actorId)) {
         throw DraftMutationException.staleEditor;
       }
-      DraftDot? lastSendAttempt = document.lastSendAttempt;
+      var lastSendAttempt = document.lastSendAttempt;
       if (preparingSend) {
         lastSendAttempt = DraftDot(actorId: actorId, counter: counter);
       } else if (document.mayHaveBeenSent &&
@@ -11012,9 +11007,9 @@ WHERE chat_jid = ? AND stanza_i_d = ?
   @override
   JoinedSelectStatement<HasResultSet, dynamic> _folderMessageItemsQuery(
     String collectionId, {
-    String? chatId,
     required bool includeInactive,
     required bool ordered,
+    String? chatId,
   }) {
     final memberships = messageCollectionMemberships;
     final query = select(memberships).join([
@@ -11267,7 +11262,7 @@ WHERE chat_jid = ? AND stanza_i_d = ?
         return;
       }
 
-      MessageCollectionMembershipEntry latest = existing.first;
+      var latest = existing.first;
       for (final entry in existing.skip(1)) {
         final latestAddedAt = latest.addedAt.toUtc();
         final entryAddedAt = entry.addedAt.toUtc();
@@ -11614,13 +11609,13 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
   Future<void> applyMessagePinMutation({
     required String chatId,
     required String messageReferenceId,
-    String? messageStanzaId,
-    String? messageOriginId,
-    String? messageMucStanzaId,
     required String pinnerJid,
     required DateTime pinnedAt,
     required bool active,
     required bool identityVerified,
+    String? messageStanzaId,
+    String? messageOriginId,
+    String? messageMucStanzaId,
   }) async {
     final normalizedReference = messageReferenceId.trim();
     await transaction(() async {
@@ -11766,7 +11761,7 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
         if (message?.isEmailBacked == true) {
           continue;
         }
-        String referenceId = messageId;
+        var referenceId = messageId;
         String? messageStanzaId;
         String? messageOriginId;
         String? messageMucStanzaId;
@@ -11823,8 +11818,8 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
 
   @override
   Stream<List<Chat>> watchHomeChats({
-    int? archiveLimit,
     required int recentLimit,
+    int? archiveLimit,
     UnknownSenderPolicy unknownSenderPolicy = UnknownSenderPolicy.requests,
     Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     Map<({String accountJid, String peerJid}), ChatRequestPlacement>
@@ -11859,11 +11854,11 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
 
   @override
   Stream<List<Chat>> watchMessageRequests({
-    int? limit,
     required UnknownSenderPolicy unknownSenderPolicy,
-    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
+    int? limit,
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
   }) => chatsAccessor.watchMessageRequests(
     limit: limit,
     unknownSenderPolicy: unknownSenderPolicy,
@@ -11879,9 +11874,9 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
   @override
   Stream<ChatUnreadCounts> watchChatUnreadCounts({
     required UnknownSenderPolicy unknownSenderPolicy,
-    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
     requestPlacements,
+    Map<MessageTransport, Set<String>> ownedSenderAddresses = const {},
   }) => chatsAccessor.watchUnreadCounts(
     unknownSenderPolicy: unknownSenderPolicy,
     ownedSenderAddresses: ownedSenderAddresses,
@@ -14291,7 +14286,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   }
 
   Future<int> _rewriteEmailOriginIdsToGenuine() async {
-    const int pageSize = 500;
+    const pageSize = 500;
     var rewritten = 0;
     String? lastStanzaId;
     while (true) {
@@ -14319,7 +14314,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     required String? afterStanzaId,
     required int pageSize,
   }) {
-    Expression<bool> predicate = messages.deltaMsgId.isNotNull();
+    var predicate = messages.deltaMsgId.isNotNull();
     if (afterStanzaId != null) {
       predicate =
           predicate & messages.stanzaID.isBiggerThanValue(afterStanzaId);
@@ -17093,11 +17088,11 @@ WHERE value IS NOT NULL AND trim(value) != ''
   }
 
   Future<void> _deleteAttachmentRootDirectory() async {
-    final String? prefix = _databasePrefixFromFilePath();
+    final prefix = _databasePrefixFromFilePath();
     if (prefix == null) {
       return;
     }
-    final Directory directory = await _attachmentDirectoryForPrefix(prefix);
+    final directory = await _attachmentDirectoryForPrefix(prefix);
     try {
       final deleted = await deleteAppOwnedDirectoryTree(
         directory: directory,

@@ -73,15 +73,15 @@ class ResizableTaskWidget extends StatefulWidget {
     super.key,
     required this.interactionController,
     required this.task,
-    this.onResizePreview,
-    this.onResizeEnd,
     required this.hourHeight,
     required this.stepHeight,
     required this.minutesPerStep,
-    this.viewportScrollOffsetProvider,
     required this.width,
     required this.height,
     required this.isDayView,
+    this.onResizePreview,
+    this.onResizeEnd,
+    this.viewportScrollOffsetProvider,
     this.isPopoverOpen = false,
     this.onTap,
     this.enableInteractions = true,
@@ -118,7 +118,7 @@ class _ResizableTaskWidgetState extends State<ResizableTaskWidget> {
     required Offset localPosition,
     required Offset normalizedPosition,
   }) {
-    final DateTime? nextSplit = widget.task.splitTimeForFraction(
+    final nextSplit = widget.task.splitTimeForFraction(
       fraction: normalizedPosition.dy,
       minutesPerStep: widget.minutesPerStep,
     );
@@ -151,8 +151,8 @@ class _ResizableTaskWidgetState extends State<ResizableTaskWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final TaskInteractionController controller = widget.interactionController;
-    final Listenable interactionChanges = Listenable.merge(<Listenable>[
+    final controller = widget.interactionController;
+    final interactionChanges = Listenable.merge(<Listenable>[
       controller.draggingTaskIdNotifier,
       controller.hoveredTaskId,
       controller.resizeInteraction,
@@ -160,11 +160,10 @@ class _ResizableTaskWidgetState extends State<ResizableTaskWidget> {
     return AnimatedBuilder(
       animation: interactionChanges,
       builder: (context, _) {
-        final CalendarTask task = widget.task;
-        final bool isDragging = controller.isDraggingTask(task);
-        final TaskResizeInteraction? resizeSession =
-            controller.activeResizeInteraction;
-        final bool isResizing =
+        final task = widget.task;
+        final isDragging = controller.isDraggingTask(task);
+        final resizeSession = controller.activeResizeInteraction;
+        final isResizing =
             resizeSession != null && resizeSession.taskId == task.id;
 
         final animatedBody = AxiTapBounce(
@@ -315,7 +314,7 @@ class _TaskContextMenuWrapper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final TaskContextMenuBuilder? resolvedBuilder = builder;
-    final ValueKey<String>? resolvedGroupId = groupId;
+    final resolvedGroupId = groupId;
     if (resolvedBuilder == null || resolvedGroupId == null) {
       return child;
     }
@@ -345,11 +344,11 @@ class CalendarTaskTileBody extends StatelessWidget {
   const CalendarTaskTileBody({
     super.key,
     required this.task,
+    required this.accentColor,
+    required this.overlay,
     this.active = false,
     this.focused = false,
     this.selected = false,
-    required this.accentColor,
-    required this.overlay,
   });
 
   final CalendarTask task;
@@ -396,7 +395,7 @@ class CalendarTaskTileBody extends StatelessWidget {
             ),
           );
     return Padding(
-      padding: EdgeInsets.all(spacing.xs),
+      padding: .all(spacing.xs),
       child: Material(
         color: Color.alphaBlend(
           accentColor.withValues(alpha: fillAlpha),
@@ -575,7 +574,7 @@ class _RenderTaskTileContent extends RenderBox
         ..offset = Offset.zero;
     }
 
-    double contentWidth = size.width;
+    var contentWidth = size.width;
     final overlay = childForSlot(_TaskContentSlot.overlay);
     if (overlay != null) {
       overlay.layout(
@@ -597,8 +596,8 @@ class _RenderTaskTileContent extends RenderBox
         childForSlot(_TaskContentSlot.description) as _RenderTaskTileText?;
     final selected = <_TaskContentSlot>{};
     double reservedHeight = 0;
-    double headerHeight = titleHeight;
-    double headerWidth = contentWidth;
+    var headerHeight = titleHeight;
+    var headerWidth = contentWidth;
     RenderBox? inlineTime;
 
     final range = childForSlot(_TaskContentSlot.time);
@@ -677,7 +676,7 @@ class _RenderTaskTileContent extends RenderBox
       );
     }
 
-    double y = verticalPadding + headerHeight;
+    var y = verticalPadding + headerHeight;
     for (final slot in [
       timeSlot,
       _TaskContentSlot.description,
@@ -839,7 +838,7 @@ class _RenderTaskTileText extends RenderBox {
     locale: _configuration.locale,
     textHeightBehavior: _configuration.textHeightBehavior,
     textAlign: _configuration.textAlign,
-    textWidthBasis: TextWidthBasis.longestLine,
+    textWidthBasis: .longestLine,
     ellipsis: '…',
   );
 
@@ -852,8 +851,8 @@ class _RenderTaskTileText extends RenderBox {
       ..ellipsis = null
       ..layout(maxWidth: constraints.maxWidth);
     if (painter.height <= constraints.maxHeight) return painter.size;
-    int lower = 0;
-    int upper = painter.computeLineMetrics().length;
+    var lower = 0;
+    var upper = painter.computeLineMetrics().length;
     painter.ellipsis = '…';
     while (lower < upper) {
       final lines = (lower + upper + 1) ~/ 2;

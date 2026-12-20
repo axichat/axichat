@@ -636,7 +636,7 @@ extension _MailboxImport on EmailService {
                     );
                   }
                   if (result['complete'] == true) {
-                    int? cutoff = state.cutoff;
+                    var cutoff = state.cutoff;
                     if (!state.live && (state.extendSent || cutoff == null)) {
                       final older = await db.olderSentBoundary(
                         state,

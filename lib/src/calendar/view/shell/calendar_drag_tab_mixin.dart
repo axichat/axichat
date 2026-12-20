@@ -164,9 +164,9 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
       return const SizedBox.shrink();
     }
     final scheme = context.colorScheme;
-    final Color base = scheme.primary;
-    final Color fade = base.withValues(alpha: 0.0);
-    final Color glow = base.withValues(alpha: 0.18);
+    final base = scheme.primary;
+    final fade = base.withValues(alpha: 0.0);
+    final glow = base.withValues(alpha: 0.18);
 
     return Stack(
       children: [
@@ -221,32 +221,32 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
       top: spacing.s,
       bottom: spacing.s + safeInset,
     );
-    final double iconSize = sizing.iconButtonIconSize + spacing.xxs;
+    final iconSize = sizing.iconButtonIconSize + spacing.xxs;
 
     final Widget navBar = AnimatedBuilder(
       animation: mobileTabController,
       builder: (context, _) {
-        final bool scheduleCueActive = _showScheduleTabCue && _isAnyDragActive;
-        final bool tasksCueActive = _showTasksTabCue && _isAnyDragActive;
-        final int displayedIndex = scheduleCueActive
+        final scheduleCueActive = _showScheduleTabCue && _isAnyDragActive;
+        final tasksCueActive = _showTasksTabCue && _isAnyDragActive;
+        final displayedIndex = scheduleCueActive
             ? 0
             : tasksCueActive
             ? 1
             : mobileTabController.index;
-        final bool scheduleSelected = displayedIndex == 0;
-        final bool tasksSelected = displayedIndex == 1;
-        final bool scheduleSwitchHintActive =
+        final scheduleSelected = displayedIndex == 0;
+        final tasksSelected = displayedIndex == 1;
+        final scheduleSwitchHintActive =
             _isAnyDragActive &&
             mobileTabController.index == 1 &&
             !scheduleCueActive;
-        final bool tasksSwitchHintActive =
+        final tasksSwitchHintActive =
             _isAnyDragActive &&
             mobileTabController.index == 0 &&
             !tasksCueActive;
-        final Color scheduleColor = scheduleSelected
+        final scheduleColor = scheduleSelected
             ? colors.foreground
             : colors.mutedForeground;
-        final Color tasksColor = tasksSelected
+        final tasksColor = tasksSelected
             ? colors.foreground
             : colors.mutedForeground;
 
@@ -254,7 +254,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
           selectedIndex: displayedIndex,
           duration: baseAnimationDuration,
           haptic: true,
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          mainAxisAlignment: .spaceAround,
           tabMargin: EdgeInsets.symmetric(horizontal: spacing.xxs),
           tabBorderRadius: context.radii.squircle,
           curve: Curves.easeInOutCubic,
@@ -266,10 +266,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
           tabBackgroundColor: colors.secondary.withValues(
             alpha: context.motion.tapHoverAlpha,
           ),
-          padding: EdgeInsets.symmetric(
-            horizontal: spacing.s,
-            vertical: spacing.s,
-          ),
+          padding: .symmetric(horizontal: spacing.s, vertical: spacing.s),
           onTabChange: (value) {
             if (mobileTabController.index != value) {
               onMobileCalendarTabSelected(value);
@@ -316,7 +313,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
         fit: StackFit.passthrough,
         children: [
           LayoutBuilder(
-            builder: (context, constraints) => SingleChildScrollView(
+            builder: (_, constraints) => SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: ConstrainedBox(
                 constraints: BoxConstraints(minWidth: constraints.maxWidth),
@@ -329,7 +326,6 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
               child: _CalendarTabDragHitRegion(
                 tabKey: _scheduleTabKey,
                 child: DragTarget<CalendarDragPayload>(
-                  hitTestBehavior: HitTestBehavior.translucent,
                   onWillAcceptWithDetails: (_) => _handleScheduleTabDragEvent(),
                   onMove: (_) => _handleScheduleTabDragEvent(),
                   onLeave: (_) => _handleScheduleTabDragLeave(),
@@ -337,7 +333,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
                     _handleScheduleTabDragLeave();
                     onDragCancelRequested(details.data);
                   },
-                  builder: (context, _, _) => const SizedBox.expand(),
+                  builder: (_, _, _) => const SizedBox.expand(),
                 ),
               ),
             ),
@@ -345,7 +341,6 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
               child: _CalendarTabDragHitRegion(
                 tabKey: _tasksTabKey,
                 child: DragTarget<CalendarDragPayload>(
-                  hitTestBehavior: HitTestBehavior.translucent,
                   onWillAcceptWithDetails: (_) => _handleTasksTabDragEvent(),
                   onMove: (_) => _handleTasksTabDragEvent(),
                   onLeave: (_) => _handleTasksTabDragLeave(),
@@ -353,7 +348,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
                     _handleTasksTabDragLeave();
                     onDragCancelRequested(details.data);
                   },
-                  builder: (context, _, _) => const SizedBox.expand(),
+                  builder: (_, _, _) => const SizedBox.expand(),
                 ),
               ),
             ),
@@ -372,7 +367,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
     if (!isDragSwitcherEnabled) {
       return const SizedBox.shrink();
     }
-    final bool visible = _isAnyDragActive;
+    final visible = _isAnyDragActive;
     if (!visible && _activeCancelPayload != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -380,7 +375,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
         }
       });
     }
-    final double safeBottomPadding = math.max(bottomInset, 0.0);
+    final safeBottomPadding = math.max(bottomInset, 0.0);
     return CalendarDragCancelBucket(
       key: _cancelBucketKey,
       visible: visible,
@@ -401,13 +396,13 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
           ? null
           : _triggerCancelBucketAction,
       onWillAcceptWithDetails: (details) {
-        final bool inside = _isPointerInsideCancelBucket(details);
+        final inside = _isPointerInsideCancelBucket(details);
         _setActiveCancelPayload(details.data);
         _setCancelBucketHovering(inside);
         return inside;
       },
       onMove: (details) {
-        final bool inside = _isPointerInsideCancelBucket(details);
+        final inside = _isPointerInsideCancelBucket(details);
         _setCancelBucketHovering(inside);
       },
       onLeave: (_) {
@@ -449,7 +444,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
   }
 
   void _triggerCancelBucketAction() {
-    final CalendarDragPayload? payload = _activeCancelPayload;
+    final payload = _activeCancelPayload;
     if (payload == null) {
       return;
     }
@@ -458,7 +453,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
   }
 
   bool handleKeyboardCancelBucket() {
-    final CalendarDragPayload? payload = _activeCancelPayload;
+    final payload = _activeCancelPayload;
     if (payload == null) {
       return false;
     }
@@ -480,7 +475,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
 
   void _handleEdgeDragEvent(DragTargetDetails<CalendarDragPayload> details) {
     _setEdgeDragActive(true);
-    final Offset? pointer = _pointerPositionForDetails(details);
+    final pointer = _pointerPositionForDetails(details);
     if (pointer != null) {
       _recordPointerUpdate(pointer);
     } else if (_lastGlobalPosition == null) {
@@ -503,7 +498,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
 
   bool _handleScheduleTabDragEvent() {
     _setScheduleTabHovering(true);
-    final bool canSwitch = _canSwitchTo(0);
+    final canSwitch = _canSwitchTo(0);
     if (!canSwitch) {
       _setScheduleTabCue(false);
       return false;
@@ -524,7 +519,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
 
   bool _handleTasksTabDragEvent() {
     _setTasksTabHovering(true);
-    final bool canSwitch = _canSwitchTo(1);
+    final canSwitch = _canSwitchTo(1);
     if (!canSwitch) {
       _setTasksTabCue(false);
       return false;
@@ -550,16 +545,16 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
       _cancelDayShiftTimer();
       return;
     }
-    final RenderBox? box = context.findRenderObject() as RenderBox?;
-    final Offset? globalPosition = _lastGlobalPosition;
+    final box = context.findRenderObject() as RenderBox?;
+    final globalPosition = _lastGlobalPosition;
     if (box == null || !box.hasSize || globalPosition == null) {
       _updateEdgeCue(null);
       _cancelSwitchTimer();
       _cancelDayShiftTimer();
       return;
     }
-    final Offset localPosition = box.globalToLocal(globalPosition);
-    final double width = box.size.width;
+    final localPosition = box.globalToLocal(globalPosition);
+    final width = box.size.width;
     final double leftThreshold = width <= 0
         ? 0
         : math.min(_leftEdgeHotZoneWidth, width * 0.5);
@@ -610,7 +605,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
     }
     _updateEdgeCue(cueIndex);
 
-    final int tabIndex = mobileTabController.index;
+    final tabIndex = mobileTabController.index;
     if (tabIndex == 1) {
       _cancelDayShiftTimer();
       if (!pointerInLeftZone) {
@@ -681,8 +676,8 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
   }
 
   void _updateEdgeCue(int? cueIndex) {
-    final bool showLeft = cueIndex == 0;
-    final bool showRight = cueIndex == 1;
+    final showLeft = cueIndex == 0;
+    final showRight = cueIndex == 1;
     if (!mounted ||
         (_showLeftEdgeCue == showLeft && _showRightEdgeCue == showRight)) {
       return;
@@ -742,7 +737,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
   }
 
   void _updateDragChromeHovering() {
-    final bool isHovering =
+    final isHovering =
         _cancelBucketHovering || _scheduleTabHovering || _tasksTabHovering;
     if (_dragChromeHovering == isHovering) {
       return;
@@ -775,25 +770,25 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
   Offset? _pointerPositionForDetails(
     DragTargetDetails<CalendarDragPayload> details,
   ) {
-    final Offset feedbackTopLeft = details.offset;
+    final feedbackTopLeft = details.offset;
     if (!feedbackTopLeft.dx.isFinite || !feedbackTopLeft.dy.isFinite) {
       return null;
     }
-    final CalendarDragPayload payload = details.data;
-    final Rect? sourceBounds = payload.sourceBounds;
-    final double normalized =
+    final payload = details.data;
+    final sourceBounds = payload.sourceBounds;
+    final normalized =
         ((payload.pointerNormalizedX ?? 0.5).clamp(0.0, 1.0) as num).toDouble();
-    double width = sourceBounds?.width ?? 0.0;
-    double height = sourceBounds?.height ?? 0.0;
+    var width = sourceBounds?.width ?? 0.0;
+    var height = sourceBounds?.height ?? 0.0;
     if (!width.isFinite || width <= 0) {
       width = 0.0;
     }
     if (!height.isFinite || height <= 0) {
       height = 0.0;
     }
-    final double anchorDx = width > 0 ? width * normalized : 0.0;
+    final anchorDx = width > 0 ? width * normalized : 0.0;
     double anchorDy;
-    final double? pointerOffsetY = payload.pointerOffsetY;
+    final pointerOffsetY = payload.pointerOffsetY;
     if (pointerOffsetY != null && pointerOffsetY.isFinite) {
       if (height > 0) {
         anchorDy = (pointerOffsetY.clamp(0.0, height) as num).toDouble();
@@ -805,7 +800,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
     } else {
       anchorDy = 0.0;
     }
-    final Offset pointer = feedbackTopLeft + Offset(anchorDx, anchorDy);
+    final pointer = feedbackTopLeft + Offset(anchorDx, anchorDy);
     if (!pointer.dx.isFinite || !pointer.dy.isFinite) {
       return null;
     }
@@ -815,20 +810,20 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
   bool _isPointerInsideCancelBucket(
     DragTargetDetails<CalendarDragPayload> details,
   ) {
-    final BuildContext? bucketContext = _cancelBucketKey.currentContext;
-    final RenderBox? box = bucketContext?.findRenderObject() as RenderBox?;
+    final bucketContext = _cancelBucketKey.currentContext;
+    final box = bucketContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) {
       return false;
     }
-    final Offset? pointer = _pointerPositionForDetails(details);
+    final pointer = _pointerPositionForDetails(details);
     if (pointer == null) {
       return false;
     }
-    final Offset local = box.globalToLocal(pointer);
+    final local = box.globalToLocal(pointer);
     if (!local.dx.isFinite || !local.dy.isFinite) {
       return false;
     }
-    final Size size = box.size;
+    final size = box.size;
     if (!size.width.isFinite || !size.height.isFinite) {
       return false;
     }
@@ -859,7 +854,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
     }
     _evaluatingSwitch = true;
     try {
-      final int? targetIndex = _pendingSwitchIndex;
+      final targetIndex = _pendingSwitchIndex;
       if (targetIndex == null) {
         return;
       }
@@ -945,7 +940,6 @@ class _DragEdgeTarget extends StatelessWidget {
         child: IgnorePointer(
           ignoring: !dragActive,
           child: DragTarget<CalendarDragPayload>(
-            hitTestBehavior: HitTestBehavior.translucent,
             onWillAcceptWithDetails: (details) {
               onEvent(details);
               return true;
@@ -953,7 +947,7 @@ class _DragEdgeTarget extends StatelessWidget {
             onMove: onEvent,
             onLeave: (_) => onLeave(),
             onAcceptWithDetails: (_) => onLeave(),
-            builder: (context, _, _) {
+            builder: (_, _, _) {
               return AnimatedContainer(
                 duration: calendarSlotHoverAnimationDuration,
                 height: double.infinity,

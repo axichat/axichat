@@ -83,9 +83,9 @@ class _ServiceAdvisorySurface extends StatelessWidget {
       container: true,
       liveRegion: true,
       child: Padding(
-        padding: EdgeInsets.all(spacing.s),
+        padding: .all(spacing.s),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             Icon(
               LucideIcons.triangleAlert,
@@ -136,7 +136,7 @@ class _ServiceAdvisoryBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         _ServiceAdvisoryDetails(presentation: presentation),
         SizedBox(height: context.spacing.xs),
@@ -167,7 +167,7 @@ class _ServiceAdvisoryDetails extends StatelessWidget {
     final timing = presentation.resolveTiming(context);
     final update = advisory.latestUpdate;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Text(advisory.title ?? fallbackTitle, style: context.textTheme.small),
         Text(

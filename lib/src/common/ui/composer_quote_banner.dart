@@ -65,8 +65,8 @@ class ComposerQuoteBanner extends StatelessWidget {
             ],
           )
         : Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: .start,
+            mainAxisSize: .min,
             children: [
               Text.rich(
                 TextSpan(
@@ -158,7 +158,7 @@ class _ComposerSourceLinkState extends State<_ComposerSourceLink> {
     child: Semantics(
       hint: context.l10n.chatHistoryReturnToMessage,
       child: AxiListButton(
-        padding: EdgeInsets.zero,
+        padding: .zero,
         onPressed: _returning ? null : _open,
         busy: _returning,
         child: widget.child,
@@ -170,9 +170,9 @@ class _ComposerSourceLinkState extends State<_ComposerSourceLink> {
 class ReplyingToPreviewText extends StatelessWidget {
   const ReplyingToPreviewText({
     super.key,
-    this.senderLabel,
     required this.quoteText,
     required this.alignRight,
+    this.senderLabel,
     this.textAlign,
     this.expandable = false,
   });
@@ -276,7 +276,7 @@ class _ExpandableReplyPreviewState extends State<_ExpandableReplyPreview> {
           return widget.compact;
         }
         return Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           crossAxisAlignment: widget.alignRight
               ? CrossAxisAlignment.end
               : CrossAxisAlignment.start,
@@ -326,10 +326,7 @@ class _ComposerQuoteBannerSurface extends StatelessWidget {
             border: Border(top: context.borderSide),
           ),
           child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: spacing.m,
-              vertical: spacing.s,
-            ),
+            padding: .symmetric(horizontal: spacing.m, vertical: spacing.s),
             child: child,
           ),
         ),

@@ -199,7 +199,7 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
       scrollableMenu: true,
       closeOnAnchorScroll: false,
       closeOnTapOutside: widget.closeOnTapOutside,
-      padding: EdgeInsets.zero,
+      padding: .zero,
       decoration: ShadDecoration.none,
       shadows: const <BoxShadow>[],
       groupId: widget.groupId,
@@ -297,13 +297,13 @@ class _AxiDropdownTrigger extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Duration pressDuration = Duration(
+    final pressDuration = Duration(
       milliseconds:
           (baseAnimationDuration.inMilliseconds *
                   context.motion.buttonPressDurationFactor)
               .round(),
     );
-    final Duration releaseDuration = Duration(
+    final releaseDuration = Duration(
       milliseconds:
           (baseAnimationDuration.inMilliseconds *
                   context.motion.buttonReleaseDurationFactor)
@@ -315,7 +315,7 @@ class _AxiDropdownTrigger extends StatelessWidget {
         mainAxisSize: widthBehavior == AxiButtonWidth.expand
             ? MainAxisSize.max
             : MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisAlignment: .center,
         children: [
           if (widthBehavior == AxiButtonWidth.expand)
             Expanded(child: child)
@@ -436,9 +436,7 @@ class _AxiDropdownTrigger extends StatelessWidget {
         }
         if (compact) {
           trigger = Padding(
-            padding: EdgeInsets.symmetric(
-              vertical: context.sizing.compactInputInset,
-            ),
+            padding: .symmetric(vertical: context.sizing.compactInputInset),
             child: trigger,
           );
         }
@@ -455,8 +453,7 @@ class _AxiDropdownTrigger extends StatelessWidget {
           focusNode: focusNode,
           canRequestFocus: _canRequestFocus,
           onFocusChange: (value) => onStateChanged(WidgetState.focused, value),
-          builder: (context, focused, child) =>
-              child ?? const SizedBox.shrink(),
+          builder: (_, _, child) => child ?? const SizedBox.shrink(),
           child: ShadGestureDetector(
             supportedDevices: enabled ? null : const {},
             excludeFromSemantics: true,

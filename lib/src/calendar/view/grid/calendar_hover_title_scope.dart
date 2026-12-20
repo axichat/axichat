@@ -19,7 +19,7 @@ class CalendarHoverTitleController extends ChangeNotifier {
   }
 
   void hover(String title) {
-    final String trimmed = title.trim();
+    final trimmed = title.trim();
     if (_isInteracting || trimmed.isEmpty || trimmed == _title) {
       return;
     }

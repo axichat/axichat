@@ -15,7 +15,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/calendar/constants.dart';
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
-import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
@@ -61,14 +60,14 @@ class QuickAddModal extends StatefulWidget {
 
   const QuickAddModal({
     super.key,
+    required this.onTaskAdded,
+    required this.locationHelper,
     this.prefilledDateTime,
     this.prefilledInstant,
     this.displayTimeZone = const DisplayTimeZone.device(),
     this.prefilledText,
     this.onDismiss,
-    required this.onTaskAdded,
     this.surface = QuickAddModalSurface.dialog,
-    required this.locationHelper,
     this.initialValidationMessage,
     this.hasCalendarBloc = false,
   });
@@ -141,7 +140,7 @@ class _QuickAddModalState extends State<QuickAddModal> {
         child: _QuickAddModalShell(
           formKey: _formKey,
           hasCalendarBloc: widget.hasCalendarBloc,
-          contentBuilder: (context, state) => _QuickAddModalContent(
+          contentBuilder: (_, state) => _QuickAddModalContent(
             isSheet: widget.surface == QuickAddModalSurface.bottomSheet,
             formController: _formController,
             isSubmitting: _isBusy,
@@ -288,7 +287,7 @@ class _QuickAddModalState extends State<QuickAddModal> {
       _setFormError(context.l10n.calendarCriticalPathUnavailable);
       return;
     }
-    final List<CalendarCriticalPath> paths = context
+    final paths = context
         .read<BaseCalendarBloc>()
         .state
         .model
@@ -305,7 +304,7 @@ class _QuickAddModalState extends State<QuickAddModal> {
         return pickerContext.l10n.calendarCriticalPathQueuedAdd(path.name);
       },
       onCreateNewPath: (pickerContext) async {
-        final String? name = await promptCriticalPathName(
+        final name = await promptCriticalPathName(
           context: pickerContext,
           title: pickerContext.l10n.calendarCriticalPathsNew,
         );
@@ -336,7 +335,7 @@ class _QuickAddModalState extends State<QuickAddModal> {
     if (_isBusy) return;
     _setFormError(null);
     _checklistController.commitPendingEntry();
-    final bool isValid = _formKey.currentState?.validate() ?? false;
+    final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) {
       _taskNameFocusNode.requestFocus();
       return;
@@ -345,10 +344,8 @@ class _QuickAddModalState extends State<QuickAddModal> {
     if (!_formController.metadata.validate()) return;
     if (!_formController.recurrenceInputsValid) return;
 
-    final List<String> queuedPathIds = List<String>.from(
-      _queuedCriticalPathIds,
-    );
-    final bool hasQueuedPaths = queuedPathIds.isNotEmpty;
+    final queuedPathIds = List<String>.from(_queuedCriticalPathIds);
+    final hasQueuedPaths = queuedPathIds.isNotEmpty;
     if (hasQueuedPaths && _formController.recurrence.isActive) {
       _setFormError(context.l10n.calendarCriticalPathRepeatConflict);
       return;
@@ -392,17 +389,15 @@ class _QuickAddModalState extends State<QuickAddModal> {
         return;
       }
       final (:start, :end, :deadline, :duration) = schedule;
-      final List<String>? categories = resolveCategoryOverride(
+      final categories = resolveCategoryOverride(
         base: null,
         categories: _formController.categories,
       );
-      final List<CalendarAlarm> mergedAlarms = _formController.reminders
-          .mergeWithAdvancedAlarms(_formController.advancedAlarms);
-      final List<CalendarAlarm>? alarms = resolveAlarmOverride(
-        base: null,
-        alarms: mergedAlarms,
+      final mergedAlarms = _formController.reminders.mergeWithAdvancedAlarms(
+        _formController.advancedAlarms,
       );
-      final CalendarIcsMeta? icsMeta = applyIcsMetaOverrides(
+      final alarms = resolveAlarmOverride(base: null, alarms: mergedAlarms);
+      final icsMeta = applyIcsMetaOverrides(
         base: null,
         status: _formController.status,
         transparency: _formController.transparency,
@@ -607,8 +602,8 @@ class _QuickAddModalContent extends StatelessWidget {
     );
     final Widget actions = ValueListenableBuilder<TextEditingValue>(
       valueListenable: taskNameController,
-      builder: (context, value, _) {
-        final bool canSubmit = titleValidator(value.text) == null;
+      builder: (_, value, _) {
+        final canSubmit = titleValidator(value.text) == null;
         return _QuickAddActions(
           isSubmitting: isSubmitting,
           onCancel: onCancel,
@@ -627,12 +622,12 @@ class _QuickAddModalContent extends StatelessWidget {
           sections: [
             AxiSheetSection.edge(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 children: [
                   Padding(
-                    padding: EdgeInsets.all(spacing.m),
+                    padding: .all(spacing.m),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      crossAxisAlignment: .stretch,
                       children: [
                         Semantics(
                           liveRegion: true,
@@ -643,7 +638,7 @@ class _QuickAddModalContent extends StatelessWidget {
                                 : Container(
                                     key: const ValueKey('quick-add-error'),
                                     margin: EdgeInsets.only(bottom: spacing.s),
-                                    padding: EdgeInsets.symmetric(
+                                    padding: .symmetric(
                                       horizontal: spacing.m,
                                       vertical: spacing.xs,
                                     ),
@@ -708,7 +703,7 @@ class _QuickAddModalContent extends StatelessWidget {
                   TaskFormSection(
                     label: context.l10n.calendarTaskDetailsSection,
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      crossAxisAlignment: .stretch,
                       children: [
                         _QuickAddDescriptionField(
                           controller: descriptionController,
@@ -743,7 +738,7 @@ class _QuickAddModalContent extends StatelessWidget {
                           )
                         : null,
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      crossAxisAlignment: .stretch,
                       children: [
                         _QuickAddScheduleSection(
                           enabled: !isSubmitting,
@@ -794,7 +789,7 @@ class _QuickAddModalContent extends StatelessWidget {
                               formController.recurrenceIntervalController,
                           countController:
                               formController.recurrenceCountController,
-                          autovalidateMode: AutovalidateMode.always,
+                          autovalidateMode: .always,
                           onChanged: onRecurrenceChanged,
                           referenceStart: formController.startTime,
                           fallbackWeekday:
@@ -816,7 +811,7 @@ class _QuickAddModalContent extends StatelessWidget {
                   TaskFormSection(
                     label: context.l10n.calendarOptionalDetails,
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      crossAxisAlignment: .stretch,
                       children: [
                         CalendarCategoriesField(
                           enabled: !isSubmitting,
@@ -877,7 +872,7 @@ class _QuickAddTaskNameField extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         TaskTitleField(
           readOnly: readOnly,
@@ -888,7 +883,7 @@ class _QuickAddTaskNameField extends StatelessWidget {
           validator: validator,
           autovalidateMode: autovalidateMode,
           hintText: l10n.calendarTaskEntryHint,
-          textInputAction: TextInputAction.done,
+          textInputAction: .done,
         ),
         TaskFieldCharacterHint(controller: controller),
       ],
@@ -918,7 +913,6 @@ class _QuickAddDescriptionField extends StatelessWidget {
       variant: AxiInputVariant.outlined,
       validator: (value) =>
           TaskTitleValidation.validateDescription(value, l10n),
-      textCapitalization: TextCapitalization.sentences,
     );
   }
 }
@@ -943,7 +937,7 @@ class _QuickAddLocationField extends StatelessWidget {
       labelText: l10n.calendarLocationLabel,
       hintText: '',
       variant: AxiInputVariant.outlined,
-      textCapitalization: TextCapitalization.words,
+
       autocomplete: helper,
     );
   }
@@ -966,7 +960,7 @@ class _QuickAddPriorityToggles extends StatelessWidget {
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: formController,
-      builder: (context, _) {
+      builder: (_, _) {
         return TaskPriorityToggles(
           isImportant: formController.isImportant,
           isUrgent: formController.isUrgent,
@@ -1034,7 +1028,7 @@ class _QuickAddDeadlineSection extends StatelessWidget {
       animation: formController,
       builder: (context, _) {
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             TaskSectionHeader(
               title: l10n.calendarDeadlineLabel,
@@ -1069,7 +1063,7 @@ class _QuickAddActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final bool disabled = isSubmitting || !canSubmit;
+    final disabled = isSubmitting || !canSubmit;
     final mobile = context.isMobilePlatform;
     final cancel = TaskSecondaryButton(
       label: l10n.calendarCancel,
@@ -1094,28 +1088,28 @@ class _QuickAddActions extends StatelessWidget {
 
 Future<void> showQuickAddModal({
   required BuildContext context,
-  DateTime? prefilledDateTime,
-  DateTime? prefilledInstant,
-  DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
-  String? prefilledText,
   required Future<CalendarTaskCreationResult> Function(
     CalendarTask task,
     List<String> queuedCriticalPathIds,
   )
   onTaskAdded,
   required LocationAutocompleteHelper locationHelper,
+  DateTime? prefilledDateTime,
+  DateTime? prefilledInstant,
+  DisplayTimeZone displayTimeZone = const DisplayTimeZone.device(),
+  String? prefilledText,
   String? initialValidationMessage,
   BaseCalendarBloc Function()? locateCalendarBloc,
   ValueListenable<bool>? ownerActive,
 }) async {
   if (ownerActive?.value == false) return;
   final commandSurface = resolveCommandSurface(context);
-  final bool useSheet = commandSurface == CommandSurface.sheet;
+  final useSheet = commandSurface == CommandSurface.sheet;
   final surface = useSheet
       ? QuickAddModalSurface.bottomSheet
       : QuickAddModalSurface.dialog;
   final responsive = ResponsiveHelper.spec(context);
-  final BuildContext modalContext = context.calendarModalContext;
+  final modalContext = context.calendarModalContext;
   final routeGroup = AxiModalRouteGroup();
   var ownerBecameInactive = false;
   void handleOwnerActivityChanged() {
@@ -1131,7 +1125,7 @@ Future<void> showQuickAddModal({
       enableDrag: false,
       isScrollControlled: true,
       isDismissible: true,
-      surfacePadding: EdgeInsets.zero,
+      surfacePadding: .zero,
       dialogMaxWidth:
           responsive.quickAddMaxWidth ?? calendarQuickAddModalMaxWidth,
       showCloseButton: false,

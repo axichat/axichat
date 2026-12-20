@@ -35,8 +35,8 @@ Future<CalendarTaskCopyDecision?> showCalendarTaskCopySheet({
     isScrollControlled: true,
     useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
     preferDialogOnMobile: true,
-    surfacePadding: EdgeInsets.zero,
-    builder: (sheetContext) => CalendarTaskCopyDecisionSheet(
+    surfacePadding: .zero,
+    builder: (_) => CalendarTaskCopyDecisionSheet(
       task: task,
       canAddToPersonal: canAddToPersonal,
       canAddToChat: canAddToChat,
@@ -153,7 +153,7 @@ class _TaskCopySectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(bottom: context.spacing.s),
+      padding: .only(bottom: context.spacing.s),
       child: Text(text, style: context.textTheme.sectionLabelM),
     );
   }

@@ -74,7 +74,7 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final CalendarTaskOffGridDragController offGridDragController = context
+    final offGridDragController = context
         .read<CalendarTaskOffGridDragController>();
     if (_offGridDragController != offGridDragController) {
       _offGridDragController?.setRegionActive(
@@ -140,8 +140,7 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
     if (!widget.calendarAvailable) {
       return;
     }
-    final CalendarAlertBadgeBucket? bucket =
-        _calendarAlertBucketForBottomNavIndex(index);
+    final bucket = _calendarAlertBucketForBottomNavIndex(index);
     if (bucket == null) {
       return;
     }
@@ -185,36 +184,36 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
   }
 
   Rect? _bottomNavBarRect() {
-    final BuildContext? navContext = _bottomNavBarKey.currentContext;
-    final RenderBox? box = navContext?.findRenderObject() as RenderBox?;
+    final navContext = _bottomNavBarKey.currentContext;
+    final box = navContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) {
       return null;
     }
-    final Size size = box.size;
+    final size = box.size;
     if (!size.width.isFinite ||
         !size.height.isFinite ||
         size.width <= 0 ||
         size.height <= 0) {
       return null;
     }
-    final Offset origin = box.localToGlobal(Offset.zero);
+    final origin = box.localToGlobal(Offset.zero);
     return origin & size;
   }
 
   Rect? _cancelBucketRect() {
-    final BuildContext? bucketContext = _cancelBucketKey.currentContext;
-    final RenderBox? box = bucketContext?.findRenderObject() as RenderBox?;
+    final bucketContext = _cancelBucketKey.currentContext;
+    final box = bucketContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) {
       return null;
     }
-    final Size size = box.size;
+    final size = box.size;
     if (!size.width.isFinite ||
         !size.height.isFinite ||
         size.width <= 0 ||
         size.height <= 0) {
       return null;
     }
-    final Offset origin = box.localToGlobal(Offset.zero);
+    final origin = box.localToGlobal(Offset.zero);
     return origin & size;
   }
 
@@ -289,16 +288,15 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
     if (!mounted) {
       return;
     }
-    final CalendarBottomDragSession? dragSession =
-        widget.calendarBottomDragSession.value;
+    final dragSession = widget.calendarBottomDragSession.value;
     if (dragSession == null) {
       _cancelBucketHovering = false;
       _setBottomDragHovering(false);
       _setCalendarDragCleared();
       return;
     }
-    final int selectedIndex = _clampBottomNavIndex(widget.selectedBottomIndex);
-    final int? sourceTab =
+    final selectedIndex = _clampBottomNavIndex(widget.selectedBottomIndex);
+    final sourceTab =
         _normalizeCalendarTabIndex(dragSession.sourceTab) ??
         HomeDestination.values[selectedIndex].calendarTab;
     if (sourceTab == null) {
@@ -307,7 +305,7 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
       _setCalendarDragCleared();
       return;
     }
-    final bool openCalendar = HomeDestination.values[selectedIndex].isCalendar;
+    final openCalendar = HomeDestination.values[selectedIndex].isCalendar;
     final locate = context.read;
     final chatsState = locate<ChatsCubit>().state;
     final chatCalendarActive =
@@ -318,32 +316,32 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
       _setHoveredCalendarTargetTab(null);
       return;
     }
-    final Offset? pointer = dragSession.pointer;
+    final pointer = dragSession.pointer;
     if (pointer == null) {
       _cancelBucketHovering = false;
       _setBottomDragHovering(false);
       _setHoveredCalendarTargetTab(null);
       return;
     }
-    final Rect? cancelBucketRect = _cancelBucketRect();
-    final bool cancelBucketHovering =
+    final cancelBucketRect = _cancelBucketRect();
+    final cancelBucketHovering =
         cancelBucketRect != null && cancelBucketRect.contains(pointer);
     if (_cancelBucketHovering != cancelBucketHovering) {
       setState(() {
         _cancelBucketHovering = cancelBucketHovering;
       });
     }
-    final Rect? bottomNavBarRect = _bottomNavBarRect();
-    final bool bottomNavHovering =
+    final bottomNavBarRect = _bottomNavBarRect();
+    final bottomNavHovering =
         bottomNavBarRect != null && bottomNavBarRect.contains(pointer);
-    final int targetTab = sourceTab == 0 ? 1 : 0;
-    final Rect? targetRect = _calendarTabRectForIndex(targetTab);
+    final targetTab = sourceTab == 0 ? 1 : 0;
+    final targetRect = _calendarTabRectForIndex(targetTab);
     if (targetRect == null) {
       _setBottomDragHovering(cancelBucketHovering || bottomNavHovering);
       _setHoveredCalendarTargetTab(null);
       return;
     }
-    final Rect hitRect = targetRect.inflate(context.spacing.s);
+    final hitRect = targetRect.inflate(context.spacing.s);
     _setBottomDragHovering(cancelBucketHovering || bottomNavHovering);
     if (!hitRect.contains(pointer)) {
       _setHoveredCalendarTargetTab(null);
@@ -384,22 +382,23 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
                   child: ValueListenableBuilder<CalendarBottomDragSession?>(
                     valueListenable: widget.calendarBottomDragSession,
                     builder: (context, dragSession, _) {
-                      final int safeSelectedIndex = _clampBottomNavIndex(
+                      final safeSelectedIndex = _clampBottomNavIndex(
                         widget.selectedBottomIndex,
                       );
-                      final bool openCalendar =
+                      final openCalendar =
                           HomeDestination.values[safeSelectedIndex].isCalendar;
-                      final bool chatCalendarActive =
+                      final chatCalendarActive =
                           chatsState.openJid != null &&
                           chatsState.openChatRoute.isCalendar;
-                      final int safeCalendarTab =
+                      final safeCalendarTab =
                           HomeDestination
                               .values[safeSelectedIndex]
                               .calendarTab ??
                           0;
-                      final bool calendarDisabled = !widget.calendarAvailable;
-                      final Color disabledColor = colors.mutedForeground
-                          .withValues(alpha: 0.45);
+                      final calendarDisabled = !widget.calendarAvailable;
+                      final disabledColor = colors.mutedForeground.withValues(
+                        alpha: 0.45,
+                      );
                       final homeColor = safeSelectedIndex == 0
                           ? colors.foreground
                           : colors.mutedForeground;
@@ -413,17 +412,17 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
                           : safeSelectedIndex == HomeDestination.sidebar.index
                           ? colors.foreground
                           : colors.mutedForeground;
-                      final int? dragSourceTab = dragSession == null
+                      final dragSourceTab = dragSession == null
                           ? null
                           : _normalizeCalendarTabIndex(dragSession.sourceTab) ??
                                 safeCalendarTab;
-                      final bool dragHintActive =
+                      final dragHintActive =
                           widget.calendarAvailable &&
                           (openCalendar || chatCalendarActive) &&
                           dragSourceTab != null;
-                      final bool scheduleSwitchHintActive =
+                      final scheduleSwitchHintActive =
                           dragHintActive && dragSourceTab == 1;
-                      final bool tasksSwitchHintActive =
+                      final tasksSwitchHintActive =
                           dragHintActive && dragSourceTab == 0;
                       final avatar = SelfAxiAvatar(
                         size: sizing.iconButtonIconSize + spacing.xxs,
@@ -433,7 +432,7 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
                         selectedIndex: safeSelectedIndex,
                         duration: baseAnimationDuration,
                         haptic: true,
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                        mainAxisAlignment: .spaceAround,
                         tabMargin: EdgeInsets.symmetric(
                           horizontal: spacing.xxs,
                         ),
@@ -447,7 +446,7 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
                         tabBackgroundColor: colors.secondary.withValues(
                           alpha: context.motion.tapHoverAlpha,
                         ),
-                        padding: EdgeInsets.symmetric(
+                        padding: .symmetric(
                           horizontal: spacing.s,
                           vertical: spacing.s,
                         ),
@@ -541,13 +540,13 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
                           ),
                         ],
                       );
-                      final bool showCancelBucket = dragSession != null;
+                      final showCancelBucket = dragSession != null;
                       final Widget cancelBucket = CalendarDragCancelBucket(
                         key: _cancelBucketKey,
                         visible: showCancelBucket,
                         bottomInset: 0,
                         hovering: _cancelBucketHovering,
-                        onWillAcceptWithDetails: (details) {
+                        onWillAcceptWithDetails: (_) {
                           _setBottomDragHovering(true);
                           if (!_cancelBucketHovering) {
                             setState(() {
@@ -572,7 +571,7 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
                           }
                           _handleCalendarDragSignal();
                         },
-                        onAcceptWithDetails: (details) {
+                        onAcceptWithDetails: (_) {
                           widget.calendarBottomDragSession.value = null;
                           _setBottomDragHovering(false);
                           setState(() {
@@ -581,8 +580,8 @@ class _HomeShellBottomBarState extends State<_HomeShellBottomBar> {
                         },
                       );
                       return LayoutBuilder(
-                        builder: (context, barConstraints) => Column(
-                          mainAxisSize: MainAxisSize.min,
+                        builder: (_, barConstraints) => Column(
+                          mainAxisSize: .min,
                           children: [
                             Flexible(
                               child: Padding(

@@ -38,10 +38,10 @@ extension ChatContactFolderRule on Chat {
 class ContactDirectoryEntry extends Equatable {
   const ContactDirectoryEntry({
     required this.address,
-    this.hasPrivateContact = false,
     required this.hasXmppRoster,
     required this.hasEmailContact,
     required this.emailNativeIds,
+    this.hasPrivateContact = false,
     this.isManualContact = false,
     this.xmppTitle,
     this.emailDisplayName,
@@ -246,11 +246,11 @@ class ContactDetailFieldEntry extends Equatable {
   const ContactDetailFieldEntry({
     required this.fieldId,
     required this.kind,
-    this.label,
     required this.value,
     required this.sortOrder,
     required this.active,
     required this.updatedAt,
+    this.label,
     this.sourceId,
   });
 

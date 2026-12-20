@@ -83,12 +83,12 @@ abstract class DayEvent with _$DayEvent, Reminder implements CalendarItemBase {
     ReminderPreferences? reminders,
     CalendarIcsMeta? icsMeta,
   }) {
-    final DateTime normalizedStart = _midnight(startDate);
-    final DateTime normalizedEnd =
+    final normalizedStart = _midnight(startDate);
+    final normalizedEnd =
         _midnight(endDate ?? startDate).isBefore(normalizedStart)
         ? normalizedStart
         : _midnight(endDate ?? startDate);
-    final DateTime now = DateTime.now();
+    final now = DateTime.now();
     return DayEvent(
       id: const Uuid().v4(),
       title: title,
@@ -110,7 +110,7 @@ abstract class DayEvent with _$DayEvent, Reminder implements CalendarItemBase {
   DateTime get normalizedStart => _midnight(startDate);
 
   DateTime get normalizedEnd {
-    final DateTime resolvedEnd = endDate ?? startDate;
+    final resolvedEnd = endDate ?? startDate;
     if (resolvedEnd.isBefore(normalizedStart)) {
       return normalizedStart;
     }
@@ -118,7 +118,7 @@ abstract class DayEvent with _$DayEvent, Reminder implements CalendarItemBase {
   }
 
   bool occursOn(DateTime date) {
-    final DateTime target = _midnight(date);
+    final target = _midnight(date);
     return !target.isBefore(normalizedStart) && !target.isAfter(normalizedEnd);
   }
 
@@ -133,15 +133,15 @@ abstract class DayEvent with _$DayEvent, Reminder implements CalendarItemBase {
     CalendarIcsMeta? icsMeta,
     DateTime? modifiedAt,
   }) {
-    final DateTime resolvedStart = _midnight(startDate ?? this.startDate);
-    final DateTime resolvedEnd = _midnight(
+    final resolvedStart = _midnight(startDate ?? this.startDate);
+    final resolvedEnd = _midnight(
       endDate ?? this.endDate ?? startDate ?? this.startDate,
     );
-    final DateTime normalizedEnd = resolvedEnd.isBefore(resolvedStart)
+    final normalizedEnd = resolvedEnd.isBefore(resolvedStart)
         ? resolvedStart
         : resolvedEnd;
 
-    final ReminderPreferences effectiveReminders =
+    final effectiveReminders =
         (reminders ?? this.reminders)?.normalized() ??
         ReminderPreferences.defaults();
 

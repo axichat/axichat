@@ -34,10 +34,10 @@ final class LegacyOmemoPublicationChangedEvent extends mox.XmppEvent {
 
 final class LegacyOmemoManager extends mox.XmppManagerBase {
   LegacyOmemoManager({
-    LegacyOmemoEngine? engine,
     required this.fallbackBody,
     required this.isMucJid,
     required this.canAutomaticallyRepair,
+    LegacyOmemoEngine? engine,
   }) : _initializedEngine = engine,
        super(managerId);
 
@@ -297,7 +297,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     }
     if (result.isType<mox.PubSubError>()) {
       final error = result.get<mox.PubSubError>();
-      final bool itemIsMissing =
+      final itemIsMissing =
           error is mox.ItemNotFoundError || error is mox.NoItemReturnedError;
       if (itemIsMissing) {
         if (allowMissing) return null;
@@ -422,8 +422,8 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
   Future<void> _startOwnDevicePublication({
     required int streamRevision,
     required bool skipWhenReady,
-    bool retainFailure = false,
     required Future<void> Function(int streamRevision) operation,
+    bool retainFailure = false,
   }) {
     late final Future<void> publication;
     publication = () async {
@@ -477,8 +477,8 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
   }
 
   Future<void> _publishOwnDeviceWithRecovery({
-    LegacyOmemoDeviceList? publishedDeviceList,
     required int pepStreamRevision,
+    LegacyOmemoDeviceList? publishedDeviceList,
   }) => _runWithActivity(
     mox.OmemoActivityOperation.publishDeviceBundle,
     () => runZoned(() async {
@@ -547,8 +547,8 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
   }
 
   Future<void> _ensureOwnDevicePublished({
-    LegacyOmemoDeviceList? publishedDeviceList,
     required int pepStreamRevision,
+    LegacyOmemoDeviceList? publishedDeviceList,
   }) async {
     if (await _engine.ownDeviceRetirementPending()) {
       await _retireOwnDevice(pepStreamRevision);

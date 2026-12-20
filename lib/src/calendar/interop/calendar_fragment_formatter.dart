@@ -21,8 +21,8 @@ class CalendarFragmentFormatter {
   String describe(CalendarFragment fragment) {
     return fragment.when(
       task: (task) => task.toShareText(l10n),
-      checklist: (taskId, checklist) => _formatChecklist(checklist),
-      reminder: (taskId, reminders) => _formatReminders(reminders),
+      checklist: (_, checklist) => _formatChecklist(checklist),
+      reminder: (_, reminders) => _formatReminders(reminders),
       dayEvent: (event) => _formatDayEvent(event),
       criticalPath: (path, tasks) => _formatCriticalPath(path, tasks),
       freeBusy: (interval) => _formatFreeBusy(interval),
@@ -84,13 +84,10 @@ class CalendarFragmentFormatter {
   }
 
   String _formatDayEvent(DayEvent event) {
-    final String title = event.title.trim().isNotEmpty
+    final title = event.title.trim().isNotEmpty
         ? event.title.trim()
         : l10n.calendarFragmentEventTitleFallback;
-    final String range = _formatDateRange(
-      start: event.startDate,
-      end: event.endDate,
-    );
+    final range = _formatDateRange(start: event.startDate, end: event.endDate);
     return l10n.calendarFragmentDayEventSummary(title, range);
   }
 
@@ -109,14 +106,14 @@ class CalendarFragmentFormatter {
     CalendarCriticalPath path,
     List<CalendarTask> tasks,
   ) {
-    final String name = path.name.trim().isNotEmpty
+    final name = path.name.trim().isNotEmpty
         ? path.name.trim()
         : l10n.calendarFragmentCriticalPathLabel;
     if (tasks.isEmpty) {
       return l10n.calendarFragmentCriticalPathSummary(name);
     }
-    final int completed = tasks.where((task) => task.isCompleted).length;
-    final String progress = l10n.calendarFragmentCriticalPathProgress(
+    final completed = tasks.where((task) => task.isCompleted).length;
+    final progress = l10n.calendarFragmentCriticalPathProgress(
       completed,
       tasks.length,
     );

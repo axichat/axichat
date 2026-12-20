@@ -32,7 +32,7 @@ class RosterInvitesList extends StatelessWidget {
         onClose: () => Navigator.of(context).pop(),
       ),
       body: Padding(
-        padding: EdgeInsets.all(context.spacing.m),
+        padding: .all(context.spacing.m),
         child: BlocBuilder<RosterCubit, RosterState>(
           buildWhen: (previous, current) =>
               previous.visibleInvites != current.visibleInvites,
@@ -105,14 +105,14 @@ class _RosterInvitesBodyState extends State<_RosterInvitesBody> {
           : ListView.builder(
               controller: _scroll,
               shrinkWrap: true,
-              padding: EdgeInsets.zero,
+              padding: .zero,
               itemCount: invites.length,
               findChildIndexCallback: (key) => indexes[key],
               itemBuilder: (context, index) {
                 final invite = invites[index];
                 return Padding(
                   key: ValueKey(invite.key),
-                  padding: EdgeInsets.only(bottom: context.spacing.s),
+                  padding: .only(bottom: context.spacing.s),
                   child: _RosterInviteRow(invite: invite),
                 );
               },
@@ -160,9 +160,9 @@ class _RosterInviteRowState extends State<_RosterInviteRow> {
         );
         final actionState = state.actionState;
         return AxiModalSurface(
-          padding: EdgeInsets.all(context.spacing.m),
+          padding: .all(context.spacing.m),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               Row(
                 children: [
@@ -178,7 +178,7 @@ class _RosterInviteRowState extends State<_RosterInviteRow> {
                   SizedBox(width: context.spacing.m),
                   Expanded(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: .start,
                       children: [
                         AccountTileHeading(
                           accountJid: isPrincipal ? null : invite.accountJid,
@@ -282,7 +282,7 @@ class _RosterInviteRowState extends State<_RosterInviteRow> {
                     ],
                     child: AxiCollectionItem(
                       itemKey: (invite.key, _RequestControl.menu),
-                      builder: (context, focusNode) => AxiIconButton.ghost(
+                      builder: (_, focusNode) => AxiIconButton.ghost(
                         focusNode: focusNode,
                         skipTraversal: true,
                         semanticLabel: l10n.commonMoreOptions,

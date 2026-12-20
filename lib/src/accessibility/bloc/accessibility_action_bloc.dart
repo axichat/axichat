@@ -25,10 +25,10 @@ class AccessibilityActionBloc
        _messageService = messageService,
        _rosterService = rosterService,
        super(const AccessibilityActionState()) {
-    on<AccessibilityMenuOpened>((event, emit) {
+    on<AccessibilityMenuOpened>((_, emit) {
       emit(state.copyWith(visible: true));
     });
-    on<AccessibilityMenuClosed>((event, emit) {
+    on<AccessibilityMenuClosed>((_, emit) {
       emit(state.copyWith(visible: false));
     });
     on<AccessibilityDataUpdated>(_onDataUpdated);

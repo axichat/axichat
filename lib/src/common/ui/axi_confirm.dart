@@ -9,10 +9,10 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 Future<bool?> confirm(
   BuildContext context, {
+  required String confirmLabel,
   String title = '',
   String? message,
   String? text,
-  required String confirmLabel,
   String cancelLabel = '',
   String? titleChipLabel,
   AxiStatusChipTone titleChipTone = AxiStatusChipTone.neutral,
@@ -115,8 +115,8 @@ class _ConfirmCheckboxContentState extends State<_ConfirmCheckboxContent> {
 
   @override
   Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: .min,
+    crossAxisAlignment: .stretch,
     spacing: context.spacing.s,
     children: [
       AxiSelectionArea(
@@ -154,7 +154,7 @@ class _ConfirmTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         Flexible(
           child: Text(
@@ -192,7 +192,7 @@ Future<EmailSendConfirmationDecision?> confirmEmailSend(
   return showFadeScaleDialog<EmailSendConfirmationDecision>(
     context: context,
     requestFocus: requestFocus,
-    builder: (dialogContext) => _EmailSendConfirmationDialog(
+    builder: (_) => _EmailSendConfirmationDialog(
       recipients: recipients,
       body: body,
       attachmentNames: attachmentNames,
@@ -259,8 +259,8 @@ class _EmailSendConfirmationDialogState
         ),
       ],
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         spacing: spacing.s,
         children: [
           Text(l10n.emailSendConfirmMessage, style: context.textTheme.small),
@@ -303,8 +303,8 @@ class EmailSendReviewContent extends StatelessWidget {
         .where((name) => name.isNotEmpty)
         .join('\n');
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       spacing: context.spacing.s,
       children: [
         _EmailSendPreview(
@@ -352,7 +352,7 @@ class _EmailSendPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: spacing.xs,
       children: [
         Text(
@@ -369,7 +369,7 @@ class _EmailSendPreview extends StatelessWidget {
               width: context.borderSide.width,
             ),
           ),
-          padding: EdgeInsets.all(spacing.s),
+          padding: .all(spacing.s),
           child: SingleChildScrollView(
             child: SelectableText(value, style: context.textTheme.small),
           ),

@@ -25,7 +25,7 @@ Future<String?> showAccountRecoveryDialog(
   final checkPasswordBreach = locate<AuthenticationCubit>().checkPasswordBreach;
   return showFadeScaleDialog<String>(
     context: context,
-    builder: (dialogContext) => AccountRecoveryDialog(
+    builder: (_) => AccountRecoveryDialog(
       initialUsername: initialUsername,
       checkPasswordBreach: checkPasswordBreach,
     ),
@@ -60,8 +60,8 @@ enum _RecoveryMethod { email, totp }
 class AccountRecoveryDialog extends StatefulWidget {
   const AccountRecoveryDialog({
     super.key,
-    this.initialUsername,
     required this.checkPasswordBreach,
+    this.initialUsername,
   });
 
   final String? initialUsername;
@@ -523,8 +523,8 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
       content: Form(
         key: _formKey,
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
           children: [
             _RecoveryStepContent(
               key: ValueKey(_step),
@@ -609,7 +609,7 @@ class _RecoveryErrorText extends StatelessWidget {
     }
     final spacing = context.spacing;
     return Padding(
-      padding: EdgeInsets.only(bottom: spacing.s),
+      padding: .only(bottom: spacing.s),
       child: Semantics(
         liveRegion: true,
         child: Text(
@@ -632,8 +632,6 @@ class _RecoveryStepContent extends StatelessWidget {
     required this.newPasswordFocusNode,
     required this.completeFocusNode,
     required this.onSubmit,
-    super.key,
-    this.autofocus = false,
     required this.step,
     required this.method,
     required this.errorText,
@@ -649,6 +647,8 @@ class _RecoveryStepContent extends StatelessWidget {
     required this.passwordRiskResetTick,
     required this.onPasswordRiskChanged,
     required this.enabled,
+    super.key,
+    this.autofocus = false,
   });
 
   final FocusNode passwordRiskFocusNode;
@@ -705,7 +705,7 @@ class _RecoveryStepContent extends StatelessWidget {
         enabled: enabled,
       ),
       _RecoveryStep.totpCode => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           _RecoveryUsernameFields(
             focusNode: usernameFocusNode,
@@ -759,10 +759,10 @@ class _RecoveryStepContent extends StatelessWidget {
 class _RecoveryUsernameFields extends StatelessWidget {
   const _RecoveryUsernameFields({
     required this.focusNode,
-    this.autofocus = false,
     required this.controller,
-    this.errorText,
     required this.enabled,
+    this.autofocus = false,
+    this.errorText,
   });
 
   final TextEditingController controller;
@@ -775,7 +775,7 @@ class _RecoveryUsernameFields extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         _RecoveryErrorText(errorText: errorText),
         AxiTextFormField(
@@ -787,7 +787,7 @@ class _RecoveryUsernameFields extends StatelessWidget {
           readOnly: !enabled,
           controller: controller,
           keyboardType: TextInputType.emailAddress,
-          textInputAction: TextInputAction.next,
+          textInputAction: .next,
           label: context.l10n.authUsername,
 
           trailing: const _RecoveryAxiImSuffix(),
@@ -828,11 +828,11 @@ class _RecoveryEmailFields extends StatelessWidget {
   const _RecoveryEmailFields({
     required this.usernameFocusNode,
     required this.emailFocusNode,
-    this.autofocus = false,
     required this.usernameController,
     required this.recoveryEmailController,
     required this.errorText,
     required this.enabled,
+    this.autofocus = false,
   });
 
   final TextEditingController usernameController;
@@ -847,7 +847,7 @@ class _RecoveryEmailFields extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         _RecoveryUsernameFields(
           focusNode: usernameFocusNode,
@@ -865,7 +865,7 @@ class _RecoveryEmailFields extends StatelessWidget {
           readOnly: !enabled,
           controller: recoveryEmailController,
           keyboardType: TextInputType.emailAddress,
-          textInputAction: TextInputAction.next,
+          textInputAction: .next,
           label: context.l10n.recoveryEmailTitle,
 
           validator: (text) {
@@ -884,11 +884,11 @@ class _RecoveryCodeFields extends StatelessWidget {
   const _RecoveryCodeFields({
     required this.focusNode,
     required this.onSubmit,
-    this.autofocus = false,
     required this.description,
     required this.controller,
     required this.errorText,
     required this.enabled,
+    this.autofocus = false,
   });
 
   final VoidCallback? onSubmit;
@@ -903,7 +903,7 @@ class _RecoveryCodeFields extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Text(description, style: context.textTheme.muted),
         SizedBox(height: context.spacing.s),
@@ -926,7 +926,6 @@ class _RecoveryNewPasswordFields extends StatelessWidget {
     required this.focusNode,
     required this.passwordRiskFocusNode,
     required this.onSubmit,
-    this.autofocus = false,
     required this.newPasswordController,
     required this.confirmController,
     required this.assessment,
@@ -937,6 +936,7 @@ class _RecoveryNewPasswordFields extends StatelessWidget {
     required this.onPasswordRiskChanged,
     required this.errorText,
     required this.enabled,
+    this.autofocus = false,
   });
 
   final FocusNode passwordRiskFocusNode;
@@ -958,7 +958,7 @@ class _RecoveryNewPasswordFields extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Text(
           context.l10n.recoveryNewPasswordHint,
@@ -977,7 +977,7 @@ class _RecoveryNewPasswordFields extends StatelessWidget {
         ),
         SizedBox(height: context.spacing.s),
         PasswordInput(
-          textInputAction: TextInputAction.done,
+          textInputAction: .done,
           onSubmitted: (_) => onSubmit?.call(),
           enabled: true,
           readOnly: !enabled,

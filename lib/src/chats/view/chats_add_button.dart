@@ -27,7 +27,7 @@ class ChatsAddButton extends StatelessWidget {
     final l10n = context.l10n;
     return AxiButton.secondary(
       width: context.sizing.buttonHeightRegular,
-      padding: EdgeInsets.all(context.spacing.xs),
+      padding: .all(context.spacing.xs),
       tooltip: l10n.chatsCreateGroupChatTooltip,
       semanticLabel: l10n.chatsCreateGroupChatTooltip,
       leading: Icon(LucideIcons.users, size: context.sizing.iconButtonIconSize),
@@ -43,7 +43,7 @@ class ChatsAddButton extends StatelessWidget {
         BlocProvider.value(value: context.read<ChatsCubit>()),
         BlocProvider.value(value: context.read<ProfileCubit>()),
         BlocProvider<AvatarEditorCubit>(
-          create: (context) => AvatarEditorCubit(
+          create: (_) => AvatarEditorCubit(
             xmppService: xmppService,
             templates: buildDefaultAvatarTemplates(),
           )..initializeCarousel(colors),
@@ -73,7 +73,7 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog>
   final FocusNode _titleFocusNode = FocusNode();
   final FocusNode _avatarFocusNode = FocusNode();
   final FocusScopeNode _avatarEditorFocusScope = FocusScopeNode(
-    traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+    traversalEdgeBehavior: .parentScope,
   );
   Future<void>? _submission;
   ChatsCreateRoomFailure? _creationFailure;
@@ -222,7 +222,7 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog>
       bottom: spacing.s,
     );
     return BlocBuilder<ChatsCubit, ChatsState>(
-      builder: (context, state) {
+      builder: (_, state) {
         final loading = _submission != null || state.creationStatus.isLoading;
         return BlocBuilder<AvatarEditorCubit, AvatarEditorState>(
           builder: (context, avatarState) {
@@ -245,12 +245,12 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog>
                 constraints: BoxConstraints(maxHeight: dialogMaxHeight),
                 child: SingleChildScrollView(
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize: .min,
                     children: [
                       Padding(
                         padding: fieldPadding,
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          crossAxisAlignment: .stretch,
                           children: [
                             Padding(
                               padding: EdgeInsetsDirectional.only(
@@ -288,7 +288,7 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog>
                                     focusNode: _titleFocusNode,
                                     autofocus: false,
                                     readOnly: loading,
-                                    textInputAction: TextInputAction.done,
+                                    textInputAction: .done,
                                     onSubmitted: (_) => _submit(),
                                     onChanged: _handleTitleChanged,
                                   ),
@@ -339,7 +339,7 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog>
                         ),
                       if (_showAvatarEditor)
                         Padding(
-                          padding: EdgeInsets.only(top: spacing.s),
+                          padding: .only(top: spacing.s),
                           child: Center(
                             child: ConstrainedBox(
                               constraints: BoxConstraints(

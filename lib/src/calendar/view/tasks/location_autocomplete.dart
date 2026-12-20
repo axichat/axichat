@@ -83,8 +83,8 @@ class LocationAutocompleteHelper {
       final index = entry.labelLower.indexOf(normalized);
       if (index == -1) continue;
 
-      final bool isPrefix = index == 0;
-      final int score = (entry.isHistory ? 0 : 1) + (isPrefix ? 0 : 2);
+      final isPrefix = index == 0;
+      final score = (entry.isHistory ? 0 : 1) + (isPrefix ? 0 : 2);
       ranked.add(_RankedLocation(entry: entry, score: score));
     }
 

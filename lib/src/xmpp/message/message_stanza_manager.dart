@@ -513,7 +513,7 @@ final class LegacyInboundCalendarFragmentData
     if (payloadText.isEmpty) {
       return null;
     }
-    final int payloadLength = _utf8ByteLength(payloadText);
+    final payloadLength = _utf8ByteLength(payloadText);
     if (payloadLength > _calendarFragmentPayloadMaxLength) {
       return null;
     }
@@ -549,7 +549,7 @@ final class LegacyInboundCalendarTaskIcsData
     if (payloadText.isEmpty) {
       return null;
     }
-    final int payloadLength = _utf8ByteLength(payloadText);
+    final payloadLength = _utf8ByteLength(payloadText);
     if (payloadLength > _calendarTaskIcsPayloadMaxLength) {
       return null;
     }
@@ -575,7 +575,7 @@ final class LegacyInboundCalendarAvailabilityData
     if (payloadText.isEmpty) {
       return null;
     }
-    final int payloadLength = _utf8ByteLength(payloadText);
+    final payloadLength = _utf8ByteLength(payloadText);
     if (payloadLength > _calendarAvailabilityPayloadMaxLength) {
       return null;
     }
@@ -726,7 +726,7 @@ bool normalizeReactionNamespace(mox.Stanza stanza) {
 
 mox.XMLNode? _findStanzaErrorConditionNode(mox.XMLNode errorNode) {
   for (final child in errorNode.children) {
-    final String? xmlns = child.attributes[_xmlNamespaceAttr]?.toString();
+    final xmlns = child.attributes[_xmlNamespaceAttr]?.toString();
     if (xmlns != mox.fullStanzaXmlns) continue;
     final tag = child.tag.trim();
     if (tag.isEmpty) continue;
@@ -737,14 +737,14 @@ mox.XMLNode? _findStanzaErrorConditionNode(mox.XMLNode errorNode) {
 }
 
 StanzaErrorConditionData? _parseStanzaErrorCondition(mox.Stanza stanza) {
-  final String? stanzaType = stanza.type?.trim();
+  final stanzaType = stanza.type?.trim();
   if (stanzaType != _messageTypeError) return null;
-  final mox.XMLNode? errorNode = stanza.firstTag(_errorTag);
+  final errorNode = stanza.firstTag(_errorTag);
   if (errorNode == null) return null;
-  final mox.XMLNode? conditionNode = _findStanzaErrorConditionNode(errorNode);
-  final String? condition = conditionNode?.tag.trim();
+  final conditionNode = _findStanzaErrorConditionNode(errorNode);
+  final condition = conditionNode?.tag.trim();
   if (condition == null || condition.isEmpty) return null;
-  final String? normalizedType = _normalizeStanzaErrorType(
+  final normalizedType = _normalizeStanzaErrorType(
     errorNode.attributes[_errorTypeAttr]?.toString(),
   );
   return StanzaErrorConditionData(condition: condition, type: normalizedType);
@@ -1087,9 +1087,7 @@ class MessageStanzaManager extends mox.XmppManagerBase {
       return rejectIncomingMessage(state);
     }
 
-    final StanzaErrorConditionData? errorCondition = _parseStanzaErrorCondition(
-      stanza,
-    );
+    final errorCondition = _parseStanzaErrorCondition(stanza);
     if (errorCondition != null) {
       state.extensions.set(errorCondition);
     }

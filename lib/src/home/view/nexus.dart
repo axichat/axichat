@@ -102,7 +102,7 @@ class _NexusState extends State<Nexus> {
           previous.demoResetRevision != current.demoResetRevision,
       listener: (_, _) => _handleDemoResetRevisionChanged(),
       child: BlocBuilder<HomeBloc, HomeState>(
-        builder: (context, searchState) {
+        builder: (_, searchState) {
           return BlocBuilder<ChatsCubit, ChatsState>(
             builder: (context, chatsState) {
               return AxiRouteVisibility(
@@ -188,7 +188,7 @@ class _NexusScaffold extends StatelessWidget {
         controller,
         _HomeShellScope.maybeOf(context)?.foldersSection,
       ]),
-      builder: (context, _) => _NexusHeader(
+      builder: (_, _) => _NexusHeader(
         tabs: tabs,
         actionTab: selectedChats.isEmpty ? tabs[controller.index] : null,
         destination: navPlacement == NavPlacement.rail
@@ -219,7 +219,7 @@ class _NexusScaffold extends StatelessWidget {
           role: FocusRegionRole.navigation,
           label: context.l10n.focusRegionNavigation,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [header, topTabs],
           ),
         ),
@@ -273,10 +273,10 @@ class _NexusScaffold extends StatelessWidget {
 class DraftsDestination extends StatefulWidget {
   const DraftsDestination({
     super.key,
-    this.searchKey,
     required this.tab,
     required this.active,
     required this.navPlacement,
+    this.searchKey,
   });
   final Key? searchKey;
   final HomeTabEntry tab;
@@ -384,7 +384,7 @@ class _HomeListArea extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) => Padding(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: _homeListInset(context, constraints.maxWidth),
       ),
       child: child,
@@ -558,7 +558,7 @@ class _NexusHeaderBody extends StatelessWidget {
             titleWidth -
             (tab == null || statusInRail ? 0 : spacing.s);
         final controls = Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             if (showAccountFilter)
               Padding(
@@ -611,8 +611,8 @@ class _NexusHeaderBody extends StatelessWidget {
               ? title
               : buttonSpace < sizing.iconButtonTapTarget
               ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .start,
                   children: [title, status],
                 )
               : Row(
@@ -728,7 +728,7 @@ class _DesktopListActions extends StatelessWidget {
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: availableWidth),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: spacing.s,
         children: [
           Flexible(
@@ -764,7 +764,7 @@ class _TransportStatusChips extends StatelessWidget {
             ) ==
             kDemoSelfJid;
     return BlocBuilder<ConnectivityCubit, ConnectivityState>(
-      builder: (context, connectivityState) {
+      builder: (_, connectivityState) {
         final connectionState = _xmppStateForHome(
           connectivityState,
           demoOffline: demoOffline,
@@ -831,7 +831,7 @@ class _HomeListPane extends StatelessWidget {
           ? const _HomeListArea(child: _FoldersActions())
           : reserveActions
           ? Padding(
-              padding: EdgeInsets.all(context.spacing.m),
+              padding: .all(context.spacing.m),
               child: floatingActionButton,
             )
           : null,
@@ -913,7 +913,7 @@ class _NexusTabViews extends StatelessWidget {
       child: navPlacement == NavPlacement.rail
           ? ListenableBuilder(
               listenable: controller,
-              builder: (context, _) {
+              builder: (_, _) {
                 final tab = tabs[controller.index];
                 return _HomeListPane(
                   key: ValueKey(tab.id),
@@ -963,7 +963,7 @@ class _NexusTopTabs extends StatelessWidget {
       }
       return AnimatedBuilder(
         animation: controller,
-        builder: (context, _) {
+        builder: (_, _) {
           return _NexusTabBar(
             tabs: tabs,
             badgeCounts: badgeCounts,

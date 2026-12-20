@@ -100,42 +100,42 @@ List<SuggestionSpan> _correctSpellCheckResults(
   String resultsText,
   List<SuggestionSpan> results,
 ) {
-  final List<SuggestionSpan> correctedSpellCheckResults = <SuggestionSpan>[];
-  int spanPointer = 0;
-  int offset = 0;
+  final correctedSpellCheckResults = <SuggestionSpan>[];
+  var spanPointer = 0;
+  var offset = 0;
 
   // Assumes that the order of spans has not been jumbled for optimization
   // purposes, and will only search since the previously found span.
-  int searchStart = 0;
+  var searchStart = 0;
 
   while (spanPointer < results.length) {
-    final SuggestionSpan currentSpan = results[spanPointer];
-    final String currentSpanText = resultsText.substring(
+    final currentSpan = results[spanPointer];
+    final currentSpanText = resultsText.substring(
       currentSpan.range.start,
       currentSpan.range.end,
     );
-    final int spanLength = currentSpan.range.end - currentSpan.range.start;
+    final spanLength = currentSpan.range.end - currentSpan.range.start;
 
     // Try finding SuggestionSpan from resultsText in new text.
-    final String escapedText = RegExp.escape(currentSpanText);
-    final RegExp currentSpanTextRegexp = RegExp('\\b$escapedText\\b');
-    final int foundIndex = newText
+    final escapedText = RegExp.escape(currentSpanText);
+    final currentSpanTextRegexp = RegExp('\\b$escapedText\\b');
+    final foundIndex = newText
         .substring(searchStart)
         .indexOf(currentSpanTextRegexp);
 
     // Check whether word was found exactly where expected or elsewhere in the newText.
-    final bool currentSpanFoundExactly =
+    final currentSpanFoundExactly =
         currentSpan.range.start == foundIndex + searchStart;
-    final bool currentSpanFoundExactlyWithOffset =
+    final currentSpanFoundExactlyWithOffset =
         currentSpan.range.start + offset == foundIndex + searchStart;
-    final bool currentSpanFoundElsewhere = foundIndex >= 0;
+    final currentSpanFoundElsewhere = foundIndex >= 0;
 
     if (currentSpanFoundExactly || currentSpanFoundExactlyWithOffset) {
       // currentSpan was found at the same index in newText and resultsText
       // or at the same index with the previously calculated adjustment by
       // the offset value, so apply it to new text by adding it to the list of
       // corrected results.
-      final SuggestionSpan adjustedSpan = SuggestionSpan(
+      final adjustedSpan = SuggestionSpan(
         TextRange(
           start: currentSpan.range.start + offset,
           end: currentSpan.range.end + offset,
@@ -151,9 +151,9 @@ List<SuggestionSpan> _correctSpellCheckResults(
       correctedSpellCheckResults.add(adjustedSpan);
     } else if (currentSpanFoundElsewhere) {
       // Word was pushed forward but not modified.
-      final int adjustedSpanStart = searchStart + foundIndex;
-      final int adjustedSpanEnd = adjustedSpanStart + spanLength;
-      final SuggestionSpan adjustedSpan = SuggestionSpan(
+      final adjustedSpanStart = searchStart + foundIndex;
+      final adjustedSpanEnd = adjustedSpanStart + spanLength;
+      final adjustedSpan = SuggestionSpan(
         TextRange(start: adjustedSpanStart, end: adjustedSpanEnd),
         currentSpan.suggestions,
       );
@@ -178,9 +178,8 @@ TextSpan buildTextSpanWithSpellCheckSuggestions(
   TextStyle misspelledTextStyle,
   SpellCheckResults spellCheckResults,
 ) {
-  List<SuggestionSpan> spellCheckResultsSpans =
-      spellCheckResults.suggestionSpans;
-  final String spellCheckResultsText = spellCheckResults.spellCheckedText;
+  var spellCheckResultsSpans = spellCheckResults.suggestionSpans;
+  final spellCheckResultsText = spellCheckResults.spellCheckedText;
 
   if (spellCheckResultsText != value.text) {
     spellCheckResultsSpans = _correctSpellCheckResults(
@@ -195,7 +194,7 @@ TextSpan buildTextSpanWithSpellCheckSuggestions(
   // TODO(camsim99): The two separate strategies for building TextSpan trees
   // based on the availability of a composing region should be merged:
   // https://github.com/flutter/flutter/issues/124142.
-  final bool shouldConsiderComposingRegion =
+  final shouldConsiderComposingRegion =
       defaultTargetPlatform == TargetPlatform.android;
   if (shouldConsiderComposingRegion) {
     return TextSpan(
@@ -229,22 +228,20 @@ List<TextSpan> _buildSubtreesWithoutComposingRegion(
   TextStyle misspelledStyle,
   int cursorIndex,
 ) {
-  final List<TextSpan> textSpanTreeChildren = <TextSpan>[];
+  final textSpanTreeChildren = <TextSpan>[];
 
-  int textPointer = 0;
-  int currentSpanPointer = 0;
+  var textPointer = 0;
+  var currentSpanPointer = 0;
   int endIndex;
-  final String text = value.text;
-  final TextStyle misspelledJointStyle =
-      style?.merge(misspelledStyle) ?? misspelledStyle;
-  bool cursorInCurrentSpan = false;
+  final text = value.text;
+  final misspelledJointStyle = style?.merge(misspelledStyle) ?? misspelledStyle;
+  var cursorInCurrentSpan = false;
 
   // Add text interwoven with any misspelled words to the tree.
   if (spellCheckSuggestions != null) {
     while (textPointer < text.length &&
         currentSpanPointer < spellCheckSuggestions.length) {
-      final SuggestionSpan currentSpan =
-          spellCheckSuggestions[currentSpanPointer];
+      final currentSpan = spellCheckSuggestions[currentSpanPointer];
 
       if (currentSpan.range.start > textPointer) {
         endIndex = currentSpan.range.start < text.length
@@ -291,21 +288,20 @@ List<TextSpan> _buildSubtreesWithComposingRegion(
   TextStyle misspelledStyle,
   bool composingWithinCurrentTextRange,
 ) {
-  final List<TextSpan> textSpanTreeChildren = <TextSpan>[];
+  final textSpanTreeChildren = <TextSpan>[];
 
-  int textPointer = 0;
-  int currentSpanPointer = 0;
+  var textPointer = 0;
+  var currentSpanPointer = 0;
   int endIndex;
   SuggestionSpan currentSpan;
-  final String text = value.text;
-  final TextRange composingRegion = value.composing;
-  final TextStyle composingTextStyle =
+  final text = value.text;
+  final composingRegion = value.composing;
+  final composingTextStyle =
       style?.merge(const TextStyle(decoration: TextDecoration.underline)) ??
       const TextStyle(decoration: TextDecoration.underline);
-  final TextStyle misspelledJointStyle =
-      style?.merge(misspelledStyle) ?? misspelledStyle;
-  bool textPointerWithinComposingRegion = false;
-  bool currentSpanIsComposingRegion = false;
+  final misspelledJointStyle = style?.merge(misspelledStyle) ?? misspelledStyle;
+  var textPointerWithinComposingRegion = false;
+  var currentSpanIsComposingRegion = false;
 
   // Add text interwoven with any misspelled words to the tree.
   if (spellCheckSuggestions != null) {

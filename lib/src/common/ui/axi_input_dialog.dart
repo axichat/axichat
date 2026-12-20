@@ -11,10 +11,10 @@ class AxiInputDialog extends StatelessWidget {
     super.key,
     required this.title,
     required this.content,
+    required this.callbackText,
     this.leadingSection,
     this.callback,
     this.disabledReason,
-    required this.callbackText,
     this.cancelLabel,
     this.loading = false,
     this.canPop = true,
@@ -44,7 +44,7 @@ class AxiInputDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final EdgeInsets dialogInsets = EdgeInsets.symmetric(
+    final dialogInsets = EdgeInsets.symmetric(
       horizontal: context.spacing.l,
       vertical: context.spacing.l,
     );
@@ -58,7 +58,7 @@ class AxiInputDialog extends StatelessWidget {
             child: Text(callbackText),
           )
         : null;
-    final List<Widget> secondaryActions = [
+    final secondaryActions = [
       AxiModalDismissRegion(
         enabled: canPop,
         child: AxiButton.secondary(
@@ -100,7 +100,6 @@ class AxiInputDialog extends StatelessWidget {
     final dialogChild = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: resolvedMaxWidth),
       child: AxiModalSurface(
-        padding: EdgeInsets.zero,
         child: AxiDialogScaffold.sections(
           header: AxiDialogHeader(
             title: title,

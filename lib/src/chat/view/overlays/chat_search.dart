@@ -45,9 +45,9 @@ class _ChatSearchPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => BlocSelector<ChatBloc, ChatState, bool>(
     selector: (state) => state.chat?.defaultTransport.isEmail == true,
-    builder: (context, emailSearchScope) =>
+    builder: (_, emailSearchScope) =>
         BlocBuilder<ChatSearchCubit, ChatSearchState>(
-          builder: (context, state) => _ChatSearchControls(
+          builder: (_, state) => _ChatSearchControls(
             state: state,
             emailSearchScope: emailSearchScope,
           ),
@@ -73,7 +73,7 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
   final FocusNode _focusNode = FocusNode(debugLabel: 'Chat search query');
   final FocusScopeNode _focusScope = FocusScopeNode(
     debugLabel: 'Chat search',
-    traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+    traversalEdgeBehavior: .parentScope,
   );
   var _programmatic = false;
   bool _filtersExpanded = false;
@@ -150,16 +150,13 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
           },
           child: Container(
             width: double.infinity,
-            padding: EdgeInsets.symmetric(
-              horizontal: spacing.m,
-              vertical: spacing.s,
-            ),
+            padding: .symmetric(horizontal: spacing.m, vertical: spacing.s),
             decoration: BoxDecoration(
               color: colors.card,
               border: Border(bottom: context.borderSide),
             ),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               children: [
                 Row(
                   children: [
@@ -213,7 +210,7 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                   maintainState: true,
                   visible: _filtersExpanded,
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize: .min,
                     children: [
                       SizedBox(height: spacing.m),
                       Align(
@@ -361,7 +358,7 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
                       );
                     } else if (state.status.isLoading) {
                       statusChild = Row(
-                        mainAxisSize: MainAxisSize.min,
+                        mainAxisSize: .min,
                         children: [
                           AxiProgressIndicator(
                             color: context.colorScheme.primary,

@@ -81,14 +81,13 @@ class _ChatCalendarCriticalPathCardState
       return;
     }
 
-    final CalendarCriticalPathCopyDecision? decision =
-        await showCalendarCriticalPathCopySheet(
-          context: context,
-          path: widget.path,
-          tasks: widget.tasks,
-          canAddToPersonal: widget.canAddToPersonal,
-          canAddToChat: widget.canAddToChat,
-        );
+    final decision = await showCalendarCriticalPathCopySheet(
+      context: context,
+      path: widget.path,
+      tasks: widget.tasks,
+      canAddToPersonal: widget.canAddToPersonal,
+      canAddToChat: widget.canAddToChat,
+    );
     if (decision == null) {
       return;
     }
@@ -96,18 +95,16 @@ class _ChatCalendarCriticalPathCardState
       return;
     }
 
-    final CalendarModel importModel = _importModel();
-    final CalendarCriticalPath? importPath =
-        importModel.criticalPaths[widget.path.id];
-    final Set<String> taskIds = <String>{}
-      ..addAll(importPath?.taskIds ?? const <String>[]);
+    final importModel = _importModel();
+    final importPath = importModel.criticalPaths[widget.path.id];
+    final taskIds = <String>{}..addAll(importPath?.taskIds ?? const <String>[]);
     final onCopyToPersonalCalendar = widget.onCopyToPersonalCalendar;
-    final bool canCopyToPersonal =
+    final canCopyToPersonal =
         widget.canAddToPersonal && onCopyToPersonalCalendar != null;
-    final bool canCopyToChat = widget.canAddToChat;
-    bool didCopy = false;
+    final canCopyToChat = widget.canAddToChat;
+    var didCopy = false;
     if (decision.addToPersonal && canCopyToPersonal) {
-      final bool copied = await onCopyToPersonalCalendar(
+      final copied = await onCopyToPersonalCalendar(
         importModel,
         widget.path.id,
         taskIds,
@@ -118,7 +115,7 @@ class _ChatCalendarCriticalPathCardState
       if (!context.mounted) {
         return;
       }
-      final bool copied = await _copyCriticalPathToCalendar(
+      final copied = await _copyCriticalPathToCalendar(
         bloc: context.read<ChatCalendarBloc>(),
         model: importModel,
       );
@@ -137,22 +134,16 @@ class _ChatCalendarCriticalPathCardState
   }
 
   CalendarModel _importModel() {
-    final Set<String> availableIds = widget.tasks
-        .map((task) => task.id)
-        .toSet();
-    final List<String> orderedIds = widget.path.taskIds
+    final availableIds = widget.tasks.map((task) => task.id).toSet();
+    final orderedIds = widget.path.taskIds
         .where(availableIds.contains)
         .toList(growable: false);
-    final CalendarCriticalPath resolvedPath = widget.path.copyWith(
-      taskIds: orderedIds,
-    );
-    final Map<String, CalendarTask> taskMap = <String, CalendarTask>{
+    final resolvedPath = widget.path.copyWith(taskIds: orderedIds);
+    final taskMap = <String, CalendarTask>{
       for (final task in widget.tasks) task.id: task,
     };
-    final CalendarModel base = CalendarModel.empty();
-    final CalendarModel withTasks = taskMap.isEmpty
-        ? base
-        : base.replaceTasks(taskMap);
+    final base = CalendarModel.empty();
+    final withTasks = taskMap.isEmpty ? base : base.replaceTasks(taskMap);
     return withTasks.addCriticalPath(resolvedPath);
   }
 
@@ -167,7 +158,7 @@ class _ChatCalendarCriticalPathCardState
       );
       return false;
     }
-    final Completer<bool> completer = Completer<bool>();
+    final completer = Completer<bool>();
     _pendingImportCompleter = completer;
     bloc.add(CalendarEvent.modelImported(model: model));
     try {
@@ -179,7 +170,7 @@ class _ChatCalendarCriticalPathCardState
   }
 
   void _handleCalendarStateChanged(BuildContext _, CalendarState state) {
-    final Completer<bool>? completer = _pendingImportCompleter;
+    final completer = _pendingImportCompleter;
     if (completer == null || completer.isCompleted || state.isLoading) {
       return;
     }

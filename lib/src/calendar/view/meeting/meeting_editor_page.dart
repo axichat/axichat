@@ -285,9 +285,9 @@ final class _RepeatedMeetingSeed extends MeetingEditorSeed {
 
 void showMeetingEditorPage(
   BuildContext context, {
+  required T Function<T>() locate,
   MeetingEditorSeed seed = const MeetingEditorSeed(),
   VoidCallback? onSent,
-  required T Function<T>() locate,
 }) {
   final editor = _MeetingEditorProviders(
     locate: locate,
@@ -318,7 +318,7 @@ Future<void> showMeetingQuickAddModal(
     enableDrag: false,
     useRootNavigator: true,
     dialogMaxWidth: context.sizing.dialogMaxWidth,
-    surfacePadding: EdgeInsets.zero,
+    surfacePadding: .zero,
     showCloseButton: false,
     builder: (_) => editor,
   );
@@ -557,7 +557,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
       listener: _handleAction,
       child: ValueListenableBuilder<bool>(
         valueListenable: _confirmationPending,
-        builder: (context, confirmationPending, _) =>
+        builder: (_, confirmationPending, _) =>
             BlocSelector<
               MeetingBloc,
               MeetingState,
@@ -571,7 +571,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
               })
             >(
               selector: (state) {
-                final String? effectiveMeetingKey = _effectiveMeetingKey(state);
+                final effectiveMeetingKey = _effectiveMeetingKey(state);
                 return (
                   action: _currentAction(state),
                   canSend: state.canCreateMeeting,
@@ -603,7 +603,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                     _timeZoneController,
                     _guestInputController,
                   ]),
-                  builder: (context, child) => AxiSurfacePopScope(
+                  builder: (_, child) => AxiSurfacePopScope(
                     canPop: !busy && mapEquals(_initialValues, _formValues),
                     onBlockedPop: busy ? null : _requestClose,
                     child: child!,
@@ -634,14 +634,12 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                     body: Form(
                       key: _formKey,
                       child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          vertical: context.spacing.m,
-                        ),
+                        padding: .symmetric(vertical: context.spacing.m),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          crossAxisAlignment: .stretch,
                           children: [
                             Padding(
-                              padding: EdgeInsets.symmetric(
+                              padding: .symmetric(
                                 horizontal: context.spacing.m,
                               ),
                               child: _MeetingBasicsSection(
@@ -699,7 +697,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                               thickness: context.borderSide.width,
                             ),
                             Padding(
-                              padding: EdgeInsets.symmetric(
+                              padding: .symmetric(
                                 horizontal: context.spacing.m,
                               ),
                               child: _MeetingScheduleSection(
@@ -752,7 +750,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                               ),
                             if (widget.quickAdd) ...[
                               Padding(
-                                padding: EdgeInsets.symmetric(
+                                padding: .symmetric(
                                   horizontal: context.spacing.m,
                                 ),
                                 child: AxiDisclosureButton(
@@ -772,7 +770,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                               visible: !widget.quickAdd || _detailsExpanded,
                               maintainState: true,
                               child: Padding(
-                                padding: EdgeInsets.symmetric(
+                                padding: .symmetric(
                                   horizontal: context.spacing.m,
                                 ),
                                 child: _MeetingDetailsSection(
@@ -796,7 +794,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                               Semantics(
                                 liveRegion: true,
                                 child: Padding(
-                                  padding: EdgeInsets.symmetric(
+                                  padding: .symmetric(
                                     horizontal: context.spacing.m,
                                   ),
                                   child: AxiErrorText(
@@ -808,7 +806,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
                                 true) ...[
                               SizedBox(height: context.spacing.m),
                               Padding(
-                                padding: EdgeInsets.symmetric(
+                                padding: .symmetric(
                                   horizontal: context.spacing.m,
                                 ),
                                 child: MeetingActionFailure(
@@ -851,7 +849,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
       if (intent is! EmailRecipientIntent) {
         return null;
       }
-      final String address = normalizedAddressKeyOrEmpty(intent.address);
+      final address = normalizedAddressKeyOrEmpty(intent.address);
       visible.add(
         MeetingGuestIntent(
           recipient: intent,
@@ -949,8 +947,8 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
       return;
     }
     if (_requireGuestResolution()) return;
-    final bool timeZoneIsValid = _timeZoneIsValid();
-    final bool conferenceIsValid =
+    final timeZoneIsValid = _timeZoneIsValid();
+    final conferenceIsValid =
         _conferenceController.text.trim().isEmpty ||
         CalendarConference.parseUri(_conferenceController.text) != null;
     if ((!timeZoneIsValid || !conferenceIsValid) &&
@@ -958,10 +956,10 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
         !_detailsExpanded) {
       setState(() => _detailsExpanded = true);
     }
-    final bool formIsValid = _formKey.currentState?.validateAndFocus() ?? false;
+    final formIsValid = _formKey.currentState?.validateAndFocus() ?? false;
     final title = _titleController.text.trim();
     final visibleGuests = _visibleGuests();
-    final MeetingState meetingState = context.read<MeetingBloc>().state;
+    final meetingState = context.read<MeetingBloc>().state;
 
     if (!formIsValid ||
         title.isEmpty ||
@@ -972,7 +970,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
         _resolveRange(_start, _end, _allDay) == null) {
       return;
     }
-    final String? meetingKey = _effectiveMeetingKey(meetingState);
+    final meetingKey = _effectiveMeetingKey(meetingState);
     int? deltaAccountId;
     if (meetingKey != null || widget.seed.account != null) {
       deltaAccountId = _selectedAccount(meetingState)?.deltaAccountId;
@@ -1005,22 +1003,22 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
       return;
     }
 
-    final List<EmailRecipientIntent> requestRecipients = visibleGuests
+    final requestRecipients = visibleGuests
         .where((guest) => guest.included)
         .map((guest) => guest.recipient)
         .toList(growable: false);
-    final List<EmailRecipientIntent> cancellationRecipients = visibleGuests
+    final cancellationRecipients = visibleGuests
         .where((guest) => !guest.included)
         .map((guest) => guest.recipient)
         .toList(growable: false);
     final draft = _meetingDraft(deltaAccountId);
     final body = meetingInvitationEmailBody(context, draft: draft);
-    final String requestSubject = _existingMeetingKey == null
+    final requestSubject = _existingMeetingKey == null
         ? context.l10n.meetingRequestSubject(title)
         : context.l10n.meetingUpdateSubject(title);
-    final String cancellationSubject = context.l10n.meetingCancelSubject(title);
-    final String cancellationBody = context.l10n.meetingCancelBody(title);
-    final MeetingSendRequested submission = _existingMeetingKey == null
+    final cancellationSubject = context.l10n.meetingCancelSubject(title);
+    final cancellationBody = context.l10n.meetingCancelBody(title);
+    final submission = _existingMeetingKey == null
         ? MeetingInvitationSendRequested(
             draft: draft,
             visibleGuests: visibleGuests,
@@ -1086,10 +1084,8 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
         .where((guest) => !guest.included)
         .map((guest) => guest.recipient)
         .toList(growable: false);
-    final String cancellationSubject = context.l10n.meetingCancelSubject(
-      draft.title,
-    );
-    final String cancellationBody = context.l10n.meetingCancelBody(draft.title);
+    final cancellationSubject = context.l10n.meetingCancelSubject(draft.title);
+    final cancellationBody = context.l10n.meetingCancelBody(draft.title);
     final selection = await confirmMeetingChangeEmailSend(
       context,
       requestRecipients: requestRecipients,
@@ -1112,7 +1108,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     if (!mounted || selection == null) {
       return;
     }
-    final List<EmailRecipientIntent> sendRecipients = <EmailRecipientIntent>[
+    final sendRecipients = <EmailRecipientIntent>[
       ...selection.requestRecipients,
       ...selection.cancellationRecipients,
     ];
@@ -1126,7 +1122,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     }
     _deltaAccountId = draft.deltaAccountId;
     _submittedRoute = ModalRoute.of(context);
-    final String? seededMeetingKey = _existingMeetingKey;
+    final seededMeetingKey = _existingMeetingKey;
     if (seededMeetingKey == null) {
       context.read<MeetingBloc>().add(
         MeetingInvitationSendRequested(
@@ -1159,7 +1155,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
   }
 
   bool _timeZoneIsValid() {
-    final String timeZone = _timeZoneController.text.trim();
+    final timeZone = _timeZoneController.text.trim();
     if (_allDay || timeZone.isEmpty) return true;
     return const CalendarIcsCodec().supportsSchedulingTimeZone(
       timeZone,
@@ -1168,7 +1164,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
   }
 
   MeetingAccount? _selectedAccount(MeetingState state) {
-    final int? selectedDeltaAccountId = _deltaAccountId;
+    final selectedDeltaAccountId = _deltaAccountId;
     if (selectedDeltaAccountId == null) return null;
     final account = state.accountFor(selectedDeltaAccountId);
     final expected = widget.seed.account;
@@ -1201,7 +1197,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
   }
 
   MeetingActionState? _currentAction(MeetingState state) {
-    final String actionKey = _actionKey();
+    final actionKey = _actionKey();
     final action = state.actionFor(actionKey);
     if (_existingMeetingKey == null) {
       return action?.kind == MeetingActionKind.invitation ? action : null;
@@ -1216,15 +1212,15 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
   }
 
   String? _effectiveMeetingKey(MeetingState state) {
-    final String? seededMeetingKey = _existingMeetingKey;
+    final seededMeetingKey = _existingMeetingKey;
     if (seededMeetingKey != null) {
       return seededMeetingKey;
     }
-    final MeetingActionState? action = state.actionFor(_actionKey());
+    final action = state.actionFor(_actionKey());
     if (action?.kind != MeetingActionKind.invitation) {
       return null;
     }
-    final String? attemptedMeetingKey = action?.meetingKey;
+    final attemptedMeetingKey = action?.meetingKey;
     if (attemptedMeetingKey == null || attemptedMeetingKey.trim().isEmpty) {
       return null;
     }
@@ -1248,7 +1244,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
   }
 
   String _actionKey() {
-    final String? existingMeetingKey = _existingMeetingKey;
+    final existingMeetingKey = _existingMeetingKey;
     if (existingMeetingKey != null) {
       return existingMeetingKey;
     }
@@ -1256,16 +1252,16 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
   }
 
   String _initialTimeZone() {
-    final CalendarDateTime? start = widget.seed.start;
+    final start = widget.seed.start;
     if (start != null) {
       if (start.isAllDay || start.isFloating) return '';
       if (start.tzid == null && start.value.isUtc) return tz.UTC.name;
     }
-    final String? startTimeZone = widget.seed.start?.tzid;
+    final startTimeZone = widget.seed.start?.tzid;
     if (startTimeZone != null && startTimeZone.trim().isNotEmpty) {
       return startTimeZone;
     }
-    final String? collectionTimeZone = widget.seed.collection?.timeZone;
+    final collectionTimeZone = widget.seed.collection?.timeZone;
     if (collectionTimeZone != null && collectionTimeZone.trim().isNotEmpty) {
       return collectionTimeZone;
     }
@@ -1273,7 +1269,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
   }
 
   CalendarDateTime _formDateTime(DateTime value, {required bool allDay}) {
-    final String zone = _timeZoneController.text.trim();
+    final zone = _timeZoneController.text.trim();
     if (allDay) {
       return CalendarDateTime(
         value: DateTime(value.year, value.month, value.day),
@@ -1291,11 +1287,11 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     if (widget.seed.existingMeetingKey == null) {
       return const Uuid().v4();
     }
-    final String? sourceCollectionId = widget.seed.collectionId;
+    final sourceCollectionId = widget.seed.collectionId;
     if (sourceCollectionId == null) {
       throw StateError('Meeting collection ID is missing');
     }
-    final String collectionId = sourceCollectionId.trim();
+    final collectionId = sourceCollectionId.trim();
     if (collectionId.isEmpty) {
       throw StateError('Meeting collection ID is missing');
     }
@@ -1306,11 +1302,11 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     if (widget.seed.existingMeetingKey == null) {
       return const Uuid().v4();
     }
-    final String? sourceComponentId = widget.seed.componentId;
+    final sourceComponentId = widget.seed.componentId;
     if (sourceComponentId == null) {
       throw StateError('Meeting component ID is missing');
     }
-    final String componentId = sourceComponentId.trim();
+    final componentId = sourceComponentId.trim();
     if (componentId.isEmpty) {
       throw StateError('Meeting component ID is missing');
     }
@@ -1376,7 +1372,7 @@ class _MeetingBasicsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         TaskSectionHeader(
           title: context.l10n.meetingBasicsLabel,
@@ -1385,7 +1381,7 @@ class _MeetingBasicsSection extends StatelessWidget {
         SizedBox(height: context.spacing.m),
         TaskTitleField(
           variant: AxiInputVariant.outlined,
-          contentPadding: EdgeInsets.symmetric(
+          contentPadding: .symmetric(
             horizontal: context.spacing.m,
             vertical: context.spacing.s,
           ),
@@ -1394,7 +1390,7 @@ class _MeetingBasicsSection extends StatelessWidget {
           labelText: context.l10n.commonTitle,
           hintText: '',
           enabled: enabled,
-          autovalidateMode: AutovalidateMode.onUserInteraction,
+          autovalidateMode: .onUserInteraction,
           validator: (value) => value?.trim().isEmpty == false
               ? null
               : context.l10n.calendarErrorTitleEmpty,
@@ -1469,13 +1465,13 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
   Widget build(BuildContext context) {
     return AxiFormField<void>(
       focusNode: widget.inputFocusNode,
-      autovalidateMode: AutovalidateMode.onUserInteraction,
+      autovalidateMode: .onUserInteraction,
       validator: (_) => _guestValidationError(),
       builder: (field) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+            padding: .symmetric(horizontal: context.spacing.m),
             child: TaskSectionHeader(
               title: context.l10n.meetingGuestsLabel,
               uppercase: false,
@@ -1484,7 +1480,7 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
           SizedBox(height: context.spacing.m),
 
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+            padding: .symmetric(horizontal: context.spacing.m),
             child: Text(
               context.l10n.meetingInvitationsUseEmail,
               style: context.textTheme.supporting,
@@ -1509,7 +1505,7 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
           ),
           if (field.errorText != null)
             Padding(
-              padding: EdgeInsets.only(
+              padding: .only(
                 left: context.spacing.m,
                 right: context.spacing.m,
                 top: context.spacing.xs,
@@ -1519,7 +1515,7 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
           if (_guests.isNotEmpty) ...[
             SizedBox(height: context.spacing.m),
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+              padding: .symmetric(horizontal: context.spacing.m),
               child: TaskSectionExpander(
                 title: context.l10n.meetingGuestRolesLabel,
                 isExpanded: _rolesExpanded,
@@ -1555,7 +1551,7 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
           if (_removedGuests.isNotEmpty) ...[
             SizedBox(height: context.spacing.m),
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+              padding: .symmetric(horizontal: context.spacing.m),
               child: _RemovedMeetingGuests(
                 guests: _removedGuests,
                 enabled: widget.enabled,
@@ -1565,7 +1561,7 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
           ],
           SizedBox(height: context.spacing.m),
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+            padding: .symmetric(horizontal: context.spacing.m),
             child: AxiCheckboxFormField(
               initialValue: _requestResponses,
               enabled: widget.enabled,
@@ -1581,7 +1577,7 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
           ),
           SizedBox(height: context.spacing.xs),
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+            padding: .symmetric(horizontal: context.spacing.m),
             child: AxiSelectionArea(
               child: Text(
                 context.l10n.meetingRequestResponsesDescription,
@@ -1595,8 +1591,8 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
   }
 
   bool _addGuest(Contact target, FormFieldState<void> field) {
-    final ComposerRecipient recipient = ComposerRecipient(target: target);
-    final String? address = _recipientAddress(recipient);
+    final recipient = ComposerRecipient(target: target);
+    final address = _recipientAddress(recipient);
     if (address == null) {
       return false;
     }
@@ -1604,11 +1600,11 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
       return true;
     }
     setState(() {
-      final int removedIndex = _removedGuests.indexWhere(
+      final removedIndex = _removedGuests.indexWhere(
         (guest) => _recipientAddress(guest) == address,
       );
       if (removedIndex >= 0) {
-        final ComposerRecipient restored = _removedGuests[removedIndex]
+        final restored = _removedGuests[removedIndex]
             .withTarget(target)
             .withIncluded(true);
         _removedGuests = List<ComposerRecipient>.from(_removedGuests)
@@ -1626,12 +1622,12 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
 
   void _removeGuest(String key, FormFieldState<void> field) {
     setState(() {
-      final int index = _guests.indexWhere((guest) => guest.key == key);
+      final index = _guests.indexWhere((guest) => guest.key == key);
       if (index < 0) {
         return;
       }
-      final ComposerRecipient guest = _guests[index];
-      final String? address = _recipientAddress(guest);
+      final guest = _guests[index];
+      final address = _recipientAddress(guest);
       _guests = List<ComposerRecipient>.from(_guests)..removeAt(index);
       if (address != null && widget.originalGuestAddresses.contains(address)) {
         _removedGuests = List<ComposerRecipient>.from(_removedGuests)
@@ -1646,11 +1642,11 @@ class _MeetingPeopleSectionState extends State<_MeetingPeopleSection> {
 
   void _restoreGuest(String key, FormFieldState<void> field) {
     setState(() {
-      final int index = _removedGuests.indexWhere((guest) => guest.key == key);
+      final index = _removedGuests.indexWhere((guest) => guest.key == key);
       if (index < 0) {
         return;
       }
-      final ComposerRecipient guest = _removedGuests[index];
+      final guest = _removedGuests[index];
       _removedGuests = List<ComposerRecipient>.from(_removedGuests)
         ..removeAt(index);
       _guests = List<ComposerRecipient>.from(_guests)
@@ -1722,7 +1718,7 @@ class _MeetingRecipientSources extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocSelector<ChatsCubit, ChatsState, List<Chat>>(
       selector: (state) => state.emailRecipientChats,
-      builder: (context, emailChats) =>
+      builder: (_, emailChats) =>
           BlocSelector<
             ProfileCubit,
             ProfileState,
@@ -1734,7 +1730,7 @@ class _MeetingRecipientSources extends StatelessWidget {
               avatarHydrating: state.avatarHydrating,
             ),
             builder: (context, profile) {
-              final String? selfJid = profile.jid.trim().isEmpty
+              final selfJid = profile.jid.trim().isEmpty
                   ? null
                   : profile.jid.trim();
               return RecipientChipsBar(
@@ -1840,7 +1836,7 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         TaskSectionHeader(
           title: context.l10n.calendarScheduleLabel,
@@ -1855,16 +1851,16 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
         ),
         SizedBox(height: context.spacing.m),
         FormField<void>(
-          autovalidateMode: AutovalidateMode.onUserInteraction,
+          autovalidateMode: .onUserInteraction,
           validator: (_) => widget.isRangeValid(_start, _end, _allDay)
               ? null
               : context.l10n.meetingDateRangeInvalid,
           builder: (field) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               ValueListenableBuilder<TextEditingValue>(
                 valueListenable: widget.timeZoneController,
-                builder: (context, value, child) => CalendarDateInputClock(
+                builder: (_, value, child) => CalendarDateInputClock(
                   timeZone:
                       DisplayTimeZone.named(value.text.trim()) ??
                       DisplayTimeZone.named(tz.UTC.name)!,
@@ -1882,7 +1878,7 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
               ),
               if (field.errorText != null)
                 Padding(
-                  padding: EdgeInsets.only(top: context.spacing.xs),
+                  padding: .only(top: context.spacing.xs),
                   child: AxiErrorText(field.errorText!),
                 ),
             ],
@@ -1892,7 +1888,7 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
           visible: widget.showAdvanced,
           maintainState: true,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               SizedBox(height: context.spacing.l),
               TaskRecurrenceSection(
@@ -1984,7 +1980,7 @@ class _MeetingScheduleSectionState extends State<_MeetingScheduleSection> {
   }
 
   String? _timeZoneError(String? value) {
-    final String timeZone = value?.trim() ?? '';
+    final timeZone = value?.trim() ?? '';
     if (_allDay || timeZone.isEmpty) {
       return null;
     }
@@ -2023,7 +2019,7 @@ class _MeetingDetailsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         TaskSectionHeader(
           title: context.l10n.calendarTaskDetailsSection,
@@ -2034,15 +2030,15 @@ class _MeetingDetailsSection extends StatelessWidget {
           controller: conferenceController,
           labelText: context.l10n.meetingConferenceLinkLabel,
           variant: AxiInputVariant.outlined,
-          contentPadding: EdgeInsets.symmetric(
+          contentPadding: .symmetric(
             horizontal: context.spacing.m,
             vertical: context.spacing.s,
           ),
           keyboardType: TextInputType.url,
-          textCapitalization: TextCapitalization.none,
+
           enabled: enabled,
           groupId: groupId,
-          autovalidateMode: AutovalidateMode.onUserInteraction,
+          autovalidateMode: .onUserInteraction,
           validator: (value) =>
               value == null ||
                   value.trim().isEmpty ||
@@ -2053,12 +2049,12 @@ class _MeetingDetailsSection extends StatelessWidget {
         SizedBox(height: context.spacing.m),
         for (var index = 1; index < conferences.length; index++)
           Padding(
-            padding: EdgeInsets.only(bottom: context.spacing.m),
+            padding: .only(bottom: context.spacing.m),
             child: MeetingConferenceLink(conference: conferences[index]),
           ),
         TaskTextField(
           variant: AxiInputVariant.outlined,
-          contentPadding: EdgeInsets.symmetric(
+          contentPadding: .symmetric(
             horizontal: context.spacing.m,
             vertical: context.spacing.s,
           ),
@@ -2071,7 +2067,7 @@ class _MeetingDetailsSection extends StatelessWidget {
         SizedBox(height: context.spacing.m),
         TaskTextField(
           variant: AxiInputVariant.outlined,
-          contentPadding: EdgeInsets.symmetric(
+          contentPadding: .symmetric(
             horizontal: context.spacing.m,
             vertical: context.spacing.s,
           ),
@@ -2079,7 +2075,7 @@ class _MeetingDetailsSection extends StatelessWidget {
           labelText: context.l10n.meetingEventPageLabel,
           hintText: null,
           keyboardType: TextInputType.url,
-          textCapitalization: TextCapitalization.none,
+          textCapitalization: .none,
           enabled: enabled,
           groupId: groupId,
         ),
@@ -2111,7 +2107,7 @@ class _MeetingAccountField extends StatelessWidget {
             ? null
             : state.accountFor(selectedDeltaAccountId!),
         builder: (context, account) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             Text(
               context.l10n.chatMessageDetailsSendingFromLabel,
@@ -2198,7 +2194,7 @@ class _RemovedMeetingGuests extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Text(
           context.l10n.meetingRemovedRecipientsLabel,
@@ -2262,18 +2258,18 @@ class _MeetingEditorActions extends StatelessWidget {
       child: Text(context.l10n.commonCancel),
     );
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         const AxiSheetSectionDivider(),
         Padding(
-          padding: EdgeInsets.symmetric(
+          padding: .symmetric(
             horizontal: context.spacing.m,
             vertical: context.spacing.s,
           ),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
             spacing: context.spacing.s,
             children: [
               if (hasEnded) AxiErrorText(context.l10n.meetingEndedReadOnly),

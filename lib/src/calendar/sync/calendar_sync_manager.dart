@@ -140,7 +140,7 @@ class CalendarSyncManager {
     required CalendarSyncInbound inbound,
   }) async {
     try {
-      final int? snapshotVersion = message.snapshotVersion;
+      final snapshotVersion = message.snapshotVersion;
       if (snapshotVersion != null &&
           snapshotVersion > CalendarSnapshotCodec.currentVersion) {
         SafeLogging.debugLog(
@@ -201,7 +201,7 @@ class CalendarSyncManager {
       final localModel = _readModel();
       if (snapshotChecksum != null &&
           localModel.checksum == remoteModel.calculateChecksum()) {
-        final CalendarSyncState state = _stateWithAdvancedCursor(
+        final state = _stateWithAdvancedCursor(
           _stateAfterSnapshotApplied(
             _readSyncState(),
             inbound: inbound,
@@ -218,7 +218,7 @@ class CalendarSyncManager {
       );
       await _applyModel(mergedModel);
 
-      final CalendarSyncState state = _stateWithAdvancedCursor(
+      final state = _stateWithAdvancedCursor(
         _stateAfterSnapshotApplied(
           _readSyncState(),
           inbound: inbound,
@@ -317,9 +317,8 @@ class CalendarSyncManager {
     }
 
     try {
-      bool applied = false;
-      final String operation =
-          message.operation ?? _calendarSyncOperationUpdate;
+      var applied = false;
+      final operation = message.operation ?? _calendarSyncOperationUpdate;
       if (!_isKnownUpdateOperation(operation)) {
         SafeLogging.debugLog('Unknown calendar operation: $operation');
         await _recordHandledMessage(inbound: inbound);
@@ -327,7 +326,7 @@ class CalendarSyncManager {
       }
       switch (message.entity) {
         case _calendarSyncEntityDayEvent:
-          final DayEvent? event = await _parseUpdateData<DayEvent>(
+          final event = await _parseUpdateData<DayEvent>(
             inbound: inbound,
             description: _calendarSyncEntityDayEvent,
             parse: () => DayEvent.fromJson(message.data!),
@@ -338,31 +337,29 @@ class CalendarSyncManager {
           applied = await _mergeDayEvent(event, operation);
           break;
         case _calendarSyncEntityCriticalPath:
-          final CalendarCriticalPath? path =
-              await _parseUpdateData<CalendarCriticalPath>(
-                inbound: inbound,
-                description: _calendarSyncEntityCriticalPath,
-                parse: () => CalendarCriticalPath.fromJson(message.data!),
-              );
+          final path = await _parseUpdateData<CalendarCriticalPath>(
+            inbound: inbound,
+            description: _calendarSyncEntityCriticalPath,
+            parse: () => CalendarCriticalPath.fromJson(message.data!),
+          );
           if (path == null) {
             return false;
           }
           applied = await _mergeCriticalPath(path, operation);
           break;
         case _calendarSyncEntityJournal:
-          final CalendarJournal? journal =
-              await _parseUpdateData<CalendarJournal>(
-                inbound: inbound,
-                description: _calendarSyncEntityJournal,
-                parse: () => CalendarJournal.fromJson(message.data!),
-              );
+          final journal = await _parseUpdateData<CalendarJournal>(
+            inbound: inbound,
+            description: _calendarSyncEntityJournal,
+            parse: () => CalendarJournal.fromJson(message.data!),
+          );
           if (journal == null) {
             return false;
           }
           applied = await _mergeJournal(journal, operation);
           break;
         default:
-          final CalendarTask? task = await _parseUpdateData<CalendarTask>(
+          final task = await _parseUpdateData<CalendarTask>(
             inbound: inbound,
             description: _calendarSyncEntityTask,
             parse: () => CalendarTask.fromJson(message.data!),
@@ -425,8 +422,8 @@ class CalendarSyncManager {
   Future<void> _recordHandledMessage({
     required CalendarSyncInbound inbound,
   }) async {
-    final CalendarSyncState previous = _readSyncState();
-    final CalendarSyncState state = _stateWithAdvancedCursor(previous, inbound);
+    final previous = _readSyncState();
+    final state = _stateWithAdvancedCursor(previous, inbound);
     if (state == previous) {
       return;
     }
@@ -437,12 +434,12 @@ class CalendarSyncManager {
     CalendarSyncState state,
     CalendarSyncInbound inbound,
   ) {
-    final DateTime? rawPrevious =
+    final rawPrevious =
         state.lastHandledTimestamp ?? state.lastAppliedTimestamp;
-    final DateTime? previous = rawPrevious == null
+    final previous = rawPrevious == null
         ? null
         : _boundSyncInstant(rawPrevious);
-    final CalendarSyncState normalizedState =
+    final normalizedState =
         previous == null ||
             (rawPrevious != null &&
                 _compareSyncInstants(previous, rawPrevious) == 0)
@@ -451,7 +448,7 @@ class CalendarSyncManager {
             lastAppliedTimestamp: previous,
             lastHandledTimestamp: previous,
           );
-    final DateTime candidate = _trustedInboundCursorTimestamp(inbound);
+    final candidate = _trustedInboundCursorTimestamp(inbound);
     if (previous != null &&
         !_isSyncInstantAfter(candidate, previous) &&
         (!_isSameSyncInstant(candidate, previous) ||
@@ -469,7 +466,7 @@ class CalendarSyncManager {
   }
 
   DateTime _trustedInboundCursorTimestamp(CalendarSyncInbound inbound) {
-    final DateTime trustedTimestamp = inbound.receivedAt == null
+    final trustedTimestamp = inbound.receivedAt == null
         ? _syncNowUtc()
         : inbound.receivedAt!.toUtc();
     return _boundSyncInstant(trustedTimestamp);
@@ -555,11 +552,11 @@ class CalendarSyncManager {
   }
 
   Future<bool> _mergeTask(CalendarTask remoteTask, String operation) async {
-    final CalendarTask normalizedRemoteTask = remoteTask.normalizedForSync();
-    final DateTime remoteModifiedAt = _resolveRemoteModifiedAt(
+    final normalizedRemoteTask = remoteTask.normalizedForSync();
+    final remoteModifiedAt = _resolveRemoteModifiedAt(
       normalizedRemoteTask.modifiedAt,
     );
-    final CalendarTask resolvedRemoteTask =
+    final resolvedRemoteTask =
         _compareSyncInstants(
               normalizedRemoteTask.modifiedAt,
               remoteModifiedAt,
@@ -568,7 +565,7 @@ class CalendarSyncManager {
         ? normalizedRemoteTask
         : normalizedRemoteTask.copyWith(modifiedAt: remoteModifiedAt);
 
-    final CalendarModel currentModel = _readModel();
+    final currentModel = _readModel();
     ({CalendarModel model, bool applied}) mergeResult;
     switch (operation) {
       case _calendarSyncOperationAdd:
@@ -597,13 +594,11 @@ class CalendarSyncManager {
   }
 
   Future<bool> _mergeDayEvent(DayEvent remoteEvent, String operation) async {
-    final DayEvent normalizedRemoteEvent = _normalizeDayEventForSync(
-      remoteEvent,
-    );
-    final DateTime remoteModifiedAt = _resolveRemoteModifiedAt(
+    final normalizedRemoteEvent = _normalizeDayEventForSync(remoteEvent);
+    final remoteModifiedAt = _resolveRemoteModifiedAt(
       normalizedRemoteEvent.modifiedAt,
     );
-    final DayEvent resolvedRemoteEvent =
+    final resolvedRemoteEvent =
         _compareSyncInstants(
               normalizedRemoteEvent.modifiedAt,
               remoteModifiedAt,
@@ -612,7 +607,7 @@ class CalendarSyncManager {
         ? normalizedRemoteEvent
         : normalizedRemoteEvent.copyWith(modifiedAt: remoteModifiedAt);
 
-    final CalendarModel currentModel = _readModel();
+    final currentModel = _readModel();
     ({CalendarModel model, bool applied}) mergeResult;
     switch (operation) {
       case _calendarSyncOperationAdd:
@@ -644,13 +639,11 @@ class CalendarSyncManager {
     CalendarCriticalPath remotePath,
     String operation,
   ) async {
-    final CalendarCriticalPath normalizedRemotePath = _normalizePathForSync(
-      remotePath,
-    );
-    final DateTime remoteModifiedAt = _resolveRemoteModifiedAt(
+    final normalizedRemotePath = _normalizePathForSync(remotePath);
+    final remoteModifiedAt = _resolveRemoteModifiedAt(
       normalizedRemotePath.modifiedAt,
     );
-    final CalendarCriticalPath resolvedRemotePath =
+    final resolvedRemotePath =
         _compareSyncInstants(
               normalizedRemotePath.modifiedAt,
               remoteModifiedAt,
@@ -659,7 +652,7 @@ class CalendarSyncManager {
         ? normalizedRemotePath
         : normalizedRemotePath.copyWith(modifiedAt: remoteModifiedAt);
 
-    final CalendarModel currentModel = _readModel();
+    final currentModel = _readModel();
     ({CalendarModel model, bool applied}) mergeResult;
     switch (operation) {
       case _calendarSyncOperationAdd:
@@ -691,13 +684,11 @@ class CalendarSyncManager {
     CalendarJournal remoteJournal,
     String operation,
   ) async {
-    final CalendarJournal normalizedRemoteJournal = _normalizeJournalForSync(
-      remoteJournal,
-    );
-    final DateTime remoteModifiedAt = _resolveRemoteModifiedAt(
+    final normalizedRemoteJournal = _normalizeJournalForSync(remoteJournal);
+    final remoteModifiedAt = _resolveRemoteModifiedAt(
       normalizedRemoteJournal.modifiedAt,
     );
-    final CalendarJournal resolvedRemoteJournal =
+    final resolvedRemoteJournal =
         _compareSyncInstants(
               normalizedRemoteJournal.modifiedAt,
               remoteModifiedAt,
@@ -706,7 +697,7 @@ class CalendarSyncManager {
         ? normalizedRemoteJournal
         : normalizedRemoteJournal.copyWith(modifiedAt: remoteModifiedAt);
 
-    final CalendarModel currentModel = _readModel();
+    final currentModel = _readModel();
     ({CalendarModel model, bool applied}) mergeResult;
     switch (operation) {
       case _calendarSyncOperationAdd:
@@ -740,8 +731,8 @@ DateTime _syncNowUtc() => DateTime.now().toUtc();
 DateTime _normalizeSyncInstant(DateTime value) => value.toUtc();
 
 int _compareSyncInstants(DateTime first, DateTime second) {
-  final int firstMicros = _normalizeSyncInstant(first).microsecondsSinceEpoch;
-  final int secondMicros = _normalizeSyncInstant(second).microsecondsSinceEpoch;
+  final firstMicros = _normalizeSyncInstant(first).microsecondsSinceEpoch;
+  final secondMicros = _normalizeSyncInstant(second).microsecondsSinceEpoch;
   if (firstMicros > secondMicros) {
     return 1;
   }
@@ -758,9 +749,9 @@ bool _isSameSyncInstant(DateTime candidate, DateTime reference) =>
     _compareSyncInstants(candidate, reference) == 0;
 
 DateTime _boundSyncInstant(DateTime value) {
-  final DateTime normalized = _normalizeSyncInstant(value);
-  final DateTime now = _syncNowUtc();
-  final DateTime maxFuture = now.add(_calendarSyncFutureTimestampTolerance);
+  final normalized = _normalizeSyncInstant(value);
+  final now = _syncNowUtc();
+  final maxFuture = now.add(_calendarSyncFutureTimestampTolerance);
   if (_isSyncInstantAfter(normalized, maxFuture)) {
     return now;
   }
@@ -798,7 +789,7 @@ CalendarAvailability _normalizeAvailabilityForSync(CalendarAvailability value) {
 }
 
 Map<String, DateTime> _normalizeTimestampMap(Map<String, DateTime> source) {
-  final Map<String, DateTime> normalized = <String, DateTime>{};
+  final normalized = <String, DateTime>{};
   for (final MapEntry<String, DateTime> entry in source.entries) {
     normalized[entry.key] = _normalizeSyncInstant(entry.value);
   }
@@ -806,28 +797,25 @@ Map<String, DateTime> _normalizeTimestampMap(Map<String, DateTime> source) {
 }
 
 CalendarModel normalizeCalendarModelForSync(CalendarModel model) {
-  final Map<String, CalendarTask> normalizedTasks = <String, CalendarTask>{};
+  final normalizedTasks = <String, CalendarTask>{};
   for (final MapEntry<String, CalendarTask> entry in model.tasks.entries) {
     normalizedTasks[entry.key] = entry.value.normalizedForSync();
   }
-  final Map<String, DayEvent> normalizedDayEvents = <String, DayEvent>{};
+  final normalizedDayEvents = <String, DayEvent>{};
   for (final MapEntry<String, DayEvent> entry in model.dayEvents.entries) {
     normalizedDayEvents[entry.key] = _normalizeDayEventForSync(entry.value);
   }
-  final Map<String, CalendarJournal> normalizedJournals =
-      <String, CalendarJournal>{};
+  final normalizedJournals = <String, CalendarJournal>{};
   for (final MapEntry<String, CalendarJournal> entry
       in model.journals.entries) {
     normalizedJournals[entry.key] = _normalizeJournalForSync(entry.value);
   }
-  final Map<String, CalendarCriticalPath> normalizedPaths =
-      <String, CalendarCriticalPath>{};
+  final normalizedPaths = <String, CalendarCriticalPath>{};
   for (final MapEntry<String, CalendarCriticalPath> entry
       in model.criticalPaths.entries) {
     normalizedPaths[entry.key] = _normalizePathForSync(entry.value);
   }
-  final Map<String, CalendarAvailability> normalizedAvailability =
-      <String, CalendarAvailability>{};
+  final normalizedAvailability = <String, CalendarAvailability>{};
   for (final MapEntry<String, CalendarAvailability> entry
       in model.availability.entries) {
     normalizedAvailability[entry.key] = _normalizeAvailabilityForSync(
@@ -835,7 +823,7 @@ CalendarModel normalizeCalendarModelForSync(CalendarModel model) {
     );
   }
 
-  final CalendarModel normalized = model.copyWith(
+  final normalized = model.copyWith(
     tasks: normalizedTasks,
     dayEvents: normalizedDayEvents,
     journals: normalizedJournals,

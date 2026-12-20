@@ -107,10 +107,10 @@ class _AxiTapBounceState extends State<AxiTapBounce> {
   @override
   Widget build(BuildContext context) {
     final scale = widget.scale ?? context.motion.tapBounceScale;
-    final double hoverScale = widget.hoverScale ?? context.motion.tapHoverScale;
-    final bool isPressed = _pressState == _TapBouncePressState.pressed;
-    final bool isHovered = _hovered && !isPressed;
-    final double targetScale = !widget.enabled || context.reduceOrnamentalMotion
+    final hoverScale = widget.hoverScale ?? context.motion.tapHoverScale;
+    final isPressed = _pressState == _TapBouncePressState.pressed;
+    final isHovered = _hovered && !isPressed;
+    final targetScale = !widget.enabled || context.reduceOrnamentalMotion
         ? 1.0
         : isPressed
         ? scale
@@ -129,7 +129,7 @@ class _AxiTapBounceState extends State<AxiTapBounce> {
       tween: Tween(end: targetScale),
       duration: duration,
       curve: curve,
-      builder: (context, scale, child) =>
+      builder: (_, scale, child) =>
           Transform.scale(scale: scale, transformHitTests: false, child: child),
       child: widget.child,
     );

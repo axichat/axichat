@@ -48,10 +48,10 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
     final shouldHide = !allHidden;
 
     return SelectionPanelShell(
-      padding: EdgeInsets.fromLTRB(spacing.m, spacing.m, spacing.m, spacing.s),
+      padding: .fromLTRB(spacing.m, spacing.m, spacing.m, spacing.s),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: .stretch,
+        mainAxisSize: .min,
         children: [
           SelectionSummaryHeader(
             count: count,

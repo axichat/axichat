@@ -714,11 +714,8 @@ abstract class CalendarModel with _$CalendarModel {
 
   CalendarModel addDayEvent(DayEvent event) {
     final updatedDayEvents = <String, DayEvent>{...dayEvents, event.id: event};
-    final DateTime now = DateTime.now();
-    final CalendarModel updated = copyWith(
-      dayEvents: updatedDayEvents,
-      lastModified: now,
-    );
+    final now = DateTime.now();
+    final updated = copyWith(dayEvents: updatedDayEvents, lastModified: now);
     return updated.copyWith(checksum: updated.calculateChecksum());
   }
 
@@ -733,15 +730,14 @@ abstract class CalendarModel with _$CalendarModel {
     if (!dayEvents.containsKey(eventId)) {
       return this;
     }
-    final Map<String, DayEvent> updatedEvents = Map<String, DayEvent>.from(
-      dayEvents,
-    )..remove(eventId);
-    final DateTime now = DateTime.now();
+    final updatedEvents = Map<String, DayEvent>.from(dayEvents)
+      ..remove(eventId);
+    final now = DateTime.now();
     final updatedDeletedDayEventIds = Map<String, DateTime>.from(
       deletedDayEventIds,
     );
     updatedDeletedDayEventIds[eventId] = now;
-    final CalendarModel updated = copyWith(
+    final updated = copyWith(
       dayEvents: updatedEvents,
       lastModified: now,
       deletedDayEventIds: updatedDeletedDayEventIds,
@@ -753,28 +749,22 @@ abstract class CalendarModel with _$CalendarModel {
     if (replacements.isEmpty) {
       return this;
     }
-    final Map<String, DayEvent> updatedEvents = <String, DayEvent>{
-      ...dayEvents,
-      ...replacements,
-    };
-    final DateTime now = DateTime.now();
-    final CalendarModel updated = copyWith(
-      dayEvents: updatedEvents,
-      lastModified: now,
-    );
+    final updatedEvents = <String, DayEvent>{...dayEvents, ...replacements};
+    final now = DateTime.now();
+    final updated = copyWith(dayEvents: updatedEvents, lastModified: now);
     return updated.copyWith(checksum: updated.calculateChecksum());
   }
 
   CalendarModel upsertAvailability(CalendarAvailability availability) {
-    final String id = availability.id.trim();
+    final id = availability.id.trim();
     if (id.isEmpty) {
       return this;
     }
-    final Map<String, CalendarAvailability> updatedAvailability =
-        Map<String, CalendarAvailability>.from(this.availability)
-          ..[id] = availability;
-    final DateTime now = DateTime.now();
-    final CalendarModel updated = copyWith(
+    final updatedAvailability = Map<String, CalendarAvailability>.from(
+      this.availability,
+    )..[id] = availability;
+    final now = DateTime.now();
+    final updated = copyWith(
       availability: updatedAvailability,
       lastModified: now,
     );
@@ -785,15 +775,15 @@ abstract class CalendarModel with _$CalendarModel {
     required String overlayId,
     required CalendarAvailabilityOverlay overlay,
   }) {
-    final String trimmedId = overlayId.trim();
+    final trimmedId = overlayId.trim();
     if (trimmedId.isEmpty) {
       return this;
     }
-    final Map<String, CalendarAvailabilityOverlay> updatedOverlays =
-        Map<String, CalendarAvailabilityOverlay>.from(availabilityOverlays)
-          ..[trimmedId] = overlay;
-    final DateTime now = DateTime.now();
-    final CalendarModel updated = copyWith(
+    final updatedOverlays = Map<String, CalendarAvailabilityOverlay>.from(
+      availabilityOverlays,
+    )..[trimmedId] = overlay;
+    final now = DateTime.now();
+    final updated = copyWith(
       availabilityOverlays: updatedOverlays,
       lastModified: now,
     );
@@ -801,15 +791,15 @@ abstract class CalendarModel with _$CalendarModel {
   }
 
   CalendarModel removeAvailabilityOverlay(String overlayId) {
-    final String trimmedId = overlayId.trim();
+    final trimmedId = overlayId.trim();
     if (trimmedId.isEmpty || !availabilityOverlays.containsKey(trimmedId)) {
       return this;
     }
-    final Map<String, CalendarAvailabilityOverlay> updatedOverlays =
-        Map<String, CalendarAvailabilityOverlay>.from(availabilityOverlays)
-          ..remove(trimmedId);
-    final DateTime now = DateTime.now();
-    final CalendarModel updated = copyWith(
+    final updatedOverlays = Map<String, CalendarAvailabilityOverlay>.from(
+      availabilityOverlays,
+    )..remove(trimmedId);
+    final now = DateTime.now();
+    final updated = copyWith(
       availabilityOverlays: updatedOverlays,
       lastModified: now,
     );
@@ -821,11 +811,8 @@ abstract class CalendarModel with _$CalendarModel {
       ...journals,
       journal.id: journal,
     };
-    final DateTime now = DateTime.now();
-    final CalendarModel updated = copyWith(
-      journals: updatedJournals,
-      lastModified: now,
-    );
+    final now = DateTime.now();
+    final updated = copyWith(journals: updatedJournals, lastModified: now);
     return updated.copyWith(checksum: updated.calculateChecksum());
   }
 
@@ -840,14 +827,14 @@ abstract class CalendarModel with _$CalendarModel {
     if (!journals.containsKey(journalId)) {
       return this;
     }
-    final Map<String, CalendarJournal> updatedJournals =
-        Map<String, CalendarJournal>.from(journals)..remove(journalId);
-    final DateTime now = DateTime.now();
+    final updatedJournals = Map<String, CalendarJournal>.from(journals)
+      ..remove(journalId);
+    final now = DateTime.now();
     final updatedDeletedJournalIds = Map<String, DateTime>.from(
       deletedJournalIds,
     );
     updatedDeletedJournalIds[journalId] = now;
-    final CalendarModel updated = copyWith(
+    final updated = copyWith(
       journals: updatedJournals,
       lastModified: now,
       deletedJournalIds: updatedDeletedJournalIds,
@@ -859,19 +846,18 @@ abstract class CalendarModel with _$CalendarModel {
     if (replacements.isEmpty) {
       return this;
     }
-    final Map<String, CalendarJournal> updatedJournals =
-        <String, CalendarJournal>{...journals, ...replacements};
-    final DateTime now = DateTime.now();
-    final CalendarModel updated = copyWith(
-      journals: updatedJournals,
-      lastModified: now,
-    );
+    final updatedJournals = <String, CalendarJournal>{
+      ...journals,
+      ...replacements,
+    };
+    final now = DateTime.now();
+    final updated = copyWith(journals: updatedJournals, lastModified: now);
     return updated.copyWith(checksum: updated.calculateChecksum());
   }
 
   CalendarModel removeTasks(Iterable<String> taskIds) {
     final updatedTasks = Map<String, CalendarTask>.from(tasks);
-    final List<String> removedIds = <String>[];
+    final removedIds = <String>[];
     for (final id in taskIds) {
       if (updatedTasks.remove(id) != null) {
         removedIds.add(id);
@@ -914,11 +900,11 @@ abstract class CalendarModel with _$CalendarModel {
   }
 
   CalendarModel removeCriticalPath(String pathId) {
-    final CalendarCriticalPath? path = criticalPaths[pathId];
+    final path = criticalPaths[pathId];
     if (path == null) {
       return this;
     }
-    final CalendarCriticalPath archived = path.archive();
+    final archived = path.archive();
     final nextPaths = Map<String, CalendarCriticalPath>.from(criticalPaths)
       ..[pathId] = archived;
     final updated = copyWith(
@@ -940,7 +926,7 @@ abstract class CalendarModel with _$CalendarModel {
     required String taskId,
     int? index,
   }) {
-    final CalendarCriticalPath? path = criticalPaths[pathId];
+    final path = criticalPaths[pathId];
     if (path == null || path.isArchived) {
       return this;
     }
@@ -948,10 +934,7 @@ abstract class CalendarModel with _$CalendarModel {
     if (path.taskIds.contains(normalizedTaskId)) {
       return this;
     }
-    final CalendarCriticalPath updatedPath = path.addTask(
-      normalizedTaskId,
-      index: index,
-    );
+    final updatedPath = path.addTask(normalizedTaskId, index: index);
     final nextPaths = Map<String, CalendarCriticalPath>.from(criticalPaths)
       ..[pathId] = updatedPath;
     final updated = copyWith(
@@ -965,13 +948,13 @@ abstract class CalendarModel with _$CalendarModel {
     required String pathId,
     required String taskId,
   }) {
-    final CalendarCriticalPath? path = criticalPaths[pathId];
+    final path = criticalPaths[pathId];
     if (path == null) {
       return this;
     }
     final storedId = resolveTaskTarget(taskId)?.stored.id;
     if (storedId == null || !path.taskIds.contains(storedId)) return this;
-    final CalendarCriticalPath updatedPath = path.removeTask(storedId);
+    final updatedPath = path.removeTask(storedId);
     final nextPaths = Map<String, CalendarCriticalPath>.from(criticalPaths)
       ..[pathId] = updatedPath;
     final updated = copyWith(
@@ -985,13 +968,13 @@ abstract class CalendarModel with _$CalendarModel {
     required String pathId,
     required List<String> orderedTaskIds,
   }) {
-    final CalendarCriticalPath? path = criticalPaths[pathId];
+    final path = criticalPaths[pathId];
     if (path == null || path.isArchived) {
       return this;
     }
     final now = DateTime.now();
-    final Set<String> unique = <String>{};
-    final List<String> normalized = <String>[];
+    final unique = <String>{};
+    final normalized = <String>[];
     for (final String id in orderedTaskIds) {
       if (!path.taskIds.contains(id) || !unique.add(id)) {
         continue;
@@ -1003,10 +986,7 @@ abstract class CalendarModel with _$CalendarModel {
         normalized.add(id);
       }
     }
-    final CalendarCriticalPath updatedPath = path.copyWith(
-      taskIds: normalized,
-      modifiedAt: now,
-    );
+    final updatedPath = path.copyWith(taskIds: normalized, modifiedAt: now);
     final nextPaths = Map<String, CalendarCriticalPath>.from(criticalPaths)
       ..[pathId] = updatedPath;
     final updated = copyWith(criticalPaths: nextPaths, lastModified: now);
@@ -1021,10 +1001,8 @@ abstract class CalendarModel with _$CalendarModel {
     final next = <String, CalendarCriticalPath>{};
     for (final MapEntry<String, CalendarCriticalPath> entry
         in criticalPaths.entries) {
-      final CalendarCriticalPath path = entry.value;
-      final List<String> filtered = path.taskIds
-          .where((id) => id != taskId)
-          .toList();
+      final path = entry.value;
+      final filtered = path.taskIds.where((id) => id != taskId).toList();
       if (filtered.length != path.taskIds.length) {
         changed = true;
         next[entry.key] = path.copyWith(
@@ -1042,13 +1020,13 @@ abstract class CalendarModel with _$CalendarModel {
     Iterable<String> removedTaskIds, {
     required DateTime now,
   }) {
-    final Set<String> baseIds = removedTaskIds.toSet();
+    final baseIds = removedTaskIds.toSet();
     var changed = false;
     final next = <String, CalendarCriticalPath>{};
     for (final MapEntry<String, CalendarCriticalPath> entry
         in criticalPaths.entries) {
-      final CalendarCriticalPath path = entry.value;
-      final List<String> filtered = path.taskIds
+      final path = entry.value;
+      final filtered = path.taskIds
           .where((id) => !baseIds.contains(id))
           .toList(growable: false);
       if (filtered.length != path.taskIds.length) {
@@ -1065,8 +1043,8 @@ abstract class CalendarModel with _$CalendarModel {
 DateTime _normalizeSyncInstant(DateTime value) => value.toUtc();
 
 int _compareSyncInstants(DateTime first, DateTime second) {
-  final int firstMicros = _normalizeSyncInstant(first).microsecondsSinceEpoch;
-  final int secondMicros = _normalizeSyncInstant(second).microsecondsSinceEpoch;
+  final firstMicros = _normalizeSyncInstant(first).microsecondsSinceEpoch;
+  final secondMicros = _normalizeSyncInstant(second).microsecondsSinceEpoch;
   if (firstMicros > secondMicros) {
     return 1;
   }
@@ -1111,7 +1089,7 @@ CalendarCollection? _mergeCollections(
 }
 
 DateTime? _availabilityTimestamp(CalendarAvailability availability) {
-  final CalendarIcsMeta? meta = availability.icsMeta;
+  final meta = availability.icsMeta;
   return meta?.lastModified ?? meta?.dtStamp ?? meta?.created;
 }
 
@@ -1186,7 +1164,7 @@ bool _shouldPreferRemote({
   required CalendarIcsMeta? remoteMeta,
   int Function()? compareTiedContent,
 }) {
-  final int timestampComparison = _compareSyncInstants(
+  final timestampComparison = _compareSyncInstants(
     remoteModifiedAt,
     localModifiedAt,
   );
@@ -1196,8 +1174,8 @@ bool _shouldPreferRemote({
   if (timestampComparison < 0) {
     return false;
   }
-  final int localSequence = localMeta?.sequence ?? _calendarSequenceDefault;
-  final int remoteSequence = remoteMeta?.sequence ?? _calendarSequenceDefault;
+  final localSequence = localMeta?.sequence ?? _calendarSequenceDefault;
+  final remoteSequence = remoteMeta?.sequence ?? _calendarSequenceDefault;
   if (remoteSequence != localSequence) {
     return remoteSequence > localSequence;
   }
@@ -1252,14 +1230,14 @@ extension CalendarModelRemoteMerge on CalendarModel {
     required bool deleted,
   }) {
     if (!deleted) {
-      final CalendarTask? localTask = tasks[remoteTask.id];
+      final localTask = tasks[remoteTask.id];
       if (localTask == null) {
-        final DateTime? deletedAt = deletedTaskIds[remoteTask.id];
+        final deletedAt = deletedTaskIds[remoteTask.id];
         if (deletedAt != null &&
             !_isSyncInstantAfter(remoteTask.modifiedAt, deletedAt)) {
           return _mergeResult(this);
         }
-        final CalendarModel updated = _clearTaskTombstone(
+        final updated = _clearTaskTombstone(
           remoteTask.id,
         ).restoreTasks({remoteTask.id: remoteTask});
         return _mergeResult(updated);
@@ -1275,7 +1253,7 @@ extension CalendarModelRemoteMerge on CalendarModel {
       return _mergeResult(restoreTasks({selected.id: selected}));
     }
 
-    final CalendarTask? existing = tasks[remoteTask.id];
+    final existing = tasks[remoteTask.id];
     if (existing != null) {
       if (_shouldPreferRemote(
         localModifiedAt: remoteTask.modifiedAt,
@@ -1286,7 +1264,7 @@ extension CalendarModelRemoteMerge on CalendarModel {
         return _mergeResult(this);
       }
     } else {
-      final DateTime? deletedAt = deletedTaskIds[remoteTask.id];
+      final deletedAt = deletedTaskIds[remoteTask.id];
       if (deletedAt != null &&
           !_isSyncInstantAfter(remoteTask.modifiedAt, deletedAt)) {
         return _mergeResult(this);
@@ -1305,14 +1283,14 @@ extension CalendarModelRemoteMerge on CalendarModel {
     required bool deleted,
   }) {
     if (!deleted) {
-      final DayEvent? localEvent = dayEvents[remoteEvent.id];
+      final localEvent = dayEvents[remoteEvent.id];
       if (localEvent == null) {
-        final DateTime? deletedAt = deletedDayEventIds[remoteEvent.id];
+        final deletedAt = deletedDayEventIds[remoteEvent.id];
         if (deletedAt != null &&
             !_isSyncInstantAfter(remoteEvent.modifiedAt, deletedAt)) {
           return _mergeResult(this);
         }
-        final CalendarModel updated = _clearDayEventTombstone(
+        final updated = _clearDayEventTombstone(
           remoteEvent.id,
         ).addDayEvent(remoteEvent);
         return _mergeResult(updated);
@@ -1328,7 +1306,7 @@ extension CalendarModelRemoteMerge on CalendarModel {
       return _mergeResult(updateDayEvent(remoteEvent));
     }
 
-    final DayEvent? existing = dayEvents[remoteEvent.id];
+    final existing = dayEvents[remoteEvent.id];
     if (existing != null) {
       if (!_shouldPreferRemote(
         localModifiedAt: existing.modifiedAt,
@@ -1339,16 +1317,14 @@ extension CalendarModelRemoteMerge on CalendarModel {
         return _mergeResult(this);
       }
     } else {
-      final DateTime? deletedAt = deletedDayEventIds[remoteEvent.id];
+      final deletedAt = deletedDayEventIds[remoteEvent.id];
       if (deletedAt != null &&
           !_isSyncInstantAfter(remoteEvent.modifiedAt, deletedAt)) {
         return _mergeResult(this);
       }
     }
 
-    CalendarModel baseModel = existing == null
-        ? this
-        : deleteDayEvent(remoteEvent.id);
+    var baseModel = existing == null ? this : deleteDayEvent(remoteEvent.id);
     if (existing != null) {
       baseModel = baseModel._clearDayEventTombstone(remoteEvent.id);
     }
@@ -1362,14 +1338,14 @@ extension CalendarModelRemoteMerge on CalendarModel {
     required bool deleted,
   }) {
     if (!deleted) {
-      final CalendarJournal? localJournal = journals[remoteJournal.id];
+      final localJournal = journals[remoteJournal.id];
       if (localJournal == null) {
-        final DateTime? deletedAt = deletedJournalIds[remoteJournal.id];
+        final deletedAt = deletedJournalIds[remoteJournal.id];
         if (deletedAt != null &&
             !_isSyncInstantAfter(remoteJournal.modifiedAt, deletedAt)) {
           return _mergeResult(this);
         }
-        final CalendarModel updated = _clearJournalTombstone(
+        final updated = _clearJournalTombstone(
           remoteJournal.id,
         ).addJournal(remoteJournal);
         return _mergeResult(updated);
@@ -1385,7 +1361,7 @@ extension CalendarModelRemoteMerge on CalendarModel {
       return _mergeResult(updateJournal(remoteJournal));
     }
 
-    final CalendarJournal? existing = journals[remoteJournal.id];
+    final existing = journals[remoteJournal.id];
     if (existing != null) {
       if (!_shouldPreferRemote(
         localModifiedAt: existing.modifiedAt,
@@ -1396,16 +1372,14 @@ extension CalendarModelRemoteMerge on CalendarModel {
         return _mergeResult(this);
       }
     } else {
-      final DateTime? deletedAt = deletedJournalIds[remoteJournal.id];
+      final deletedAt = deletedJournalIds[remoteJournal.id];
       if (deletedAt != null &&
           !_isSyncInstantAfter(remoteJournal.modifiedAt, deletedAt)) {
         return _mergeResult(this);
       }
     }
 
-    CalendarModel baseModel = existing == null
-        ? this
-        : deleteJournal(remoteJournal.id);
+    var baseModel = existing == null ? this : deleteJournal(remoteJournal.id);
     if (existing != null) {
       baseModel = baseModel._clearJournalTombstone(remoteJournal.id);
     }
@@ -1422,14 +1396,14 @@ extension CalendarModelRemoteMerge on CalendarModel {
     required bool deleted,
   }) {
     if (!deleted) {
-      final CalendarCriticalPath? localPath = criticalPaths[remotePath.id];
+      final localPath = criticalPaths[remotePath.id];
       if (localPath == null) {
-        final DateTime? deletedAt = deletedCriticalPathIds[remotePath.id];
+        final deletedAt = deletedCriticalPathIds[remotePath.id];
         if (deletedAt != null &&
             !_isSyncInstantAfter(remotePath.modifiedAt, deletedAt)) {
           return _mergeResult(this);
         }
-        final CalendarModel updated = _clearCriticalPathTombstone(
+        final updated = _clearCriticalPathTombstone(
           remotePath.id,
         ).addCriticalPath(remotePath);
         return _mergeResult(updated);
@@ -1440,20 +1414,20 @@ extension CalendarModelRemoteMerge on CalendarModel {
       return _mergeResult(updateCriticalPath(remotePath));
     }
 
-    final CalendarCriticalPath? existing = criticalPaths[remotePath.id];
+    final existing = criticalPaths[remotePath.id];
     if (existing != null) {
       if (!_isSyncInstantAfter(remotePath.modifiedAt, existing.modifiedAt)) {
         return _mergeResult(this);
       }
     } else {
-      final DateTime? deletedAt = deletedCriticalPathIds[remotePath.id];
+      final deletedAt = deletedCriticalPathIds[remotePath.id];
       if (deletedAt != null &&
           !_isSyncInstantAfter(remotePath.modifiedAt, deletedAt)) {
         return _mergeResult(this);
       }
     }
 
-    final CalendarModel baseModel = existing == null
+    final baseModel = existing == null
         ? this
         : _archiveCriticalPathForRemoteDelete(
             remotePath.id,
@@ -1474,8 +1448,8 @@ extension CalendarModelRemoteMerge on CalendarModel {
     if (!deletedTaskIds.containsKey(taskId)) {
       return this;
     }
-    final Map<String, DateTime> updatedDeletedTaskIds =
-        Map<String, DateTime>.from(deletedTaskIds)..remove(taskId);
+    final updatedDeletedTaskIds = Map<String, DateTime>.from(deletedTaskIds)
+      ..remove(taskId);
     return copyWith(deletedTaskIds: updatedDeletedTaskIds);
   }
 
@@ -1483,8 +1457,9 @@ extension CalendarModelRemoteMerge on CalendarModel {
     if (!deletedDayEventIds.containsKey(eventId)) {
       return this;
     }
-    final Map<String, DateTime> updatedDeletedDayEventIds =
-        Map<String, DateTime>.from(deletedDayEventIds)..remove(eventId);
+    final updatedDeletedDayEventIds = Map<String, DateTime>.from(
+      deletedDayEventIds,
+    )..remove(eventId);
     return copyWith(deletedDayEventIds: updatedDeletedDayEventIds);
   }
 
@@ -1492,8 +1467,9 @@ extension CalendarModelRemoteMerge on CalendarModel {
     if (!deletedJournalIds.containsKey(journalId)) {
       return this;
     }
-    final Map<String, DateTime> updatedDeletedJournalIds =
-        Map<String, DateTime>.from(deletedJournalIds)..remove(journalId);
+    final updatedDeletedJournalIds = Map<String, DateTime>.from(
+      deletedJournalIds,
+    )..remove(journalId);
     return copyWith(deletedJournalIds: updatedDeletedJournalIds);
   }
 
@@ -1501,22 +1477,22 @@ extension CalendarModelRemoteMerge on CalendarModel {
     if (!deletedCriticalPathIds.containsKey(pathId)) {
       return this;
     }
-    final Map<String, DateTime> updatedDeletedCriticalPathIds =
-        Map<String, DateTime>.from(deletedCriticalPathIds)..remove(pathId);
+    final updatedDeletedCriticalPathIds = Map<String, DateTime>.from(
+      deletedCriticalPathIds,
+    )..remove(pathId);
     return copyWith(deletedCriticalPathIds: updatedDeletedCriticalPathIds);
   }
 
   CalendarModel _withTaskTombstone(String taskId, DateTime deletedAt) {
-    final DateTime normalizedDeletedAt = _normalizeSyncInstant(deletedAt);
-    final DateTime? existing = deletedTaskIds[taskId];
+    final normalizedDeletedAt = _normalizeSyncInstant(deletedAt);
+    final existing = deletedTaskIds[taskId];
     if (existing != null &&
         !_isSyncInstantAfter(normalizedDeletedAt, existing)) {
       return this;
     }
-    final Map<String, DateTime> updatedDeletedTaskIds =
-        Map<String, DateTime>.from(deletedTaskIds)
-          ..[taskId] = normalizedDeletedAt;
-    final CalendarModel updated = copyWith(
+    final updatedDeletedTaskIds = Map<String, DateTime>.from(deletedTaskIds)
+      ..[taskId] = normalizedDeletedAt;
+    final updated = copyWith(
       deletedTaskIds: updatedDeletedTaskIds,
       lastModified: DateTime.now().toUtc(),
     );
@@ -1524,16 +1500,16 @@ extension CalendarModelRemoteMerge on CalendarModel {
   }
 
   CalendarModel _withDayEventTombstone(String eventId, DateTime deletedAt) {
-    final DateTime normalizedDeletedAt = _normalizeSyncInstant(deletedAt);
-    final DateTime? existing = deletedDayEventIds[eventId];
+    final normalizedDeletedAt = _normalizeSyncInstant(deletedAt);
+    final existing = deletedDayEventIds[eventId];
     if (existing != null &&
         !_isSyncInstantAfter(normalizedDeletedAt, existing)) {
       return this;
     }
-    final Map<String, DateTime> updatedDeletedDayEventIds =
-        Map<String, DateTime>.from(deletedDayEventIds)
-          ..[eventId] = normalizedDeletedAt;
-    final CalendarModel updated = copyWith(
+    final updatedDeletedDayEventIds = Map<String, DateTime>.from(
+      deletedDayEventIds,
+    )..[eventId] = normalizedDeletedAt;
+    final updated = copyWith(
       deletedDayEventIds: updatedDeletedDayEventIds,
       lastModified: DateTime.now().toUtc(),
     );
@@ -1541,16 +1517,16 @@ extension CalendarModelRemoteMerge on CalendarModel {
   }
 
   CalendarModel _withJournalTombstone(String journalId, DateTime deletedAt) {
-    final DateTime normalizedDeletedAt = _normalizeSyncInstant(deletedAt);
-    final DateTime? existing = deletedJournalIds[journalId];
+    final normalizedDeletedAt = _normalizeSyncInstant(deletedAt);
+    final existing = deletedJournalIds[journalId];
     if (existing != null &&
         !_isSyncInstantAfter(normalizedDeletedAt, existing)) {
       return this;
     }
-    final Map<String, DateTime> updatedDeletedJournalIds =
-        Map<String, DateTime>.from(deletedJournalIds)
-          ..[journalId] = normalizedDeletedAt;
-    final CalendarModel updated = copyWith(
+    final updatedDeletedJournalIds = Map<String, DateTime>.from(
+      deletedJournalIds,
+    )..[journalId] = normalizedDeletedAt;
+    final updated = copyWith(
       deletedJournalIds: updatedDeletedJournalIds,
       lastModified: DateTime.now().toUtc(),
     );
@@ -1558,16 +1534,16 @@ extension CalendarModelRemoteMerge on CalendarModel {
   }
 
   CalendarModel _withCriticalPathTombstone(String pathId, DateTime deletedAt) {
-    final DateTime normalizedDeletedAt = _normalizeSyncInstant(deletedAt);
-    final DateTime? existing = deletedCriticalPathIds[pathId];
+    final normalizedDeletedAt = _normalizeSyncInstant(deletedAt);
+    final existing = deletedCriticalPathIds[pathId];
     if (existing != null &&
         !_isSyncInstantAfter(normalizedDeletedAt, existing)) {
       return this;
     }
-    final Map<String, DateTime> updatedDeletedCriticalPathIds =
-        Map<String, DateTime>.from(deletedCriticalPathIds)
-          ..[pathId] = normalizedDeletedAt;
-    final CalendarModel updated = copyWith(
+    final updatedDeletedCriticalPathIds = Map<String, DateTime>.from(
+      deletedCriticalPathIds,
+    )..[pathId] = normalizedDeletedAt;
+    final updated = copyWith(
       deletedCriticalPathIds: updatedDeletedCriticalPathIds,
       lastModified: DateTime.now().toUtc(),
     );
@@ -1578,17 +1554,13 @@ extension CalendarModelRemoteMerge on CalendarModel {
     String pathId, {
     required DateTime modifiedAt,
   }) {
-    final CalendarCriticalPath? existing = criticalPaths[pathId];
+    final existing = criticalPaths[pathId];
     if (existing == null) {
       return this;
     }
-    final Map<String, CalendarCriticalPath> updatedPaths =
-        Map<String, CalendarCriticalPath>.from(criticalPaths)
-          ..[pathId] = existing.copyWith(
-            isArchived: true,
-            modifiedAt: modifiedAt,
-          );
-    final CalendarModel updated = copyWith(
+    final updatedPaths = Map<String, CalendarCriticalPath>.from(criticalPaths)
+      ..[pathId] = existing.copyWith(isArchived: true, modifiedAt: modifiedAt);
+    final updated = copyWith(
       criticalPaths: updatedPaths,
       lastModified: DateTime.now().toUtc(),
     );
@@ -1643,14 +1615,11 @@ extension CalendarModelMerge on CalendarModel {
     };
 
     for (final id in allTaskIds) {
-      final CalendarTask? localTask = tasks[id];
-      final CalendarTask? remoteTask = remote.tasks[id];
-      final DateTime? localDeletedAt = deletedTaskIds[id];
-      final DateTime? remoteDeletedAt = remote.deletedTaskIds[id];
-      final DateTime? deletedAt = _latestTimestamp(
-        localDeletedAt,
-        remoteDeletedAt,
-      );
+      final localTask = tasks[id];
+      final remoteTask = remote.tasks[id];
+      final localDeletedAt = deletedTaskIds[id];
+      final remoteDeletedAt = remote.deletedTaskIds[id];
+      final deletedAt = _latestTimestamp(localDeletedAt, remoteDeletedAt);
 
       CalendarTask? selectedTask;
       if (localTask == null) {
@@ -1687,14 +1656,11 @@ extension CalendarModelMerge on CalendarModel {
     };
 
     for (final id in allEventIds) {
-      final DayEvent? localEvent = dayEvents[id];
-      final DayEvent? remoteEvent = remote.dayEvents[id];
-      final DateTime? localDeletedAt = deletedDayEventIds[id];
-      final DateTime? remoteDeletedAt = remote.deletedDayEventIds[id];
-      final DateTime? deletedAt = _latestTimestamp(
-        localDeletedAt,
-        remoteDeletedAt,
-      );
+      final localEvent = dayEvents[id];
+      final remoteEvent = remote.dayEvents[id];
+      final localDeletedAt = deletedDayEventIds[id];
+      final remoteDeletedAt = remote.deletedDayEventIds[id];
+      final deletedAt = _latestTimestamp(localDeletedAt, remoteDeletedAt);
 
       DayEvent? selectedEvent;
       if (localEvent == null) {
@@ -1702,7 +1668,7 @@ extension CalendarModelMerge on CalendarModel {
       } else if (remoteEvent == null) {
         selectedEvent = localEvent;
       } else {
-        final bool preferRemote = _shouldPreferRemote(
+        final preferRemote = _shouldPreferRemote(
           localModifiedAt: localEvent.modifiedAt,
           remoteModifiedAt: remoteEvent.modifiedAt,
           localMeta: localEvent.icsMeta,
@@ -1737,14 +1703,11 @@ extension CalendarModelMerge on CalendarModel {
     };
 
     for (final id in allJournalIds) {
-      final CalendarJournal? localJournal = journals[id];
-      final CalendarJournal? remoteJournal = remote.journals[id];
-      final DateTime? localDeletedAt = deletedJournalIds[id];
-      final DateTime? remoteDeletedAt = remote.deletedJournalIds[id];
-      final DateTime? deletedAt = _latestTimestamp(
-        localDeletedAt,
-        remoteDeletedAt,
-      );
+      final localJournal = journals[id];
+      final remoteJournal = remote.journals[id];
+      final localDeletedAt = deletedJournalIds[id];
+      final remoteDeletedAt = remote.deletedJournalIds[id];
+      final deletedAt = _latestTimestamp(localDeletedAt, remoteDeletedAt);
 
       CalendarJournal? selectedJournal;
       if (localJournal == null) {
@@ -1752,7 +1715,7 @@ extension CalendarModelMerge on CalendarModel {
       } else if (remoteJournal == null) {
         selectedJournal = localJournal;
       } else {
-        final bool preferRemote = _shouldPreferRemote(
+        final preferRemote = _shouldPreferRemote(
           localModifiedAt: localJournal.modifiedAt,
           remoteModifiedAt: remoteJournal.modifiedAt,
           localMeta: localJournal.icsMeta,
@@ -1787,14 +1750,11 @@ extension CalendarModelMerge on CalendarModel {
     };
 
     for (final id in allPathIds) {
-      final CalendarCriticalPath? localPath = criticalPaths[id];
-      final CalendarCriticalPath? remotePath = remote.criticalPaths[id];
-      final DateTime? localDeletedAt = deletedCriticalPathIds[id];
-      final DateTime? remoteDeletedAt = remote.deletedCriticalPathIds[id];
-      final DateTime? deletedAt = _latestTimestamp(
-        localDeletedAt,
-        remoteDeletedAt,
-      );
+      final localPath = criticalPaths[id];
+      final remotePath = remote.criticalPaths[id];
+      final localDeletedAt = deletedCriticalPathIds[id];
+      final remoteDeletedAt = remote.deletedCriticalPathIds[id];
+      final deletedAt = _latestTimestamp(localDeletedAt, remoteDeletedAt);
 
       CalendarCriticalPath? selectedPath;
       if (localPath == null) {
@@ -1833,7 +1793,7 @@ extension CalendarModelMerge on CalendarModel {
       remote.availabilityOverlays,
     );
     final mergedCollection = _mergeCollections(collection, remote.collection);
-    final DateTime mergedLastModified = _latestTimestamp(
+    final mergedLastModified = _latestTimestamp(
       lastModified,
       remote.lastModified,
     )!;
@@ -1934,7 +1894,7 @@ extension CalendarModelX on CalendarModel {
   }
 
   List<CalendarCriticalPath> get activeCriticalPaths {
-    final List<CalendarCriticalPath> active = criticalPaths.values
+    final active = criticalPaths.values
         .where((path) => !path.isArchived)
         .toList(growable: false);
     active.sort((a, b) => a.createdAt.compareTo(b.createdAt));

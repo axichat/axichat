@@ -118,17 +118,17 @@ class CriticalPathPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ShadColorScheme colors = context.colorScheme;
+    final colors = context.colorScheme;
     final l10n = context.l10n;
     final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     final spacing = context.spacing;
-    final CalendarCriticalPath? orderingPath = _pathById(orderingPathId);
-    final CalendarCriticalPath? reorderTarget = orderingPath;
-    final bool showingSinglePath = orderingPath != null;
+    final orderingPath = _pathById(orderingPathId);
+    final reorderTarget = orderingPath;
+    final showingSinglePath = orderingPath != null;
     final List<CalendarTask> focusedTasks = reorderTarget != null
         ? _tasksForPath(reorderTarget)
         : const [];
-    final Iterable<CalendarCriticalPath> visiblePaths = orderingPath != null
+    final visiblePaths = orderingPath != null
         ? <CalendarCriticalPath>[orderingPath]
         : paths.where((path) => !(hideCompleted && _isPathCompleted(path)));
     return Container(
@@ -144,7 +144,7 @@ class CriticalPathPanel extends StatelessWidget {
         bottom: isExpanded ? spacing.m : spacing.s,
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           OverflowBar(
             alignment: MainAxisAlignment.spaceBetween,
@@ -190,7 +190,7 @@ class CriticalPathPanel extends StatelessWidget {
                     size: AxiButtonSize.sm,
                     onPressed: () => onToggleHideCompleted(!hideCompleted),
                     child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisSize: .min,
                       children: [
                         Icon(
                           context.actionIcon(
@@ -249,7 +249,7 @@ class CriticalPathPanel extends StatelessWidget {
                   : CrossFadeState.showFirst,
               firstChild: const SizedBox.shrink(),
               secondChild: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 children: [
                   SizedBox(height: context.spacing.m),
                   AxiCollectionFocus(
@@ -267,7 +267,7 @@ class CriticalPathPanel extends StatelessWidget {
                           AxiCollectionItem(
                             key: ValueKey(path.id),
                             itemKey: path.id,
-                            builder: (context, focusNode) => TaskTileFocus(
+                            builder: (_, focusNode) => TaskTileFocus(
                               focusNode: focusNode,
                               child: CriticalPathCard(
                                 path: path,
@@ -338,9 +338,9 @@ class CriticalPathPanel extends StatelessWidget {
   }
 
   List<CalendarTask> _tasksForPath(CalendarCriticalPath path) {
-    final List<CalendarTask> ordered = <CalendarTask>[];
+    final ordered = <CalendarTask>[];
     for (final String id in path.taskIds) {
-      final CalendarTask? task = _taskForId(id);
+      final task = _taskForId(id);
       if (task != null) {
         ordered.add(task);
       }
@@ -349,7 +349,7 @@ class CriticalPathPanel extends StatelessWidget {
   }
 
   bool _isPathCompleted(CalendarCriticalPath path) {
-    final CriticalPathProgress progress = _progressFor(path);
+    final progress = _progressFor(path);
     return progress.total > _criticalPathZeroCount &&
         progress.completed >= progress.total;
   }
@@ -403,8 +403,8 @@ class CriticalPathCard extends StatelessWidget {
     required this.onFocus,
     required this.onRename,
     required this.onDelete,
-    this.onAddTask,
     required this.onOpen,
+    this.onAddTask,
   });
 
   final CalendarCriticalPath path;
@@ -465,9 +465,9 @@ class CriticalPathCard extends StatelessWidget {
         ),
         onTap: onOpen,
         child: Padding(
-          padding: EdgeInsets.all(context.spacing.m),
+          padding: .all(context.spacing.m),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               Row(
                 children: [
@@ -531,7 +531,7 @@ class _CriticalPathProgressBarState extends State<_CriticalPathProgressBar> {
   @override
   void initState() {
     super.initState();
-    final double clamped = widget.progressValue.clamp(0.0, 1.0);
+    final clamped = widget.progressValue.clamp(0.0, 1.0);
     _startValue = clamped;
     _targetValue = clamped;
   }
@@ -539,7 +539,7 @@ class _CriticalPathProgressBarState extends State<_CriticalPathProgressBar> {
   @override
   void didUpdateWidget(covariant _CriticalPathProgressBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final double next = widget.progressValue.clamp(0.0, 1.0);
+    final next = widget.progressValue.clamp(0.0, 1.0);
     if (next != _targetValue) {
       setState(() {
         _startValue = _targetValue;
@@ -557,13 +557,13 @@ class _CriticalPathProgressBarState extends State<_CriticalPathProgressBar> {
       duration: baseAnimationDuration,
       curve: Curves.easeInOut,
       builder: (context, animatedValue, _) {
-        final double fill = animatedValue.clamp(0.0, 1.0);
-        final int percent = (fill * 100).round();
+        final fill = animatedValue.clamp(0.0, 1.0);
+        final percent = (fill * 100).round();
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              mainAxisAlignment: .spaceBetween,
               children: [
                 Text(
                   l10n.calendarCriticalPathProgressLabel,
@@ -637,10 +637,10 @@ class _FocusedPathTasks extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ShadTextTheme textTheme = context.textTheme;
-    final ShadColorScheme colors = context.colorScheme;
+    final textTheme = context.textTheme;
+    final colors = context.colorScheme;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         SizedBox(height: context.spacing.s),
         Text(
@@ -669,7 +669,7 @@ class _FocusedPathTasks extends StatelessWidget {
           emptyLabel: context.l10n.calendarCriticalPathEmptyTasks,
           child: tasks.isEmpty
               ? Container(
-                  padding: EdgeInsets.all(context.spacing.m),
+                  padding: .all(context.spacing.m),
                   decoration: BoxDecoration(
                     color: colors.muted.withValues(alpha: 0.06),
                     borderRadius: BorderRadius.circular(calendarBorderRadius),
@@ -683,7 +683,7 @@ class _FocusedPathTasks extends StatelessWidget {
               : ReorderableListView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  padding: EdgeInsets.zero,
+                  padding: .zero,
                   itemCount: tasks.length,
                   buildDefaultDragHandles: false,
                   onReorderItem: onReorder,
@@ -701,7 +701,7 @@ class _FocusedPathTasks extends StatelessWidget {
                     ),
                   ),
                   itemBuilder: (context, index) {
-                    final CalendarTask task = tasks[index];
+                    final task = tasks[index];
                     final actions = taskListReorderActions(
                       context: context,
                       listKey: path.id,
@@ -717,7 +717,7 @@ class _FocusedPathTasks extends StatelessWidget {
                     return AxiCollectionItem(
                       key: ValueKey(task.id),
                       itemKey: task.id,
-                      builder: (context, focusNode) => TaskTileFocus(
+                      builder: (_, focusNode) => TaskTileFocus(
                         focusNode: focusNode,
                         actions: actions,
                         child: CalendarTaskDragTipCandidate(
@@ -758,7 +758,7 @@ CriticalPathProgress computeCriticalPathProgress({
   required CalendarCriticalPath path,
   required Map<String, CalendarTask> tasks,
 }) {
-  final int total = path.taskIds.length;
+  final total = path.taskIds.length;
   if (total == _criticalPathZeroCount) {
     return const CriticalPathProgress(
       total: _criticalPathZeroCount,
@@ -766,10 +766,10 @@ CriticalPathProgress computeCriticalPathProgress({
       progressValue: _criticalPathZeroProgress,
     );
   }
-  int completed = _criticalPathZeroCount;
-  double progressUnits = _criticalPathZeroProgress;
+  var completed = _criticalPathZeroCount;
+  var progressUnits = _criticalPathZeroProgress;
   for (final String id in path.taskIds) {
-    final CalendarTask? task = tasks[id];
+    final task = tasks[id];
     if (task == null) {
       break;
     }
@@ -778,16 +778,16 @@ CriticalPathProgress computeCriticalPathProgress({
       progressUnits += _criticalPathTaskUnit;
       continue;
     }
-    final List<TaskChecklistItem> checklist = task.checklist;
+    final checklist = task.checklist;
     if (checklist.isNotEmpty) {
-      final int completedChecklistItems = checklist
+      final completedChecklistItems = checklist
           .where((item) => item.isCompleted)
           .length;
       progressUnits += completedChecklistItems / checklist.length;
     }
     break;
   }
-  final double progressValue = (progressUnits / total).clamp(
+  final progressValue = (progressUnits / total).clamp(
     _criticalPathZeroProgress,
     _criticalPathMaxProgress,
   );
@@ -821,7 +821,7 @@ class CriticalPathMembershipList extends StatelessWidget {
       children: paths
           .map(
             (path) => Container(
-              padding: EdgeInsets.symmetric(
+              padding: .symmetric(
                 horizontal: context.spacing.xs,
                 vertical: context.spacing.xxs,
               ),
@@ -831,7 +831,7 @@ class CriticalPathMembershipList extends StatelessWidget {
                 border: Border.all(color: colors.border),
               ),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: .min,
                 children: [
                   Icon(
                     context.actionIcon(Icons.route),
@@ -876,7 +876,7 @@ class CriticalPathAddButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Align(
           alignment: AlignmentDirectional.centerStart,
@@ -917,7 +917,7 @@ class CriticalPathMembershipControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         addButton,
         if (paths.isNotEmpty) ...[
@@ -1024,9 +1024,9 @@ Future<CriticalPathPickerResult?> _showCriticalPathPickerRoute({
     dialogMaxWidth: context.sizing.dialogMaxWidth,
     preferDialogOnMobile: true,
     useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
-    surfacePadding: EdgeInsets.zero,
+    surfacePadding: .zero,
     showCloseButton: false,
-    builder: (sheetContext) {
+    builder: (_) {
       return _CriticalPathPickerSheet(
         paths: paths,
         bloc: bloc,
@@ -1088,7 +1088,7 @@ class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final BaseCalendarBloc? bloc = widget.bloc;
+    final bloc = widget.bloc;
     if (bloc == null) {
       return _CriticalPathPickerScaffold(
         paths: widget.paths,
@@ -1101,7 +1101,7 @@ class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
     return BlocConsumer<BaseCalendarBloc, CalendarState>(
       bloc: bloc,
       listener: _handleCalendarStateChanged,
-      builder: (context, state) {
+      builder: (_, state) {
         return _CriticalPathPickerScaffold(
           paths: state.criticalPaths,
           status: _status,
@@ -1129,7 +1129,7 @@ class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
       return;
     }
     if (widget.stayOpen && widget.onPathSelected != null) {
-      final String? status = await widget.onPathSelected!(context, path);
+      final status = await widget.onPathSelected!(context, path);
       if (!mounted) {
         return;
       }
@@ -1160,16 +1160,16 @@ class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
   }
 
   void _addTasksToPath(BuildContext context, CalendarCriticalPath path) {
-    final _CriticalPathTaskAddIntent? intent = widget.taskAddIntent;
-    final BaseCalendarBloc? bloc = widget.bloc;
+    final intent = widget.taskAddIntent;
+    final bloc = widget.bloc;
     if (intent == null || bloc == null) {
       return;
     }
-    final Set<String> existingTaskIds = path.taskIds.toSet();
-    final List<CalendarTask> tasksToAdd = intent.tasks
+    final existingTaskIds = path.taskIds.toSet();
+    final tasksToAdd = intent.tasks
         .where((task) => !existingTaskIds.contains(task.baseId))
         .toList();
-    final int skippedCount = intent.taskCount - tasksToAdd.length;
+    final skippedCount = intent.taskCount - tasksToAdd.length;
     if (skippedCount == intent.taskCount) {
       FeedbackSystem.showError(
         context,
@@ -1183,11 +1183,11 @@ class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
         context.l10n.calendarCriticalPathAlreadyContainsTasks(skippedCount),
       );
     }
-    final List<String> remainingTaskIds = tasksToAdd
+    final remainingTaskIds = tasksToAdd
         .map((task) => task.id)
         .toList(growable: false);
-    final String firstTaskId = remainingTaskIds.first;
-    final String pathName =
+    final firstTaskId = remainingTaskIds.first;
+    final pathName =
         _resolveCriticalPathName(
           bloc: bloc,
           pathId: path.id,
@@ -1210,12 +1210,12 @@ class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
   }
 
   Future<void> _createPathForTasks(BuildContext context) async {
-    final _CriticalPathTaskAddIntent? intent = widget.taskAddIntent;
-    final BaseCalendarBloc? bloc = widget.bloc;
+    final intent = widget.taskAddIntent;
+    final bloc = widget.bloc;
     if (intent == null || bloc == null || intent.tasks.isEmpty) {
       return;
     }
-    final String? name = await promptCriticalPathName(
+    final name = await promptCriticalPathName(
       context: context,
       title: context.l10n.calendarCriticalPathsNew,
     );
@@ -1245,7 +1245,7 @@ class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
   }
 
   void _handlePendingSelection(BuildContext context, CalendarState state) {
-    final _PendingCriticalPathSelection? pendingSelection = _pendingSelection;
+    final pendingSelection = _pendingSelection;
     if (pendingSelection == null) {
       return;
     }
@@ -1266,13 +1266,12 @@ class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
       _clearSelectionWithError(context, pendingSelection);
       return;
     }
-    final String? currentTaskId = pendingSelection.currentTaskId;
-    final String? currentBaseId = currentTaskId == null
+    final currentTaskId = pendingSelection.currentTaskId;
+    final currentBaseId = currentTaskId == null
         ? null
         : state.model.resolveTaskTarget(currentTaskId)?.stored.id;
-    final CalendarCriticalPath? path =
-        state.model.criticalPaths[pendingSelection.pathId];
-    final bool added =
+    final path = state.model.criticalPaths[pendingSelection.pathId];
+    final added =
         currentBaseId != null &&
         _pathContainsBaseIds(path, <String>[currentBaseId]);
     if (!added) {
@@ -1290,10 +1289,10 @@ class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
       });
       return;
     }
-    final List<String> remainingTaskIds = List<String>.from(
+    final remainingTaskIds = List<String>.from(
       pendingSelection.remainingTaskIds.skip(1),
     );
-    final String nextTaskId = remainingTaskIds.first;
+    final nextTaskId = remainingTaskIds.first;
     setState(() {
       _pendingSelection = pendingSelection.copyWith(
         remainingTaskIds: remainingTaskIds,
@@ -1349,7 +1348,7 @@ class _CriticalPathPickerSheetState extends State<_CriticalPathPickerSheet> {
     if (path == null) {
       return false;
     }
-    final Set<String> pathTaskIds = path.taskIds.toSet();
+    final pathTaskIds = path.taskIds.toSet();
     return taskIds.every(pathTaskIds.contains);
   }
 
@@ -1465,8 +1464,8 @@ class _CriticalPathPickerBody extends StatelessWidget {
     final colors = context.colorScheme;
     final textTheme = context.textTheme;
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         if (paths.isEmpty)
           Text(
@@ -1485,7 +1484,7 @@ class _CriticalPathPickerBody extends StatelessWidget {
         if (status != null) ...[
           SizedBox(height: context.spacing.s),
           Container(
-            padding: EdgeInsets.all(context.spacing.xs),
+            padding: .all(context.spacing.xs),
             decoration: BoxDecoration(
               color: colors.primary.withValues(
                 alpha: context.motion.tapHoverAlpha,
@@ -1526,8 +1525,8 @@ Future<String?> promptCriticalPathName({
   String? initialValue,
 }) async {
   final controller = TextEditingController(text: initialValue ?? '');
-  final FocusNode focusNode = FocusNode();
-  final GlobalKey<ShadFormState> formKey = GlobalKey<ShadFormState>();
+  final focusNode = FocusNode();
+  final formKey = GlobalKey<ShadFormState>();
   final result = await showAdaptiveBottomSheet<String>(
     useRootNavigator: true,
     context: context,
@@ -1535,7 +1534,7 @@ Future<String?> promptCriticalPathName({
     preferDialogOnMobile: true,
     dialogMaxWidth: context.sizing.dialogMaxWidth,
     useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
-    surfacePadding: EdgeInsets.zero,
+    surfacePadding: .zero,
     showCloseButton: false,
     builder: (dialogContext) {
       return StatefulBuilder(
@@ -1580,11 +1579,11 @@ Future<String?> promptCriticalPathName({
                     focusNode: focusNode,
                     autofocus: false,
                     keyboardType: TextInputType.text,
-                    textInputAction: TextInputAction.done,
+                    textInputAction: .done,
                     label: context.l10n.calendarCriticalPathNamePrompt,
 
                     validator: (value) {
-                      final String trimmed = value.trim();
+                      final trimmed = value.trim();
                       if (trimmed.isEmpty) {
                         return context.l10n.calendarCriticalPathNameEmptyError;
                       }
@@ -1642,8 +1641,8 @@ Future<void> addTasksToCriticalPath({
     return;
   }
 
-  final List<CalendarCriticalPath> paths = bloc.state.criticalPaths;
-  final Map<String, String> pathNamesById = <String, String>{}
+  final paths = bloc.state.criticalPaths;
+  final pathNamesById = <String, String>{}
     ..addEntries(paths.map((path) => MapEntry(path.id, path.name)));
   await _showCriticalPathPickerRoute(
     context: context,

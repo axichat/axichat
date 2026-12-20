@@ -424,7 +424,7 @@ class RenderChatBubbleSurface extends RenderBox
   }
 
   RenderBox? _childForSlot(_ChatBubbleSlot slot) {
-    RenderBox? child = firstChild;
+    var child = firstChild;
     while (child != null) {
       final parentData = child.parentData as _ChatBubbleParentData;
       if (parentData.slot == slot) {
@@ -684,7 +684,7 @@ class RenderChatBubbleSurface extends RenderBox
   }
 
   void _paintAttachments(PaintingContext context, Offset offset) {
-    RenderBox? child = firstChild;
+    var child = firstChild;
     while (child != null) {
       final parentData = child.parentData as _ChatBubbleParentData;
       if (parentData.slot != _ChatBubbleSlot.body) {
@@ -696,13 +696,13 @@ class RenderChatBubbleSurface extends RenderBox
 
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
-    final bool hitChild = _hitTestChildren(result, position: position);
+    final hitChild = _hitTestChildren(result, position: position);
     final hitSelf = size.contains(position) && hitTestSelf(position);
     return hitChild || hitSelf;
   }
 
   bool _hitTestChildren(BoxHitTestResult result, {required Offset position}) {
-    RenderBox? child = lastChild;
+    var child = lastChild;
     while (child != null) {
       final parentData = child.parentData as _ChatBubbleParentData;
       final shouldTestBody =

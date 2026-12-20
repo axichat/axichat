@@ -120,8 +120,8 @@ class _AxiImageCropperState extends State<AxiImageCropper> {
     final borderSide = context.borderSide;
 
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       spacing: spacing.s,
       children: [
         LayoutBuilder(
@@ -188,7 +188,7 @@ class _AxiImageCropperState extends State<AxiImageCropper> {
                                         InitialRectBuilder.withArea(
                                           initialArea,
                                         ),
-                                    overlayBuilder: (context, rect) {
+                                    overlayBuilder: (_, rect) {
                                       if (!_isValidRect(rect)) {
                                         return const SizedBox.shrink();
                                       }
@@ -254,11 +254,10 @@ class _AxiImageCropperState extends State<AxiImageCropper> {
                                         _showArea(safeTarget);
                                       }
                                     },
-                                    cornerDotBuilder: (size, alignment) =>
-                                        DotControl(
-                                          color: colors.primary,
-                                          padding: spacing.xs,
-                                        ),
+                                    cornerDotBuilder: (_, _) => DotControl(
+                                      color: colors.primary,
+                                      padding: spacing.xs,
+                                    ),
                                     progressIndicator: Center(
                                       child: SizedBox.square(
                                         dimension: sizing.progressIndicatorSize,
@@ -467,7 +466,7 @@ class _CropNumericFieldsState extends State<_CropNumericFields> {
     return Form(
       key: _formKey,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: context.spacing.s,
         children: [
           for (final field in [

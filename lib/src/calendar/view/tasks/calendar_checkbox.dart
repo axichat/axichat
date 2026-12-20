@@ -50,14 +50,14 @@ class _CalendarCheckboxState extends State<CalendarCheckbox> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final bool? checkboxValue = widget.isIndeterminate ? null : widget.value;
-    final bool isEnabled = widget.onChanged != null && !widget.busy;
-    final double resolvedTapTargetSize =
+    final checkboxValue = widget.isIndeterminate ? null : widget.value;
+    final isEnabled = widget.onChanged != null && !widget.busy;
+    final resolvedTapTargetSize =
         widget.tapTargetSize ?? calendarCheckboxTapTarget;
     const double baseSize = 20;
     final double clampedVisualSize = widget.visualSize.clamp(16, 22);
     final double visualScale = (clampedVisualSize / baseSize) - 1;
-    final Color checkColor = colors.primaryForeground;
+    final checkColor = colors.primaryForeground;
     final fillColor = WidgetStateProperty.resolveWith<Color?>(
       (states) => states.contains(WidgetState.selected)
           ? widget.activeColor
@@ -106,8 +106,7 @@ class _CalendarCheckboxState extends State<CalendarCheckbox> {
                           value: checkboxValue,
                           tristate: widget.isIndeterminate,
                           onChanged: isEnabled ? (_) => _toggle() : null,
-                          materialTapTargetSize:
-                              MaterialTapTargetSize.shrinkWrap,
+                          materialTapTargetSize: .shrinkWrap,
                           visualDensity: VisualDensity(
                             horizontal: visualScale,
                             vertical: visualScale,

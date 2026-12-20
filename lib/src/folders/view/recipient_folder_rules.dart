@@ -51,7 +51,7 @@ Future<void> _showRulesSheet(BuildContext context, Widget child) {
     useRootNavigator: true,
     isScrollControlled: true,
     showCloseButton: false,
-    surfacePadding: EdgeInsets.zero,
+    surfacePadding: .zero,
     builder: (_) => sheet,
   );
 }
@@ -69,7 +69,7 @@ class _RecipientRulesList extends StatelessWidget {
         onClose: () => Navigator.of(context).maybePop(),
       ),
       footer: Padding(
-        padding: EdgeInsets.all(context.spacing.m),
+        padding: .all(context.spacing.m),
         child: AxiButton.outline(
           onPressed: state.ruleSaving
               ? null
@@ -93,7 +93,7 @@ class _RecipientRulesList extends StatelessWidget {
               rule.enabled ? LucideIcons.filter : LucideIcons.pause,
             ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 if (rule.conditions.senders.isNotEmpty)
                   Text(
@@ -483,7 +483,7 @@ class _RuleAddressBar extends StatelessWidget {
         suggestSenders: bySender,
       ),
       child: BlocBuilder<EmailRecipientSearchCubit, EmailRecipientSearchState>(
-        builder: (context, state) => RecipientChipsBar(
+        builder: (_, state) => RecipientChipsBar(
           headerLabel: bySender
               ? l10n.chatForwardedFromLabel
               : l10n.emailRecipientRuleAddress,

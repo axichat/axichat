@@ -1695,8 +1695,8 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
 
   bool _shouldAttemptMucRepair(StanzaErrorConditionData? conditionData) {
     if (conditionData == null) return false;
-    final String condition = conditionData.condition;
-    final String? errorType = conditionData.type;
+    final condition = conditionData.condition;
+    final errorType = conditionData.type;
     if (condition == _errorConditionNotAcceptable &&
         _matchesStanzaErrorType(errorType, _errorTypeModify)) {
       return true;
@@ -1723,7 +1723,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     } on Exception {
       return false;
     }
-    final RoomState? room = _roomStates[key];
+    final room = _roomStates[key];
     if (room == null) return false;
     if (room.wasBanned ||
         room.wasKicked ||
@@ -1732,7 +1732,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       return false;
     }
 
-    final bool pendingConfig = _instantRoomPending(key);
+    final pendingConfig = _instantRoomPending(key);
     if (pendingConfig) return true;
     if (room.roomCreated) return true;
     return room.hasSelfPresence != true;
@@ -1742,19 +1742,13 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     required mox.MessageEvent event,
     required String? summaryChatId,
   }) {
-    final String? normalizedSummaryJid = _normalizeMucRoomJidCandidate(
-      summaryChatId,
-    );
+    final normalizedSummaryJid = _normalizeMucRoomJidCandidate(summaryChatId);
     if (normalizedSummaryJid != null) return normalizedSummaryJid;
-    final String? fromBare = _normalizeMucRoomJidCandidate(
+    final fromBare = _normalizeMucRoomJidCandidate(
       event.from.toBare().toString(),
     );
-    final String? toBare = _normalizeMucRoomJidCandidate(
-      event.to.toBare().toString(),
-    );
-    final String? ownBare = normalizedBareAddressValue(
-      _myJid?.toBare().toString(),
-    );
+    final toBare = _normalizeMucRoomJidCandidate(event.to.toBare().toString());
+    final ownBare = normalizedBareAddressValue(_myJid?.toBare().toString());
     if (ownBare == null || ownBare.isEmpty) {
       return fromBare ?? toBare;
     }
@@ -1764,15 +1758,11 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   }
 
   String? _resolveGroupChatRoomJidFromEvent(mox.MessageEvent event) {
-    final String? fromBare = _normalizeMucRoomJidCandidate(
+    final fromBare = _normalizeMucRoomJidCandidate(
       event.from.toBare().toString(),
     );
-    final String? toBare = _normalizeMucRoomJidCandidate(
-      event.to.toBare().toString(),
-    );
-    final String? ownBare = normalizedBareAddressValue(
-      _myJid?.toBare().toString(),
-    );
+    final toBare = _normalizeMucRoomJidCandidate(event.to.toBare().toString());
+    final ownBare = normalizedBareAddressValue(_myJid?.toBare().toString());
     if (ownBare == null || ownBare.isEmpty) {
       return fromBare ?? toBare;
     }
@@ -1867,7 +1857,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     required bool shouldPersistError,
     required StanzaErrorConditionData? errorCondition,
   }) async {
-    String? roomJid = summaryIsGroupChat
+    var roomJid = summaryIsGroupChat
         ? _resolveGroupChatRoomJid(event: event, summaryChatId: summaryChatId)
         : _resolveGroupChatRoomJidFromEvent(event);
     roomJid ??= mappedRoomJid;
@@ -2842,7 +2832,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   }
 
   Future<void> _awaitMucJoinCompleterIfActive(String roomJid) async {
-    final String normalizedRoom = _roomKey(roomJid);
+    final normalizedRoom = _roomKey(roomJid);
     final joinCompleter = _joinCompleterForKey(normalizedRoom);
     if (joinCompleter == null || joinCompleter.isCompleted) return;
     try {
@@ -3606,10 +3596,10 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
 
   Future<String> _createRoom({
     required String name,
-    String? nickname,
-    AvatarUploadPayload? avatar,
     required int maxHistoryStanzas,
     required String accountJid,
+    String? nickname,
+    AvatarUploadPayload? avatar,
   }) async {
     final epoch = lifecycleEpoch;
     final serviceHost = mucServiceHost;
@@ -3969,7 +3959,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         _roomStates[normalizedRoom]?.hasSelfPresence == true;
     final joinCompleterActive = !joinCompleter.isCompleted;
     final joinInFlight = _mucJoinInFlight(normalizedRoom);
-    Future<void> joinRequestFuture = Future<void>.value();
+    var joinRequestFuture = Future<void>.value();
     _logJoinEvent(
       message: _mucJoinRequestedLog,
       attemptId: joinAttemptId,
@@ -4725,7 +4715,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         chatId: context.chatId,
         body: resolvedDisplayBody,
         timestamp: DateTime.timestamp(),
-        pseudoMessageType: PseudoMessageType.mucInviteAccepted,
+        pseudoMessageType: .mucInviteAccepted,
         pseudoMessageData: payload,
       );
       final stanza = mox.MessageEvent(
@@ -4763,11 +4753,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         throw XmppMessageException();
       }
       await _dbOp<XmppDatabase>(
-        (db) => db.saveMessage(
-          storedMessage,
-          chatType: ChatType.chat,
-          selfJid: myBare,
-        ),
+        (db) => db.saveMessage(storedMessage, chatType: .chat, selfJid: myBare),
       );
     } on XmppException catch (error, stackTrace) {
       _mucLog.warning(
@@ -6022,9 +6008,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       return;
     }
     if (event.shouldLeaveRoom) {
-      final Set<String> statusCodes = event.isError
-          ? const <String>{}
-          : event.statusCodes;
+      final statusCodes = event.isError ? const <String>{} : event.statusCodes;
       await _markRoomLeft(
         roomJid,
         statusCodes: statusCodes,
@@ -6736,11 +6720,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       pseudoMessageData: payload,
     );
     await _dbOp<XmppDatabase>(
-      (db) => db.saveMessage(
-        storedMessage,
-        chatType: ChatType.chat,
-        selfJid: myBare,
-      ),
+      (db) => db.saveMessage(storedMessage, chatType: .chat, selfJid: myBare),
     );
     _requireInviteSendContext(context, operationEpoch);
     onLocalMessageStored?.call(storedMessage.stanzaID);
@@ -6950,7 +6930,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         occupantID: occupantId,
       );
       await _dbOp<XmppDatabase>(
-        (db) => db.saveMessage(message, chatType: ChatType.groupChat),
+        (db) => db.saveMessage(message, chatType: .groupChat),
       );
     }
 

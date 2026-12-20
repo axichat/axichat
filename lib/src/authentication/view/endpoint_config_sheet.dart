@@ -40,7 +40,7 @@ class EndpointConfigSheet extends StatefulWidget {
     EndpointConfig? initialConfig,
   }) {
     final commandSurface = resolveCommandSurface(context);
-    final bool compact = commandSurface == CommandSurface.sheet;
+    final compact = commandSurface == CommandSurface.sheet;
     final sizing = context.sizing;
     final sheet = BlocProvider<SettingsCubit>.value(
       value: context.read<SettingsCubit>(),
@@ -57,7 +57,7 @@ class EndpointConfigSheet extends StatefulWidget {
       preferDialogOnMobile: true,
       showDragHandle: compact,
       dialogMaxWidth: sizing.dialogMaxWidth,
-      surfacePadding: EdgeInsets.zero,
+      surfacePadding: .zero,
       builder: (_) => sheet,
     );
   }
@@ -228,7 +228,7 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
               semanticsLabel: context.l10n.authEndpointDomainPlaceholder,
               autocorrect: false,
               keyboardType: TextInputType.url,
-              textInputAction: TextInputAction.next,
+              textInputAction: .next,
               maxLines: 1,
 
               controller: _domainController,
@@ -248,7 +248,7 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
             autocorrect: false,
             label: context.l10n.authCustomServerEmailPublicTokenPlaceholder,
             keyboardType: TextInputType.text,
-            textInputAction: TextInputAction.next,
+            textInputAction: .next,
             maxLines: 1,
             enabled: config.smtpEnabled && !_working,
             semanticsLabel:

@@ -191,10 +191,10 @@ class AxiAdaptivePaneResizer extends StatefulWidget {
     required this.minimumWidth,
     required this.maximumWidth,
     required this.onWidthChanged,
-    this.onChangeStart,
-    this.onChangeEnd,
     required this.dividerAlignment,
     required this.dividerColor,
+    this.onChangeStart,
+    this.onChangeEnd,
   });
 
   final double currentWidth;
@@ -336,7 +336,7 @@ class _AxiAdaptivePaneResizerState extends State<AxiAdaptivePaneResizer> {
           if (!focused) _showFocusGrip = true;
         },
         onKeyEvent: _handleKeyEvent,
-        builder: (context, focused, child) {
+        builder: (context, focused, _) {
           return ShadGestureDetector(
             cursor: SystemMouseCursors.resizeLeftRight,
             behavior: HitTestBehavior.opaque,

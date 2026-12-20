@@ -73,13 +73,13 @@ Future<T?> showAdaptiveBottomSheet<T>({
 Route<T> createAdaptiveSheetRoute<T>({
   required BuildContext context,
   required WidgetBuilder builder,
+  required NavigatorState navigator,
   bool isScrollControlled = false,
   bool useSafeArea = true,
   bool useBottomSafeArea = true,
   bool preferDialogOnMobile = false,
   bool showDragHandle = false,
   bool enableDrag = true,
-  required NavigatorState navigator,
   bool isDismissible = true,
   bool showCloseButton = false,
   bool? requestFocus,
@@ -100,19 +100,18 @@ Route<T> createAdaptiveSheetRoute<T>({
   final spacing = context.spacing;
   final sizing = context.sizing;
   final containerRadius = context.radii.container;
-  final EdgeInsetsGeometry resolvedSurfacePadding =
-      surfacePadding ?? EdgeInsets.all(spacing.m);
-  final Color resolvedBackground = backgroundColor ?? colorScheme.card;
+  final resolvedSurfacePadding = surfacePadding ?? EdgeInsets.all(spacing.m);
+  final resolvedBackground = backgroundColor ?? colorScheme.card;
   final BorderRadiusGeometry sheetRadius = BorderRadius.vertical(
     top: Radius.circular(containerRadius),
   );
-  final EdgeInsets resolvedInsets =
+  final resolvedInsets =
       dialogInsetPadding ??
       EdgeInsets.symmetric(horizontal: spacing.l, vertical: spacing.l);
-  final double resolvedDialogMaxWidth = dialogMaxWidth ?? sizing.dialogMaxWidth;
-  final double resolvedDialogMaxHeightFraction =
+  final resolvedDialogMaxWidth = dialogMaxWidth ?? sizing.dialogMaxWidth;
+  final resolvedDialogMaxHeightFraction =
       dialogMaxHeightFraction ?? sizing.dialogMaxHeightFraction;
-  final bool shouldRequestFocus = requestFocus ?? navigator.widget.requestFocus;
+  final shouldRequestFocus = requestFocus ?? navigator.widget.requestFocus;
 
   if (commandSurface == CommandSurface.sheet) {
     final localizations = MaterialLocalizations.of(context);
@@ -137,11 +136,11 @@ Route<T> createAdaptiveSheetRoute<T>({
           context.materialTheme.bottomSheetTheme.modalBarrierColor,
       requestFocus: requestFocus,
       builder: (sheetContext) {
-        final bool transparentSurface = resolvedBackground.a == 0;
-        final EdgeInsets baseSurfacePadding = resolvedSurfacePadding.resolve(
+        final transparentSurface = resolvedBackground.a == 0;
+        final baseSurfacePadding = resolvedSurfacePadding.resolve(
           Directionality.of(sheetContext),
         );
-        final EdgeInsets resolvedSheetSurfacePadding = transparentSurface
+        final resolvedSheetSurfacePadding = transparentSurface
             ? EdgeInsets.zero
             : baseSurfacePadding;
         final Widget child = _AxiSheetChrome(
@@ -189,7 +188,7 @@ Route<T> createAdaptiveSheetRoute<T>({
     routeSettings: settings,
     builder: (dialogContext) {
       final mediaQuery = MediaQuery.of(dialogContext);
-      final Size size = mediaQuery.size;
+      final size = mediaQuery.size;
       final Widget child = _AxiSheetChrome(
         showCloseButton: showCloseButton,
         showDragHandle: false,
@@ -275,11 +274,11 @@ class _AxiSheetChrome extends StatelessWidget {
       return child;
     }
 
-    final EdgeInsets dragHandlePadding = EdgeInsets.only(
+    final dragHandlePadding = EdgeInsets.only(
       top: context.spacing.s,
       bottom: context.spacing.xs,
     );
-    final EdgeInsets closeButtonPadding = EdgeInsets.only(
+    final closeButtonPadding = EdgeInsets.only(
       top: context.spacing.xs,
       right: context.spacing.xs,
       bottom: context.spacing.s,
@@ -302,8 +301,8 @@ class _AxiSheetChrome extends StatelessWidget {
     );
 
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         if (showDragHandle)
           Padding(padding: dragHandlePadding, child: dragHandle),
@@ -340,19 +339,19 @@ class AxiModalSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final BorderRadiusGeometry resolvedRadius =
+    final resolvedRadius =
         borderRadius ??
         (cornerRadius == null
             ? context.radius
             : BorderRadius.circular(cornerRadius!));
-    final Color resolvedBackground =
+    final resolvedBackground =
         backgroundColor ?? ShadTheme.of(context).colorScheme.card;
-    final BorderSide resolvedBorderSide = switch (borderColor) {
+    final resolvedBorderSide = switch (borderColor) {
       final Color color when color.a == 0 => BorderSide.none,
       final Color color => context.borderSide.copyWith(color: color),
       null => context.borderSide,
     };
-    final RoundedRectangleBorder shape = RoundedRectangleBorder(
+    final shape = RoundedRectangleBorder(
       borderRadius: resolvedRadius,
       side: resolvedBorderSide,
     );
@@ -363,7 +362,7 @@ class AxiModalSurface extends StatelessWidget {
       child: Padding(padding: padding, child: child),
     );
 
-    final List<BoxShadow> resolvedShadows = shadows ?? const <BoxShadow>[];
+    final resolvedShadows = shadows ?? const <BoxShadow>[];
     if (resolvedShadows.isEmpty) {
       return surface;
     }

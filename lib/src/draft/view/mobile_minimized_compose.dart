@@ -24,7 +24,7 @@ class MobileMinimizedComposeFrame extends StatelessWidget {
         : baseAnimationDuration;
     return BlocConsumer<DraftCubit, DraftState>(
       listenWhen: (previous, current) => previous.items != current.items,
-      listener: (context, state) {
+      listener: (_, state) {
         final availableDraftIds = <int>{
           for (final draft in state.items ?? const <Draft>[]) draft.id,
         };
@@ -35,7 +35,7 @@ class MobileMinimizedComposeFrame extends StatelessWidget {
         }
       },
       buildWhen: (previous, current) => previous.items != current.items,
-      builder: (context, state) {
+      builder: (_, state) {
         final draftsById = <int, Draft>{
           for (final draft in state.items ?? const <Draft>[]) draft.id: draft,
         };
@@ -44,7 +44,7 @@ class MobileMinimizedComposeFrame extends StatelessWidget {
         ];
         return LayoutBuilder(
           builder: (context, constraints) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               AxiAnimatedSize(
                 alignment: Alignment.topCenter,
@@ -73,7 +73,7 @@ class MobileMinimizedComposeFrame extends StatelessWidget {
                             reverse: true,
                             itemCount: drafts.length,
                             shrinkWrap: true,
-                            itemBuilder: (context, index) {
+                            itemBuilder: (_, index) {
                               final draft = drafts[drafts.length - index - 1];
                               return _MobileMinimizedDraftRow(
                                 key: ValueKey<int>(draft.id),
@@ -306,7 +306,6 @@ class _MobileMinimizedDraftRowState extends State<_MobileMinimizedDraftRow> {
         : l10n.draftNewMessage;
     final active = AxiRouteVisibility.isInteractiveOf(context);
     return DragTarget<Object>(
-      hitTestBehavior: HitTestBehavior.translucent,
       onWillAcceptWithDetails: (details) {
         if (!active ||
             !_available ||

@@ -223,7 +223,7 @@ class CalendarIcsCodec {
       ensureTimeZonesInitialized();
     }
     final writer = _IcsWriter(StringBuffer());
-    final CalendarCollection? collection = model.collection;
+    final collection = model.collection;
     writer.beginComponent(_icsComponentVcalendar);
     writer.writeProperty(
       _icsPropertyProdId,
@@ -242,7 +242,7 @@ class CalendarIcsCodec {
           _icsValueGregorian,
       escapeText: false,
     );
-    final CalendarMethod? method = collection?.method;
+    final method = collection?.method;
     if (method != null) {
       writer.writeProperty(
         _icsPropertyMethod,
@@ -250,18 +250,18 @@ class CalendarIcsCodec {
         escapeText: false,
       );
     }
-    final String? calendarName = collection?.name;
+    final calendarName = collection?.name;
     if (calendarName != null && calendarName.isNotEmpty) {
       writer.writeProperty(_icsPropertyName, calendarName);
     }
-    final String? calendarDescription = collection?.description;
+    final calendarDescription = collection?.description;
     if (calendarDescription != null && calendarDescription.isNotEmpty) {
       writer.writeProperty(
         _icsPropertyCalendarDescription,
         calendarDescription,
       );
     }
-    final String? calendarTimeZone = collection?.timeZone;
+    final calendarTimeZone = collection?.timeZone;
     if (calendarTimeZone != null && calendarTimeZone.isNotEmpty) {
       writer.writeProperty(
         _icsPropertyCalendarTimeZone,
@@ -269,7 +269,7 @@ class CalendarIcsCodec {
         escapeText: false,
       );
     }
-    final String? calendarColor = collection?.color;
+    final calendarColor = collection?.color;
     if (calendarColor != null && calendarColor.isNotEmpty) {
       writer.writeProperty(
         _icsPropertyCalendarColor,
@@ -285,15 +285,14 @@ class CalendarIcsCodec {
         }
       }
     }
-    final List<CalendarTimeZoneDefinition> timeZones =
+    final timeZones =
         collection?.timeZones ?? const <CalendarTimeZoneDefinition>[];
     for (final CalendarTimeZoneDefinition zone in timeZones) {
       writer.writeRawComponent(zone.component);
     }
 
-    final Map<String, List<CalendarCriticalPathLink>> criticalPathLinks =
-        _buildCriticalPathLinks(model);
-    final Map<String, String> taskUids = _buildTaskUidLookup(model);
+    final criticalPathLinks = _buildCriticalPathLinks(model);
+    final taskUids = _buildTaskUidLookup(model);
 
     for (final CalendarTask task in model.tasks.values) {
       _writeTaskComponent(
@@ -348,26 +347,23 @@ class CalendarIcsCodec {
     bool preserveCancelled = false,
     bool preserveImportedDates = false,
   }) {
-    final CalendarRawComponent root = _IcsParser().parse(data);
+    final root = _IcsParser().parse(data);
     if (validateInput) {
       CalendarGeo.validateComponent(root);
       RecurrenceRule.validateComponent(root);
       CalendarAlarm.validateComponent(root);
       _validateScheduleDurations(root);
     }
-    final CalendarRawComponent? calendar = _findComponent(
-      root,
-      _icsComponentVcalendar,
-    );
+    final calendar = _findComponent(root, _icsComponentVcalendar);
     if (calendar == null) {
       throw const FormatException('Missing VCALENDAR component');
     }
-    final _CalendarParseResult result = _CalendarModelParser().parse(
+    final result = _CalendarModelParser().parse(
       calendar,
       preserveCancelled: preserveCancelled,
     );
-    final DateTime now = DateTime.now();
-    final CalendarModel model = CalendarModel(
+    final now = DateTime.now();
+    final model = CalendarModel(
       tasks: preserveImportedDates
           ? result.tasks.map(
               (id, task) => MapEntry(
@@ -439,32 +435,32 @@ class _CalendarModelParser {
     final Map<String, List<CalendarRawComponent>> journalGroups = {};
     final Map<String, CalendarAvailability> availability = {};
     final Map<String, CalendarAvailabilityOverlay> overlays = {};
-    final List<CalendarRawComponent> otherComponents = <CalendarRawComponent>[];
+    final otherComponents = <CalendarRawComponent>[];
     for (final CalendarRawComponent component in calendar.components) {
-      final String name = component.name.toUpperCase();
+      final name = component.name.toUpperCase();
       if (name == _icsComponentVtodo) {
-        final String uid = _componentUid(component);
+        final uid = _componentUid(component);
         todoGroups
             .putIfAbsent(uid, () => <CalendarRawComponent>[])
             .add(component);
         continue;
       }
       if (name == _icsComponentVevent) {
-        final String uid = _componentUid(component);
+        final uid = _componentUid(component);
         eventGroups
             .putIfAbsent(uid, () => <CalendarRawComponent>[])
             .add(component);
         continue;
       }
       if (name == _icsComponentVjournal) {
-        final String uid = _componentUid(component);
+        final uid = _componentUid(component);
         journalGroups
             .putIfAbsent(uid, () => <CalendarRawComponent>[])
             .add(component);
         continue;
       }
       if (name == _icsComponentVfreebusy) {
-        final _FreeBusyParseResult parsed = _parseFreeBusyComponent(component);
+        final parsed = _parseFreeBusyComponent(component);
         if (parsed.overlay == null || parsed.uid == null) {
           otherComponents.add(component);
         } else if (overlays.containsKey(parsed.uid)) {
@@ -475,9 +471,7 @@ class _CalendarModelParser {
         continue;
       }
       if (name == _icsComponentVavailability) {
-        final CalendarAvailability? parsed = _parseAvailabilityComponent(
-          component,
-        );
+        final parsed = _parseAvailabilityComponent(component);
         if (parsed != null) {
           if (availability.containsKey(parsed.id)) {
             otherComponents.add(component);
@@ -490,7 +484,7 @@ class _CalendarModelParser {
         continue;
       }
       if (name == _icsComponentVtimezone) {
-        final String? timeZone = _firstPropertyValue(
+        final timeZone = _firstPropertyValue(
           component.properties,
           _icsPropertyTzid,
         );
@@ -502,22 +496,21 @@ class _CalendarModelParser {
       otherComponents.add(component);
     }
 
-    final Map<String, CalendarTask> tasks = <String, CalendarTask>{};
-    final Map<String, DayEvent> dayEvents = <String, DayEvent>{};
-    final Map<String, CalendarJournal> journals = <String, CalendarJournal>{};
-    final Map<String, DateTime> deletedTaskIds = <String, DateTime>{};
-    final Map<String, DateTime> deletedDayEventIds = <String, DateTime>{};
-    final Map<String, DateTime> deletedJournalIds = <String, DateTime>{};
-    final Map<String, DateTime> deletedCriticalPathIds = <String, DateTime>{};
-    final Map<String, List<_CriticalPathEntry>> pathEntries =
-        <String, List<_CriticalPathEntry>>{};
+    final tasks = <String, CalendarTask>{};
+    final dayEvents = <String, DayEvent>{};
+    final journals = <String, CalendarJournal>{};
+    final deletedTaskIds = <String, DateTime>{};
+    final deletedDayEventIds = <String, DateTime>{};
+    final deletedJournalIds = <String, DateTime>{};
+    final deletedCriticalPathIds = <String, DateTime>{};
+    final pathEntries = <String, List<_CriticalPathEntry>>{};
 
-    final CalendarMethod? method = collection.method;
-    final bool isCalendarCancel = method == CalendarMethod.cancel;
+    final method = collection.method;
+    final isCalendarCancel = method == CalendarMethod.cancel;
 
     for (final MapEntry<String, List<CalendarRawComponent>> entry
         in todoGroups.entries) {
-      final _TaskGroupResult? parsed = _parseTaskGroup(
+      final parsed = _parseTaskGroup(
         entry.value,
         isEvent: false,
         isCalendarCancel: isCalendarCancel,
@@ -542,7 +535,7 @@ class _CalendarModelParser {
 
     for (final MapEntry<String, List<CalendarRawComponent>> entry
         in eventGroups.entries) {
-      final _EventGroupResult? parsed = _parseEventGroup(
+      final parsed = _parseEventGroup(
         entry.value,
         isCalendarCancel: isCalendarCancel,
         preserveCancelled: preserveCancelled,
@@ -586,7 +579,7 @@ class _CalendarModelParser {
 
     for (final MapEntry<String, List<CalendarRawComponent>> entry
         in journalGroups.entries) {
-      final _JournalGroupResult? parsed = _parseJournalGroup(
+      final parsed = _parseJournalGroup(
         entry.value,
         isCalendarCancel: isCalendarCancel,
       );
@@ -604,17 +597,16 @@ class _CalendarModelParser {
       }
     }
 
-    final Map<String, CalendarCriticalPath> criticalPaths =
-        <String, CalendarCriticalPath>{
-          ..._buildCriticalPaths(pathEntries),
-          ..._buildStandardCriticalPaths(
-            calendar: calendar,
-            tasks: tasks,
-            collection: collection,
-          ),
-        };
+    final criticalPaths = <String, CalendarCriticalPath>{
+      ..._buildCriticalPaths(pathEntries),
+      ..._buildStandardCriticalPaths(
+        calendar: calendar,
+        tasks: tasks,
+        collection: collection,
+      ),
+    };
 
-    final CalendarCollection? enrichedCollection = _appendCollectionComponents(
+    final enrichedCollection = _appendCollectionComponents(
       collection,
       otherComponents,
     );
@@ -727,15 +719,15 @@ class _IcsWriter {
     bool escapeText = true,
   }) {
     _recordTimeZoneReference(parameters, value);
-    final String params = _encodeParameters(parameters);
-    final String encodedValue = escapeText ? _escapeText(value) : value;
+    final params = _encodeParameters(parameters);
+    final encodedValue = escapeText ? _escapeText(value) : value;
     _writeLine('$name$params$_icsValueColon$encodedValue');
   }
 
   void writeRawProperty(CalendarRawProperty property) {
     _recordTimeZoneReference(property.parameters, property.value);
-    final String params = _encodeParameters(property.parameters);
-    final String encodedValue = _encodeRawPropertyValue(property);
+    final params = _encodeParameters(property.parameters);
+    final encodedValue = _encodeRawPropertyValue(property);
     _writeLine('${property.name}$params$_icsValueColon$encodedValue');
   }
 
@@ -770,7 +762,7 @@ class _IcsWriter {
   String toString() => _buffer.toString();
 
   void _writeLine(String line) {
-    final List<String> folded = _foldLine(line);
+    final folded = _foldLine(line);
     for (final String segment in folded) {
       _buffer
         ..write(segment)
@@ -781,26 +773,20 @@ class _IcsWriter {
 
 class _IcsParser {
   CalendarRawComponent parse(String data) {
-    final List<String> lines = _unfoldLines(data);
-    final _IcsComponentBuilder rootBuilder = _IcsComponentBuilder(
-      _icsComponentRoot,
-    );
-    final List<_IcsComponentBuilder> stack = <_IcsComponentBuilder>[
-      rootBuilder,
-    ];
+    final lines = _unfoldLines(data);
+    final rootBuilder = _IcsComponentBuilder(_icsComponentRoot);
+    final stack = <_IcsComponentBuilder>[rootBuilder];
 
     for (final String rawLine in lines) {
-      final String line = rawLine.trim();
+      final line = rawLine.trim();
       if (line.isEmpty) {
         continue;
       }
       if (line.startsWith('$_icsPropertyBegin$_icsValueColon')) {
-        final String name = line.substring(
+        final name = line.substring(
           _icsPropertyBegin.length + _icsValueColon.length,
         );
-        final _IcsComponentBuilder child = _IcsComponentBuilder(
-          _normalizeName(name),
-        );
+        final child = _IcsComponentBuilder(_normalizeName(name));
         stack.last.children.add(child);
         stack.add(child);
         continue;
@@ -811,7 +797,7 @@ class _IcsParser {
         }
         continue;
       }
-      final CalendarRawProperty? property = _parsePropertyLine(line);
+      final property = _parsePropertyLine(line);
       if (property != null) {
         stack.last.properties.add(property);
       }
@@ -846,22 +832,21 @@ CalendarRawComponent? _findComponent(CalendarRawComponent root, String name) {
 }
 
 CalendarRawProperty? _parsePropertyLine(String line) {
-  final List<String> sections = _splitUnquoted(line, _icsValueColon);
+  final sections = _splitUnquoted(line, _icsValueColon);
   if (sections.length < 2 || sections.first.isEmpty) {
     return null;
   }
-  final String nameAndParams = sections.first;
-  final String rawValue = sections.skip(1).join(_icsValueColon);
-  final List<String> parts = _splitUnquoted(nameAndParams, _icsValueSemicolon);
+  final nameAndParams = sections.first;
+  final rawValue = sections.skip(1).join(_icsValueColon);
+  final parts = _splitUnquoted(nameAndParams, _icsValueSemicolon);
   if (parts.isEmpty) {
     return null;
   }
-  final String name = _normalizeName(parts.first);
-  final List<CalendarPropertyParameter> parameters =
-      <CalendarPropertyParameter>[];
+  final name = _normalizeName(parts.first);
+  final parameters = <CalendarPropertyParameter>[];
   if (parts.length > 1) {
     for (final String param in parts.skip(1)) {
-      final CalendarPropertyParameter? parsed = _parseParameter(param);
+      final parsed = _parseParameter(param);
       if (parsed != null) {
         parameters.add(parsed);
       }
@@ -876,13 +861,13 @@ CalendarRawProperty? _parsePropertyLine(String line) {
 }
 
 CalendarPropertyParameter? _parseParameter(String raw) {
-  final int equalsIndex = raw.indexOf('=');
+  final equalsIndex = raw.indexOf('=');
   if (equalsIndex <= 0 || equalsIndex == raw.length - 1) {
     return null;
   }
-  final String name = _normalizeName(raw.substring(0, equalsIndex));
-  final String rawValues = raw.substring(equalsIndex + 1);
-  final List<String> values = _splitUnquoted(
+  final name = _normalizeName(raw.substring(0, equalsIndex));
+  final rawValues = raw.substring(equalsIndex + 1);
+  final values = _splitUnquoted(
     rawValues,
     _icsValueComma,
   ).map(_stripQuotes).map(_unescapeText).toList(growable: false);
@@ -890,8 +875,8 @@ CalendarPropertyParameter? _parseParameter(String raw) {
 }
 
 List<String> _unfoldLines(String data) {
-  final List<String> rawLines = data.split(RegExp(r'\r?\n'));
-  final List<String> lines = <String>[];
+  final rawLines = data.split(RegExp(r'\r?\n'));
+  final lines = <String>[];
   for (final String line in rawLines) {
     if (line.isEmpty) {
       continue;
@@ -908,11 +893,11 @@ List<String> _unfoldLines(String data) {
 }
 
 List<String> _splitUnquoted(String input, String separator) {
-  final List<String> parts = <String>[];
-  final StringBuffer buffer = StringBuffer();
+  final parts = <String>[];
+  final buffer = StringBuffer();
   var inQuotes = false;
   for (var i = 0; i < input.length; i++) {
-    final String char = input[i];
+    final char = input[i];
     if (char == '"') {
       inQuotes = !inQuotes;
       buffer.write(char);
@@ -953,7 +938,7 @@ String _encodeRawPropertyValue(CalendarRawProperty property) {
       return property.value;
   }
 
-  final String? declaredType = property.parameters.firstValue(_icsParamValue);
+  final declaredType = property.parameters.firstValue(_icsParamValue);
   if (declaredType != null) {
     return declaredType.toUpperCase() == 'TEXT'
         ? _escapeText(property.value)
@@ -1013,10 +998,10 @@ String _unescapeText(String input) {
   if (!input.contains(_icsValueBackslash)) {
     return input;
   }
-  final StringBuffer buffer = StringBuffer();
-  int index = 0;
+  final buffer = StringBuffer();
+  var index = 0;
   while (index < input.length) {
-    final String char = input[index];
+    final char = input[index];
     if (char != _icsValueBackslash) {
       buffer.write(char);
       index += 1;
@@ -1026,7 +1011,7 @@ String _unescapeText(String input) {
       buffer.write(_icsValueBackslash);
       break;
     }
-    final String next = input[index + 1];
+    final next = input[index + 1];
     switch (next) {
       case _icsEscapeNewline:
         buffer.write(_icsValueNewline);
@@ -1053,14 +1038,14 @@ List<String> _foldLine(String line) {
   if (utf8.encode(line).length <= _icsFoldLimit) {
     return <String>[line];
   }
-  final List<String> segments = <String>[];
+  final segments = <String>[];
   var buffer = StringBuffer();
   var segmentBytes = 0;
   var firstSegment = true;
   for (final rune in line.runes) {
-    final String character = String.fromCharCode(rune);
-    final int characterBytes = utf8.encode(character).length;
-    final int contentLimit = firstSegment
+    final character = String.fromCharCode(rune);
+    final characterBytes = utf8.encode(character).length;
+    final contentLimit = firstSegment
         ? _icsFoldLimit
         : _icsFoldLimit - utf8.encode(_icsValueSpace).length;
     if (segmentBytes + characterBytes > contentLimit && buffer.isNotEmpty) {
@@ -1088,7 +1073,7 @@ String _encodeParameters(List<CalendarPropertyParameter> parameters) {
   if (parameters.isEmpty) {
     return '';
   }
-  final StringBuffer buffer = StringBuffer();
+  final buffer = StringBuffer();
   for (final CalendarPropertyParameter parameter in parameters) {
     if (parameter.values.isEmpty) {
       continue;
@@ -1097,9 +1082,7 @@ String _encodeParameters(List<CalendarPropertyParameter> parameters) {
       ..write(_icsValueSemicolon)
       ..write(parameter.name)
       ..write('=');
-    final String joined = parameter.values
-        .map(_encodeParamValue)
-        .join(_icsValueComma);
+    final joined = parameter.values.map(_encodeParamValue).join(_icsValueComma);
     buffer.write(joined);
   }
   return buffer.toString();
@@ -1153,7 +1136,7 @@ CalendarCollection? _appendCollectionComponents(
   if (collection == null || components.isEmpty) {
     return collection;
   }
-  final List<CalendarRawComponent> merged = <CalendarRawComponent>[
+  final merged = <CalendarRawComponent>[
     ...collection.rawComponents,
     ...components,
   ];
@@ -1161,40 +1144,34 @@ CalendarCollection? _appendCollectionComponents(
 }
 
 CalendarCollection _parseCollection(CalendarRawComponent calendar) {
-  final List<CalendarRawProperty> properties = calendar.properties;
-  final String? name =
+  final properties = calendar.properties;
+  final name =
       _firstPropertyValue(properties, _icsPropertyName) ??
       _firstPropertyValue(properties, _icsPropertyCalendarName);
-  final String? description = _firstPropertyValue(
+  final description = _firstPropertyValue(
     properties,
     _icsPropertyCalendarDescription,
   );
-  final String? color = _firstPropertyValue(
-    properties,
-    _icsPropertyCalendarColor,
-  );
-  final String? owner = _firstPropertyValue(
-    properties,
-    _icsPropertyCalendarOwner,
-  );
-  final String? timeZone =
+  final color = _firstPropertyValue(properties, _icsPropertyCalendarColor);
+  final owner = _firstPropertyValue(properties, _icsPropertyCalendarOwner);
+  final timeZone =
       _firstPropertyValue(properties, _icsPropertyCalendarTimeZone) ??
       _firstEventTimeZone(calendar);
-  final String? version = _firstPropertyValue(properties, _icsPropertyVersion);
-  final String? id = _firstPropertyValue(properties, _icsPropertyCalendarId);
-  final CalendarMethod? method = CalendarMethod.fromIcsValue(
+  final version = _firstPropertyValue(properties, _icsPropertyVersion);
+  final id = _firstPropertyValue(properties, _icsPropertyCalendarId);
+  final method = CalendarMethod.fromIcsValue(
     _firstPropertyValue(properties, _icsPropertyMethod),
   );
-  final String? sharingValue = _firstPropertyValue(
+  final sharingValue = _firstPropertyValue(
     properties,
     _icsPropertyCalendarSharing,
   );
-  final CalendarSharingPolicy? sharingPolicy = sharingValue == null
+  final sharingPolicy = sharingValue == null
       ? null
       : CalendarSharingPolicy(value: sharingValue);
-  final List<CalendarTimeZoneDefinition> timeZones = _parseTimeZones(calendar);
+  final timeZones = _parseTimeZones(calendar);
 
-  final Set<String> handledProperties = <String>{
+  final handledProperties = <String>{
     _icsPropertyName,
     _icsPropertyCalendarName,
     _icsPropertyCalendarDescription,
@@ -1206,7 +1183,7 @@ CalendarCollection _parseCollection(CalendarRawComponent calendar) {
     _icsPropertyMethod,
     _icsPropertyVersion,
   };
-  final List<CalendarRawProperty> rawProperties = properties
+  final rawProperties = properties
       .where(
         (property) =>
             !handledProperties.contains(property.name) ||
@@ -1235,11 +1212,8 @@ String? _firstEventTimeZone(CalendarRawComponent calendar) {
     if (component.name != _icsComponentVevent) {
       continue;
     }
-    final CalendarRawProperty? start = _firstProperty(
-      component.properties,
-      _icsPropertyDtStart,
-    );
-    final String? timeZone = start?.parameters.firstValue(_icsParamTzid);
+    final start = _firstProperty(component.properties, _icsPropertyDtStart);
+    final timeZone = start?.parameters.firstValue(_icsParamTzid);
     if (timeZone != null && timeZone.isNotEmpty) {
       return timeZone;
     }
@@ -1250,16 +1224,12 @@ String? _firstEventTimeZone(CalendarRawComponent calendar) {
 List<CalendarTimeZoneDefinition> _parseTimeZones(
   CalendarRawComponent calendar,
 ) {
-  final List<CalendarTimeZoneDefinition> timeZones =
-      <CalendarTimeZoneDefinition>[];
+  final timeZones = <CalendarTimeZoneDefinition>[];
   for (final CalendarRawComponent component in calendar.components) {
     if (component.name != _icsComponentVtimezone) {
       continue;
     }
-    final String? tzid = _firstPropertyValue(
-      component.properties,
-      _icsPropertyTzid,
-    );
+    final tzid = _firstPropertyValue(component.properties, _icsPropertyTzid);
     if (tzid == null || tzid.isEmpty) {
       continue;
     }
@@ -1269,14 +1239,11 @@ List<CalendarTimeZoneDefinition> _parseTimeZones(
 }
 
 String _componentUid(CalendarRawComponent component) {
-  final String? uid = _firstPropertyValue(
-    component.properties,
-    _icsPropertyUid,
-  );
+  final uid = _firstPropertyValue(component.properties, _icsPropertyUid);
   if (uid != null && uid.isNotEmpty) {
     return uid;
   }
-  final String? fallback = _firstPropertyValue(
+  final fallback = _firstPropertyValue(
     component.properties,
     _axiTaskIdProperty,
   );
@@ -1284,7 +1251,7 @@ String _componentUid(CalendarRawComponent component) {
 }
 
 String? _calendarModelIdFromUid(String? uid) {
-  final String? trimmed = uid?.trim();
+  final trimmed = uid?.trim();
   if (trimmed == null || trimmed.isEmpty) {
     return null;
   }
@@ -1338,25 +1305,22 @@ _TaskGroupResult? _parseTaskGroup(
   if (components.isEmpty) {
     return null;
   }
-  final CalendarRawComponent base = _findBaseComponent(components);
-  final bool hasBase =
+  final base = _findBaseComponent(components);
+  final hasBase =
       _firstPropertyValue(base.properties, _icsPropertyRecurrenceId) == null;
   if (!hasBase) {
     return null;
   }
-  final bool hasOverrides = components.any(
+  final hasOverrides = components.any(
     (component) =>
         _firstPropertyValue(component.properties, _icsPropertyRecurrenceId) !=
         null,
   );
-  final _ParsedComponent parsedBase = _parseTaskComponent(
-    base,
-    isEvent: isEvent,
-  );
-  final bool isCancelled =
+  final parsedBase = _parseTaskComponent(base, isEvent: isEvent);
+  final isCancelled =
       (isCalendarCancel && hasBase && !hasOverrides) ||
       parsedBase.meta.status?.isCancelled == true;
-  final DateTime cancelledAt =
+  final cancelledAt =
       parsedBase.meta.lastModified ?? parsedBase.meta.dtStamp ?? DateTime.now();
   if (isCancelled) {
     return _TaskGroupResult(
@@ -1371,15 +1335,13 @@ _TaskGroupResult? _parseTaskGroup(
     );
   }
 
-  final Map<String, TaskOccurrenceOverride> overrides =
-      <String, TaskOccurrenceOverride>{};
-  final List<CalendarRawComponent> passthroughComponents =
-      <CalendarRawComponent>[];
+  final overrides = <String, TaskOccurrenceOverride>{};
+  final passthroughComponents = <CalendarRawComponent>[];
   for (final CalendarRawComponent component in components) {
     if (identical(component, base)) {
       continue;
     }
-    final TaskOccurrenceOverride? override = _parseTaskOverride(
+    final override = _parseTaskOverride(
       component,
       isEvent: isEvent,
       isCalendarCancel: isCalendarCancel,
@@ -1388,8 +1350,7 @@ _TaskGroupResult? _parseTaskGroup(
       passthroughComponents.add(component);
       continue;
     }
-    final String key = override.recurrenceId!.value.microsecondsSinceEpoch
-        .toString();
+    final key = override.recurrenceId!.value.microsecondsSinceEpoch.toString();
     if (overrides.containsKey(key)) {
       passthroughComponents.add(component);
       continue;
@@ -1397,9 +1358,7 @@ _TaskGroupResult? _parseTaskGroup(
     overrides[key] = override;
   }
 
-  final CalendarTask mergedTask = parsedBase.task.copyWith(
-    occurrenceOverrides: overrides,
-  );
+  final mergedTask = parsedBase.task.copyWith(occurrenceOverrides: overrides);
   return _TaskGroupResult(
     task: mergedTask,
     taskId: mergedTask.id,
@@ -1418,26 +1377,26 @@ _EventGroupResult? _parseEventGroup(
   if (components.isEmpty) {
     return null;
   }
-  final CalendarRawComponent base = _findBaseComponent(components);
-  final bool hasBase =
+  final base = _findBaseComponent(components);
+  final hasBase =
       _firstPropertyValue(base.properties, _icsPropertyRecurrenceId) == null;
   if (!hasBase) {
     return null;
   }
-  final bool hasOverrides = components.any(
+  final hasOverrides = components.any(
     (component) =>
         _firstPropertyValue(component.properties, _icsPropertyRecurrenceId) !=
         null,
   );
-  final bool isAllDay = _isAllDayComponent(base);
-  final bool useDayEvent = isAllDay && !hasOverrides;
+  final isAllDay = _isAllDayComponent(base);
+  final useDayEvent = isAllDay && !hasOverrides;
 
   if (useDayEvent) {
-    final _ParsedDayEvent parsed = _parseDayEventComponent(base);
-    final bool isCancelled =
+    final parsed = _parseDayEventComponent(base);
+    final isCancelled =
         (isCalendarCancel && hasBase && !hasOverrides) ||
         parsed.meta.status?.isCancelled == true;
-    final DateTime cancelledAt =
+    final cancelledAt =
         parsed.meta.lastModified ?? parsed.meta.dtStamp ?? DateTime.now();
     return _EventGroupResult(
       task: null,
@@ -1453,11 +1412,11 @@ _EventGroupResult? _parseEventGroup(
     );
   }
 
-  final _ParsedComponent parsedTask = _parseTaskComponent(base, isEvent: true);
-  final bool isCancelled =
+  final parsedTask = _parseTaskComponent(base, isEvent: true);
+  final isCancelled =
       (isCalendarCancel && hasBase && !hasOverrides) ||
       parsedTask.meta.status?.isCancelled == true;
-  final DateTime cancelledAt =
+  final cancelledAt =
       parsedTask.meta.lastModified ?? parsedTask.meta.dtStamp ?? DateTime.now();
   if (isCancelled && !preserveCancelled) {
     return _EventGroupResult(
@@ -1473,15 +1432,13 @@ _EventGroupResult? _parseEventGroup(
           .toList(growable: false),
     );
   }
-  final Map<String, TaskOccurrenceOverride> overrides =
-      <String, TaskOccurrenceOverride>{};
-  final List<CalendarRawComponent> passthroughComponents =
-      <CalendarRawComponent>[];
+  final overrides = <String, TaskOccurrenceOverride>{};
+  final passthroughComponents = <CalendarRawComponent>[];
   for (final CalendarRawComponent component in components) {
     if (identical(component, base)) {
       continue;
     }
-    final TaskOccurrenceOverride? override = _parseTaskOverride(
+    final override = _parseTaskOverride(
       component,
       isEvent: true,
       isCalendarCancel: isCalendarCancel,
@@ -1490,8 +1447,7 @@ _EventGroupResult? _parseEventGroup(
       passthroughComponents.add(component);
       continue;
     }
-    final String key = override.recurrenceId!.value.microsecondsSinceEpoch
-        .toString();
+    final key = override.recurrenceId!.value.microsecondsSinceEpoch.toString();
     if (overrides.containsKey(key)) {
       passthroughComponents.add(component);
       continue;
@@ -1499,9 +1455,7 @@ _EventGroupResult? _parseEventGroup(
     overrides[key] = override;
   }
 
-  final CalendarTask mergedTask = parsedTask.task.copyWith(
-    occurrenceOverrides: overrides,
-  );
+  final mergedTask = parsedTask.task.copyWith(occurrenceOverrides: overrides);
   return _EventGroupResult(
     task: mergedTask,
     dayEvent: null,
@@ -1521,19 +1475,18 @@ _JournalGroupResult? _parseJournalGroup(
   if (components.isEmpty) {
     return null;
   }
-  final CalendarRawComponent base = _findBaseComponent(components);
-  final bool hasBase =
+  final base = _findBaseComponent(components);
+  final hasBase =
       _firstPropertyValue(base.properties, _icsPropertyRecurrenceId) == null;
   if (!hasBase) {
     return null;
   }
-  final _ParsedJournal parsedBase = _parseJournalComponent(base);
-  final bool isCancelled =
+  final parsedBase = _parseJournalComponent(base);
+  final isCancelled =
       isCalendarCancel || parsedBase.meta.status?.isCancelled == true;
-  final DateTime cancelledAt =
+  final cancelledAt =
       parsedBase.meta.lastModified ?? parsedBase.meta.dtStamp ?? DateTime.now();
-  final List<CalendarRawComponent> passthroughComponents =
-      <CalendarRawComponent>[];
+  final passthroughComponents = <CalendarRawComponent>[];
   for (final CalendarRawComponent component in components) {
     if (identical(component, base)) {
       continue;
@@ -1560,14 +1513,11 @@ CalendarRawComponent _findBaseComponent(List<CalendarRawComponent> components) {
 }
 
 bool _isAllDayComponent(CalendarRawComponent component) {
-  final CalendarRawProperty? dtStart = _firstProperty(
-    component.properties,
-    _icsPropertyDtStart,
-  );
+  final dtStart = _firstProperty(component.properties, _icsPropertyDtStart);
   if (dtStart == null) {
     return false;
   }
-  final String value = dtStart.parameters.firstValue(_icsParamValue) ?? '';
+  final value = dtStart.parameters.firstValue(_icsParamValue) ?? '';
   if (value == _icsParamValueDate) {
     return true;
   }
@@ -1578,76 +1528,57 @@ _ParsedComponent _parseTaskComponent(
   CalendarRawComponent component, {
   required bool isEvent,
 }) {
-  final CalendarIcsMeta meta = _parseMeta(component);
-  final List<CalendarRawProperty> properties = component.properties;
-  final String id =
+  final meta = _parseMeta(component);
+  final properties = component.properties;
+  final id =
       _firstPropertyValue(properties, _axiTaskIdProperty) ??
       _calendarModelIdFromUid(meta.uid) ??
       const Uuid().v4();
-  final String title =
+  final title =
       _firstPropertyValue(properties, _icsPropertySummary) ??
       _taskFallbackTitle;
-  final String? description = _firstPropertyValue(
-    properties,
-    _icsPropertyDescription,
-  );
-  final String? location = _firstPropertyValue(
-    properties,
-    _icsPropertyLocation,
-  );
-  final TaskPriority? priority = _parsePriority(properties);
-  final DateTime createdAt = meta.created ?? meta.dtStamp ?? DateTime.now();
-  final DateTime modifiedAt = meta.lastModified ?? meta.dtStamp ?? createdAt;
+  final description = _firstPropertyValue(properties, _icsPropertyDescription);
+  final location = _firstPropertyValue(properties, _icsPropertyLocation);
+  final priority = _parsePriority(properties);
+  final createdAt = meta.created ?? meta.dtStamp ?? DateTime.now();
+  final modifiedAt = meta.lastModified ?? meta.dtStamp ?? createdAt;
 
-  final CalendarRawProperty? dtStartProp = _firstProperty(
-    properties,
-    _icsPropertyDtStart,
-  );
-  final DateTime? scheduledTime = dtStartProp == null
+  final dtStartProp = _firstProperty(properties, _icsPropertyDtStart);
+  final scheduledTime = dtStartProp == null
       ? null
       : _parseDateTime(dtStartProp)?.value;
 
-  final CalendarRawProperty? dueProp = _firstProperty(
-    properties,
-    _icsPropertyDue,
-  );
-  final DateTime? deadline = dueProp == null
-      ? null
-      : _parseDateTime(dueProp)?.value;
+  final dueProp = _firstProperty(properties, _icsPropertyDue);
+  final deadline = dueProp == null ? null : _parseDateTime(dueProp)?.value;
 
-  final _ScheduleSpan span = _parseScheduleSpan(
+  final span = _parseScheduleSpan(
     properties,
     scheduledTime,
     isEvent: isEvent,
     defaultPointEnd: true,
   );
 
-  final List<CalendarCriticalPathLink> pathLinks = _parseCriticalPathLinks(
-    properties,
-  );
-  final TaskChecklistResult checklistResult = _parseChecklist(
-    properties,
-    meta.axi,
-  );
+  final pathLinks = _parseCriticalPathLinks(properties);
+  final checklistResult = _parseChecklist(properties, meta.axi);
 
-  final List<CalendarAlarm> alarms = _parseAlarms(component.components);
-  final ReminderPreferences reminders = ReminderPreferences.splitAlarms(
+  final alarms = _parseAlarms(component.components);
+  final reminders = ReminderPreferences.splitAlarms(
     alarms,
   ).reminders.normalized();
 
-  final RecurrenceRule? recurrence = _parseRecurrence(properties);
-  final bool hasRecurrenceData =
+  final recurrence = _parseRecurrence(properties);
+  final hasRecurrenceData =
       recurrence != null &&
       (!recurrence.isNone ||
           recurrence.rDates.isNotEmpty ||
           recurrence.exDates.isNotEmpty ||
           recurrence.rawProperties.isNotEmpty);
 
-  final bool isCompleted = _isCompleted(properties, meta.status);
-  final CalendarAxiExtensions? axi = _mergeAxi(checklistResult, pathLinks);
-  final CalendarIcsMeta mergedMeta = meta.copyWith(alarms: alarms, axi: axi);
+  final isCompleted = _isCompleted(properties, meta.status);
+  final axi = _mergeAxi(checklistResult, pathLinks);
+  final mergedMeta = meta.copyWith(alarms: alarms, axi: axi);
 
-  final CalendarTask task = CalendarTask(
+  final task = CalendarTask(
     id: id,
     title: title,
     description: description?.isEmpty == true ? null : description,
@@ -1698,33 +1629,24 @@ class _ParsedDayEvent {
 }
 
 _ParsedJournal _parseJournalComponent(CalendarRawComponent component) {
-  final CalendarIcsMeta meta = _parseMeta(component);
-  final List<CalendarRawProperty> properties = component.properties;
-  final String id =
+  final meta = _parseMeta(component);
+  final properties = component.properties;
+  final id =
       _firstPropertyValue(properties, _axiTaskIdProperty) ??
       _calendarModelIdFromUid(meta.uid) ??
       const Uuid().v4();
-  final String title =
+  final title =
       _firstPropertyValue(properties, _icsPropertySummary) ??
       _journalFallbackTitle;
-  final String? description = _firstPropertyValue(
-    properties,
-    _icsPropertyDescription,
-  );
-  final CalendarRawProperty? dtStartProp = _firstProperty(
-    properties,
-    _icsPropertyDtStart,
-  );
-  final CalendarDateTime? parsedEntry = dtStartProp == null
-      ? null
-      : _parseDateTime(dtStartProp);
-  final CalendarDateTime entryDate =
-      parsedEntry ?? _fallbackJournalEntryDate(meta);
-  final List<CalendarAlarm> alarms = _parseAlarms(component.components);
-  final CalendarIcsMeta mergedMeta = meta.copyWith(alarms: alarms);
-  final DateTime createdAt = meta.created ?? meta.dtStamp ?? DateTime.now();
-  final DateTime modifiedAt = meta.lastModified ?? meta.dtStamp ?? createdAt;
-  final CalendarJournal journal = CalendarJournal(
+  final description = _firstPropertyValue(properties, _icsPropertyDescription);
+  final dtStartProp = _firstProperty(properties, _icsPropertyDtStart);
+  final parsedEntry = dtStartProp == null ? null : _parseDateTime(dtStartProp);
+  final entryDate = parsedEntry ?? _fallbackJournalEntryDate(meta);
+  final alarms = _parseAlarms(component.components);
+  final mergedMeta = meta.copyWith(alarms: alarms);
+  final createdAt = meta.created ?? meta.dtStamp ?? DateTime.now();
+  final modifiedAt = meta.lastModified ?? meta.dtStamp ?? createdAt;
+  final journal = CalendarJournal(
     id: id,
     title: title,
     entryDate: entryDate,
@@ -1737,8 +1659,8 @@ _ParsedJournal _parseJournalComponent(CalendarRawComponent component) {
 }
 
 CalendarDateTime _fallbackJournalEntryDate(CalendarIcsMeta meta) {
-  final DateTime fallbackDate = meta.created ?? meta.dtStamp ?? DateTime.now();
-  final bool isUtc = fallbackDate.isUtc;
+  final fallbackDate = meta.created ?? meta.dtStamp ?? DateTime.now();
+  final isUtc = fallbackDate.isUtc;
   return CalendarDateTime(
     value: fallbackDate,
     tzid: null,
@@ -1748,44 +1670,35 @@ CalendarDateTime _fallbackJournalEntryDate(CalendarIcsMeta meta) {
 }
 
 _ParsedDayEvent _parseDayEventComponent(CalendarRawComponent component) {
-  final CalendarIcsMeta meta = _parseMeta(component);
-  final List<CalendarRawProperty> properties = component.properties;
-  final String id =
+  final meta = _parseMeta(component);
+  final properties = component.properties;
+  final id =
       _firstPropertyValue(properties, _axiTaskIdProperty) ??
       _calendarModelIdFromUid(meta.uid) ??
       const Uuid().v4();
-  final String title =
+  final title =
       _firstPropertyValue(properties, _icsPropertySummary) ??
       _eventFallbackTitle;
-  final String? description = _firstPropertyValue(
-    properties,
-    _icsPropertyDescription,
-  );
-  final String? location = _firstPropertyValue(
-    properties,
-    _icsPropertyLocation,
-  );
-  final CalendarRawProperty? dtStartProp = _firstProperty(
-    properties,
-    _icsPropertyDtStart,
-  );
-  final CalendarDateTime? startDateTime = dtStartProp == null
+  final description = _firstPropertyValue(properties, _icsPropertyDescription);
+  final location = _firstPropertyValue(properties, _icsPropertyLocation);
+  final dtStartProp = _firstProperty(properties, _icsPropertyDtStart);
+  final startDateTime = dtStartProp == null
       ? null
       : _parseDateTime(dtStartProp);
-  final DateTime startDate = startDateTime?.value ?? DateTime.now().toLocal();
-  final DateTime? endDate = _parseEventEndDate(properties, startDate);
-  final RecurrenceRule? recurrence = _parseRecurrence(properties);
+  final startDate = startDateTime?.value ?? DateTime.now().toLocal();
+  final endDate = _parseEventEndDate(properties, startDate);
+  final recurrence = _parseRecurrence(properties);
 
-  final List<CalendarAlarm> alarms = _parseAlarms(component.components);
-  final ReminderPreferences reminders = ReminderPreferences.splitAlarms(
+  final alarms = _parseAlarms(component.components);
+  final reminders = ReminderPreferences.splitAlarms(
     alarms,
   ).reminders.normalized();
 
-  final DateTime createdAt = meta.created ?? meta.dtStamp ?? DateTime.now();
-  final DateTime modifiedAt = meta.lastModified ?? meta.dtStamp ?? createdAt;
-  final CalendarIcsMeta mergedMeta = meta.copyWith(alarms: alarms);
+  final createdAt = meta.created ?? meta.dtStamp ?? DateTime.now();
+  final modifiedAt = meta.lastModified ?? meta.dtStamp ?? createdAt;
+  final mergedMeta = meta.copyWith(alarms: alarms);
 
-  final DayEvent event = DayEvent(
+  final event = DayEvent(
     id: id,
     title: title,
     description: description?.isEmpty == true ? null : description,
@@ -1806,60 +1719,39 @@ TaskOccurrenceOverride? _parseTaskOverride(
   required bool isEvent,
   required bool isCalendarCancel,
 }) {
-  final CalendarRawProperty? recurrenceProp = _firstProperty(
+  final recurrenceProp = _firstProperty(
     component.properties,
     _icsPropertyRecurrenceId,
   );
   if (recurrenceProp == null) {
     return null;
   }
-  final CalendarDateTime? recurrenceId = _parseDateTime(
-    recurrenceProp,
-    useSourceWallTime: true,
-  );
+  final recurrenceId = _parseDateTime(recurrenceProp, useSourceWallTime: true);
   if (recurrenceId == null) {
     return null;
   }
-  final CalendarIcsMeta meta = _parseMeta(component);
-  final List<CalendarRawProperty> properties = component.properties;
-  final CalendarRawProperty? dtStartProp = _firstProperty(
-    properties,
-    _icsPropertyDtStart,
-  );
-  final DateTime? scheduledTime = dtStartProp == null
+  final meta = _parseMeta(component);
+  final properties = component.properties;
+  final dtStartProp = _firstProperty(properties, _icsPropertyDtStart);
+  final scheduledTime = dtStartProp == null
       ? null
       : _parseDateTime(dtStartProp)?.value;
 
-  final _ScheduleSpan span = _parseScheduleSpan(
-    properties,
-    scheduledTime,
-    isEvent: isEvent,
-  );
+  final span = _parseScheduleSpan(properties, scheduledTime, isEvent: isEvent);
 
-  final String? summary = _firstPropertyValue(properties, _icsPropertySummary);
-  final String? description = _firstPropertyValue(
-    properties,
-    _icsPropertyDescription,
-  );
-  final String? location = _firstPropertyValue(
-    properties,
-    _icsPropertyLocation,
-  );
-  final TaskPriority? priority = _parsePriority(properties);
-  final bool isCompleted = _isCompleted(properties, meta.status);
-  final bool isCancelled = meta.status?.isCancelled == true || isCalendarCancel;
-  final TaskChecklistResult checklistResult = _parseChecklist(
-    properties,
-    meta.axi,
-  );
-  final String? rangeValue = recurrenceProp.parameters.firstValue(
-    _icsParamRange,
-  );
-  final RecurrenceRange? range = rangeValue == null
+  final summary = _firstPropertyValue(properties, _icsPropertySummary);
+  final description = _firstPropertyValue(properties, _icsPropertyDescription);
+  final location = _firstPropertyValue(properties, _icsPropertyLocation);
+  final priority = _parsePriority(properties);
+  final isCompleted = _isCompleted(properties, meta.status);
+  final isCancelled = meta.status?.isCancelled == true || isCalendarCancel;
+  final checklistResult = _parseChecklist(properties, meta.axi);
+  final rangeValue = recurrenceProp.parameters.firstValue(_icsParamRange);
+  final range = rangeValue == null
       ? null
       : RecurrenceRange.fromIcsValue(rangeValue);
-  final List<CalendarRawProperty> rawProperties = meta.rawProperties;
-  final List<CalendarRawComponent> rawComponents = meta.rawComponents;
+  final rawProperties = meta.rawProperties;
+  final rawComponents = meta.rawComponents;
 
   return TaskOccurrenceOverride(
     scheduledTime: scheduledTime,
@@ -1892,45 +1784,36 @@ _ScheduleSpan _parseScheduleSpan(
   required bool isEvent,
   bool defaultPointEnd = false,
 }) {
-  final CalendarRawProperty? scheduleEnd = _firstProperty(
-    properties,
-    _axiScheduleEndProperty,
-  );
-  final CalendarRawProperty? scheduleDuration = _firstProperty(
+  final scheduleEnd = _firstProperty(properties, _axiScheduleEndProperty);
+  final scheduleDuration = _firstProperty(
     properties,
     _axiScheduleDurationProperty,
   );
   if (scheduleEnd != null) {
-    final DateTime? end = _parseDateTime(scheduleEnd)?.value;
+    final end = _parseDateTime(scheduleEnd)?.value;
     return _ScheduleSpan(
       duration: start != null && end != null ? end.difference(start) : null,
       endDate: end,
     );
   }
   if (scheduleDuration != null) {
-    final Duration? duration = _parseDuration(scheduleDuration.value);
+    final duration = _parseDuration(scheduleDuration.value);
     return _ScheduleSpan(
       duration: duration,
       endDate: start != null && duration != null ? start.add(duration) : null,
     );
   }
-  final CalendarRawProperty? durationProp = _firstProperty(
-    properties,
-    _icsPropertyDuration,
-  );
+  final durationProp = _firstProperty(properties, _icsPropertyDuration);
   if (durationProp != null) {
-    final Duration? duration = _parseDuration(durationProp.value);
+    final duration = _parseDuration(durationProp.value);
     return _ScheduleSpan(
       duration: duration,
       endDate: start != null && duration != null ? start.add(duration) : null,
     );
   }
   if (isEvent) {
-    final CalendarRawProperty? dtEndProp = _firstProperty(
-      properties,
-      _icsPropertyDtEnd,
-    );
-    final DateTime? end = dtEndProp == null
+    final dtEndProp = _firstProperty(properties, _icsPropertyDtEnd);
+    final end = dtEndProp == null
         ? (defaultPointEnd ? start : null)
         : _parseDateTime(dtEndProp)?.value;
     return _ScheduleSpan(
@@ -1945,24 +1828,18 @@ DateTime? _parseEventEndDate(
   List<CalendarRawProperty> properties,
   DateTime start,
 ) {
-  final CalendarRawProperty? dtEndProp = _firstProperty(
-    properties,
-    _icsPropertyDtEnd,
-  );
+  final dtEndProp = _firstProperty(properties, _icsPropertyDtEnd);
   if (dtEndProp != null) {
-    final CalendarDateTime? endDateTime = _parseDateTime(dtEndProp);
+    final endDateTime = _parseDateTime(dtEndProp);
     if (endDateTime != null) {
       return _subtractDays(endDateTime.value, 1);
     }
   }
-  final CalendarRawProperty? durationProp = _firstProperty(
-    properties,
-    _icsPropertyDuration,
-  );
+  final durationProp = _firstProperty(properties, _icsPropertyDuration);
   if (durationProp != null) {
-    final Duration? duration = _parseDuration(durationProp.value);
+    final duration = _parseDuration(durationProp.value);
     if (duration != null) {
-      final DateTime endDate = start.add(duration);
+      final endDate = start.add(duration);
       return _subtractDays(endDate, 1);
     }
   }
@@ -1974,53 +1851,48 @@ DateTime _subtractDays(DateTime date, int days) {
 }
 
 CalendarIcsMeta _parseMeta(CalendarRawComponent component) {
-  final List<CalendarRawProperty> properties = component.properties;
-  final String? uid = _firstPropertyValue(properties, _icsPropertyUid);
-  final DateTime? dtStamp = _parsePropertyDate(properties, _icsPropertyDtStamp);
-  final DateTime? created = _parsePropertyDate(properties, _icsPropertyCreated);
-  final DateTime? lastModified = _parsePropertyDate(
-    properties,
-    _icsPropertyLastModified,
-  );
-  final int? sequence = int.tryParse(
+  final properties = component.properties;
+  final uid = _firstPropertyValue(properties, _icsPropertyUid);
+  final dtStamp = _parsePropertyDate(properties, _icsPropertyDtStamp);
+  final created = _parsePropertyDate(properties, _icsPropertyCreated);
+  final lastModified = _parsePropertyDate(properties, _icsPropertyLastModified);
+  final sequence = int.tryParse(
     _firstPropertyValue(properties, _icsPropertySequence) ?? '',
   );
-  final CalendarIcsStatus? status = CalendarIcsStatus.fromIcsValue(
+  final status = CalendarIcsStatus.fromIcsValue(
     _firstPropertyValue(properties, _icsPropertyStatus),
   );
-  final CalendarPrivacyClass? privacyClass = CalendarPrivacyClass.fromIcsValue(
+  final privacyClass = CalendarPrivacyClass.fromIcsValue(
     _firstPropertyValue(properties, _icsPropertyClass),
   );
-  final CalendarTransparency? transparency = CalendarTransparency.fromIcsValue(
+  final transparency = CalendarTransparency.fromIcsValue(
     _firstPropertyValue(properties, _icsPropertyTransp),
   );
-  final List<String> categories = _parseCategories(
+  final categories = _parseCategories(
     _propertiesByName(
       properties,
       _icsPropertyCategories,
     ).firstOrNull?.encodedValue,
   );
-  final String? url = _firstPropertyValue(properties, _icsPropertyUrl);
-  final CalendarGeo? geo = CalendarGeo.fromIcsValue(
+  final url = _firstPropertyValue(properties, _icsPropertyUrl);
+  final geo = CalendarGeo.fromIcsValue(
     _firstPropertyValue(properties, _icsPropertyGeo),
   );
-  final List<CalendarAttachment> attachments = _parseAttachments(
+  final attachments = _parseAttachments(
     _propertiesByName(properties, _icsPropertyAttach),
   );
-  final CalendarOrganizer? organizer = _parseOrganizer(
+  final organizer = _parseOrganizer(
     _firstProperty(properties, _icsPropertyOrganizer),
   );
-  final List<CalendarAttendee> attendees = _parseAttendees(
+  final attendees = _parseAttendees(
     _propertiesByName(properties, _icsPropertyAttendee),
   );
-  final CalendarIcsComponentType? componentType = _componentTypeFromName(
-    component.name,
-  );
+  final componentType = _componentTypeFromName(component.name);
 
-  final List<CalendarRawComponent> rawComponents = component.components
+  final rawComponents = component.components
       .where((child) => child.name != _icsComponentValarm)
       .toList(growable: false);
-  final List<CalendarRawProperty> rawProperties = properties
+  final rawProperties = properties
       .where((property) => !_isCriticalPathNextProperty(property))
       .toList(growable: false);
   return CalendarIcsMeta(
@@ -2062,7 +1934,7 @@ DateTime? _parsePropertyDate(
   List<CalendarRawProperty> properties,
   String name,
 ) {
-  final CalendarRawProperty? property = _firstProperty(properties, name);
+  final property = _firstProperty(properties, name);
   if (property == null) {
     return null;
   }
@@ -2073,15 +1945,15 @@ CalendarDateTime? _parseDateTime(
   CalendarRawProperty property, {
   bool useSourceWallTime = false,
 }) {
-  final String value = property.value;
+  final value = property.value;
   if (value.isEmpty) {
     return null;
   }
-  final bool isDateOnly =
+  final isDateOnly =
       property.parameters.firstValue(_icsParamValue) == _icsParamValueDate ||
       value.length == _icsDateLength;
   if (isDateOnly) {
-    final DateTime? date = _parseDate(value);
+    final date = _parseDate(value);
     if (date == null) {
       return null;
     }
@@ -2092,17 +1964,17 @@ CalendarDateTime? _parseDateTime(
       isFloating: false,
     );
   }
-  final bool isUtc = value.endsWith(_icsValueZ);
-  final String cleaned = isUtc ? value.substring(0, value.length - 1) : value;
-  final String? tzid = property.parameters.firstValue(_icsParamTzid);
-  final DateTime? dateTime = _parseDateTimeValue(
+  final isUtc = value.endsWith(_icsValueZ);
+  final cleaned = isUtc ? value.substring(0, value.length - 1) : value;
+  final tzid = property.parameters.firstValue(_icsParamTzid);
+  final dateTime = _parseDateTimeValue(
     cleaned,
     isUtc: isUtc || (useSourceWallTime && tzid != null),
   );
   if (dateTime == null) {
     return null;
   }
-  final bool isFloating = tzid == null && !isUtc;
+  final isFloating = tzid == null && !isUtc;
   return CalendarDateTime(
     value: dateTime,
     tzid: tzid,
@@ -2115,16 +1987,12 @@ DateTime? _parseDateTimeValue(String value, {required bool isUtc}) {
   if (value.length < _icsDateTimeShortLength) {
     return null;
   }
-  final int? year = int.tryParse(value.substring(_icsYearStart, _icsYearEnd));
-  final int? month = int.tryParse(
-    value.substring(_icsMonthStart, _icsMonthEnd),
-  );
-  final int? day = int.tryParse(value.substring(_icsDayStart, _icsDayEnd));
-  final int? hour = int.tryParse(value.substring(_icsHourStart, _icsHourEnd));
-  final int? minute = int.tryParse(
-    value.substring(_icsMinuteStart, _icsMinuteEnd),
-  );
-  final int? second = value.length >= _icsDateTimeMinLength
+  final year = int.tryParse(value.substring(_icsYearStart, _icsYearEnd));
+  final month = int.tryParse(value.substring(_icsMonthStart, _icsMonthEnd));
+  final day = int.tryParse(value.substring(_icsDayStart, _icsDayEnd));
+  final hour = int.tryParse(value.substring(_icsHourStart, _icsHourEnd));
+  final minute = int.tryParse(value.substring(_icsMinuteStart, _icsMinuteEnd));
+  final second = value.length >= _icsDateTimeMinLength
       ? int.tryParse(value.substring(_icsSecondStart, _icsSecondEnd))
       : 0;
   if ([year, month, day, hour, minute].any((part) => part == null)) {
@@ -2140,11 +2008,9 @@ DateTime? _parseDate(String value) {
   if (value.length != _icsDateLength) {
     return null;
   }
-  final int? year = int.tryParse(value.substring(_icsYearStart, _icsYearEnd));
-  final int? month = int.tryParse(
-    value.substring(_icsMonthStart, _icsMonthEnd),
-  );
-  final int? day = int.tryParse(value.substring(_icsDayStart, _icsDayEnd));
+  final year = int.tryParse(value.substring(_icsYearStart, _icsYearEnd));
+  final month = int.tryParse(value.substring(_icsMonthStart, _icsMonthEnd));
+  final day = int.tryParse(value.substring(_icsDayStart, _icsDayEnd));
   if ([year, month, day].any((part) => part == null)) {
     return null;
   }
@@ -2156,7 +2022,7 @@ String _formatDate(DateTime value) {
 }
 
 String _formatDateTime(DateTime value, {required bool isUtc}) {
-  final DateTime resolved = isUtc ? value.toUtc() : value;
+  final resolved = isUtc ? value.toUtc() : value;
   return '${_pad(resolved.year, 4)}${_pad(resolved.month, 2)}'
       '${_pad(resolved.day, 2)}$_icsValueT${_pad(resolved.hour, 2)}'
       '${_pad(resolved.minute, 2)}${_pad(resolved.second, 2)}'
@@ -2182,22 +2048,22 @@ void _validateScheduleDurations(CalendarRawComponent component) {
 
 String _formatDuration(Duration duration, {bool elapsed = false}) {
   if (duration.inSeconds == 0) return 'PT0S';
-  final bool isNegative = duration.isNegative;
+  final isNegative = duration.isNegative;
   var remainingSeconds = duration.inSeconds.abs();
-  const int secondsPerHour = _minutesPerHour * _secondsPerMinute;
-  const int secondsPerDay = _hoursPerDay * secondsPerHour;
-  const int secondsPerWeek = _daysPerWeek * secondsPerDay;
-  final int weeks = elapsed ? 0 : remainingSeconds ~/ secondsPerWeek;
+  const secondsPerHour = _minutesPerHour * _secondsPerMinute;
+  const secondsPerDay = _hoursPerDay * secondsPerHour;
+  const secondsPerWeek = _daysPerWeek * secondsPerDay;
+  final weeks = elapsed ? 0 : remainingSeconds ~/ secondsPerWeek;
   remainingSeconds -= weeks * secondsPerWeek;
-  final int days = elapsed ? 0 : remainingSeconds ~/ secondsPerDay;
+  final days = elapsed ? 0 : remainingSeconds ~/ secondsPerDay;
   remainingSeconds -= days * secondsPerDay;
-  final int hours = remainingSeconds ~/ secondsPerHour;
+  final hours = remainingSeconds ~/ secondsPerHour;
   remainingSeconds -= hours * secondsPerHour;
-  final int minutes = remainingSeconds ~/ _secondsPerMinute;
+  final minutes = remainingSeconds ~/ _secondsPerMinute;
   remainingSeconds -= minutes * _secondsPerMinute;
-  final int seconds = remainingSeconds;
+  final seconds = remainingSeconds;
 
-  final StringBuffer buffer = StringBuffer();
+  final buffer = StringBuffer();
   if (isNegative) {
     buffer.write('-');
   }
@@ -2237,7 +2103,7 @@ List<String> _parseCategories(String? value) {
   if (value == null || value.isEmpty) {
     return const <String>[];
   }
-  final List<String> values = <String>[];
+  final values = <String>[];
   var start = 0;
   for (var index = 0; index < value.length; index++) {
     if (value[index] == _icsValueBackslash) {
@@ -2258,7 +2124,7 @@ List<String> _parseCategories(String? value) {
 List<CalendarAttachment> _parseAttachments(
   List<CalendarRawProperty> properties,
 ) {
-  final List<CalendarAttachment> attachments = <CalendarAttachment>[];
+  final attachments = <CalendarAttachment>[];
   for (final CalendarRawProperty property in properties) {
     attachments.add(
       CalendarAttachment(
@@ -2302,7 +2168,7 @@ CalendarOrganizer? _parseOrganizer(CalendarRawProperty? property) {
 }
 
 List<CalendarAttendee> _parseAttendees(List<CalendarRawProperty> properties) {
-  final List<CalendarAttendee> attendees = <CalendarAttendee>[];
+  final attendees = <CalendarAttendee>[];
   for (final CalendarRawProperty property in properties) {
     attendees.add(
       CalendarAttendee(
@@ -2334,7 +2200,7 @@ List<CalendarAttendee> _parseAttendees(List<CalendarRawProperty> properties) {
 }
 
 String _normalizeAddress(String value) {
-  final String trimmed = value.trim();
+  final trimmed = value.trim();
   if (trimmed.toLowerCase().startsWith(_icsMailtoPrefix)) {
     return trimmed.substring(_icsMailtoPrefix.length);
   }
@@ -2350,11 +2216,11 @@ String? _firstAddressParameter(
 }
 
 List<String> _parseAddresses(List<String> values) {
-  final List<String> addresses = <String>[];
+  final addresses = <String>[];
   for (final String value in values) {
-    final List<String> split = value.split(_icsValueComma);
+    final split = value.split(_icsValueComma);
     for (final String part in split) {
-      final String normalized = _normalizeAddress(part);
+      final normalized = _normalizeAddress(part);
       if (normalized.isNotEmpty) {
         addresses.add(normalized);
       }
@@ -2367,11 +2233,11 @@ bool _parseBoolean(String? value) =>
     value != null && value.toUpperCase() == _icsValueTrue;
 
 TaskPriority? _parsePriority(List<CalendarRawProperty> properties) {
-  final String? standardPriority = _firstPropertyValue(
+  final standardPriority = _firstPropertyValue(
     properties,
     _icsPropertyPriority,
   );
-  final int? priorityValue = standardPriority == null
+  final priorityValue = standardPriority == null
       ? null
       : int.tryParse(standardPriority);
   if (priorityValue != null) {
@@ -2386,10 +2252,7 @@ TaskPriority? _parsePriority(List<CalendarRawProperty> properties) {
     }
     return TaskPriority.none;
   }
-  final String? priorityName = _firstPropertyValue(
-    properties,
-    _axiPriorityProperty,
-  );
+  final priorityName = _firstPropertyValue(properties, _axiPriorityProperty);
   if (priorityName == null) {
     return null;
   }
@@ -2408,10 +2271,7 @@ bool _isCompleted(
   if (status?.isCompleted == true) {
     return true;
   }
-  final String? completed = _firstPropertyValue(
-    properties,
-    _icsPropertyCompleted,
-  );
+  final completed = _firstPropertyValue(properties, _icsPropertyCompleted);
   return completed != null && completed.isNotEmpty;
 }
 
@@ -2426,13 +2286,12 @@ CalendarAxiExtensions? _mergeAxi(
   TaskChecklistResult checklist,
   List<CalendarCriticalPathLink> pathLinks,
 ) {
-  final bool hasChecklist = checklist.items.isNotEmpty;
-  final bool hasPaths = pathLinks.isNotEmpty;
+  final hasChecklist = checklist.items.isNotEmpty;
+  final hasPaths = pathLinks.isNotEmpty;
   if (!hasChecklist && !hasPaths && checklist.axi == null) {
     return null;
   }
-  final CalendarAxiExtensions base =
-      checklist.axi ?? const CalendarAxiExtensions();
+  final base = checklist.axi ?? const CalendarAxiExtensions();
   return base.copyWith(
     checklist: hasChecklist ? checklist.items : base.checklist,
     criticalPaths: hasPaths ? pathLinks : base.criticalPaths,
@@ -2443,25 +2302,25 @@ TaskChecklistResult _parseChecklist(
   List<CalendarRawProperty> properties,
   CalendarAxiExtensions? existingAxi,
 ) {
-  final String? raw = _firstPropertyValue(properties, _axiChecklistProperty);
+  final raw = _firstPropertyValue(properties, _axiChecklistProperty);
   if (raw == null || raw.isEmpty) {
     return TaskChecklistResult(
       items: const <TaskChecklistItem>[],
       axi: existingAxi,
     );
   }
-  final List<TaskChecklistItem> items = <TaskChecklistItem>[];
+  final items = <TaskChecklistItem>[];
   try {
     final dynamic decoded = jsonDecode(raw);
     if (decoded is List) {
-      final List<_ChecklistEntry> entries = <_ChecklistEntry>[];
+      final entries = <_ChecklistEntry>[];
       for (final dynamic item in decoded) {
         if (item is Map<String, dynamic>) {
-          final String? id = item[_icsChecklistIdKey] as String?;
-          final String? label = item[_icsChecklistLabelKey] as String?;
-          final bool isCompleted =
+          final id = item[_icsChecklistIdKey] as String?;
+          final label = item[_icsChecklistLabelKey] as String?;
+          final isCompleted =
               (item[_icsChecklistCompleteKey] as bool?) ?? false;
-          final int? order = item[_icsChecklistOrderKey] as int?;
+          final order = item[_icsChecklistOrderKey] as int?;
           if (id == null || label == null) {
             continue;
           }
@@ -2478,8 +2337,8 @@ TaskChecklistResult _parseChecklist(
         }
       }
       entries.sort((a, b) {
-        final int? left = a.order;
-        final int? right = b.order;
+        final left = a.order;
+        final right = b.order;
         if (left == null && right == null) {
           return 0;
         }
@@ -2499,8 +2358,9 @@ TaskChecklistResult _parseChecklist(
       axi: existingAxi,
     );
   }
-  final CalendarAxiExtensions axi =
-      (existingAxi ?? const CalendarAxiExtensions()).copyWith(checklist: items);
+  final axi = (existingAxi ?? const CalendarAxiExtensions()).copyWith(
+    checklist: items,
+  );
   return TaskChecklistResult(items: items, axi: axi);
 }
 
@@ -2512,12 +2372,12 @@ class _ChecklistEntry {
 }
 
 List<CalendarAlarm> _parseAlarms(List<CalendarRawComponent> components) {
-  final List<CalendarAlarm> alarms = <CalendarAlarm>[];
+  final alarms = <CalendarAlarm>[];
   for (final CalendarRawComponent component in components) {
     if (component.name != _icsComponentValarm) {
       continue;
     }
-    final CalendarAlarm? alarm = _parseAlarm(component);
+    final alarm = _parseAlarm(component);
     if (alarm != null) {
       alarms.add(alarm);
     }
@@ -2526,47 +2386,33 @@ List<CalendarAlarm> _parseAlarms(List<CalendarRawComponent> components) {
 }
 
 CalendarAlarm? _parseAlarm(CalendarRawComponent component) {
-  final List<CalendarRawProperty> properties = component.properties;
-  final String? actionValue = _firstPropertyValue(
-    properties,
-    _icsPropertyAction,
-  );
-  final CalendarAlarmAction? action = CalendarAlarmAction.fromIcsValue(
-    actionValue,
-  );
+  final properties = component.properties;
+  final actionValue = _firstPropertyValue(properties, _icsPropertyAction);
+  final action = CalendarAlarmAction.fromIcsValue(actionValue);
   if (action == null) {
     return null;
   }
-  final CalendarRawProperty? triggerProp = _firstProperty(
-    properties,
-    _icsPropertyTrigger,
-  );
+  final triggerProp = _firstProperty(properties, _icsPropertyTrigger);
   if (triggerProp == null) {
     return null;
   }
-  final CalendarAlarmTrigger? trigger = _parseAlarmTrigger(triggerProp);
+  final trigger = _parseAlarmTrigger(triggerProp);
   if (trigger == null) {
     return null;
   }
-  final int? repeat = int.tryParse(
+  final repeat = int.tryParse(
     _firstPropertyValue(properties, _icsPropertyRepeat) ?? '',
   );
-  final Duration? duration = _parseDuration(
+  final duration = _parseDuration(
     _firstPropertyValue(properties, _icsPropertyDuration) ?? '',
   );
-  final String? description = _firstPropertyValue(
-    properties,
-    _icsPropertyDescription,
-  );
-  final String? summary = _firstPropertyValue(properties, _icsPropertySummary);
-  final List<CalendarAttachment> attachments = _parseAttachments(
+  final description = _firstPropertyValue(properties, _icsPropertyDescription);
+  final summary = _firstPropertyValue(properties, _icsPropertySummary);
+  final attachments = _parseAttachments(
     _propertiesByName(properties, _icsPropertyAttach),
   );
-  final DateTime? acknowledged = _parsePropertyDate(
-    properties,
-    _icsPropertyAck,
-  );
-  final List<CalendarAlarmRecipient> recipients = _parseAlarmRecipients(
+  final acknowledged = _parsePropertyDate(properties, _icsPropertyAck);
+  final recipients = _parseAlarmRecipients(
     _propertiesByName(properties, _icsPropertyAttendee),
   );
   return CalendarAlarm(
@@ -2583,19 +2429,19 @@ CalendarAlarm? _parseAlarm(CalendarRawComponent component) {
 }
 
 CalendarAlarmTrigger? _parseAlarmTrigger(CalendarRawProperty triggerProp) {
-  final String value = triggerProp.value;
+  final value = triggerProp.value;
   if (value.startsWith(_icsDurationPrefix) ||
       value.startsWith('-') ||
       value.startsWith('+')) {
-    final Duration? duration = _parseDuration(value);
+    final duration = _parseDuration(value);
     if (duration == null) {
       return null;
     }
-    final bool isNegative = duration.isNegative;
-    final CalendarAlarmOffsetDirection direction = isNegative
+    final isNegative = duration.isNegative;
+    final direction = isNegative
         ? CalendarAlarmOffsetDirection.before
         : CalendarAlarmOffsetDirection.after;
-    final CalendarAlarmRelativeTo relativeTo =
+    final relativeTo =
         triggerProp.parameters.firstValue(_icsParamRelated) == _icsValueEnd
         ? CalendarAlarmRelativeTo.end
         : CalendarAlarmRelativeTo.start;
@@ -2607,7 +2453,7 @@ CalendarAlarmTrigger? _parseAlarmTrigger(CalendarRawProperty triggerProp) {
       offsetDirection: direction,
     );
   }
-  final CalendarDateTime? absolute = _parseDateTime(triggerProp);
+  final absolute = _parseDateTime(triggerProp);
   if (absolute == null) {
     return null;
   }
@@ -2623,7 +2469,7 @@ CalendarAlarmTrigger? _parseAlarmTrigger(CalendarRawProperty triggerProp) {
 List<CalendarAlarmRecipient> _parseAlarmRecipients(
   List<CalendarRawProperty> properties,
 ) {
-  final List<CalendarAlarmRecipient> recipients = <CalendarAlarmRecipient>[];
+  final recipients = <CalendarAlarmRecipient>[];
   for (final CalendarRawProperty property in properties) {
     recipients.add(
       CalendarAlarmRecipient(
@@ -2636,31 +2482,19 @@ List<CalendarAlarmRecipient> _parseAlarmRecipients(
 }
 
 RecurrenceRule? _parseRecurrence(List<CalendarRawProperty> properties) {
-  final CalendarRawProperty? rrule = _firstProperty(
-    properties,
-    _icsPropertyRrule,
-  );
-  final List<CalendarRawProperty> rdates = _propertiesByName(
-    properties,
-    _icsPropertyRdate,
-  );
-  final List<CalendarRawProperty> exdates = _propertiesByName(
-    properties,
-    _icsPropertyExdate,
-  );
-  final List<CalendarRawProperty> exrules = _propertiesByName(
-    properties,
-    _icsPropertyExrule,
-  );
-  final List<CalendarRawProperty> rawProps = <CalendarRawProperty>[];
+  final rrule = _firstProperty(properties, _icsPropertyRrule);
+  final rdates = _propertiesByName(properties, _icsPropertyRdate);
+  final exdates = _propertiesByName(properties, _icsPropertyExdate);
+  final exrules = _propertiesByName(properties, _icsPropertyExrule);
+  final rawProps = <CalendarRawProperty>[];
 
   if (rrule == null && rdates.isEmpty && exdates.isEmpty && exrules.isEmpty) {
     return null;
   }
-  RecurrenceFrequency frequency = RecurrenceFrequency.none;
+  var frequency = RecurrenceFrequency.none;
   var interval = 1;
   DateTime? until;
-  bool untilIsDate = false;
+  var untilIsDate = false;
   int? count;
   List<int>? byWeekdays;
   List<int>? bySeconds;
@@ -2675,25 +2509,25 @@ RecurrenceRule? _parseRecurrence(List<CalendarRawProperty> properties) {
   CalendarWeekday? weekStart;
 
   if (rrule != null) {
-    final Map<String, String> parts = _parseRruleParts(rrule.value);
-    final String? freq = parts['FREQ'];
+    final parts = _parseRruleParts(rrule.value);
+    final freq = parts['FREQ'];
     frequency = _parseFrequency(freq, parts);
     interval = int.tryParse(parts['INTERVAL'] ?? '') ?? interval;
     count = int.tryParse(parts['COUNT'] ?? '');
-    final String? untilRaw = parts['UNTIL'];
+    final untilRaw = parts['UNTIL'];
     if (untilRaw != null) {
-      final CalendarRawProperty untilProp = CalendarRawProperty(
+      final untilProp = CalendarRawProperty(
         name: _icsPropertyRrule,
         value: untilRaw,
         parameters: rrule.parameters,
       );
-      final CalendarDateTime? untilValue = _parseDateTime(untilProp);
+      final untilValue = _parseDateTime(untilProp);
       if (untilValue != null) {
         until = untilValue.value;
         untilIsDate = untilValue.isAllDay;
       }
     }
-    final String? byDayValue = parts['BYDAY'];
+    final byDayValue = parts['BYDAY'];
     byDays = _parseRecurrenceWeekdays(byDayValue);
     byWeekdays = _deriveWeekdaysFromByDays(byDays);
     byWeekdays ??= _parseIntList(byDayValue);
@@ -2714,10 +2548,10 @@ RecurrenceRule? _parseRecurrence(List<CalendarRawProperty> properties) {
     rawProps.addAll(exrules);
   }
 
-  final List<CalendarDateTime> rDates = _parseDateList(rdates);
-  final List<CalendarDateTime> exDates = _parseDateList(exdates);
+  final rDates = _parseDateList(rdates);
+  final exDates = _parseDateList(exdates);
 
-  final RecurrenceRule rule = RecurrenceRule(
+  final rule = RecurrenceRule(
     frequency: frequency,
     interval: interval,
     byWeekdays: byWeekdays,
@@ -2742,15 +2576,15 @@ RecurrenceRule? _parseRecurrence(List<CalendarRawProperty> properties) {
 }
 
 Map<String, String> _parseRruleParts(String value) {
-  final Map<String, String> parts = <String, String>{};
-  final List<String> segments = value.split(_icsValueSemicolon);
+  final parts = <String, String>{};
+  final segments = value.split(_icsValueSemicolon);
   for (final String segment in segments) {
-    final int equalsIndex = segment.indexOf('=');
+    final equalsIndex = segment.indexOf('=');
     if (equalsIndex <= 0 || equalsIndex == segment.length - 1) {
       continue;
     }
-    final String key = segment.substring(0, equalsIndex).toUpperCase();
-    final String partValue = segment.substring(equalsIndex + 1);
+    final key = segment.substring(0, equalsIndex).toUpperCase();
+    final partValue = segment.substring(equalsIndex + 1);
     parts[key] = partValue;
   }
   return parts;
@@ -2762,8 +2596,8 @@ RecurrenceFrequency _parseFrequency(String? freq, Map<String, String> parts) {
   }
   switch (freq) {
     case 'DAILY':
-      final String? byday = parts['BYDAY'];
-      final List<CalendarWeekday>? days = _parseWeekdays(byday);
+      final byday = parts['BYDAY'];
+      final days = _parseWeekdays(byday);
       if (_isWeekdaySet(days)) {
         return RecurrenceFrequency.weekdays;
       }
@@ -2783,12 +2617,12 @@ List<CalendarWeekday>? _parseWeekdays(String? value) {
   if (value == null || value.isEmpty) {
     return null;
   }
-  final List<CalendarWeekday> days = <CalendarWeekday>[];
-  final List<String> parts = value.split(_icsValueComma);
+  final days = <CalendarWeekday>[];
+  final parts = value.split(_icsValueComma);
   for (final String part in parts) {
-    final String trimmed = part.trim().toUpperCase();
-    final String day = trimmed.replaceAll(RegExp(r'[^A-Z]'), '');
-    final CalendarWeekday? weekday = CalendarWeekday.fromIcsValue(day);
+    final trimmed = part.trim().toUpperCase();
+    final day = trimmed.replaceAll(RegExp(r'[^A-Z]'), '');
+    final weekday = CalendarWeekday.fromIcsValue(day);
     if (weekday != null) {
       days.add(weekday);
     }
@@ -2800,7 +2634,7 @@ bool _isWeekdaySet(List<CalendarWeekday>? days) {
   if (days == null || days.length != 5) {
     return false;
   }
-  final Set<CalendarWeekday> set = days.toSet();
+  final set = days.toSet();
   return set.contains(CalendarWeekday.monday) &&
       set.contains(CalendarWeekday.tuesday) &&
       set.contains(CalendarWeekday.wednesday) &&
@@ -2812,22 +2646,20 @@ List<RecurrenceWeekday>? _parseRecurrenceWeekdays(String? value) {
   if (value == null || value.isEmpty) {
     return null;
   }
-  final List<RecurrenceWeekday> days = <RecurrenceWeekday>[];
-  final List<String> parts = value.split(_icsValueComma);
+  final days = <RecurrenceWeekday>[];
+  final parts = value.split(_icsValueComma);
   for (final String part in parts) {
-    final String trimmed = part.trim();
-    final RegExpMatch? match = RegExp(
+    final trimmed = part.trim();
+    final match = RegExp(
       r'^([+-]?\d+)?([A-Z]{2})$',
     ).firstMatch(trimmed.toUpperCase());
     if (match == null) {
       continue;
     }
-    final int? position = match.group(1) == null
+    final position = match.group(1) == null
         ? null
         : int.tryParse(match.group(1)!);
-    final CalendarWeekday? weekday = CalendarWeekday.fromIcsValue(
-      match.group(2),
-    );
+    final weekday = CalendarWeekday.fromIcsValue(match.group(2));
     if (weekday == null) {
       continue;
     }
@@ -2840,7 +2672,7 @@ List<int>? _deriveWeekdaysFromByDays(List<RecurrenceWeekday>? byDays) {
   if (byDays == null || byDays.isEmpty) {
     return null;
   }
-  final List<int> weekdays = <int>[];
+  final weekdays = <int>[];
   for (final RecurrenceWeekday day in byDays) {
     if (day.position != null) {
       continue;
@@ -2854,10 +2686,10 @@ List<int>? _parseNumericList(String? value) {
   if (value == null || value.isEmpty) {
     return null;
   }
-  final List<int> numbers = <int>[];
-  final List<String> parts = value.split(_icsValueComma);
+  final numbers = <int>[];
+  final parts = value.split(_icsValueComma);
   for (final String part in parts) {
-    final int? parsed = int.tryParse(part.trim());
+    final parsed = int.tryParse(part.trim());
     if (parsed != null) {
       numbers.add(parsed);
     }
@@ -2869,7 +2701,7 @@ List<int>? _parseIntList(String? value) {
   if (value == null) {
     return null;
   }
-  final List<CalendarWeekday>? weekdays = _parseWeekdays(value);
+  final weekdays = _parseWeekdays(value);
   if (weekdays == null) {
     return null;
   }
@@ -2877,19 +2709,16 @@ List<int>? _parseIntList(String? value) {
 }
 
 List<CalendarDateTime> _parseDateList(List<CalendarRawProperty> properties) {
-  final List<CalendarDateTime> results = <CalendarDateTime>[];
+  final results = <CalendarDateTime>[];
   for (final CalendarRawProperty property in properties) {
-    final List<String> parts = property.value.split(_icsValueComma);
+    final parts = property.value.split(_icsValueComma);
     for (final String part in parts) {
-      final CalendarRawProperty entry = CalendarRawProperty(
+      final entry = CalendarRawProperty(
         name: property.name,
         value: part,
         parameters: property.parameters,
       );
-      final CalendarDateTime? parsed = _parseDateTime(
-        entry,
-        useSourceWallTime: true,
-      );
+      final parsed = _parseDateTime(entry, useSourceWallTime: true);
       if (parsed != null) {
         results.add(parsed);
       }
@@ -2901,17 +2730,17 @@ List<CalendarDateTime> _parseDateList(List<CalendarRawProperty> properties) {
 List<CalendarCriticalPathLink> _parseCriticalPathLinks(
   List<CalendarRawProperty> properties,
 ) {
-  final List<String> pathIds = _propertiesByName(
+  final pathIds = _propertiesByName(
     properties,
     _axiPathIdProperty,
   ).map((property) => property.value).toList(growable: false);
-  final List<int?> pathOrders = _propertiesByName(
+  final pathOrders = _propertiesByName(
     properties,
     _axiPathOrderProperty,
   ).map((property) => int.tryParse(property.value)).toList(growable: false);
-  final List<CalendarCriticalPathLink> links = <CalendarCriticalPathLink>[];
+  final links = <CalendarCriticalPathLink>[];
   for (var i = 0; i < pathIds.length; i++) {
-    final int? order = i < pathOrders.length ? pathOrders[i] : null;
+    final order = i < pathOrders.length ? pathOrders[i] : null;
     links.add(CalendarCriticalPathLink(pathId: pathIds[i], order: order));
   }
   return links;
@@ -2932,15 +2761,14 @@ void _recordCriticalPathLinks(
 Map<String, CalendarCriticalPath> _buildCriticalPaths(
   Map<String, List<_CriticalPathEntry>> entries,
 ) {
-  final Map<String, CalendarCriticalPath> paths =
-      <String, CalendarCriticalPath>{};
-  final DateTime now = DateTime.now();
+  final paths = <String, CalendarCriticalPath>{};
+  final now = DateTime.now();
   for (final MapEntry<String, List<_CriticalPathEntry>> entry
       in entries.entries) {
-    final List<_CriticalPathEntry> items = entry.value;
+    final items = entry.value;
     items.sort((a, b) {
-      final int? left = a.order;
-      final int? right = b.order;
+      final left = a.order;
+      final right = b.order;
       if (left == null && right == null) {
         return 0;
       }
@@ -2952,9 +2780,7 @@ Map<String, CalendarCriticalPath> _buildCriticalPaths(
       }
       return left.compareTo(right);
     });
-    final List<String> taskIds = items
-        .map((item) => item.taskId)
-        .toList(growable: false);
+    final taskIds = items.map((item) => item.taskId).toList(growable: false);
     paths[entry.key] = CalendarCriticalPath(
       id: entry.key,
       name: entry.key,
@@ -2972,11 +2798,11 @@ Map<String, CalendarCriticalPath> _buildStandardCriticalPaths({
   required Map<String, CalendarTask> tasks,
   required CalendarCollection collection,
 }) {
-  final Map<String, String> taskIdByUid = <String, String>{
+  final taskIdByUid = <String, String>{
     for (final task in tasks.values)
       if (task.icsMeta?.uid case final String uid) uid: task.id,
   };
-  final Map<String, Set<String>> nextTaskIdsByTaskId = <String, Set<String>>{};
+  final nextTaskIdsByTaskId = <String, Set<String>>{};
   for (final component in calendar.components) {
     if (component.name != _icsComponentVtodo &&
         component.name != _icsComponentVevent) {
@@ -2986,13 +2812,11 @@ Map<String, CalendarCriticalPath> _buildStandardCriticalPaths({
         null) {
       continue;
     }
-    final String? sourceUid = _firstPropertyValue(
+    final sourceUid = _firstPropertyValue(
       component.properties,
       _icsPropertyUid,
     );
-    final String? sourceTaskId = sourceUid == null
-        ? null
-        : taskIdByUid[sourceUid];
+    final sourceTaskId = sourceUid == null ? null : taskIdByUid[sourceUid];
     if (sourceTaskId == null) {
       continue;
     }
@@ -3003,7 +2827,7 @@ Map<String, CalendarCriticalPath> _buildStandardCriticalPaths({
       if (!_isCriticalPathNextProperty(property)) {
         continue;
       }
-      final String? nextTaskId = taskIdByUid[property.value];
+      final nextTaskId = taskIdByUid[property.value];
       if (nextTaskId != null && nextTaskId != sourceTaskId) {
         nextTaskIdsByTaskId
             .putIfAbsent(sourceTaskId, () => <String>{})
@@ -3015,29 +2839,28 @@ Map<String, CalendarCriticalPath> _buildStandardCriticalPaths({
     return const <String, CalendarCriticalPath>{};
   }
 
-  final Set<String> targets = nextTaskIdsByTaskId.values
+  final targets = nextTaskIdsByTaskId.values
       .expand((taskIds) => taskIds)
       .toSet();
-  final List<String> roots =
+  final roots =
       nextTaskIdsByTaskId.keys
           .where((taskId) => !targets.contains(taskId))
           .toList(growable: true)
         ..sort();
-  final Set<(String, String)> remainingEdges = <(String, String)>{
+  final remainingEdges = <(String, String)>{
     for (final entry in nextTaskIdsByTaskId.entries)
       for (final nextTaskId in entry.value) (entry.key, nextTaskId),
   };
-  final Map<String, CalendarCriticalPath> paths =
-      <String, CalendarCriticalPath>{};
-  final Map<String, int> pathCountsByRoot = <String, int>{};
-  final DateTime now = DateTime.now();
+  final paths = <String, CalendarCriticalPath>{};
+  final pathCountsByRoot = <String, int>{};
+  final now = DateTime.now();
 
   void addPath(String root) {
-    final List<String> taskIds = <String>[root];
-    final Set<String> visited = <String>{root};
+    final taskIds = <String>[root];
+    final visited = <String>{root};
     var current = root;
     while (true) {
-      final List<String> candidates =
+      final candidates =
           (nextTaskIdsByTaskId[current] ?? const {})
               .where(
                 (nextTaskId) =>
@@ -3049,7 +2872,7 @@ Map<String, CalendarCriticalPath> _buildStandardCriticalPaths({
       if (candidates.isEmpty) {
         break;
       }
-      final String nextTaskId = candidates.first;
+      final nextTaskId = candidates.first;
       remainingEdges.remove((current, nextTaskId));
       taskIds.add(nextTaskId);
       visited.add(nextTaskId);
@@ -3058,7 +2881,7 @@ Map<String, CalendarCriticalPath> _buildStandardCriticalPaths({
     if (taskIds.length < 2) {
       return;
     }
-    final String idBase = 'related-to:$root';
+    final idBase = 'related-to:$root';
     var pathCount = (pathCountsByRoot[root] ?? 0) + 1;
     var id = pathCount == 1 ? idBase : '$idBase:$pathCount';
     while (paths.containsKey(id)) {
@@ -3084,7 +2907,7 @@ Map<String, CalendarCriticalPath> _buildStandardCriticalPaths({
     }
   }
   while (remainingEdges.isNotEmpty) {
-    final List<String> candidates =
+    final candidates =
         remainingEdges.map((edge) => edge.$1).toSet().toList(growable: false)
           ..sort();
     addPath(candidates.first);
@@ -3104,39 +2927,26 @@ bool _isCriticalPathNextProperty(CalendarRawProperty property) {
 }
 
 _FreeBusyParseResult _parseFreeBusyComponent(CalendarRawComponent component) {
-  final List<CalendarRawProperty> properties = component.properties;
-  final String? uid = _firstPropertyValue(properties, _icsPropertyUid);
-  final String resolvedUid = uid ?? const Uuid().v4();
-  final String? organizer = _firstPropertyValue(
-    properties,
-    _icsPropertyOrganizer,
-  );
-  final String normalizedOrganizer = organizer == null
+  final properties = component.properties;
+  final uid = _firstPropertyValue(properties, _icsPropertyUid);
+  final resolvedUid = uid ?? const Uuid().v4();
+  final organizer = _firstPropertyValue(properties, _icsPropertyOrganizer);
+  final normalizedOrganizer = organizer == null
       ? ''
       : _normalizeAddress(organizer);
-  final CalendarRawProperty? dtStartProp = _firstProperty(
-    properties,
-    _icsPropertyDtStart,
-  );
-  final CalendarRawProperty? dtEndProp = _firstProperty(
-    properties,
-    _icsPropertyDtEnd,
-  );
-  final CalendarDateTime? start = dtStartProp == null
-      ? null
-      : _parseDateTime(dtStartProp);
-  final CalendarDateTime? end = dtEndProp == null
-      ? null
-      : _parseDateTime(dtEndProp);
-  final List<CalendarFreeBusyInterval> intervals = _parseFreeBusyIntervals(
+  final dtStartProp = _firstProperty(properties, _icsPropertyDtStart);
+  final dtEndProp = _firstProperty(properties, _icsPropertyDtEnd);
+  final start = dtStartProp == null ? null : _parseDateTime(dtStartProp);
+  final end = dtEndProp == null ? null : _parseDateTime(dtEndProp);
+  final intervals = _parseFreeBusyIntervals(
     _propertiesByName(properties, _icsPropertyFreeBusy),
   );
-  final CalendarDateTime? resolvedStart = start ?? _earliestInterval(intervals);
-  final CalendarDateTime? resolvedEnd = end ?? _latestInterval(intervals);
+  final resolvedStart = start ?? _earliestInterval(intervals);
+  final resolvedEnd = end ?? _latestInterval(intervals);
   if (resolvedStart == null || resolvedEnd == null) {
     return const _FreeBusyParseResult(overlay: null, uid: null);
   }
-  final CalendarAvailabilityOverlay overlay = CalendarAvailabilityOverlay(
+  final overlay = CalendarAvailabilityOverlay(
     owner: normalizedOrganizer.isEmpty ? resolvedUid : normalizedOrganizer,
     rangeStart: resolvedStart,
     rangeEnd: resolvedEnd,
@@ -3149,20 +2959,20 @@ _FreeBusyParseResult _parseFreeBusyComponent(CalendarRawComponent component) {
 List<CalendarFreeBusyInterval> _parseFreeBusyIntervals(
   List<CalendarRawProperty> properties,
 ) {
-  final List<CalendarFreeBusyInterval> intervals = <CalendarFreeBusyInterval>[];
+  final intervals = <CalendarFreeBusyInterval>[];
   for (final CalendarRawProperty property in properties) {
-    final CalendarFreeBusyType type =
+    final type =
         CalendarFreeBusyType.fromIcsValue(
           property.parameters.firstValue(_icsParamFbType),
         ) ??
         CalendarFreeBusyType.busy;
-    final List<String> periods = property.value.split(_icsValueComma);
+    final periods = property.value.split(_icsValueComma);
     for (final String period in periods) {
-      final List<String> parts = period.split(_icsValueSlash);
+      final parts = period.split(_icsValueSlash);
       if (parts.length != 2) {
         continue;
       }
-      final CalendarDateTime? start = _parseDateTime(
+      final start = _parseDateTime(
         CalendarRawProperty(
           name: _icsPropertyFreeBusy,
           value: parts.first,
@@ -3172,7 +2982,7 @@ List<CalendarFreeBusyInterval> _parseFreeBusyIntervals(
       if (start == null) {
         continue;
       }
-      final Duration? duration = _parseDuration(parts.last);
+      final duration = _parseDuration(parts.last);
       CalendarDateTime? end;
       if (duration != null) {
         end = start.copyWith(value: start.value.add(duration));
@@ -3219,40 +3029,29 @@ CalendarDateTime? _latestInterval(List<CalendarFreeBusyInterval> intervals) {
 CalendarAvailability? _parseAvailabilityComponent(
   CalendarRawComponent component,
 ) {
-  final CalendarIcsMeta baseMeta = _parseMeta(component);
-  final CalendarIcsMeta meta = baseMeta.copyWith(
+  final baseMeta = _parseMeta(component);
+  final meta = baseMeta.copyWith(
     rawComponents: baseMeta.rawComponents
         .where((child) => child.name != _icsComponentAvailable)
         .toList(growable: false),
   );
-  final List<CalendarRawProperty> properties = component.properties;
-  final String id =
+  final properties = component.properties;
+  final id =
       _firstPropertyValue(properties, _icsPropertyUid) ?? const Uuid().v4();
-  final CalendarRawProperty? dtStartProp = _firstProperty(
-    properties,
-    _icsPropertyDtStart,
-  );
-  final CalendarRawProperty? dtEndProp = _firstProperty(
-    properties,
-    _icsPropertyDtEnd,
-  );
-  final CalendarDateTime? start = dtStartProp == null
+  final dtStartProp = _firstProperty(properties, _icsPropertyDtStart);
+  final dtEndProp = _firstProperty(properties, _icsPropertyDtEnd);
+  final start = dtStartProp == null
       ? null
       : _parseDateTime(dtStartProp, useSourceWallTime: true);
-  final CalendarDateTime? end = dtEndProp == null
+  final end = dtEndProp == null
       ? null
       : _parseDateTime(dtEndProp, useSourceWallTime: true);
   if (start == null || end == null) {
     return null;
   }
-  final String? summary = _firstPropertyValue(properties, _icsPropertySummary);
-  final String? description = _firstPropertyValue(
-    properties,
-    _icsPropertyDescription,
-  );
-  final List<CalendarAvailabilityWindow> windows = _parseAvailabilityWindows(
-    component.components,
-  );
+  final summary = _firstPropertyValue(properties, _icsPropertySummary);
+  final description = _firstPropertyValue(properties, _icsPropertyDescription);
+  final windows = _parseAvailabilityWindows(component.components);
   return CalendarAvailability(
     id: id,
     start: start,
@@ -3267,34 +3066,30 @@ CalendarAvailability? _parseAvailabilityComponent(
 List<CalendarAvailabilityWindow> _parseAvailabilityWindows(
   List<CalendarRawComponent> components,
 ) {
-  final List<CalendarAvailabilityWindow> windows =
-      <CalendarAvailabilityWindow>[];
+  final windows = <CalendarAvailabilityWindow>[];
   for (final CalendarRawComponent component in components) {
     if (component.name != _icsComponentAvailable) {
       continue;
     }
-    final CalendarRawProperty? dtStartProp = _firstProperty(
+    final dtStartProp = _firstProperty(
       component.properties,
       _icsPropertyDtStart,
     );
-    final CalendarRawProperty? dtEndProp = _firstProperty(
-      component.properties,
-      _icsPropertyDtEnd,
-    );
-    final CalendarDateTime? start = dtStartProp == null
+    final dtEndProp = _firstProperty(component.properties, _icsPropertyDtEnd);
+    final start = dtStartProp == null
         ? null
         : _parseDateTime(dtStartProp, useSourceWallTime: true);
-    final CalendarDateTime? end = dtEndProp == null
+    final end = dtEndProp == null
         ? null
         : _parseDateTime(dtEndProp, useSourceWallTime: true);
     if (start == null || end == null) {
       continue;
     }
-    final String? summary = _firstPropertyValue(
+    final summary = _firstPropertyValue(
       component.properties,
       _icsPropertySummary,
     );
-    final String? description = _firstPropertyValue(
+    final description = _firstPropertyValue(
       component.properties,
       _icsPropertyDescription,
     );
@@ -3313,11 +3108,10 @@ List<CalendarAvailabilityWindow> _parseAvailabilityWindows(
 Map<String, List<CalendarCriticalPathLink>> _buildCriticalPathLinks(
   CalendarModel model,
 ) {
-  final Map<String, List<CalendarCriticalPathLink>> links =
-      <String, List<CalendarCriticalPathLink>>{};
+  final links = <String, List<CalendarCriticalPathLink>>{};
   for (final CalendarCriticalPath path in model.criticalPaths.values) {
     for (var index = 0; index < path.taskIds.length; index++) {
-      final String taskId = path.taskIds[index];
+      final taskId = path.taskIds[index];
       links
           .putIfAbsent(taskId, () => <CalendarCriticalPathLink>[])
           .add(CalendarCriticalPathLink(pathId: path.id, order: index));
@@ -3327,9 +3121,9 @@ Map<String, List<CalendarCriticalPathLink>> _buildCriticalPathLinks(
 }
 
 Map<String, String> _buildTaskUidLookup(CalendarModel model) {
-  final Map<String, String> lookup = <String, String>{};
+  final lookup = <String, String>{};
   for (final CalendarTask task in model.tasks.values) {
-    final String uid = task.icsMeta?.uid ?? task.id;
+    final uid = task.icsMeta?.uid ?? task.id;
     lookup[task.id] = uid;
   }
   return lookup;
@@ -3339,9 +3133,9 @@ CalendarIcsComponentType _resolveTaskComponentType(
   CalendarTask task,
   CalendarIcsMeta? meta,
 ) {
-  final CalendarIcsComponentType? componentType = meta?.componentType;
-  final bool hasSchedule = task.scheduledTime != null;
-  final bool hasDeadline = task.deadline != null;
+  final componentType = meta?.componentType;
+  final hasSchedule = task.scheduledTime != null;
+  final hasDeadline = task.deadline != null;
   if (componentType?.isEvent == true && hasSchedule && !hasDeadline) {
     return componentType!;
   }
@@ -3355,16 +3149,13 @@ void _writeTaskComponent(
   required Map<String, String> taskUids,
   required CalendarCollection? collection,
 }) {
-  final CalendarIcsMeta? meta = task.icsMeta;
-  final CalendarIcsComponentType componentType = _resolveTaskComponentType(
-    task,
-    meta,
-  );
-  final bool isEventComponent = componentType.isEvent;
-  final String componentName = isEventComponent
+  final meta = task.icsMeta;
+  final componentType = _resolveTaskComponentType(task, meta);
+  final isEventComponent = componentType.isEvent;
+  final componentName = isEventComponent
       ? _icsComponentVevent
       : _icsComponentVtodo;
-  final String uid = meta?.uid ?? task.id;
+  final uid = meta?.uid ?? task.id;
   writer.beginComponent(componentName);
   writer.writeProperty(_icsPropertyUid, uid, escapeText: false);
   _writeMeta(
@@ -3383,10 +3174,7 @@ void _writeTaskComponent(
     writer.writeProperty(_icsPropertyLocation, task.location!);
   }
 
-  final CalendarRawProperty? rawDtStart = _rawProperty(
-    meta,
-    _icsPropertyDtStart,
-  );
+  final rawDtStart = _rawProperty(meta, _icsPropertyDtStart);
   if (task.scheduledTime != null) {
     _writeDateTimeProperty(
       writer,
@@ -3526,7 +3314,7 @@ void _writeTaskComponent(
           isAllDay: false,
         );
       } else if (task.duration != null) {
-        final String durationValue = _formatDuration(
+        final durationValue = _formatDuration(
           task.duration!,
           elapsed: usesZonedStart,
         );
@@ -3537,8 +3325,8 @@ void _writeTaskComponent(
         );
       }
     } else {
-      final bool hasDeadline = task.deadline != null;
-      final Duration? scheduleDuration = schedule.endDate == null
+      final hasDeadline = task.deadline != null;
+      final scheduleDuration = schedule.endDate == null
           ? schedule.duration
           : schedule.endDate!.difference(schedule.scheduledTime!);
       if (scheduleDuration != null) {
@@ -3567,7 +3355,7 @@ void _writeTaskComponent(
   }
 
   if (isEventComponent) {
-    final CalendarIcsStatus? status = meta?.status;
+    final status = meta?.status;
     if (status != null) {
       writer.writeProperty(
         _icsPropertyStatus,
@@ -3576,13 +3364,13 @@ void _writeTaskComponent(
       );
     }
   } else {
-    final String statusValue = task.isCompleted
+    final statusValue = task.isCompleted
         ? CalendarIcsStatus.completed.icsValue
         : (meta?.status?.icsValue ?? CalendarIcsStatus.needsAction.icsValue);
     writer.writeProperty(_icsPropertyStatus, statusValue, escapeText: false);
 
     if (task.checklist.isNotEmpty) {
-      final int checklistPercent = _percentComplete(task.checklist);
+      final checklistPercent = _percentComplete(task.checklist);
       writer.writeProperty(
         _icsPropertyPercentComplete,
         checklistPercent.toString(),
@@ -3604,15 +3392,15 @@ void _writeTaskComponent(
       recurrence = recurrence.copyWith(until: until, untilIsDate: false);
     }
   }
-  final bool hasRecurrenceData =
+  final hasRecurrenceData =
       !recurrence.isNone ||
       recurrence.rDates.isNotEmpty ||
       recurrence.exDates.isNotEmpty ||
       recurrence.rawProperties.isNotEmpty;
   if (hasRecurrenceData) {
-    final bool wroteRrule = !recurrence.isNone;
+    final wroteRrule = !recurrence.isNone;
     if (wroteRrule) {
-      final String rruleValue = _formatRrule(recurrence);
+      final rruleValue = _formatRrule(recurrence);
       writer.writeProperty(_icsPropertyRrule, rruleValue, escapeText: false);
     }
     final additions = [...recurrence.rDates];
@@ -3634,7 +3422,7 @@ void _writeTaskComponent(
       if (replacedAnchor != null)
         CalendarDateTime(value: schedule.scheduledTime!.toUtc()),
     ]);
-    final List<CalendarDateTime> exDates = _mergeExDates(
+    final exDates = _mergeExDates(
       [
         ...recurrence.exDates,
         if (replacedAnchor != null)
@@ -3652,7 +3440,7 @@ void _writeTaskComponent(
     }
   }
 
-  final List<CalendarAlarm> alarms = ReminderPreferences.resolveAlarmsForExport(
+  final alarms = ReminderPreferences.resolveAlarmsForExport(
     alarms: meta?.alarms ?? const <CalendarAlarm>[],
     reminders: task.reminders,
     scheduledTime: task.scheduledTime,
@@ -3662,14 +3450,10 @@ void _writeTaskComponent(
     _writeAlarm(writer, alarm);
   }
 
-  final List<CalendarCriticalPathLink> links =
+  final links =
       criticalPathLinks[task.id] ?? const <CalendarCriticalPathLink>[];
   for (final CalendarCriticalPathLink link in links) {
-    final String? related = _nextRelatedTaskUid(
-      link,
-      criticalPathLinks,
-      taskUids,
-    );
+    final related = _nextRelatedTaskUid(link, criticalPathLinks, taskUids);
     if (related != null) {
       writer.writeProperty(
         _icsPropertyRelatedTo,
@@ -3686,7 +3470,7 @@ void _writeTaskComponent(
   }
 
   _writeParticipants(writer, meta);
-  final Set<String> rawPropertySkips = isEventComponent
+  final rawPropertySkips = isEventComponent
       ? _eventTaskRawPropertySkips
       : _taskRawPropertySkips;
   _writeMetaRawProperties(writer, meta, rawPropertySkips);
@@ -3710,14 +3494,14 @@ String? _nextRelatedTaskUid(
   if (link.order == null) {
     return null;
   }
-  final int targetOrder = link.order! + 1;
+  final targetOrder = link.order! + 1;
   for (final MapEntry<String, List<CalendarCriticalPathLink>> entry
       in links.entries) {
-    final CalendarCriticalPathLink? match = entry.value.firstMatching(
+    final match = entry.value.firstMatching(
       (item) => item.pathId == link.pathId && item.order == targetOrder,
     );
     if (match != null) {
-      final String nextTaskId = entry.key;
+      final nextTaskId = entry.key;
       return taskUids[nextTaskId] ?? nextTaskId;
     }
   }
@@ -3731,21 +3515,22 @@ void _writeOverrides(
   required CalendarIcsComponentType componentType,
   required CalendarCollection? collection,
 }) {
-  final RecurrenceRule recurrence = task.effectiveRecurrence;
-  final Map<String, TaskOccurrenceOverride> overrides =
-      task.resolvedOccurrenceOverrides;
+  final recurrence = task.effectiveRecurrence;
+  final overrides = task.resolvedOccurrenceOverrides;
   if (recurrence.isNone || overrides.isEmpty) {
     return;
   }
-  final bool isEventComponent = componentType.isEvent;
-  final String componentName = isEventComponent
+  final isEventComponent = componentType.isEvent;
+  final componentName = isEventComponent
       ? _icsComponentVevent
       : _icsComponentVtodo;
   for (final MapEntry<String, TaskOccurrenceOverride> entry
       in overrides.entries) {
-    final TaskOccurrenceOverride override = const CalendarIcsCodec()
-        .resolveRetainedOccurrenceDates(entry.value, collection);
-    final CalendarDateTime? recurrenceId =
+    final override = const CalendarIcsCodec().resolveRetainedOccurrenceDates(
+      entry.value,
+      collection,
+    );
+    final recurrenceId =
         override.recurrenceId ??
         _recurrenceIdFromOverrideKey(entry.key, task, collection);
     if (recurrenceId == null) {
@@ -3754,7 +3539,7 @@ void _writeOverrides(
     if (override.isCancelled == true) {
       continue;
     }
-    final Set<String> skip = <String>{}
+    final skip = <String>{}
       ..add(_icsPropertyUid)
       ..add(_icsPropertyRecurrenceId)
       ..add(_icsPropertyDuration);
@@ -3811,7 +3596,7 @@ void _writeOverrides(
         skip.add(_icsPropertyDuration);
       }
     } else {
-      final Duration? scheduleDuration =
+      final scheduleDuration =
           override.duration ??
           (override.endDate == null || override.scheduledTime == null
               ? null
@@ -3848,8 +3633,8 @@ void _writeOverrides(
 }
 
 void _writeDayEventComponent(_IcsWriter writer, DayEvent event) {
-  final CalendarIcsMeta? meta = event.icsMeta;
-  final String uid = meta?.uid ?? event.id;
+  final meta = event.icsMeta;
+  final uid = meta?.uid ?? event.id;
   writer.beginComponent(_icsComponentVevent);
   writer.writeProperty(_icsPropertyUid, uid, escapeText: false);
   _writeMeta(
@@ -3859,7 +3644,7 @@ void _writeDayEventComponent(_IcsWriter writer, DayEvent event) {
     defaultPrivacyClass: _defaultPrivacyClass,
     defaultTransparency: _defaultDayEventTransparency,
   );
-  final CalendarIcsStatus? status = meta?.status;
+  final status = meta?.status;
   if (status != null) {
     writer.writeProperty(
       _icsPropertyStatus,
@@ -3883,7 +3668,7 @@ void _writeDayEventComponent(_IcsWriter writer, DayEvent event) {
     isAllDay: true,
   );
 
-  final DateTime dtEnd = event.normalizedEnd.addCalendarDays(1);
+  final dtEnd = event.normalizedEnd.addCalendarDays(1);
   _writeDateTimeProperty(
     writer,
     _icsPropertyDtEnd,
@@ -3892,7 +3677,7 @@ void _writeDayEventComponent(_IcsWriter writer, DayEvent event) {
     isAllDay: true,
   );
 
-  final RecurrenceRule recurrence = event.recurrence ?? RecurrenceRule.none;
+  final recurrence = event.recurrence ?? RecurrenceRule.none;
   if (!recurrence.isNone) {
     writer.writeProperty(
       _icsPropertyRrule,
@@ -3903,7 +3688,7 @@ void _writeDayEventComponent(_IcsWriter writer, DayEvent event) {
   _writeDateList(writer, _icsPropertyRdate, recurrence.rDates);
   _writeDateList(writer, _icsPropertyExdate, recurrence.exDates);
 
-  final List<CalendarAlarm> alarms = ReminderPreferences.resolveAlarmsForExport(
+  final alarms = ReminderPreferences.resolveAlarmsForExport(
     alarms: meta?.alarms ?? const <CalendarAlarm>[],
     reminders: event.reminders,
     scheduledTime: event.normalizedStart,
@@ -3919,8 +3704,8 @@ void _writeDayEventComponent(_IcsWriter writer, DayEvent event) {
 }
 
 void _writeJournalComponent(_IcsWriter writer, CalendarJournal journal) {
-  final CalendarIcsMeta? meta = journal.icsMeta;
-  final String uid = meta?.uid ?? journal.id;
+  final meta = journal.icsMeta;
+  final uid = meta?.uid ?? journal.id;
   writer
     ..beginComponent(_icsComponentVjournal)
     ..writeProperty(_icsPropertyUid, uid, escapeText: false);
@@ -3944,7 +3729,7 @@ void _writeJournalComponent(_IcsWriter writer, CalendarJournal journal) {
     tzidOverride: journal.entryDate.tzid,
     isFloatingOverride: journal.entryDate.isFloating,
   );
-  final List<CalendarAlarm> alarms = meta?.alarms ?? const <CalendarAlarm>[];
+  final alarms = meta?.alarms ?? const <CalendarAlarm>[];
   for (final CalendarAlarm alarm in alarms) {
     _writeAlarm(writer, alarm);
   }
@@ -3955,7 +3740,7 @@ void _writeJournalComponent(_IcsWriter writer, CalendarJournal journal) {
 }
 
 void _writeJournalStatus(_IcsWriter writer, CalendarIcsMeta? meta) {
-  final CalendarRawProperty? rawStatus = _rawProperty(meta, _icsPropertyStatus);
+  final rawStatus = _rawProperty(meta, _icsPropertyStatus);
   if (rawStatus != null) {
     writer.writeRawProperty(rawStatus);
     return;
@@ -3974,8 +3759,8 @@ void _writeAvailabilityComponent(
   CalendarAvailability availability,
   String key,
 ) {
-  final CalendarIcsMeta? meta = availability.icsMeta;
-  final String uid = meta?.uid ?? key;
+  final meta = availability.icsMeta;
+  final uid = meta?.uid ?? key;
   writer.beginComponent(_icsComponentVavailability);
   writer.writeProperty(_icsPropertyUid, uid, escapeText: false);
   _writeMetaFieldsOnly(writer, meta);
@@ -4019,7 +3804,7 @@ void _writeFreeBusyComponent(
     _formatDateTime(modifiedAt, isUtc: true),
     escapeText: false,
   );
-  final String owner = overlay.owner.trim();
+  final owner = overlay.owner.trim();
   if (owner.isNotEmpty) {
     writer.writeProperty(
       _icsPropertyOrganizer,
@@ -4037,8 +3822,7 @@ void _writeFreeBusyComponent(
     _formatFreeBusyDateTime(overlay.rangeEnd, collection),
     escapeText: false,
   );
-  final Map<CalendarFreeBusyType, List<CalendarFreeBusyInterval>> grouped =
-      <CalendarFreeBusyType, List<CalendarFreeBusyInterval>>{};
+  final grouped = <CalendarFreeBusyType, List<CalendarFreeBusyInterval>>{};
   for (final CalendarFreeBusyInterval interval in overlay.intervals) {
     grouped
         .putIfAbsent(interval.type, () => <CalendarFreeBusyInterval>[])
@@ -4074,12 +3858,11 @@ String _formatFreeBusyDateTime(
   if (value.isAllDay || value.isFloating) {
     throw CalendarIcsExportFailure.nonAbsoluteFreeBusyTime;
   }
-  final DateTime? resolved = const CalendarIcsCodec()
-      ._resolveSchedulingDateTime(
-        value,
-        collection,
-        initializeTimeZoneDatabase: false,
-      );
+  final resolved = const CalendarIcsCodec()._resolveSchedulingDateTime(
+    value,
+    collection,
+    initializeTimeZoneDatabase: false,
+  );
   if (resolved == null) {
     throw CalendarIcsExportFailure.unresolvedTimeZone;
   }
@@ -4093,7 +3876,7 @@ void _writeMeta(
   CalendarPrivacyClass? defaultPrivacyClass,
   CalendarTransparency? defaultTransparency,
 }) {
-  final DateTime dtStamp = meta?.dtStamp ?? meta?.lastModified ?? modifiedAt;
+  final dtStamp = meta?.dtStamp ?? meta?.lastModified ?? modifiedAt;
   writer.writeProperty(
     _icsPropertyDtStamp,
     _formatDateTime(dtStamp, isUtc: true),
@@ -4120,8 +3903,7 @@ void _writeMeta(
       escapeText: false,
     );
   }
-  final CalendarPrivacyClass? privacyClass =
-      meta?.privacyClass ?? defaultPrivacyClass;
+  final privacyClass = meta?.privacyClass ?? defaultPrivacyClass;
   if (privacyClass != null) {
     writer.writeProperty(
       _icsPropertyClass,
@@ -4129,8 +3911,7 @@ void _writeMeta(
       escapeText: false,
     );
   }
-  final CalendarTransparency? transparency =
-      meta?.transparency ?? defaultTransparency;
+  final transparency = meta?.transparency ?? defaultTransparency;
   if (transparency != null) {
     writer.writeProperty(
       _icsPropertyTransp,
@@ -4139,7 +3920,7 @@ void _writeMeta(
     );
   }
   if (meta?.categories.isNotEmpty == true) {
-    final String categoriesValue = meta!.categories
+    final categoriesValue = meta!.categories
         .map(_escapeText)
         .join(_icsValueComma);
     writer.writeProperty(
@@ -4207,8 +3988,7 @@ void _writeMetaFieldsOnly(_IcsWriter writer, CalendarIcsMeta? meta) {
 List<CalendarPropertyParameter> _attachmentParameters(
   CalendarAttachment attachment,
 ) {
-  final List<CalendarPropertyParameter> parameters =
-      <CalendarPropertyParameter>[];
+  final parameters = <CalendarPropertyParameter>[];
   if (attachment.formatType != null) {
     parameters.add(
       CalendarPropertyParameter(
@@ -4237,7 +4017,7 @@ List<CalendarPropertyParameter> _attachmentParameters(
 }
 
 void _writeParticipants(_IcsWriter writer, CalendarIcsMeta? meta) {
-  final CalendarOrganizer? organizer = meta?.organizer;
+  final organizer = meta?.organizer;
   if (organizer != null) {
     writer.writeProperty(
       _icsPropertyOrganizer,
@@ -4299,8 +4079,7 @@ List<CalendarPropertyParameter> _participantParameters({
   List<String>? delegatedFrom,
   List<String>? members,
 }) {
-  final List<CalendarPropertyParameter> parameters =
-      <CalendarPropertyParameter>[];
+  final parameters = <CalendarPropertyParameter>[];
   if (commonName != null) {
     parameters.add(
       CalendarPropertyParameter(
@@ -4455,11 +4234,11 @@ void _writeDateTimeProperty(
     writer.writeRawProperty(rawProperty);
     return;
   }
-  final List<CalendarPropertyParameter> parameters =
+  final parameters =
       rawProperty?.parameters ?? const <CalendarPropertyParameter>[];
-  final bool isUtc =
+  final isUtc =
       tzidOverride == null && isFloatingOverride != true && value.isUtc;
-  final List<CalendarPropertyParameter> merged = _mergeDateTimeParameters(
+  final merged = _mergeDateTimeParameters(
     isUtc
         ? parameters
               .where((parameter) => parameter.name != _icsPropertyTzid)
@@ -4470,7 +4249,7 @@ void _writeDateTimeProperty(
     isFloatingOverride: isFloatingOverride,
     rangeOverride: rangeOverride,
   );
-  final String formatted = isAllDay
+  final formatted = isAllDay
       ? _formatDate(value)
       : _formatDateTime(value, isUtc: isUtc);
   writer.writeProperty(name, formatted, parameters: merged, escapeText: false);
@@ -4481,14 +4260,14 @@ void _writeCalendarDateTime(
   String name,
   CalendarDateTime value,
 ) {
-  final List<CalendarPropertyParameter> parameters = _mergeDateTimeParameters(
+  final parameters = _mergeDateTimeParameters(
     const <CalendarPropertyParameter>[],
     isAllDay: value.isAllDay,
     tzidOverride: value.tzid,
     isFloatingOverride: value.isFloating,
     rangeOverride: null,
   );
-  final String formatted = _formatCalendarDateTime(value);
+  final formatted = _formatCalendarDateTime(value);
   writer.writeProperty(
     name,
     formatted,
@@ -4501,8 +4280,7 @@ String _formatCalendarDateTime(CalendarDateTime value) {
   if (value.isAllDay) {
     return _formatDate(value.value);
   }
-  final bool isUtc =
-      value.tzid == null && !value.isFloating && value.value.isUtc;
+  final isUtc = value.tzid == null && !value.isFloating && value.value.isUtc;
   return _formatDateTime(value.value, isUtc: isUtc);
 }
 
@@ -4513,9 +4291,7 @@ List<CalendarPropertyParameter> _mergeDateTimeParameters(
   bool? isFloatingOverride,
   RecurrenceRange? rangeOverride,
 }) {
-  final List<CalendarPropertyParameter> merged = base
-      .map((param) => param)
-      .toList();
+  final merged = base.map((param) => param).toList();
   if (isAllDay) {
     merged.removeWhere((param) => param.name == _icsParamValue);
     merged.add(
@@ -4553,8 +4329,8 @@ int _percentComplete(List<TaskChecklistItem> items) {
   if (items.isEmpty) {
     return 0;
   }
-  final int total = items.length;
-  final int completed = items.where((item) => item.isCompleted).length;
+  final total = items.length;
+  final completed = items.where((item) => item.isCompleted).length;
   return ((completed / total) * _percentScale).floor();
 }
 
@@ -4566,7 +4342,7 @@ String _formatPriority(TaskPriority priority) => switch (priority) {
 };
 
 String _formatRrule(RecurrenceRule rule) {
-  final Map<String, String> parts = <String, String>{};
+  final parts = <String, String>{};
   parts['FREQ'] = _frequencyValue(rule);
   if (rule.interval != 1) {
     parts['INTERVAL'] = rule.interval.toString();
@@ -4575,12 +4351,12 @@ String _formatRrule(RecurrenceRule rule) {
     parts['COUNT'] = rule.count.toString();
   }
   if (rule.until != null) {
-    final DateTime until = rule.until!;
+    final until = rule.until!;
     parts['UNTIL'] = rule.untilIsDate
         ? _formatDate(until)
         : _formatDateTime(until, isUtc: until.isUtc);
   }
-  final String? byDay = _formatByDay(rule);
+  final byDay = _formatByDay(rule);
   if (byDay != null && byDay.isNotEmpty) {
     parts['BYDAY'] = byDay;
   }
@@ -4688,12 +4464,10 @@ void _writeDateList(
   if (dates.isEmpty) {
     return;
   }
-  final Map<_DateListKey, List<CalendarDateTime>> grouped =
-      <_DateListKey, List<CalendarDateTime>>{};
+  final grouped = <_DateListKey, List<CalendarDateTime>>{};
   for (final CalendarDateTime date in dates) {
-    final bool isUtc =
-        date.tzid == null && !date.isFloating && date.value.isUtc;
-    final _DateListKey key = _DateListKey(
+    final isUtc = date.tzid == null && !date.isFloating && date.value.isUtc;
+    final key = _DateListKey(
       isAllDay: date.isAllDay,
       isFloating: date.isFloating,
       tzid: date.tzid,
@@ -4703,18 +4477,16 @@ void _writeDateList(
   }
   for (final MapEntry<_DateListKey, List<CalendarDateTime>> entry
       in grouped.entries) {
-    final _DateListKey key = entry.key;
-    final List<CalendarDateTime> values = entry.value;
-    final List<CalendarPropertyParameter> parameters = _mergeDateTimeParameters(
+    final key = entry.key;
+    final values = entry.value;
+    final parameters = _mergeDateTimeParameters(
       const <CalendarPropertyParameter>[],
       isAllDay: key.isAllDay,
       tzidOverride: key.tzid,
       isFloatingOverride: key.isFloating,
       rangeOverride: null,
     );
-    final String joined = values
-        .map(_formatCalendarDateTime)
-        .join(_icsValueComma);
+    final joined = values.map(_formatCalendarDateTime).join(_icsValueComma);
     writer.writeProperty(
       name,
       joined,
@@ -4729,16 +4501,15 @@ List<CalendarDateTime> _mergeExDates(
   CalendarTask task, [
   CalendarCollection? collection,
 ]) {
-  final List<CalendarDateTime> merged = <CalendarDateTime>[...base];
-  final Map<String, TaskOccurrenceOverride> resolvedOverrides =
-      task.resolvedOccurrenceOverrides;
+  final merged = <CalendarDateTime>[...base];
+  final resolvedOverrides = task.resolvedOccurrenceOverrides;
   for (final MapEntry<String, TaskOccurrenceOverride> entry
       in resolvedOverrides.entries) {
-    final TaskOccurrenceOverride override = entry.value;
+    final override = entry.value;
     if (override.isCancelled != true) {
       continue;
     }
-    final CalendarDateTime? recurrenceId =
+    final recurrenceId =
         override.recurrenceId ??
         _recurrenceIdFromOverrideKey(entry.key, task, collection);
     if (recurrenceId == null) {
@@ -4755,11 +4526,11 @@ const bool _recurrenceIdDefaultAllDay = false;
 const bool _recurrenceIdDefaultUtc = false;
 
 CalendarDateTime? _recurrenceIdTemplate(CalendarTask task) {
-  final CalendarIcsMeta? meta = task.icsMeta;
+  final meta = task.icsMeta;
   if (meta == null) {
     return null;
   }
-  final CalendarRawProperty? rawStart = _rawProperty(meta, _icsPropertyDtStart);
+  final rawStart = _rawProperty(meta, _icsPropertyDtStart);
   if (rawStart == null) {
     return null;
   }
@@ -4799,21 +4570,19 @@ CalendarDateTime? _recurrenceIdFromOverrideKey(
     if (source == null) return null;
     return _localDateTimeForExactInstant(instant, source, collection);
   }
-  final DateTime? originalStart = task.originalStartForOccurrenceKey(key);
+  final originalStart = task.originalStartForOccurrenceKey(key);
   if (originalStart == null) {
     return null;
   }
-  final CalendarDateTime? template = _recurrenceIdTemplate(task);
-  final bool isUtc =
+  final template = _recurrenceIdTemplate(task);
+  final isUtc =
       template?.value.isUtc ??
       task.scheduledTime?.isUtc ??
       _recurrenceIdDefaultUtc;
-  final DateTime value = isUtc
-      ? originalStart.toUtc()
-      : originalStart.toLocal();
-  final bool isAllDay = template?.isAllDay ?? _recurrenceIdDefaultAllDay;
-  final String? tzid = template?.tzid;
-  final bool isFloating = template?.isFloating ?? (!isUtc && tzid == null);
+  final value = isUtc ? originalStart.toUtc() : originalStart.toLocal();
+  final isAllDay = template?.isAllDay ?? _recurrenceIdDefaultAllDay;
+  final tzid = template?.tzid;
+  final isFloating = template?.isFloating ?? (!isUtc && tzid == null);
   return CalendarDateTime(
     value: value,
     tzid: tzid,
@@ -4881,8 +4650,7 @@ void _writeAlarm(_IcsWriter writer, CalendarAlarm alarm) {
   }
   if (alarm.recipients.isNotEmpty) {
     for (final CalendarAlarmRecipient recipient in alarm.recipients) {
-      final List<CalendarPropertyParameter> parameters =
-          recipient.commonName == null
+      final parameters = recipient.commonName == null
           ? const <CalendarPropertyParameter>[]
           : <CalendarPropertyParameter>[
               CalendarPropertyParameter(
@@ -4910,14 +4678,13 @@ void _writeAlarmTrigger(_IcsWriter writer, CalendarAlarmTrigger trigger) {
   if (trigger.offset == null) {
     return;
   }
-  final Duration baseOffset = trigger.offset!;
-  final Duration resolvedOffset =
+  final baseOffset = trigger.offset!;
+  final resolvedOffset =
       trigger.offsetDirection == CalendarAlarmOffsetDirection.before
       ? Duration(microseconds: baseOffset.inMicroseconds * -1)
       : baseOffset;
-  final String durationValue = _formatDuration(resolvedOffset);
-  final CalendarAlarmRelativeTo relativeTo =
-      trigger.relativeTo ?? CalendarAlarmRelativeTo.start;
+  final durationValue = _formatDuration(resolvedOffset);
+  final relativeTo = trigger.relativeTo ?? CalendarAlarmRelativeTo.start;
   writer.writeProperty(
     _icsPropertyTrigger,
     durationValue,

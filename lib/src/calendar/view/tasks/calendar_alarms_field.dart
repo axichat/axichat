@@ -142,18 +142,17 @@ class _CalendarAlarmsFieldState extends State<CalendarAlarmsField> {
 
   @override
   Widget build(BuildContext context) {
-    final List<CalendarAlarm> items = widget.alarms;
-    final String titleLabel = widget.title ?? context.l10n.calendarAlarmsTitle;
+    final items = widget.alarms;
+    final titleLabel = widget.title ?? context.l10n.calendarAlarmsTitle;
     final Widget addButton = _AlarmAddButton(
       onPressed: () {
-        final List<CalendarAlarm> next = List<CalendarAlarm>.from(items)
-          ..add(_defaultAlarm());
+        final next = List<CalendarAlarm>.from(items)..add(_defaultAlarm());
         setState(() => _rowKeys.add(UniqueKey()));
         widget.onChanged(next);
       },
     );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         if (widget.showHeader)
           TaskSectionHeader(title: titleLabel, trailing: addButton)
@@ -177,7 +176,7 @@ class _CalendarAlarmsFieldState extends State<CalendarAlarmsField> {
                 .map(
                   (entry) => Padding(
                     key: _rowKeys[entry.key],
-                    padding: EdgeInsets.only(bottom: context.spacing.m),
+                    padding: .only(bottom: context.spacing.m),
                     child: _AlarmCard(
                       index: entry.key,
                       alarm: entry.value,
@@ -186,15 +185,13 @@ class _CalendarAlarmsFieldState extends State<CalendarAlarmsField> {
                       ),
                       referenceStart: widget.referenceStart,
                       onChanged: (updated) {
-                        final List<CalendarAlarm> next =
-                            List<CalendarAlarm>.from(items)
-                              ..[entry.key] = updated;
+                        final next = List<CalendarAlarm>.from(items)
+                          ..[entry.key] = updated;
                         widget.onChanged(next);
                       },
                       onRemove: () {
-                        final List<CalendarAlarm> next =
-                            List<CalendarAlarm>.from(items)
-                              ..removeAt(entry.key);
+                        final next = List<CalendarAlarm>.from(items)
+                          ..removeAt(entry.key);
                         setState(() => _rowKeys.removeAt(entry.key));
                         widget.onChanged(next);
                       },
@@ -273,7 +270,7 @@ class _AlarmAdaptiveRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Flex(
       direction: isCompact ? Axis.vertical : Axis.horizontal,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Flexible(
           flex: isCompact ? 0 : 1,
@@ -329,7 +326,7 @@ class _AlarmCardState extends State<_AlarmCard> {
   @override
   void didUpdateWidget(covariant _AlarmCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final String nextText = widget.alarm.repeat?.toString() ?? _emptyText;
+    final nextText = widget.alarm.repeat?.toString() ?? _emptyText;
     final parsed = int.tryParse(_repeatController.text, radix: 10);
     if (oldWidget.alarm.repeat != widget.alarm.repeat &&
         _repeatController.text != nextText &&
@@ -352,19 +349,19 @@ class _AlarmCardState extends State<_AlarmCard> {
 
   @override
   Widget build(BuildContext context) {
-    final CalendarAlarm alarm = widget.alarm;
-    final CalendarAlarmTrigger trigger = _normalizedTrigger(alarm);
-    final bool isProcedure = alarm.action == CalendarAlarmAction.procedure;
-    final bool isEmail = alarm.action == CalendarAlarmAction.email;
-    final TextStyle titleStyle = context.textTheme.small.strong.copyWith(
+    final alarm = widget.alarm;
+    final trigger = _normalizedTrigger(alarm);
+    final isProcedure = alarm.action == CalendarAlarmAction.procedure;
+    final isEmail = alarm.action == CalendarAlarmAction.email;
+    final titleStyle = context.textTheme.small.strong.copyWith(
       color: calendarTitleColor,
     );
-    final TextStyle helperStyle = context.textTheme.muted;
+    final helperStyle = context.textTheme.muted;
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final bool isCompact = constraints.maxWidth <= _alarmCompactWidth;
-        final bool stackCompoundFields =
+        final isCompact = constraints.maxWidth <= _alarmCompactWidth;
+        final stackCompoundFields =
             constraints.maxWidth <= compactDeviceBreakpoint;
         final Widget actionField = _AlarmActionField(
           action: alarm.action,
@@ -409,7 +406,7 @@ class _AlarmCardState extends State<_AlarmCard> {
               );
 
         return Container(
-          padding: EdgeInsets.symmetric(
+          padding: .symmetric(
             horizontal: context.spacing.m,
             vertical: context.spacing.m,
           ),
@@ -422,7 +419,7 @@ class _AlarmCardState extends State<_AlarmCard> {
             ),
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
               Row(
                 children: [
@@ -486,7 +483,7 @@ class _AlarmCardState extends State<_AlarmCard> {
   }
 
   CalendarAlarmTrigger _normalizedTrigger(CalendarAlarm alarm) {
-    final CalendarAlarmTrigger trigger = alarm.trigger;
+    final trigger = alarm.trigger;
     if (trigger.type == CalendarAlarmTriggerType.relative) {
       return CalendarAlarmTrigger(
         type: CalendarAlarmTriggerType.relative,
@@ -525,16 +522,16 @@ class _AlarmActionField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<CalendarAlarmAction> options = <CalendarAlarmAction>[
+    final options = <CalendarAlarmAction>[
       CalendarAlarmAction.display,
       CalendarAlarmAction.audio,
       CalendarAlarmAction.email,
     ];
-    final TextStyle valueStyle = context.textTheme.small.strong.copyWith(
+    final valueStyle = context.textTheme.small.strong.copyWith(
       color: calendarTitleColor,
     );
-    final Widget? helperWidget = helper;
-    final Widget content = enabled
+    final helperWidget = helper;
+    final content = enabled
         ? AxiDropdown<CalendarAlarmAction>(
             enabled: enabled,
             value: action,
@@ -560,7 +557,7 @@ class _AlarmActionField extends StatelessWidget {
                 width: calendarBorderStroke,
               ),
             ),
-            padding: EdgeInsets.symmetric(
+            padding: .symmetric(
               horizontal: context.spacing.m,
               vertical: context.spacing.s,
             ),
@@ -572,7 +569,7 @@ class _AlarmActionField extends StatelessWidget {
           )
         : Text(action.label(context.l10n), style: valueStyle);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         _AlarmFieldLabel(text: context.l10n.calendarAlarmActionLabel),
         SizedBox(height: context.spacing.xxs),
@@ -600,7 +597,7 @@ class _AlarmTriggerTypeField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         _AlarmFieldLabel(text: context.l10n.calendarAlarmTriggerLabel),
         SizedBox(height: context.spacing.xxs),
@@ -651,7 +648,7 @@ class _AlarmTriggerTypeField extends StatelessWidget {
               width: calendarBorderStroke,
             ),
           ),
-          padding: EdgeInsets.symmetric(
+          padding: .symmetric(
             horizontal: context.spacing.m,
             vertical: context.spacing.s,
           ),
@@ -689,7 +686,7 @@ class _AlarmAbsoluteTriggerField extends StatelessWidget {
           onChanged(null);
           return;
         }
-        final CalendarDateTime next = _calendarDateTimeFrom(
+        final next = _calendarDateTimeFrom(
           selected,
           template: value,
           referenceStart: referenceStart,
@@ -715,11 +712,10 @@ class _AlarmRelativeTriggerField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final CalendarAlarmRelativeTo relativeTo =
-        trigger.relativeTo ?? CalendarAlarmRelativeTo.start;
-    final CalendarAlarmOffsetDirection direction =
+    final relativeTo = trigger.relativeTo ?? CalendarAlarmRelativeTo.start;
+    final direction =
         trigger.offsetDirection ?? CalendarAlarmOffsetDirection.before;
-    final Duration? offset = trigger.offset;
+    final offset = trigger.offset;
 
     final Widget relativeRow = _AlarmAdaptiveRow(
       leading: _AlarmRelativeSelectRow(
@@ -736,7 +732,7 @@ class _AlarmRelativeTriggerField extends StatelessWidget {
     );
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         relativeRow,
         SizedBox(height: context.spacing.xs),
@@ -818,7 +814,7 @@ class _AlarmSelectRow<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         _AlarmFieldLabel(text: label),
         SizedBox(height: context.spacing.xxs),
@@ -836,7 +832,7 @@ class _AlarmSelectRow<T> extends StatelessWidget {
                 ),
               )
               .toList(growable: false),
-          selectedBuilder: (context, selected) => Text(labelFor(selected)),
+          selectedBuilder: (_, selected) => Text(labelFor(selected)),
           decoration: ShadDecoration(
             color: calendarContainerColor,
             border: ShadBorder.all(
@@ -845,7 +841,7 @@ class _AlarmSelectRow<T> extends StatelessWidget {
               width: calendarBorderStroke,
             ),
           ),
-          padding: EdgeInsets.symmetric(
+          padding: .symmetric(
             horizontal: context.spacing.m,
             vertical: context.spacing.s,
           ),
@@ -898,7 +894,7 @@ class _AlarmRepeatField extends StatelessWidget {
       onChanged: onDurationChanged,
     );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         _AlarmFieldLabel(text: context.l10n.calendarAlarmRepeatLabel),
         SizedBox(height: context.spacing.xxs),
@@ -930,22 +926,22 @@ class _AlarmRepeatCountField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         _AlarmFieldLabel(text: context.l10n.calendarAlarmRepeatCountHint),
         SizedBox(height: context.spacing.xxs),
         TaskTextFormField(
           key: ObjectKey(controller),
           variant: AxiInputVariant.ghost,
-          contentPadding: EdgeInsets.symmetric(
+          contentPadding: .symmetric(
             horizontal: context.spacing.m,
             vertical: context.spacing.s,
           ),
           controller: controller,
           hintText: context.l10n.calendarAlarmRepeatCountHint,
           keyboardType: TextInputType.number,
-          textInputAction: TextInputAction.done,
-          autovalidateMode: AutovalidateMode.onUserInteraction,
+          textInputAction: .done,
+          autovalidateMode: .onUserInteraction,
           validator: (raw) {
             final value = raw ?? '';
             if (preserveUnchanged && value == (repeat?.toString() ?? '')) {
@@ -997,7 +993,7 @@ class _AlarmDurationRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         _AlarmFieldLabel(text: label),
         SizedBox(height: context.spacing.xxs),
@@ -1075,16 +1071,16 @@ class _AlarmDurationFieldState extends State<AlarmDurationField> {
           leading: TaskTextFormField(
             key: ObjectKey(_controller),
             variant: AxiInputVariant.ghost,
-            contentPadding: EdgeInsets.symmetric(
+            contentPadding: .symmetric(
               horizontal: context.spacing.m,
               vertical: context.spacing.s,
             ),
             controller: _controller,
             hintText: widget.hintText,
             keyboardType: TextInputType.number,
-            textInputAction: TextInputAction.done,
+            textInputAction: .done,
             onChanged: _handleValueChanged,
-            autovalidateMode: AutovalidateMode.onUserInteraction,
+            autovalidateMode: .onUserInteraction,
             validator: _validateValue,
           ),
           trailing: AxiDropdown<AlarmOffsetUnit>(
@@ -1113,7 +1109,7 @@ class _AlarmDurationFieldState extends State<AlarmDurationField> {
                 width: calendarBorderStroke,
               ),
             ),
-            padding: EdgeInsets.symmetric(
+            padding: .symmetric(
               horizontal: context.spacing.m,
               vertical: context.spacing.s,
             ),
@@ -1251,25 +1247,25 @@ class _AlarmRecipientsFieldState extends State<_AlarmRecipientsField> {
   Widget build(BuildContext context) {
     final Widget addressField = TaskTextField(
       variant: AxiInputVariant.ghost,
-      contentPadding: EdgeInsets.symmetric(
+      contentPadding: .symmetric(
         horizontal: context.spacing.m,
         vertical: context.spacing.s,
       ),
       controller: _addressController,
       focusNode: _addressFocusNode,
       hintText: context.l10n.calendarAlarmRecipientAddressHint,
-      textInputAction: TextInputAction.next,
+      textInputAction: .next,
       keyboardType: TextInputType.emailAddress,
     );
     final Widget nameField = TaskTextField(
       variant: AxiInputVariant.ghost,
-      contentPadding: EdgeInsets.symmetric(
+      contentPadding: .symmetric(
         horizontal: context.spacing.m,
         vertical: context.spacing.s,
       ),
       controller: _nameController,
       hintText: context.l10n.calendarAlarmRecipientNameHint,
-      textInputAction: TextInputAction.done,
+      textInputAction: .done,
     );
     final Widget addButton = AxiIconButton(
       iconData: Icons.add,
@@ -1284,7 +1280,7 @@ class _AlarmRecipientsFieldState extends State<_AlarmRecipientsField> {
     );
     final Widget inputRow = widget.isCompact
         ? Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
               addressField,
               SizedBox(height: context.spacing.s),
@@ -1307,7 +1303,7 @@ class _AlarmRecipientsFieldState extends State<_AlarmRecipientsField> {
             ],
           );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         _AlarmFieldLabel(text: context.l10n.calendarAlarmRecipientsLabel),
         SizedBox(height: context.spacing.xxs),
@@ -1332,17 +1328,15 @@ class _AlarmRecipientsFieldState extends State<_AlarmRecipientsField> {
   }
 
   void _addRecipient() {
-    final String address = _addressController.text.trim();
+    final address = _addressController.text.trim();
     if (address.isEmpty) {
       return;
     }
-    final String? name = _nameController.text.trim().isEmpty
+    final name = _nameController.text.trim().isEmpty
         ? null
         : _nameController.text.trim();
-    final List<CalendarAlarmRecipient> next = List<CalendarAlarmRecipient>.from(
-      widget.recipients,
-    );
-    final bool exists = next.any(
+    final next = List<CalendarAlarmRecipient>.from(widget.recipients);
+    final exists = next.any(
       (recipient) => recipient.address.toLowerCase() == address.toLowerCase(),
     );
     if (exists) {
@@ -1367,9 +1361,8 @@ class _AlarmRecipientsFieldState extends State<_AlarmRecipientsField> {
   }
 
   void _removeRecipient(CalendarAlarmRecipient recipient) {
-    final List<CalendarAlarmRecipient> next = List<CalendarAlarmRecipient>.from(
-      widget.recipients,
-    )..remove(recipient);
+    final next = List<CalendarAlarmRecipient>.from(widget.recipients)
+      ..remove(recipient);
     widget.onChanged(next);
   }
 }
@@ -1382,17 +1375,17 @@ class _AlarmRecipientChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle labelStyle = context.textTheme.small.strong.copyWith(
+    final labelStyle = context.textTheme.small.strong.copyWith(
       color: calendarTitleColor,
     );
-    final String display = recipient.commonName?.trim().isNotEmpty == true
+    final display = recipient.commonName?.trim().isNotEmpty == true
         ? context.l10n.calendarAlarmRecipientDisplay(
             recipient.commonName!,
             recipient.address,
           )
         : recipient.address;
     return Container(
-      padding: EdgeInsets.symmetric(
+      padding: .symmetric(
         horizontal: context.spacing.s,
         vertical: context.spacing.xs,
       ),
@@ -1402,7 +1395,7 @@ class _AlarmRecipientChip extends StatelessWidget {
         border: Border.all(color: calendarBorderColor),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           Text(display, style: labelStyle),
           SizedBox(width: context.spacing.xxs),
@@ -1431,10 +1424,7 @@ class _AlarmAcknowledgedRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String formatted = TimeFormatter.formatFriendlyDateTime(
-      context.l10n,
-      value,
-    );
+    final formatted = TimeFormatter.formatFriendlyDateTime(context.l10n, value);
     return Row(
       children: [
         _AlarmFieldLabel(text: context.l10n.calendarAlarmAcknowledgedLabel),
@@ -1466,7 +1456,7 @@ const CalendarAlarm _defaultAlarmTemplate = CalendarAlarm(
 CalendarAlarm _defaultAlarm() => _defaultAlarmTemplate;
 
 CalendarDateTime _defaultAbsoluteDateTime(DateTime? referenceStart) {
-  final DateTime base = referenceStart ?? DateTime.now();
+  final base = referenceStart ?? DateTime.now();
   return CalendarDateTime(
     value: base,
     tzid: null,
@@ -1480,9 +1470,8 @@ CalendarDateTime _calendarDateTimeFrom(
   required CalendarDateTime? template,
   required DateTime? referenceStart,
 }) {
-  final CalendarDateTime resolvedTemplate =
-      template ?? _defaultAbsoluteDateTime(referenceStart);
-  final bool isFloating =
+  final resolvedTemplate = template ?? _defaultAbsoluteDateTime(referenceStart);
+  final isFloating =
       resolvedTemplate.isFloating ||
       (!value.isUtc && resolvedTemplate.tzid == null);
   return CalendarDateTime(

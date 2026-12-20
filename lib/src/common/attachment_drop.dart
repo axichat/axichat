@@ -116,7 +116,7 @@ String? _dropItemFileName(DropItemFile item, String path) {
 }
 
 String? _normalizedMimeType(String? mimeType) {
-  final String? trimmed = mimeType?.trim();
+  final trimmed = mimeType?.trim();
   if (trimmed == null || trimmed.isEmpty) {
     return null;
   }

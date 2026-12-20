@@ -489,8 +489,8 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   }
 
   Future<void> _applyStoredConversationSettings({
-    String? chatId,
     required int operationEpoch,
+    String? chatId,
   }) => _chatSettingsLocalOperations.run(() async {
     _requireChatSettingsSession(operationEpoch);
     await _dbOpReturning<XmppDatabase, void>((db) async {

@@ -18,15 +18,15 @@ class CalendarHoverTitleBubble extends StatelessWidget {
     }
 
     final colors = context.colorScheme;
-    final double height = context.sizing.menuItemHeight;
-    final double maxWidth = context.sizing.dialogMaxWidth;
+    final height = context.sizing.menuItemHeight;
+    final maxWidth = context.sizing.dialogMaxWidth;
 
     return IgnorePointer(
       ignoring: true,
       child: AnimatedBuilder(
         animation: controller,
         builder: (context, _) {
-          final String title = controller.title ?? '';
+          final title = controller.title ?? '';
           if (title.isEmpty) {
             return const SizedBox.shrink();
           }
@@ -45,9 +45,7 @@ class CalendarHoverTitleBubble extends StatelessWidget {
                 child: ConstrainedBox(
                   constraints: BoxConstraints.tightFor(height: height),
                   child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: context.spacing.s,
-                    ),
+                    padding: .symmetric(horizontal: context.spacing.s),
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
