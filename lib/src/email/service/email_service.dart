@@ -4992,11 +4992,16 @@ class EmailService {
     if (!createIfMissing || !_transport.accountsActive) {
       throw const EmailProvisioningAccountUnavailableException();
     }
-    final deltaAccountId = await _transport.createAccount(closed: true);
-    if (deltaAccountId == DeltaAccountDefaults.legacyId) {
-      throw const EmailProvisioningAccountUnavailableException();
+    final int deltaAccountId;
+    try {
+      deltaAccountId = await _transport.createAccount(closed: true);
+      if (deltaAccountId == DeltaAccountDefaults.legacyId) {
+        throw const EmailProvisioningAccountUnavailableException();
+      }
+      await _transport.ensureAccountSession(deltaAccountId);
+    } on DeltaOperationException {
+      throw const EmailProvisioningInitializationException();
     }
-    await _transport.ensureAccountSession(deltaAccountId);
     _transport.hydrateAccountAddress(
       address: normalizedAddress,
       accountId: deltaAccountId,

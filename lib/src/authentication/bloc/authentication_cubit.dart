@@ -4739,7 +4739,13 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           .timeout(_authRequestTimeout);
       if (response.statusCode != 200 && response.statusCode != 201) {
         final rejected = _registrationRejected(response.statusCode);
-        if (rejected && changesMarker) {
+        if (changesMarker &&
+            (rejected ||
+                previous is CredentialReadAbsent &&
+                    sameNormalizedAddressValue(
+                      await rememberedPrincipal(),
+                      jid,
+                    ))) {
           final restored = previous is CredentialReadValue
               ? await _storeAndConfirm(key, previous.value)
               : await _deleteAndConfirm(key);
