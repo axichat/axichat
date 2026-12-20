@@ -1317,9 +1317,7 @@ class XmppService extends XmppBase
     NotificationPayloadCodec codec,
   ) sync* {
     for (final chat in chats) {
-      if (chat.isDetachedArchive ||
-          !chat.defaultTransport.isXmpp ||
-          !chat.ownsXmppAccount(principalJid)) {
+      if (chat.isDetachedArchive || !chat.ownsXmppAccount(principalJid)) {
         continue;
       }
       final threadKey = codec.encodeChatId(chat.chatId);
