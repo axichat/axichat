@@ -32,10 +32,10 @@ Future<EmailRecipientFilter?> showEmailRecipientPicker(
     builder: (_) => ShadTheme(
       data: theme,
       child: BlocProvider(
-        create: (_) => EmailRecipientSearchCubit(
+        create: (_) => EmailRecipientPickerCubit(
           messageService: locate<XmppService>(),
           accountJid: accountJid,
-          suggestSenders: bySender,
+          bySender: bySender,
         ),
         child: _EmailRecipientPicker(bySender: bySender),
       ),
@@ -124,7 +124,7 @@ class _EmailRecipientPickerState extends State<_EmailRecipientPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final state = context.watch<EmailRecipientSearchCubit>().state;
+    final state = context.watch<EmailRecipientPickerCubit>().state;
     final addresses = state.matchingAddresses;
     final exactFilter = state.exactFilter;
     final locate = context.read;
@@ -140,10 +140,10 @@ class _EmailRecipientPickerState extends State<_EmailRecipientPicker> {
           placeholder: Text(l10n.emailRecipientSearchPlaceholder),
           autofocus: true,
           onChanged: (value) =>
-              locate<EmailRecipientSearchCubit>().updateSuggestionsQuery(value),
+              locate<EmailRecipientPickerCubit>().updateQuery(value),
           onClear: () {
             _controller.clear();
-            locate<EmailRecipientSearchCubit>().updateSuggestionsQuery('');
+            locate<EmailRecipientPickerCubit>().updateQuery('');
           },
         ),
         SizedBox(height: context.spacing.s),
@@ -193,7 +193,7 @@ class _EmailRecipientPickerState extends State<_EmailRecipientPicker> {
                     onPressed: () => Navigator.of(context).pop(
                       EmailRecipientFilter(
                         address: address,
-                        accountJid: state.scopeAccountJid,
+                        accountJid: state.accountJid,
                       ),
                     ),
                     child: Text(address),

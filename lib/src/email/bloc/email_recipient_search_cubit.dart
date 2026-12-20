@@ -14,35 +14,48 @@ import 'package:sqlite3/common.dart' show SqliteException;
 
 part 'email_recipient_search_state.dart';
 
+class EmailRecipientPickerCubit extends Cubit<EmailRecipientPickerState> {
+  EmailRecipientPickerCubit({
+    required MessageService messageService,
+    required String? accountJid,
+    required bool bySender,
+  }) : super(EmailRecipientPickerState(accountJid: accountJid)) {
+    _subscription = messageService
+        .emailRecipientSuggestionsStream(
+          accountJid: accountJid,
+          bySender: bySender,
+        )
+        .listen((values) => emit(state.copyWith(suggestions: values)));
+  }
+
+  late final StreamSubscription<List<EmailRecipientSuggestion>> _subscription;
+
+  void updateQuery(String query) => emit(state.copyWith(query: query));
+
+  @override
+  Future<void> close() async {
+    await _subscription.cancel();
+    return super.close();
+  }
+}
+
 class EmailRecipientSearchCubit extends Cubit<EmailRecipientSearchState> {
   EmailRecipientSearchCubit({
     required MessageService messageService,
     this.accountJid,
     this.chatId,
     this.collectionId,
-    bool suggestSenders = false,
   }) : _messageService = messageService,
-       super(EmailRecipientSearchState(scopeAccountJid: accountJid)) {
-    _suggestions = _messageService
-        .emailRecipientSuggestionsStream(
-          accountJid: accountJid,
-          bySender: suggestSenders,
-        )
-        .listen((values) => emit(state.copyWith(suggestions: values)));
-  }
+       super(const EmailRecipientSearchState());
 
   final MessageService _messageService;
   final String? accountJid;
   final String? chatId;
   final String? collectionId;
-  late final StreamSubscription<List<EmailRecipientSuggestion>> _suggestions;
   StreamSubscription<List<EmailRecipientSearchResult>>? _results;
   int _generation = 0;
   static const int _pageSize = 100;
   int _resultLimit = _pageSize;
-
-  void updateSuggestionsQuery(String query) =>
-      emit(state.copyWith(suggestionsQuery: query));
 
   Future<void> search({
     required EmailRecipientFilter? filter,
@@ -151,7 +164,6 @@ class EmailRecipientSearchCubit extends Cubit<EmailRecipientSearchState> {
   @override
   Future<void> close() async {
     _generation++;
-    await _suggestions.cancel();
     await _results?.cancel();
     return super.close();
   }

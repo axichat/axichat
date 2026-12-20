@@ -477,12 +477,12 @@ class _RuleAddressBar extends StatelessWidget {
     final l10n = context.l10n;
     return BlocProvider(
       key: ValueKey(mailbox),
-      create: (context) => EmailRecipientSearchCubit(
+      create: (context) => EmailRecipientPickerCubit(
         messageService: context.read<XmppService>(),
         accountJid: mailbox,
-        suggestSenders: bySender,
+        bySender: bySender,
       ),
-      child: BlocBuilder<EmailRecipientSearchCubit, EmailRecipientSearchState>(
+      child: BlocBuilder<EmailRecipientPickerCubit, EmailRecipientPickerState>(
         builder: (_, state) => RecipientChipsBar(
           headerLabel: bySender
               ? l10n.chatForwardedFromLabel
