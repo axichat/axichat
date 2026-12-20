@@ -10,6 +10,7 @@ import 'package:logging/logging.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
+import 'package:axichat/src/calendar/storage/chat_calendar_storage.dart';
 import 'package:axichat/src/calendar/storage/storage_builders.dart';
 import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/notifications/notification_payload.dart';
@@ -27,49 +28,36 @@ class CalendarReminderSource {
   final _issues = StreamController<ReminderAlertIssue?>.broadcast();
   Stream<ReminderAlertIssue?> get issues => _issues.stream.distinct();
 
-  String get sourceId => switch (kind) {
+  late final String sourceId = switch (kind) {
     CalendarReminderSourceKind.guest => storageId,
     CalendarReminderSourceKind.authenticated => '${account!.token}:$storageId',
   };
 
-  ({
-    CalendarModel calendar,
-    Map<String, CalendarModel?> chatCalendars,
-    List<MeetingDetails>? meetings,
-  })?
-  _snapshot;
+  ({CalendarModel calendar, List<MeetingDetails>? meetings})? _snapshot;
 
   Iterable<_CalendarAlert> _alerts(DateTime now) sync* {
     final snapshot = _snapshot;
     if (snapshot == null) return;
     for (final reminder in snapshot.calendar.scheduledAlertsAfter(now)) {
-      yield _CalendarAlert(this, sourceId, reminder);
-    }
-    for (final chat in snapshot.chatCalendars.entries) {
-      final calendar = chat.value;
-      if (calendar == null) continue;
-      for (final reminder in calendar.scheduledAlertsAfter(now)) {
-        yield _CalendarAlert(this, '$sourceId${chat.key}', reminder);
-      }
+      yield _CalendarAlert(this, reminder);
     }
     final meetings = snapshot.meetings;
     if (meetings == null) return;
     for (final meeting in meetings.remindersAfter(now)) {
       for (final reminder in meeting.scheduledRemindersAfter(now)) {
-        yield _CalendarAlert(this, sourceId, reminder);
+        yield _CalendarAlert(this, reminder);
       }
     }
   }
 }
 
 final class _CalendarAlert implements Comparable<_CalendarAlert> {
-  _CalendarAlert(this.source, this.sourceId, this.reminder);
+  _CalendarAlert(this.source, this.reminder);
 
   final CalendarReminderSource source;
-  final String sourceId;
   final ScheduledReminder reminder;
-  late final int id = reminder.notificationIdFor(sourceId);
-  late final String payload = reminder.payloadFor(sourceId);
+  late final int id = reminder.notificationIdFor(source.sourceId);
+  late final String payload = reminder.payloadFor(source.sourceId);
 
   @override
   int compareTo(_CalendarAlert other) {
@@ -134,15 +122,10 @@ class CalendarReminderController {
   Future<void> syncSource({
     required CalendarReminderSource source,
     required CalendarModel calendar,
-    required Map<String, CalendarModel?> chatCalendars,
     required List<MeetingDetails>? meetings,
   }) {
     if (!_registered(source)) return Future.value();
-    source._snapshot = (
-      calendar: calendar,
-      chatCalendars: chatCalendars,
-      meetings: meetings,
-    );
+    source._snapshot = (calendar: calendar, meetings: meetings);
     return reconcile();
   }
 
@@ -205,25 +188,16 @@ class CalendarReminderController {
     }
   });
 
-  CalendarReminderSource? _sourceForPayload(String? payload) {
-    final id = ScheduledReminder.payloadSource(payload);
+  CalendarReminderSource? _sourceForPayload(String? payload, String? id) {
     if (id == null) return null;
     for (final source in _sources.values) {
-      for (final root in {source.sourceId, source.storageId}) {
-        if (!id.startsWith(root)) continue;
-        if (id == root) {
-          if (source.kind == CalendarReminderSourceKind.authenticated &&
-              source._snapshot?.meetings == null &&
-              ScheduledReminder.isMeetingPayload(payload, id)) {
-            return null;
-          }
-          return source;
-        }
-        if (source._snapshot?.chatCalendars[id.substring(root.length)] !=
-            null) {
-          return source;
-        }
+      if (id != source.sourceId && id != source.storageId) continue;
+      if (source.kind == CalendarReminderSourceKind.authenticated &&
+          source._snapshot?.meetings == null &&
+          ScheduledReminder.isMeetingPayload(payload, id)) {
+        return null;
       }
+      return source;
     }
     return null;
   }
@@ -257,9 +231,6 @@ class CalendarReminderController {
       for (final source in sources) {
         if (!_registered(source)) continue;
         source._issues.add(switch (issues[source]) {
-          ReminderAlertIssue.permission => ReminderAlertIssue.permission,
-          _ when source._snapshot?.chatCalendars.containsValue(null) == true =>
-            ReminderAlertIssue.unavailable,
           ReminderAlertIssue.capacity
               when _notificationService.remindersRequireApp =>
             ReminderAlertIssue.appOnlyCapacity,
@@ -272,6 +243,7 @@ class CalendarReminderController {
     final unloadedGuestIds = <int>[];
     final adoptedIds = <int, int>{};
     final protectedSchedules = <int>{};
+    final chatPrefix = '$authStoragePrefix:$chatCalendarStorageIdPrefix';
     var reserved = 0;
     for (final notification in pending) {
       if (ScheduledReminder.isLegacyPayload(notification.payload)) {
@@ -299,7 +271,14 @@ class CalendarReminderController {
         }
         continue;
       }
-      final source = _sourceForPayload(notification.payload);
+      final id = ScheduledReminder.payloadSource(notification.payload);
+      if (id != null &&
+          (id.startsWith(chatPrefix) ||
+              id.startsWith(chatPrefix, id.indexOf(':') + 1))) {
+        managedIds.add(notification.id);
+        continue;
+      }
+      final source = _sourceForPayload(notification.payload, id);
       if (source != null && source._snapshot != null) {
         managedIds.add(notification.id);
         for (final schedule in schedules) {
