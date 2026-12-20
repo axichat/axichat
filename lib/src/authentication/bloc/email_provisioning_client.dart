@@ -573,12 +573,7 @@ class EmailProvisioningClient {
       logContext: 'recovery email setup start',
     );
     if (response.statusCode == 200) {
-      return RecoveryEmailChallenge(
-        challenge: _requiredString(_decodeObject(response.body), const [
-          'challenge',
-          'challenge_id',
-        ]),
-      );
+      return _parseEmailChallenge(response.body);
     }
     _throwV1Exception(
       response,
@@ -711,17 +706,15 @@ class EmailProvisioningClient {
       logContext: 'recovery email reset start',
     );
     if (response.statusCode == 200) {
-      final challenge = _requiredString(_decodeObject(response.body), const [
-        'challenge',
-        'challenge_id',
-      ]);
+      final result = _parseEmailChallenge(response.body);
+      final challenge = result.challenge;
       _log.info(
         'Recovery email reset start challenge received: '
         'usernameLength=${username.length} '
         'challengeLength=${challenge.length} '
         'challengeIdPrefix=${_debugTokenPrefix(challenge)}',
       );
-      return RecoveryEmailChallenge(challenge: challenge);
+      return result;
     }
     _throwV1Exception(
       response,
@@ -755,11 +748,7 @@ class EmailProvisioningClient {
       logContext: 'recovery email reset verify',
     );
     if (response.statusCode == 200) {
-      return RecoveryResetToken(
-        resetToken: _requiredString(_decodeObject(response.body), const [
-          'reset_token',
-        ]),
-      );
+      return _parseResetToken(response.body);
     }
     _throwV1Exception(
       response,
@@ -778,11 +767,7 @@ class EmailProvisioningClient {
       logContext: 'recovery authenticator reset verify',
     );
     if (response.statusCode == 200) {
-      return RecoveryResetToken(
-        resetToken: _requiredString(_decodeObject(response.body), const [
-          'reset_token',
-        ]),
-      );
+      return _parseResetToken(response.body);
     }
     _throwV1Exception(
       response,
@@ -1035,12 +1020,24 @@ class EmailProvisioningClient {
   String? _optionalString(Map<String, dynamic> json, List<String> keys) {
     for (final key in keys) {
       final value = json[key];
-      if (value is String && value.trim().isNotEmpty) {
-        return value.trim();
-      }
+      if (value is! String) continue;
+      final trimmed = value.trim();
+      if (trimmed.isNotEmpty) return trimmed;
     }
     return null;
   }
+
+  RecoveryEmailChallenge _parseEmailChallenge(String body) =>
+      RecoveryEmailChallenge(
+        challenge: _requiredString(_decodeObject(body), const [
+          'challenge',
+          'challenge_id',
+        ]),
+      );
+
+  RecoveryResetToken _parseResetToken(String body) => RecoveryResetToken(
+    resetToken: _requiredString(_decodeObject(body), const ['reset_token']),
+  );
 
   String _recoveryUsername(String email) {
     final account = validatedAccountAddress(email);

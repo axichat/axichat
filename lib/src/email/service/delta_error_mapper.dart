@@ -15,12 +15,7 @@ class DeltaErrorMapper {
     if (DeltaChatExceptionMapper.isAuthenticationFailure(lower)) {
       return MessageError.emailAuthenticationFailed;
     }
-    if (_matchesAny(lower, const [
-      'too large',
-      'message size exceeds',
-      'maximum message size',
-      '5.3.4',
-    ])) {
+    if (DeltaChatExceptionMapper.isAttachmentTooLarge(lower)) {
       return MessageError.emailAttachmentTooLarge;
     }
     if (_matchesAny(lower, const [

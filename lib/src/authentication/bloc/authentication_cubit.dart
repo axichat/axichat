@@ -4891,22 +4891,22 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
     try {
       final document = XmlDocument.parse(captchaHtml);
-      final images = document.findAllElements('img');
-      final first = images.isEmpty ? null : images.first;
-      final src = first?.getAttribute('src')?.trim() ?? '';
-      return _normalizeCaptchaSrc(src, config: resolvedConfig);
+      final image = document.findAllElements('img').firstOrNull;
+      return _normalizeCaptchaSrc(
+        image?.getAttribute('src') ?? '',
+        resolvedConfig,
+      );
     } on Exception catch (_) {
       return '';
     }
   }
 
-  String _normalizeCaptchaSrc(String src, {EndpointConfig? config}) {
+  String _normalizeCaptchaSrc(String src, EndpointConfig config) {
     final trimmed = src.trim();
     if (trimmed.isEmpty) {
       return '';
     }
-    final resolvedConfig = config ?? endpointConfig;
-    final host = resolvedConfig.domain.trim();
+    final host = config.domain.trim();
     final effectiveHost = host.isEmpty ? EndpointConfig.defaultDomain : host;
     final hostSubstituted = trimmed.replaceAll('@HOST@', effectiveHost);
     final parsed = Uri.tryParse(hostSubstituted);
@@ -4916,7 +4916,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (parsed.hasScheme) {
       return parsed.toString();
     }
-    return _buildBaseUrl(resolvedConfig).resolveUri(parsed).toString();
+    return _buildBaseUrl(config).resolveUri(parsed).toString();
   }
 
   Future<String> fetchCaptchaSrcWithRetry({EndpointConfig? config}) async {

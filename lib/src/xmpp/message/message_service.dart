@@ -19510,42 +19510,24 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final chatId = work.chatId;
     final calendarMamSession = _calendarMamSessionFor(chatId);
 
-    if (await _isBlockedInboundSender(event, myJid)) {
-      if (event.isFromMAM) {
-        await _recordRejectedCalendarEnvelope(
-          syncMessage: syncMessage,
-          event: event,
-        );
-        await _recordCalendarMamEnvelopeResult(
-          mamSession: calendarMamSession,
-          event: event,
-          inbound: _calendarSyncInbound(syncMessage, event, null),
-        );
+    final blocked = await _isBlockedInboundSender(event, myJid);
+    if (blocked || !canUsePersonalCalendarSync) {
+      if (!blocked) {
+        _log.info('Dropped calendar sync envelope for unsupported sync scope');
       }
+      await _recordRejectedCalendarEnvelope(
+        syncMessage: syncMessage,
+        event: event,
+      );
+      await _recordCalendarMamEnvelopeResult(
+        mamSession: calendarMamSession,
+        event: event,
+        inbound: _calendarSyncInbound(syncMessage, event, null),
+      );
       return;
     }
 
-    if (!canUsePersonalCalendarSync) {
-      _log.info('Dropped calendar sync envelope for unsupported sync scope');
-      if (event.isFromMAM) {
-        await _recordRejectedCalendarEnvelope(
-          syncMessage: syncMessage,
-          event: event,
-        );
-        await _recordCalendarMamEnvelopeResult(
-          mamSession: calendarMamSession,
-          event: event,
-          inbound: _calendarSyncInbound(syncMessage, event, null),
-        );
-      }
-      return;
-    }
-
-    if (event.isFromMAM) {
-      _log.fine('Received calendar sync message type: ${syncMessage.type}');
-    } else {
-      _log.info('Received calendar sync message type: ${syncMessage.type}');
-    }
+    _log.fine('Received calendar sync message type: ${syncMessage.type}');
     if (_isSnapshotCalendarMessage(syncMessage)) {
       final applied = await _handleCalendarSnapshot(
         syncMessage,
@@ -19563,7 +19545,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           return outcome == true;
         },
       );
-      if (event.isFromMAM && !applied) {
+      if (!applied) {
         await _recordCalendarMamEnvelopeFailure(
           mamSession: calendarMamSession,
           event: event,
@@ -19579,7 +19561,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
 
     final outcome = await _invokeCalendarCallback(syncMessage, event, null);
-    if (event.isFromMAM && outcome == null) {
+    if (outcome == null) {
       await _recordCalendarMamEnvelopeFailure(
         mamSession: calendarMamSession,
         event: event,

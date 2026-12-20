@@ -15,8 +15,6 @@ import 'package:axichat/src/common/message_links.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/unicode_safety.dart';
-import 'package:axichat/src/email/transport/email_delta_worker_runtime.dart'
-    show EmailDeltaWorkerRuntimeException;
 import 'package:axichat/src/email/util/delta_message_ids.dart';
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
 import 'package:axichat/src/email/service/delta_error_mapper.dart';

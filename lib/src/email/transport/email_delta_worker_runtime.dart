@@ -12,7 +12,9 @@ import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/email/models/email_attachment.dart';
 import 'package:axichat/src/email/models/email_submission_result.dart';
-import 'package:axichat/src/email/service/email_service.dart'
+import 'package:axichat/src/email/service/delta_chat_exception.dart'
+    show EmailDeltaWorkerRuntimeException;
+import 'package:axichat/src/email/service/email_service_exception.dart'
     show EmailServiceExternalSendingUnavailableException;
 import 'package:axichat/src/email/transport/email_delta_transport.dart';
 import 'package:axichat/src/storage/database.dart';
@@ -25,14 +27,8 @@ import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:stream_channel/isolate_channel.dart';
 
-final class EmailDeltaWorkerRuntimeException implements Exception {
-  const EmailDeltaWorkerRuntimeException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => 'EmailDeltaWorkerRuntimeException: $message';
-}
+export 'package:axichat/src/email/service/delta_chat_exception.dart'
+    show EmailDeltaWorkerRuntimeException;
 
 enum _RuntimeOwnerReleaseResult { released, missing, refused }
 

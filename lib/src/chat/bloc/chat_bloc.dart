@@ -43,7 +43,6 @@ import 'package:axichat/src/email/service/attachment_bundle.dart';
 import 'package:axichat/src/email/models/email_account.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
-import 'package:axichat/src/email/transport/email_delta_worker_runtime.dart';
 import 'package:delta_ffi/delta_safe.dart' show DeltaSafeException;
 import 'package:axichat/src/email/service/delta_error_mapper.dart';
 import 'package:axichat/src/email/models/fan_out_send_report.dart';

@@ -1753,43 +1753,34 @@ class ChatsCubit extends Cubit<ChatsState> {
     );
   }
 
-  Future<void> bulkToggleFavorited({required bool favorited}) async {
-    final targets = state.selectedJids.toList();
-    if (targets.isEmpty) return;
-    await Future.wait(
-      targets.map(
+  Future<void> bulkToggleFavorited({required bool favorited}) =>
+      _updateSelectedChats(
         (jid) =>
             _chatsService.toggleChatFavorited(jid: jid, favorited: favorited),
-      ),
-    );
-    clearSelection();
-  }
+        closeIfSelected: false,
+      );
 
-  Future<void> bulkToggleArchived({required bool archived}) async {
-    final targets = state.selectedJids.toList();
-    if (targets.isEmpty) return;
-    if (archived && targets.contains(state.openJid)) {
-      await closeAllChats();
-    }
-    await Future.wait(
-      targets.map(
+  Future<void> bulkToggleArchived({required bool archived}) =>
+      _updateSelectedChats(
         (jid) => _chatsService.toggleChatArchived(jid: jid, archived: archived),
-      ),
-    );
-    clearSelection();
-  }
+        closeIfSelected: archived,
+      );
 
-  Future<void> bulkToggleHidden({required bool hidden}) async {
+  Future<void> bulkToggleHidden({required bool hidden}) => _updateSelectedChats(
+    (jid) => _chatsService.toggleChatHidden(jid: jid, hidden: hidden),
+    closeIfSelected: hidden,
+  );
+
+  Future<void> _updateSelectedChats(
+    Future<void> Function(String) update, {
+    required bool closeIfSelected,
+  }) async {
     final targets = state.selectedJids.toList();
     if (targets.isEmpty) return;
-    if (hidden && targets.contains(state.openJid)) {
+    if (closeIfSelected && targets.contains(state.openJid)) {
       await closeAllChats();
     }
-    await Future.wait(
-      targets.map(
-        (jid) => _chatsService.toggleChatHidden(jid: jid, hidden: hidden),
-      ),
-    );
+    await Future.wait(targets.map(update));
     clearSelection();
   }
 

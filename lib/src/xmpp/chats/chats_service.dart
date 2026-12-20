@@ -814,17 +814,24 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         _messageRequestPolicyChanges.stream.startWith(_unknownSenderPolicy),
         (states, _) => states,
       ),
-      (galleryItems, states) => List<AttachmentGalleryItem>.unmodifiable(
-        galleryItems.map(
-          (item) => item.chat == null
-              ? item
-              : AttachmentGalleryItem(
-                  message: item.message,
-                  metadata: item.metadata,
-                  chat: _applyStoredChatSettingsFrom(item.chat!, states),
-                ),
-        ),
-      ),
+      (galleryItems, states) {
+        late final project = _chatListProjection(
+          states,
+          _unknownSenderPolicy,
+          _ownedSenderAddresses,
+        );
+        return List<AttachmentGalleryItem>.unmodifiable(
+          galleryItems.map(
+            (item) => item.chat == null
+                ? item
+                : AttachmentGalleryItem(
+                    message: item.message,
+                    metadata: item.metadata,
+                    chat: project(item.chat!),
+                  ),
+          ),
+        );
+      },
     );
   }
 

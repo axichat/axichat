@@ -116,12 +116,7 @@ class DeltaChatExceptionMapper {
         message: resolvedMessage,
       );
     }
-    if (_matchesAny(lower, const [
-      'too large',
-      'message size exceeds',
-      'maximum message size',
-      '5.3.4',
-    ])) {
+    if (isAttachmentTooLarge(lower)) {
       return DeltaAttachmentTooLargeException(
         operation: operation,
         message: resolvedMessage,
@@ -151,6 +146,14 @@ class DeltaChatExceptionMapper {
     );
   }
 
+  static bool isAttachmentTooLarge(String lowerCaseMessage) =>
+      _matchesAny(lowerCaseMessage, const [
+        'too large',
+        'message size exceeds',
+        'maximum message size',
+        '5.3.4',
+      ]);
+
   static bool isAuthenticationFailure(String message) {
     final lower = message.toLowerCase();
     return _matchesAny(lower, const [
@@ -165,4 +168,13 @@ class DeltaChatExceptionMapper {
 
   static bool _matchesAny(String input, List<String> needles) =>
       needles.any(input.contains);
+}
+
+final class EmailDeltaWorkerRuntimeException implements Exception {
+  const EmailDeltaWorkerRuntimeException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'EmailDeltaWorkerRuntimeException: $message';
 }

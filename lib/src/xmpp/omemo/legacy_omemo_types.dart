@@ -3,8 +3,9 @@
 
 part of 'legacy_omemo.dart';
 
-Uint8List _copyLegacyOmemoBytes(Iterable<int> bytes) =>
-    Uint8List.fromList(bytes.toList(growable: false));
+Uint8List _copyLegacyOmemoBytes(Iterable<int> bytes) => Uint8List.fromList(
+  bytes is List<int> ? bytes : bytes.toList(growable: false),
+);
 
 enum LegacyOmemoTrustLevel {
   undecided,

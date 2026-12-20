@@ -121,9 +121,7 @@ Future<List<XmppEndpoint>> resolveXmppEndpoints(
     }
     late final String endpointHost;
     try {
-      endpointHost = normalizedHost.isNotEmpty == true
-          ? xmppDomainToAscii(normalizedHost)
-          : normalizedDomain;
+      endpointHost = xmppDomainToAscii(normalizedHost);
     } on FormatException catch (error) {
       throw XmppEndpointResolutionException(error.message);
     }
@@ -243,41 +241,32 @@ String _normalizeSrvTarget(String target) {
 }
 
 List<_XmppSrvRecord> _orderSrvRecords(List<_XmppSrvRecord> records) {
-  final priorities = records.map((record) => record.priority).toSet().toList()
-    ..sort();
+  final groups = <int, Map<XmppEndpointSecurity, List<_XmppSrvRecord>>>{};
+  for (final record in records) {
+    final priority = groups.putIfAbsent(record.priority, () => {});
+    priority.putIfAbsent(record.security, () => []).add(record);
+  }
+
+  final priorities = groups.keys.toList()..sort();
   final random = math.Random.secure();
   final ordered = <_XmppSrvRecord>[];
   for (final priority in priorities) {
-    ordered
-      ..addAll(
-        _weightedSrvOrder(
-          records.where(
-            (record) =>
-                record.priority == priority &&
-                record.security == XmppEndpointSecurity.directTls,
-          ),
-          random,
-        ),
-      )
-      ..addAll(
-        _weightedSrvOrder(
-          records.where(
-            (record) =>
-                record.priority == priority &&
-                record.security == XmppEndpointSecurity.startTls,
-          ),
-          random,
-        ),
-      );
+    final group = groups[priority]!;
+    for (final security in const [
+      XmppEndpointSecurity.directTls,
+      XmppEndpointSecurity.startTls,
+    ]) {
+      final records = group[security];
+      if (records != null) ordered.addAll(_weightedSrvOrder(records, random));
+    }
   }
   return ordered;
 }
 
 List<_XmppSrvRecord> _weightedSrvOrder(
-  Iterable<_XmppSrvRecord> records,
+  List<_XmppSrvRecord> remaining,
   math.Random random,
 ) {
-  final remaining = records.toList();
   final ordered = <_XmppSrvRecord>[];
   while (remaining.isNotEmpty) {
     remaining.sort((first, second) {

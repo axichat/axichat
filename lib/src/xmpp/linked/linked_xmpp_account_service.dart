@@ -1822,22 +1822,27 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
     );
   }
 
-  String _normalizePrincipalJid(String value) {
-    final jid = parseJid(value);
-    if (jid == null || jid.local.isEmpty || !jid.isBare()) {
-      throw const LinkedXmppAccountException(
-        LinkedXmppAccountFailure.invalidPrincipalJid,
-      );
-    }
-    return normalizedBareAddressValue(jid.toString())!;
-  }
+  String _normalizePrincipalJid(String value) => _normalizeAccountJid(
+    value,
+    const LinkedXmppAccountException(
+      LinkedXmppAccountFailure.invalidPrincipalJid,
+    ),
+  );
 
-  String _normalizeLinkedAccountJid(String value) {
+  String _normalizeLinkedAccountJid(String value) => _normalizeAccountJid(
+    value,
+    const LinkedXmppAccountException(
+      LinkedXmppAccountFailure.invalidAccountJid,
+    ),
+  );
+
+  String _normalizeAccountJid(
+    String value,
+    LinkedXmppAccountException failure,
+  ) {
     final jid = parseJid(value);
     if (jid == null || jid.local.isEmpty || !jid.isBare()) {
-      throw const LinkedXmppAccountException(
-        LinkedXmppAccountFailure.invalidAccountJid,
-      );
+      throw failure;
     }
     return normalizedBareAddressValue(jid.toString())!;
   }

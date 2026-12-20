@@ -54,10 +54,10 @@ import 'package:axichat/src/email/models/fan_out_recipient_status.dart';
 import 'package:axichat/src/email/models/fan_out_send_report.dart';
 import 'package:axichat/src/email/models/share_context.dart';
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
+import 'package:axichat/src/email/service/email_service_exception.dart';
 import 'package:axichat/src/email/service/email_blocking_service.dart';
 import 'package:axichat/src/email/sync/delta_event_consumer.dart';
 import 'package:axichat/src/email/transport/email_delta_transport.dart';
-import 'package:axichat/src/email/transport/email_delta_worker_runtime.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
 import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/history_import.dart';
@@ -75,6 +75,7 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/connection/foreground_socket.dart';
 
 export 'package:axichat/src/email/models/email_submission_result.dart';
+export 'package:axichat/src/email/service/email_service_exception.dart';
 
 part 'package:axichat/src/email/service/mailbox_history.dart';
 
@@ -934,69 +935,7 @@ final class EmailProvisioningConfigurationException
   const EmailProvisioningConfigurationException();
 }
 
-sealed class EmailServiceException implements Exception {
-  const EmailServiceException();
-
-  @override
-  String toString() => runtimeType.toString();
-}
-
-final class EmailServiceMissingAddressException extends EmailServiceException {
-  const EmailServiceMissingAddressException();
-}
-
-final class EmailServiceContactSaveException extends EmailServiceException {
-  const EmailServiceContactSaveException();
-}
-
-final class EmailServiceSubjectTooLongException extends EmailServiceException {
-  const EmailServiceSubjectTooLongException();
-}
-
-final class EmailServiceStoppingException extends EmailServiceException {
-  const EmailServiceStoppingException();
-}
-
-final class EmailServiceChatPersistTimeoutException
-    extends EmailServiceException {
-  const EmailServiceChatPersistTimeoutException();
-}
-
-final class EmailServiceCoreBlockStateException extends EmailServiceException {
-  const EmailServiceCoreBlockStateException();
-}
-
 enum EmailCoreBlockStateResult { applied, deferred, superseded }
-
-final class EmailServiceMissingRecipientMetadataException
-    extends EmailServiceException {
-  const EmailServiceMissingRecipientMetadataException();
-}
-
-final class EmailServiceTrustedContactKeyUnavailableException
-    extends EmailServiceException {
-  const EmailServiceTrustedContactKeyUnavailableException();
-}
-
-final class EmailServiceExternalSendingUnavailableException
-    extends EmailServiceException {
-  const EmailServiceExternalSendingUnavailableException();
-}
-
-final class EmailServiceCrossAccountReplyUnavailableException
-    extends EmailServiceException {
-  const EmailServiceCrossAccountReplyUnavailableException();
-}
-
-final class EmailServiceExistingHistoryImportUnsupportedException
-    extends EmailServiceException {
-  const EmailServiceExistingHistoryImportUnsupportedException();
-}
-
-final class EmailServiceExistingHistoryImportFetchFailedException
-    extends EmailServiceException {
-  const EmailServiceExistingHistoryImportFetchFailedException();
-}
 
 sealed class FanOutValidationException implements Exception {
   const FanOutValidationException();
