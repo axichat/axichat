@@ -12,7 +12,6 @@ import 'package:flutter/services.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_date_time_field.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
-import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_acl.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';

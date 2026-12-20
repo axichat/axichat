@@ -9,7 +9,6 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'calendar_sync_message.freezed.dart';
 part 'calendar_sync_message.g.dart';
 
-const int _calendarSyncEnvelopeMaxLength = 256 * 1024;
 const int _calendarSyncTypeMaxLength = 64;
 const int _calendarSyncEntityMaxLength = 64;
 const int _calendarSyncChecksumMaxLength = 256;
@@ -48,7 +47,7 @@ class CalendarSyncInbound {
 
 @freezed
 abstract class CalendarSyncMessage with _$CalendarSyncMessage {
-  static const int maxEnvelopeLength = _calendarSyncEnvelopeMaxLength;
+  static const int maxEnvelopeLength = 256 * 1024;
   const factory CalendarSyncMessage({
     required String type,
     Map<String, dynamic>? data,
@@ -74,13 +73,11 @@ abstract class CalendarSyncMessage with _$CalendarSyncMessage {
 
   static CalendarSyncMessage? tryParseEnvelope(String raw) {
     try {
-      if (raw.length > _calendarSyncEnvelopeMaxLength) {
+      if (raw.length > maxEnvelopeLength) {
         return null;
       }
       final decoded = jsonDecode(raw);
-      if (decoded is! Map<String, dynamic> ||
-          decoded.length != 1 ||
-          !decoded.containsKey('calendar_sync')) {
+      if (decoded is! Map<String, dynamic> || decoded.length != 1) {
         return null;
       }
       final payload = decoded['calendar_sync'];
@@ -88,11 +85,12 @@ abstract class CalendarSyncMessage with _$CalendarSyncMessage {
         return null;
       }
       final parsed = CalendarSyncMessage.fromJson(payload);
-      final message = parsed.copyWith(timestamp: parsed.timestamp.toUtc());
-      if (!_isCalendarSyncMessageValid(message)) {
+      if (!_isCalendarSyncMessageValid(parsed)) {
         return null;
       }
-      return message;
+      return parsed.timestamp.isUtc
+          ? parsed
+          : parsed.copyWith(timestamp: parsed.timestamp.toUtc());
     } catch (_) {
       return null;
     }
@@ -128,17 +126,7 @@ bool _isCalendarSyncMessageValid(CalendarSyncMessage message) {
     return false;
   }
   final data = message.data;
-  if (data != null) {
-    try {
-      final encoded = jsonEncode(data);
-      if (encoded.length > _calendarSyncDataMaxLength) {
-        return false;
-      }
-    } catch (_) {
-      return false;
-    }
-  }
-  return true;
+  return data == null || jsonEncode(data).length <= _calendarSyncDataMaxLength;
 }
 
 bool _exceedsMaxLength(String? value, int maxLength) =>

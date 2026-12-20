@@ -1038,7 +1038,7 @@ class Contact extends Equatable implements Insertable<Contact> {
 
   bool get isAxichatWelcomeThread =>
       chat?.isAxichatWelcomeThread ??
-      isAxichatWelcomeThreadJid(chatId ?? resolvedAddress);
+      isAxichatWelcomeThreadJid(resolvedAddress);
 
   bool get hasEmailThread => chat?.defaultTransport.isEmail ?? false;
 
@@ -1131,36 +1131,15 @@ class Contact extends Equatable implements Insertable<Contact> {
     return resolvedAddress;
   }
 
-  List<String> get identityAddresses {
-    final values = <String>[];
-    void add(String? candidate) {
-      final trimmed = candidate?.trim();
-      if (trimmed == null || trimmed.isEmpty || values.contains(trimmed)) {
-        return;
-      }
-      values.add(trimmed);
-    }
+  List<String> get identityAddresses => _identityAddresses([
+    address,
+    chat?.contactJid,
+    chat?.emailAddress,
+    chat?.peerJid,
+  ]);
 
-    add(address);
-    add(chat?.contactJid);
-    add(chat?.emailAddress);
-    add(chat?.peerJid);
-    return values;
-  }
-
-  List<String> get normalizedIdentityKeys {
-    final values = <String>[];
-    for (final value in identityAddresses) {
-      final normalized = normalizedAddressValue(value);
-      if (normalized == null ||
-          normalized.isEmpty ||
-          values.contains(normalized)) {
-        continue;
-      }
-      values.add(normalized);
-    }
-    return values;
-  }
+  List<String> get normalizedIdentityKeys =>
+      _normalizedIdentityKeys(identityAddresses);
 
   String get displayName => localizedDisplayName();
 
@@ -1563,10 +1542,10 @@ class ChatMessagePreview extends Equatable {
     this._error,
     this._failedTransport,
     this._filename,
-    this._taskTitle, [
-    this._searchSource,
+    this._taskTitle, {
+    this.searchSource,
     this.pendingSource,
-  ]);
+  });
 
   final ({({String chatId, String stanzaId}) id, bool hasAttachment})?
   pendingSource;
@@ -1612,10 +1591,10 @@ class ChatMessagePreview extends Equatable {
       failedTransport,
       filename?.trim(),
       taskTitle?.trim(),
-      title.isNotEmpty && plain.isNotEmpty
+      searchSource: title.isNotEmpty && plain.isNotEmpty
           ? (subject: subject, body: plain, original: null)
           : null,
-      (id: id, hasAttachment: hasAttachment),
+      pendingSource: (id: id, hasAttachment: hasAttachment),
     );
   }
 
@@ -1630,7 +1609,7 @@ class ChatMessagePreview extends Equatable {
       _failedTransport,
       _filename,
       _taskTitle,
-      text._searchSource,
+      searchSource: text.searchSource,
     );
   }
 
@@ -1655,14 +1634,12 @@ class ChatMessagePreview extends Equatable {
     failedTransport,
     filename?.trim(),
     taskTitle?.trim(),
-    searchBody == null
+    searchSource: searchBody == null
         ? null
         : (subject: searchSubject, body: searchBody, original: searchOriginal),
   );
 
   String get storedKind => _kind.name;
-  ({String? subject, String body, String? original})? get searchSource =>
-      _searchSource;
 
   factory ChatMessagePreview.fromRow({
     required DateTime timestamp,
@@ -1794,7 +1771,8 @@ class ChatMessagePreview extends Equatable {
       failedTransport,
       attachment?.filename?.trim(),
       task,
-      searchBody != summary ||
+      searchSource:
+          searchBody != summary ||
               content.subject != display.subject ||
               original.isNotEmpty && original != summary
           ? (
@@ -1816,7 +1794,7 @@ class ChatMessagePreview extends Equatable {
   final MessageTransport? _failedTransport;
   final String? _filename;
   final String? _taskTitle;
-  final ({String? subject, String body, String? original})? _searchSource;
+  final ({String? subject, String body, String? original})? searchSource;
 
   ({String subject, String body})? subtitle(AppLocalizations l10n) {
     if (_failedTransport case final transport?) {
@@ -1855,9 +1833,9 @@ class ChatMessagePreview extends Equatable {
       visible?.body,
       if (subject != visible?.subject) subject,
       if (body != visible?.body) body,
-      _searchSource?.subject,
-      _searchSource?.body,
-      _searchSource?.original,
+      searchSource?.subject,
+      searchSource?.body,
+      searchSource?.original,
       _filename,
       _taskTitle,
     ].any((value) {
@@ -1883,7 +1861,7 @@ class ChatMessagePreview extends Equatable {
     _failedTransport,
     _filename,
     _taskTitle,
-    _searchSource,
+    searchSource,
     pendingSource,
   ];
 }
@@ -1935,35 +1913,35 @@ extension ChatLabelExtension on Chat {
 }
 
 extension ChatIdentityExtension on Chat {
-  List<String> get identityAddresses {
-    final values = <String>[];
-    void add(String? candidate) {
-      final trimmed = candidate?.trim();
-      if (trimmed == null || trimmed.isEmpty || values.contains(trimmed)) {
-        return;
-      }
+  List<String> get identityAddresses =>
+      _identityAddresses([peerJid, emailAddress, contactJid]);
+
+  List<String> get normalizedIdentityKeys =>
+      _normalizedIdentityKeys(identityAddresses);
+}
+
+List<String> _identityAddresses(List<String?> candidates) {
+  final values = <String>[];
+  for (final candidate in candidates) {
+    final trimmed = candidate?.trim();
+    if (trimmed != null && trimmed.isNotEmpty && !values.contains(trimmed)) {
       values.add(trimmed);
     }
-
-    add(peerJid);
-    add(emailAddress);
-    add(contactJid);
-    return values;
   }
+  return values;
+}
 
-  List<String> get normalizedIdentityKeys {
-    final values = <String>[];
-    for (final address in identityAddresses) {
-      final normalized = normalizedAddressValue(address);
-      if (normalized == null ||
-          normalized.isEmpty ||
-          values.contains(normalized)) {
-        continue;
-      }
+List<String> _normalizedIdentityKeys(List<String> addresses) {
+  final values = <String>[];
+  for (final address in addresses) {
+    final normalized = normalizedAddressValue(address);
+    if (normalized != null &&
+        normalized.isNotEmpty &&
+        !values.contains(normalized)) {
       values.add(normalized);
     }
-    return values;
   }
+  return values;
 }
 
 @Freezed(toJson: false, fromJson: false)

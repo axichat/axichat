@@ -75,8 +75,8 @@ class AxiScramNegotiator extends mox.SaslScramNegotiator {
   }
 
   @override
-  Future<String> calculateChallengeResponse(String encoded) async {
-    final fields = _fields(encoded, 'rsi');
+  Future<String> calculateChallengeResponse(String base64Challenge) async {
+    final fields = _fields(base64Challenge, 'rsi');
     final nonce = clientNonce;
     final combined = fields['r']!;
     final count = fields['i']!;
@@ -94,7 +94,7 @@ class AxiScramNegotiator extends mox.SaslScramNegotiator {
         _decode(fields['s']!).length > _maxSaltBytes) {
       throw InvalidScramChallengeError();
     }
-    final response = await super.calculateChallengeResponse(encoded);
+    final response = await super.calculateChallengeResponse(base64Challenge);
     if (clientNonce != nonce) throw InvalidScramChallengeError();
     return response;
   }

@@ -21,6 +21,17 @@ enum FeedbackTone {
   warning,
   error;
 
+  ShadToastVariant get _variant => switch (this) {
+    success || info => ShadToastVariant.primary,
+    warning || error => ShadToastVariant.destructive,
+  };
+
+  String get _defaultTitle => switch (this) {
+    success => 'Success!',
+    info => 'Heads up',
+    warning || error => 'Whoops!',
+  };
+
   IconData get icon => switch (this) {
     success => LucideIcons.circleCheck,
     info => LucideIcons.info,
@@ -56,7 +67,7 @@ class FeedbackToast extends ShadToast {
     Alignment? alignment,
     bool super.showCloseIconOnlyWhenHovered = false,
   }) : super.raw(
-         variant: _variantForTone(tone),
+         variant: tone._variant,
          title: _resolvedText(_titleForTone(tone, title, message)),
          description: message == null
              ? null
@@ -161,25 +172,11 @@ class FeedbackToast extends ShadToast {
     Alignment? alignment,
     bool showCloseIconOnlyWhenHovered = false,
   }) {
-    if (kEnableDemoChats) {
-      return FeedbackToast.success(
-        key: key,
-        title: null,
-        message: null,
-        duration: duration,
-        onTap: onTap,
-        actionLabel: actionLabel,
-        onAction: onAction,
-        onDismiss: onDismiss,
-        alignment: alignment,
-        showCloseIconOnlyWhenHovered: showCloseIconOnlyWhenHovered,
-      );
-    }
     return FeedbackToast(
       key: key,
-      tone: FeedbackTone.error,
-      title: title,
-      message: message,
+      tone: kEnableDemoChats ? FeedbackTone.success : FeedbackTone.error,
+      title: kEnableDemoChats ? null : title,
+      message: kEnableDemoChats ? null : message,
       duration: duration,
       onTap: onTap,
       actionLabel: actionLabel,
@@ -201,7 +198,7 @@ class FeedbackToast extends ShadToast {
     if (title != null || message != null) {
       return title;
     }
-    return _defaultTitleForTone(tone);
+    return tone._defaultTitle;
   }
 
   static Alignment get _defaultAlignment {
@@ -234,12 +231,7 @@ class FeedbackToast extends ShadToast {
         padding: AxiButtonSize.sm.padding(context.spacing),
         child: Text(label),
         onPressed: () {
-          final dismiss = onDismiss;
-          if (dismiss == null) {
-            AxiToaster.dismiss(context);
-          } else {
-            dismiss();
-          }
+          _dismiss(context, onDismiss);
           onAction();
         },
       ),
@@ -260,26 +252,15 @@ class FeedbackToast extends ShadToast {
     );
   }
 
-  static ShadToastVariant _variantForTone(FeedbackTone tone) {
-    switch (tone) {
-      case FeedbackTone.warning:
-      case FeedbackTone.error:
-        return ShadToastVariant.destructive;
-      case FeedbackTone.success:
-      case FeedbackTone.info:
-        return ShadToastVariant.primary;
-    }
-  }
-
-  static String? _defaultTitleForTone(FeedbackTone tone) {
-    switch (tone) {
-      case FeedbackTone.success:
-        return 'Success!';
-      case FeedbackTone.info:
-        return 'Heads up';
-      case FeedbackTone.warning:
-      case FeedbackTone.error:
-        return 'Whoops!';
+  static void _dismiss(
+    BuildContext context,
+    VoidCallback? onDismiss, {
+    bool animate = true,
+  }) {
+    if (onDismiss == null) {
+      AxiToaster.dismiss(context, animate: animate);
+    } else {
+      onDismiss();
     }
   }
 }
@@ -314,14 +295,7 @@ class _FeedbackToastState extends State<FeedbackToast> {
           pressedBackgroundColor: Colors.transparent,
           borderColor: Colors.transparent,
           semanticLabel: MaterialLocalizations.of(context).closeButtonTooltip,
-          onPressed: () {
-            final dismiss = widget.onDismiss;
-            if (dismiss == null) {
-              AxiToaster.dismiss(context);
-            } else {
-              dismiss();
-            }
-          },
+          onPressed: () => FeedbackToast._dismiss(context, widget.onDismiss),
         );
     final compactWidth = FeedbackToast._isCompactToastWidth(
       MediaQuery.sizeOf(context).width,
@@ -349,14 +323,8 @@ class _FeedbackToastState extends State<FeedbackToast> {
         resizeDuration: null,
         background: const SizedBox.expand(),
         secondaryBackground: const SizedBox.expand(),
-        onDismissed: (_) {
-          final dismiss = widget.onDismiss;
-          if (dismiss == null) {
-            AxiToaster.dismiss(context, animate: false);
-          } else {
-            dismiss();
-          }
-        },
+        onDismissed: (_) =>
+            FeedbackToast._dismiss(context, widget.onDismiss, animate: false),
         child: ConstrainedBox(
           constraints: BoxConstraints(
             minWidth: compactWidth ? double.infinity : 0,

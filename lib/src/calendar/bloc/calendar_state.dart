@@ -20,10 +20,11 @@ import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/reminders/reminder_service.dart';
 import 'package:axichat/src/calendar/sync/calendar_sync_state.dart';
-import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 
 part 'calendar_state.freezed.dart';
+
+enum CalendarView { week, day, month }
 
 @immutable
 class CalendarSelectionSaveResult {

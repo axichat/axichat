@@ -367,6 +367,19 @@ final class AxiSasl2Negotiator extends mox.Sasl2Negotiator {
     return jid == alias ? jid : null;
   }
 
+  static bool _isTemporaryAuthFailure(mox.XMLNode failure) {
+    final condition = failure.children
+        .where(
+          (child) =>
+              child.tag != 'text' &&
+              (child.xmlns == null ||
+                  child.xmlns == mox.saslXmlns ||
+                  child.xmlns == mox.sasl2Xmlns),
+        )
+        .singleOrNull;
+    return condition?.tag == 'temporary-auth-failure';
+  }
+
   @override
   Future<moxlib.Result<mox.NegotiatorState, mox.NegotiatorError>> negotiate(
     mox.XMLNode nonza,
@@ -407,17 +420,9 @@ final class AxiSasl2Negotiator extends mox.Sasl2Negotiator {
       }
       if (retryTemporaryAuthFailure &&
           nonza.tag == 'failure' &&
-          step.isType<mox.SaslUnspecifiedError>()) {
-        final condition = nonza.children
-            .where(
-              (child) =>
-                  child.tag != 'text' &&
-                  (child.xmlns == null ||
-                      child.xmlns == mox.saslXmlns ||
-                      child.xmlns == mox.sasl2Xmlns),
-            )
-            .singleOrNull;
-        if (condition?.tag == 'temporary-auth-failure') return step;
+          step.isType<mox.SaslUnspecifiedError>() &&
+          _isTemporaryAuthFailure(nonza)) {
+        return step;
       }
       if (nonza.tag == 'challenge' && step.isType<mox.NegotiatorState>()) {
         _phase = _Sasl2Phase.challengeAnswered;
@@ -565,21 +570,21 @@ final class XmppStreamManagementNegotiator
 
   @override
   Future<List<mox.XMLNode>> onSasl2FeaturesReceived(
-    mox.XMLNode features,
+    mox.XMLNode sasl2Features,
   ) async {
     final previous = _previousJid;
     if (previous == null) return [];
     resource = previous.resource;
-    final requests = await super.onSasl2FeaturesReceived(features);
+    final requests = await super.onSasl2FeaturesReceived(sasl2Features);
     if (requests.isNotEmpty) _requestedId = _manager.state.streamResumptionId;
     return requests;
   }
 
   @override
   Future<List<mox.XMLNode>> onBind2FeaturesReceived(
-    List<String> features,
+    List<String> bind2Features,
   ) async {
-    final requests = await super.onBind2FeaturesReceived(features);
+    final requests = await super.onBind2FeaturesReceived(bind2Features);
     _inlineEnable = requests.isNotEmpty;
     return requests;
   }

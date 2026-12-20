@@ -558,7 +558,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     }
     final now = _now();
     final staleIds = <String>[];
-    final staleById = <String, XmppOperation>{};
+    late final activeById = _indexActiveOperations();
     for (final operation in operations) {
       if (operation.status != XmppOperationStatus.inProgress ||
           operation.retryable) {
@@ -569,9 +569,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       if (elapsed < timeout) {
         continue;
       }
-      final active = _activeOperations.entries
-          .where((entry) => entry.value.operationId == operation.id)
-          .firstOrNull;
+      final active = activeById[operation.id];
       final revision = active?.key.pubSubOperation?.progressRevision;
       if (active != null &&
           revision != null &&
@@ -581,7 +579,6 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
         continue;
       }
       staleIds.add(operation.id);
-      staleById[operation.id] = operation;
     }
     if (staleIds.isEmpty) {
       _scheduleStaleOperationDeadline();
@@ -591,14 +588,17 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     for (final id in staleIds) {
       _cancelCompletion(id);
       _cancelRetention(id);
-      _removeFromActiveOperationsIfCurrent(staleById[id]);
     }
+    final stale = staleIds.toSet();
+    _activeOperations.removeWhere(
+      (_, batch) => stale.contains(batch.operationId),
+    );
 
     final updatedOperations = List<XmppOperation>.of(_operations);
     var hasUpdates = false;
     for (var index = 0; index < updatedOperations.length; index += 1) {
       final operation = updatedOperations[index];
-      if (!staleById.containsKey(operation.id)) {
+      if (!stale.contains(operation.id)) {
         continue;
       }
       final failed = operation.copyWith(status: XmppOperationStatus.failure);
@@ -638,13 +638,13 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     }
   }
 
-  void _removeFromActiveOperationsIfCurrent(XmppOperation? operation) {
-    if (operation == null) {
-      return;
+  Map<String, MapEntry<_XmppOperationKey, _XmppOperationBatch>>
+  _indexActiveOperations() {
+    final byId = <String, MapEntry<_XmppOperationKey, _XmppOperationBatch>>{};
+    for (final entry in _activeOperations.entries) {
+      byId.putIfAbsent(entry.value.operationId, () => entry);
     }
-    _activeOperations.removeWhere(
-      (_, batch) => batch.operationId == operation.id,
-    );
+    return byId;
   }
 
   @override

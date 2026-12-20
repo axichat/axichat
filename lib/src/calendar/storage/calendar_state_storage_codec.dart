@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 
@@ -64,7 +63,7 @@ class CalendarStateStorageCodec {
     );
   }
 
-  static Map<String, dynamic>? encode(CalendarState state) {
+  static Map<String, dynamic> encode(CalendarState state) {
     return {
       _calendarStateModelKey: _copyMap(state.model.toJson()),
       _calendarStateSelectedDateKey: state.selectedDate.toIso8601String(),

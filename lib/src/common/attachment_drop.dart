@@ -108,11 +108,10 @@ String? _dropItemFileName(DropItemFile item, String path) {
   final itemName = p.basename(item.name.trim()).trim();
   final pathName = p.basename(path).trim();
   final fileName = itemName.isNotEmpty ? itemName : pathName;
-  final trimmed = fileName.trim();
-  if (trimmed.isEmpty || trimmed == '.' || trimmed == '..') {
+  if (fileName.isEmpty || fileName == '.' || fileName == '..') {
     return null;
   }
-  return trimmed;
+  return fileName;
 }
 
 String? _normalizedMimeType(String? mimeType) {

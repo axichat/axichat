@@ -18,7 +18,6 @@ class AppBarActionItem {
     this.count,
     this.onPressed,
     this.enabled = true,
-    this.ghost = false,
     this.loading = false,
     this.destructive = false,
     this.selected = false,
@@ -32,7 +31,6 @@ class AppBarActionItem {
   final int? count;
   final VoidCallback? onPressed;
   final bool enabled;
-  final bool ghost;
   final bool loading;
   final bool destructive;
   final bool selected;

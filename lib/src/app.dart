@@ -1191,39 +1191,34 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
               ),
           routerConfig: _routerConfig,
           builder: (context, child) {
-            final notificationStrings = AppLocalizations.of(
-              context,
-            )!.toNotificationStrings();
+            final l10n = context.l10n;
+            final notificationStrings = l10n.toNotificationStrings();
             context.read<NotificationService>().updateLocalizations(
               notificationStrings,
             );
-            context.read<XmppService>().updateLocalizations(
-              AppLocalizations.of(context)!,
-            );
+            context.read<XmppService>().updateLocalizations(l10n);
             context.read<XmppService>().updateForegroundNotificationStrings(
               notificationStrings.toForegroundNotificationStrings(),
             );
             context.read<CalendarReminderController>().updateLocalizations(
-              AppLocalizations.of(context)!,
+              l10n,
             );
             final endpointConfig = context
                 .read<SettingsCubit>()
                 .state
                 .endpointConfig;
             if (endpointConfig.smtpEnabled) {
-              context.read<EmailService>().updateLocalizations(
-                AppLocalizations.of(context)!,
-              );
+              context.read<EmailService>().updateLocalizations(l10n);
             }
             final shadTheme = ShadTheme.of(context);
-            final brightness = Theme.of(context).brightness;
+            final materialTheme = context.materialTheme;
             CalendarPalette.update(
               scheme: shadTheme.colorScheme,
-              brightness: brightness,
+              brightness: materialTheme.brightness,
             );
             final overlayStyle = _systemUiOverlayStyleFor(
-              brightness: brightness,
-              backgroundColor: context.materialTheme.scaffoldBackgroundColor,
+              brightness: materialTheme.brightness,
+              backgroundColor: materialTheme.scaffoldBackgroundColor,
             );
             final routedContent = MultiBlocListener(
               listeners: [
@@ -2326,15 +2321,15 @@ class DesktopMenuRouterDelegate extends RouterDelegate<RouteMatchList> {
         builder: (context, authenticatedOperationsAllowed) {
           final updatePromptPresented =
               UpdatePromptNavigationScope.isPresentedOf(context);
+          final actionsEnabled =
+              authenticatedOperationsAllowed && !updatePromptPresented;
           return DesktopMenuShell(
             menuKey: _menuKey,
-            actionsEnabled:
-                authenticatedOperationsAllowed && !updatePromptPresented,
+            actionsEnabled: actionsEnabled,
             homeActionsAvailable:
                 currentConfiguration.isNotEmpty &&
                 router.state.matchedLocation == const HomeRoute().location,
-            onOpenSettings:
-                authenticatedOperationsAllowed && !updatePromptPresented
+            onOpenSettings: actionsEnabled
                 ? () => router.go(const ProfileRoute().location)
                 : null,
             child: router.routerDelegate.build(context),
@@ -2393,8 +2388,9 @@ class DesktopMenuShell extends StatelessWidget {
       builder: (context, content) {
         final focus = FocusManager.instance.primaryFocus;
         final target = focus?.context;
+        final textInputFocused = focus?.isTextInputFocused == true;
         final blocked =
-            focus?.isTextInputFocused == true ||
+            textInputFocused ||
             (target != null &&
                 target.mounted &&
                 (ModalRoute.of(target) is PopupRoute ||
@@ -2473,7 +2469,7 @@ class DesktopMenuShell extends StatelessWidget {
                   members: <PlatformMenuItem>[
                     PlatformMenuItem(
                       label: l10n.commonUndo,
-                      shortcut: focus?.isTextInputFocused == true
+                      shortcut: textInputFocused
                           ? const SingleActivator(
                               LogicalKeyboardKey.keyZ,
                               meta: true,
@@ -2485,7 +2481,7 @@ class DesktopMenuShell extends StatelessWidget {
                     ),
                     PlatformMenuItem(
                       label: l10n.commonRedo,
-                      shortcut: focus?.isTextInputFocused == true
+                      shortcut: textInputFocused
                           ? const SingleActivator(
                               LogicalKeyboardKey.keyZ,
                               shift: true,

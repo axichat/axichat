@@ -17,6 +17,9 @@ import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:axichat/src/calendar/sync/calendar_sync_state.dart';
 
+export 'package:axichat/src/calendar/bloc/calendar_state.dart'
+    show CalendarView;
+
 part 'calendar_event.freezed.dart';
 
 sealed class CalendarTaskCreationResult {
@@ -408,5 +411,3 @@ final class CalendarItemRemindersChanged implements CalendarEvent {
 
   String get actionKey => '${kind.name}:$itemId';
 }
-
-enum CalendarView { week, day, month }

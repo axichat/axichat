@@ -30,13 +30,12 @@ mixin RosterService
     );
   }
 
-  Stream<List<RosterItem>> rosterStream({
-    int start = 0,
-    int end = basePageItemLimit,
-  }) => createPaginatedStream<RosterItem, XmppDatabase>(
-    watchFunction: (db) async => db.watchRoster(start: start, end: end),
-    getFunction: (db) => db.getRosterContacts(),
-  );
+  Stream<List<RosterItem>> rosterStream() =>
+      createPaginatedStream<RosterItem, XmppDatabase>(
+        watchFunction: (db) async =>
+            db.watchRoster(start: 0, end: basePageItemLimit),
+        getFunction: (db) => db.getRosterContacts(),
+      );
 
   Stream<List<Invite>> invitesStream({
     int start = 0,
@@ -748,6 +747,17 @@ class XmppRosterManager extends mox.RosterManager {
   }
 }
 
+List<mox.XmppRosterItem> _rosterChanges(
+  List<String> removed,
+  List<mox.XmppRosterItem> modified,
+  List<mox.XmppRosterItem> added,
+) => [
+  for (final jid in removed)
+    mox.XmppRosterItem(jid: jid, subscription: 'remove'),
+  ...modified,
+  ...added,
+];
+
 class LinkedXmppRosterStateManager extends mox.BaseRosterStateManager {
   LinkedXmppRosterStateManager({
     required this.accountJid,
@@ -793,12 +803,7 @@ class LinkedXmppRosterStateManager extends mox.BaseRosterStateManager {
     List<String> removed,
     List<mox.XmppRosterItem> modified,
     List<mox.XmppRosterItem> added,
-  ) => _apply([
-    for (final jid in removed)
-      mox.XmppRosterItem(jid: jid, subscription: 'remove'),
-    ...modified,
-    ...added,
-  ], full: false);
+  ) => _apply(_rosterChanges(removed, modified, added), full: false);
 
   Future<void> _apply(List<mox.XmppRosterItem> items, {required bool full}) {
     final epoch = _streamEpoch;
@@ -845,16 +850,7 @@ class XmppRosterStateManager extends mox.BaseRosterStateManager {
     List<String> removed,
     List<mox.XmppRosterItem> modified,
     List<mox.XmppRosterItem> added,
-  ) => _apply(
-    [
-      for (final jid in removed)
-        mox.XmppRosterItem(jid: jid, subscription: 'remove'),
-      ...modified,
-      ...added,
-    ],
-    version,
-    full: false,
-  );
+  ) => _apply(_rosterChanges(removed, modified, added), version, full: false);
 
   Future<void> _apply(
     List<mox.XmppRosterItem> items,

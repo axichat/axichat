@@ -57,9 +57,6 @@ class ChatCalendarStorage {
 
   Future<void> writeState(String chatId, CalendarState state) async {
     final encoded = CalendarStateStorageCodec.encode(state);
-    if (encoded == null) {
-      return;
-    }
     await _storage.write(_storageToken(chatId), encoded);
   }
 

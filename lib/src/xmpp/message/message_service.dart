@@ -2457,35 +2457,23 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await _dbOpReturning<XmppDatabase, List<ResolvedDraftRecipient>>(
           (db) => _resolveDraftRecipientsInDb(db, draft.recipients.values),
         );
-    final chats = <Chat>[];
-    for (final recipient in recipients) {
-      final chat = recipient.chat;
-      if (chat != null) {
-        chats.add(chat);
-      }
-    }
-    final projectedChats = await applyStoredChatSettingsToList(chats);
-    var projectedChatIndex = 0;
-    final projectedRecipients = <ResolvedDraftRecipient>[];
-    for (final recipient in recipients) {
-      if (recipient.chat == null) {
-        projectedRecipients.add(recipient);
-        continue;
-      }
-      projectedRecipients.add(
-        ResolvedDraftRecipient(
-          recipient: recipient.recipient,
-          chat: projectedChats[projectedChatIndex],
-          availability: recipient.availability,
-        ),
-      );
-      projectedChatIndex++;
-    }
+    final projectedChats = await applyStoredChatSettingsToList([
+      for (final recipient in recipients) ?recipient.chat,
+    ]);
+    var chatIndex = 0;
     return ResolvedDraft(
       draft: draft,
-      recipients: List<ResolvedDraftRecipient>.unmodifiable(
-        projectedRecipients,
-      ),
+      recipients: List<ResolvedDraftRecipient>.unmodifiable([
+        for (final recipient in recipients)
+          if (recipient.chat == null)
+            recipient
+          else
+            ResolvedDraftRecipient(
+              recipient: recipient.recipient,
+              chat: projectedChats[chatIndex++],
+              availability: recipient.availability,
+            ),
+      ]),
     );
   }
 

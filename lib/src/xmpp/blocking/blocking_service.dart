@@ -766,13 +766,12 @@ mixin BlockingService on XmppBase, BaseStreamService {
     }
   }
 
-  Stream<List<BlocklistData>> blocklistStream({
-    int start = 0,
-    int end = basePageItemLimit,
-  }) => createPaginatedStream<BlocklistData, XmppDatabase>(
-    watchFunction: (db) async => db.watchBlocklist(start: start, end: end),
-    getFunction: (db) => db.getBlocklist(start: start, end: end),
-  );
+  Stream<List<BlocklistData>> blocklistStream() =>
+      createPaginatedStream<BlocklistData, XmppDatabase>(
+        watchFunction: (db) async =>
+            db.watchBlocklist(start: 0, end: basePageItemLimit),
+        getFunction: (db) => db.getBlocklist(start: 0, end: basePageItemLimit),
+      );
 
   final Logger _blockingLogger = Logger('BlockingService');
   Set<String> _blockedJids = <String>{};

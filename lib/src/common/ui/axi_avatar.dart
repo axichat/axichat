@@ -48,8 +48,6 @@ class AxiAvatar extends StatelessWidget {
   final double size;
   final Uint8List? avatarBytes;
 
-  static const double paddingFraction = 0.0;
-
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: size,
@@ -67,7 +65,7 @@ class AxiAvatar extends StatelessWidget {
         final showLoadingOverlay = avatar.loading;
         final overlayAlpha = motion.tapFocusAlpha + motion.tapHoverAlpha;
 
-        Widget child = SizedBox.square(
+        final sizedChild = SizedBox.square(
           dimension: size,
           child: Stack(
             fit: StackFit.expand,
@@ -94,45 +92,31 @@ class AxiAvatar extends StatelessWidget {
                     color: textColor,
                     fontWeight: FontWeight.w600,
                   );
+                  late final fallback = ColoredBox(
+                    color: backgroundColor,
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.contain,
+                        child: Text(initial, style: textStyle),
+                      ),
+                    ),
+                  );
+                  late final cacheDimension = resolveImageCacheDimension(
+                    logicalExtent: size,
+                    devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+                  );
                   return ClipPath(
                     clipper: ShapeBorderClipper(shape: avatarShape),
-                    child: resolvedAvatarBytes != null
-                        ? Padding(
-                            padding: .all(size * AxiAvatar.paddingFraction),
-                            child: Image(
-                              image: resizeImageProviderToFit(
-                                provider: MemoryImage(resolvedAvatarBytes),
-                                width: resolveImageCacheDimension(
-                                  logicalExtent: size,
-                                  devicePixelRatio:
-                                      MediaQuery.devicePixelRatioOf(context),
-                                ),
-                                height: resolveImageCacheDimension(
-                                  logicalExtent: size,
-                                  devicePixelRatio:
-                                      MediaQuery.devicePixelRatioOf(context),
-                                ),
-                              ),
-                              fit: BoxFit.contain,
-                              errorBuilder: (_, _, _) => ColoredBox(
-                                color: backgroundColor,
-                                child: Center(
-                                  child: FittedBox(
-                                    fit: BoxFit.contain,
-                                    child: Text(initial, style: textStyle),
-                                  ),
-                                ),
-                              ),
+                    child: resolvedAvatarBytes == null
+                        ? fallback
+                        : Image(
+                            image: resizeImageProviderToFit(
+                              provider: MemoryImage(resolvedAvatarBytes),
+                              width: cacheDimension,
+                              height: cacheDimension,
                             ),
-                          )
-                        : ColoredBox(
-                            color: backgroundColor,
-                            child: Center(
-                              child: FittedBox(
-                                fit: BoxFit.contain,
-                                child: Text(initial, style: textStyle),
-                              ),
-                            ),
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => fallback,
                           ),
                   );
                 },
@@ -166,7 +150,6 @@ class AxiAvatar extends StatelessWidget {
             ],
           ),
         );
-        final sizedChild = SizedBox.square(dimension: size, child: child);
         final statusText = status?.trim();
         final presenceLabel = presence == null
             ? null
@@ -393,19 +376,8 @@ class _HydratedAxiAvatarState extends State<HydratedAxiAvatar> {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedAvatarPresentation = widget.avatar.isAppIcon
-        ? AvatarPresentation.appIcon(
-            label: widget.avatar.label,
-            colorSeed: widget.avatar.colorSeed,
-          )
-        : AvatarPresentation.avatar(
-            label: widget.avatar.label,
-            colorSeed: widget.avatar.colorSeed,
-            avatar: widget.avatar.avatar,
-            loading: widget.avatar.loading,
-          );
     return AxiAvatar(
-      avatar: resolvedAvatarPresentation,
+      avatar: widget.avatar,
       subscription: widget.subscription,
       presence: widget.presence,
       status: widget.status,

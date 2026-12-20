@@ -652,14 +652,8 @@ final class _AxiPopoverState extends State<AxiPopover>
                       ? EdgeInsets.all(context.spacing.s)
                       : EdgeInsets.symmetric(vertical: context.spacing.s));
               final origin = overlay.localToGlobal(Offset.zero);
-              final bounds = insets
-                  .deflateRect(Offset.zero & media.size)
-                  .shift(-origin)
-                  .intersect(Offset.zero & layout.overlaySize);
-              final anchor = MatrixUtils.transformRect(
-                layout.childPaintTransform,
-                Offset.zero & layout.childSize,
-              );
+              final bounds = layout.visibleBounds(media.size, insets, origin);
+              final anchor = layout.anchorRect;
               if (!bounds.isFinite ||
                   bounds.isEmpty ||
                   !anchor.isFinite ||
@@ -704,15 +698,13 @@ final class _AxiPopoverState extends State<AxiPopover>
               final media = MediaQuery.of(context);
               final box =
                   Overlay.of(context).context.findRenderObject()! as RenderBox;
-              final safeBounds = (media.padding + media.viewInsets)
-                  .deflateRect(Offset.zero & media.size)
-                  .shift(-box.localToGlobal(Offset.zero))
-                  .intersect(Offset.zero & layout.overlaySize);
+              final safeBounds = layout.visibleBounds(
+                media.size,
+                media.padding + media.viewInsets,
+                box.localToGlobal(Offset.zero),
+              );
               if (safeBounds.isEmpty) return const SizedBox.shrink();
-              final anchor = MatrixUtils.transformRect(
-                layout.childPaintTransform,
-                Offset.zero & layout.childSize,
-              ).shift(-safeBounds.topLeft);
+              final anchor = layout.anchorRect.shift(-safeBounds.topLeft);
               return TapRegion(
                 groupId: _groupId,
                 behavior: HitTestBehavior.deferToChild,
@@ -803,6 +795,16 @@ final class _AxiPopoverState extends State<AxiPopover>
       },
     );
   }
+}
+
+extension on OverlayChildLayoutInfo {
+  Rect get anchorRect =>
+      MatrixUtils.transformRect(childPaintTransform, Offset.zero & childSize);
+
+  Rect visibleBounds(Size viewSize, EdgeInsets insets, Offset origin) => insets
+      .deflateRect(Offset.zero & viewSize)
+      .shift(-origin)
+      .intersect(Offset.zero & overlaySize);
 }
 
 class _ScrollableMenuLayout extends SingleChildLayoutDelegate {

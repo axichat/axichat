@@ -60,16 +60,8 @@ class CalendarSnapshotCodec {
         compressedBytes,
         maxBytes: maxDecompressedBytes,
       );
-      if (decompressed == null) {
-        return null;
-      }
       final decoded = jsonDecode(utf8.decode(decompressed));
-      if (decoded is! Map) {
-        return null;
-      }
-      return _parseEnvelope(Map<String, dynamic>.from(decoded));
-    } on FormatException {
-      return null;
+      return decoded is Map<String, dynamic> ? _parseEnvelope(decoded) : null;
     } on Exception {
       return null;
     }
@@ -127,40 +119,28 @@ class CalendarSnapshotCodec {
         modelJson is! Map<String, dynamic>) {
       return null;
     }
-    try {
-      if (modelJson[_checksumKey] != checksum ||
-          calendarChecksumFromStoredJson(modelJson) != checksum) {
-        return null;
-      }
-      final model = CalendarModel.fromJson(modelJson);
-      return CalendarSnapshotResult._(
-        version: version,
-        generatedAt: DateTime.parse(generatedAtStr).toUtc(),
-        checksum: checksum,
-        model: model.copyWith(checksum: model.calculateChecksum()),
-      );
-    } on FormatException {
-      return null;
-    } on Exception {
+    if (modelJson[_checksumKey] != checksum ||
+        calendarChecksumFromStoredJson(modelJson) != checksum) {
       return null;
     }
+    final model = CalendarModel.fromJson(modelJson);
+    return CalendarSnapshotResult._(
+      version: version,
+      generatedAt: DateTime.parse(generatedAtStr).toUtc(),
+      checksum: checksum,
+      model: model.copyWith(checksum: model.calculateChecksum()),
+    );
   }
 
-  static Uint8List? _decodeGzipWithLimit(
+  static Uint8List _decodeGzipWithLimit(
     Uint8List compressedBytes, {
     required int maxBytes,
   }) {
     final sink = _LimitedByteSink(maxBytes);
     final converter = GZipCodec().decoder.startChunkedConversion(sink);
-    try {
-      converter.add(compressedBytes);
-      converter.close();
-      return sink.takeBytes();
-    } on FormatException {
-      return null;
-    } on Exception {
-      return null;
-    }
+    converter.add(compressedBytes);
+    converter.close();
+    return sink.takeBytes();
   }
 
   static String _generateFileName() {

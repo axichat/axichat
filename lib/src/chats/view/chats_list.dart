@@ -139,16 +139,13 @@ class _ChatsListBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final showToast = ShadToaster.maybeOf(context)?.show;
-    final profileJid = context.watch<ProfileCubit>().state.jid;
-    final resolvedProfileJid = profileJid.trim();
+    final profile = context.watch<ProfileCubit>().state;
+    final resolvedProfileJid = profile.jid.trim();
     final selfJid = resolvedProfileJid.isNotEmpty ? resolvedProfileJid : null;
     final selfIdentity = SelfAvatar(
       jid: selfJid,
-      avatar: Avatar.tryParse(
-        path: context.watch<ProfileCubit>().state.avatarPath,
-        hash: null,
-      ),
-      hydrating: context.watch<ProfileCubit>().state.avatarHydrating,
+      avatar: Avatar.tryParse(path: profile.avatarPath, hash: null),
+      hydrating: profile.avatarHydrating,
     );
     return BlocListener<ChatsCubit, ChatsState>(
       listenWhen: (previous, current) =>

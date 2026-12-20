@@ -767,15 +767,12 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     );
   }
 
-  Map<String, dynamic>? toJson(CalendarState state) =>
+  Map<String, dynamic> toJson(CalendarState state) =>
       CalendarStateStorageCodec.encode(state);
 
   Future<void> _writeCalendar(CalendarState next) async {
     _requireStorage();
     final snapshot = toJson(next);
-    if (snapshot == null) {
-      throw const CalendarStorageException('Unable to encode calendar.');
-    }
     try {
       await _storage.write(storageToken, snapshot);
     } on FileSystemException {
@@ -1152,6 +1149,18 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         await _calendarWrites.run(() async {
           if (emit.isDone) return;
           _validateReminderEdit(event);
+          CalendarIcsMeta updatedMetadata(CalendarIcsMeta? current) {
+            final metadata = current ?? const CalendarIcsMeta();
+            final advanced = event.alarms == null
+                ? ReminderPreferences.splitAlarms(
+                    metadata.alarms,
+                  ).advancedAlarms
+                : value.advancedAlarms;
+            return metadata.copyWith(
+              alarms: value.reminders.mergeWithAdvancedAlarms(advanced),
+            );
+          }
+
           switch (event.kind) {
             case ReminderKind.task:
               final task = state.model.tasks[event.itemId];
@@ -1160,15 +1169,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
               }
               final updated = task.copyWith(
                 reminders: value.reminders,
-                icsMeta: (task.icsMeta ?? const CalendarIcsMeta()).copyWith(
-                  alarms: value.reminders.mergeWithAdvancedAlarms(
-                    event.alarms == null
-                        ? ReminderPreferences.splitAlarms(
-                            task.icsMeta?.alarms ?? const [],
-                          ).advancedAlarms
-                        : value.advancedAlarms,
-                  ),
-                ),
+                icsMeta: updatedMetadata(task.icsMeta),
               );
               await emitModel(_prepareTaskUpdate(updated), emit);
               await onTaskUpdated(updated);
@@ -1179,15 +1180,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
               }
               final updated = dayEvent.copyWith(
                 reminders: value.reminders,
-                icsMeta: (dayEvent.icsMeta ?? const CalendarIcsMeta()).copyWith(
-                  alarms: value.reminders.mergeWithAdvancedAlarms(
-                    event.alarms == null
-                        ? ReminderPreferences.splitAlarms(
-                            dayEvent.icsMeta?.alarms ?? const [],
-                          ).advancedAlarms
-                        : value.advancedAlarms,
-                  ),
-                ),
+                icsMeta: updatedMetadata(dayEvent.icsMeta),
               );
               await emitModel(state.model.updateDayEvent(updated), emit);
               await onDayEventUpdated(updated);
@@ -1257,6 +1250,15 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     await Future.wait([updates, issues]);
   }
 
+  static void _validateCreationAlarms(CalendarIcsMeta? metadata) {
+    if (!CalendarAlarm.hasValidAlarms(metadata?.alarms ?? const [])) {
+      throw const CalendarValidationException(
+        'alarms',
+        'Invalid numeric value',
+      );
+    }
+  }
+
   Future<void> _onTaskAdded(
     CalendarTaskAdded event,
     Emitter<CalendarState> emit,
@@ -1271,12 +1273,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         event.result?.complete(CalendarTaskCreationRejected(validationError));
         return;
       }
-      if (!CalendarAlarm.hasValidAlarms(event.icsMeta?.alarms ?? const [])) {
-        throw const CalendarValidationException(
-          'alarms',
-          'Invalid numeric value',
-        );
-      }
+      _validateCreationAlarms(event.icsMeta);
       if (event.icsMeta?.geo?.hasValidCoordinates == false) {
         throw const CalendarValidationException(
           'coordinates',
@@ -1986,12 +1983,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   ) async {
     _CalendarHistoryEntry? historyEntry;
     try {
-      if (!CalendarAlarm.hasValidAlarms(event.icsMeta?.alarms ?? const [])) {
-        throw const CalendarValidationException(
-          'alarms',
-          'Invalid numeric value',
-        );
-      }
+      _validateCreationAlarms(event.icsMeta);
       if (event.title.trim().isEmpty) {
         throw const CalendarValidationException(
           'title',
