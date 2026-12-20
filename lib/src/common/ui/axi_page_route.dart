@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -150,6 +151,27 @@ PageRoute<T> axiHorizontalPageRoute<T>({
     builder: builder,
     duration: duration,
     settings: settings,
+  );
+}
+
+PageRoute<T> axiDetailPageRoute<T>({
+  required TargetPlatform platform,
+  required WidgetBuilder builder,
+}) {
+  if (kIsWeb || platform != TargetPlatform.android) {
+    return axiHorizontalPageRoute<T>(platform: platform, builder: builder);
+  }
+  return PageRouteBuilder<T>(
+    transitionDuration: baseAnimationDuration,
+    reverseTransitionDuration: baseAnimationDuration,
+    pageBuilder: (context, animation, secondaryAnimation) => builder(context),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+        AxiPageTransition.horizontal(
+          platform: platform,
+          animation: animation,
+          secondaryAnimation: secondaryAnimation,
+          child: child,
+        ),
   );
 }
 

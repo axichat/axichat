@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -318,8 +319,37 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
                       horizontal: context.spacing.m,
                     );
                     final sizing = context.sizing;
+                    final dayLabel = l10n.calendarBackToDayView;
+                    final dayStyle = context.textTheme.label.strong;
+                    var dayClearance = 0.0;
+                    if (widget.useMobileLayout) {
+                      final padding = AxiButtonSize.regular.padding(
+                        context.spacing,
+                      );
+                      final label =
+                          TextPainter(
+                            text: TextSpan(text: dayLabel, style: dayStyle),
+                            textDirection: Directionality.of(context),
+                            textScaler: MediaQuery.textScalerOf(context),
+                          )..layout(
+                            maxWidth: math.max(
+                              0,
+                              constraints.maxWidth -
+                                  contentInset.horizontal -
+                                  padding.horizontal,
+                            ),
+                          );
+                      dayClearance =
+                          context.spacing.m * 2 +
+                          math.max(
+                            sizing.buttonHeightRegular,
+                            label.height + padding.vertical,
+                          );
+                      label.dispose();
+                    }
                     final cellMinHeight =
                         ((constraints.maxHeight -
+                                    dayClearance -
                                     sizing.calendarWeekHeaderHeight) /
                                 grid.weeks.length)
                             .floorToDouble()
@@ -327,106 +357,114 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
                               sizing.iconButtonTapTarget,
                               sizing.calendarMonthCellMinHeight,
                             );
-                    return CustomScrollView(
-                      key: ValueKey(
-                        DateTime(monthAnchor.year, monthAnchor.month),
-                      ),
-                      controller: _monthScroll,
-                      slivers: [
-                        if (constraints.maxWidth <
-                            context.sizing.calendarMonthOverviewBreakpoint)
-                          SliverPadding(
-                            padding: contentInset,
-                            sliver: _CompactMonthGrid(
-                              grid: grid,
-                              state: widget.state,
-                              eventsByDate: eventsByDate,
-                              meetingsByDate: meetingsByDate,
-                              focusNodes: _dateFocusNodes,
-                              focusedDate: _focusedDate,
-                              onDateFocused: _focusDate,
-                              onKeyEvent: _handleDateKey,
-                              onDateSelected: widget.onDateSelected,
-                            ),
-                          )
-                        else
-                          SliverPadding(
-                            padding: widget.useMobileLayout
-                                ? contentInset
-                                : EdgeInsets.zero,
-                            sliver: SliverMainAxisGroup(
-                              slivers: [
-                                PinnedHeaderSliver(
-                                  child: _MonthGridViewport(
-                                    controller: _weekdayScroll,
-                                    child: _WeekdayHeaderRow(colors: colors),
-                                  ),
+                    return Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        CustomScrollView(
+                          key: ValueKey(
+                            DateTime(monthAnchor.year, monthAnchor.month),
+                          ),
+                          controller: _monthScroll,
+                          slivers: [
+                            if (constraints.maxWidth <
+                                context.sizing.calendarMonthOverviewBreakpoint)
+                              SliverPadding(
+                                padding: contentInset,
+                                sliver: _CompactMonthGrid(
+                                  grid: grid,
+                                  state: widget.state,
+                                  eventsByDate: eventsByDate,
+                                  meetingsByDate: meetingsByDate,
+                                  focusNodes: _dateFocusNodes,
+                                  focusedDate: _focusedDate,
+                                  onDateFocused: _focusDate,
+                                  onKeyEvent: _handleDateKey,
+                                  onDateSelected: widget.onDateSelected,
                                 ),
-                                SliverToBoxAdapter(
-                                  child: _MonthGridViewport(
-                                    controller: _weekScroll,
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        for (final week in grid.weeks)
-                                          _MonthWeekRow(
-                                            cellMinHeight: cellMinHeight,
-                                            week: week,
-                                            month: monthAnchor.month,
-                                            selectedDate:
-                                                widget.state.selectedDate,
-                                            focusedDate: _focusedDate,
-                                            focusNodes: _dateFocusNodes,
-                                            onKeyEvent: _handleDateKey,
-                                            onDateFocused: _focusDate,
-                                            today: widget.state.displayNow,
-                                            eventsByDate: eventsByDate,
-                                            meetingsByDate: meetingsByDate,
-                                            onDateSelected:
-                                                widget.onDateSelected,
-                                            onOpenDay: widget.onOpenDay,
-                                            onEditEvent: widget.onEditEvent,
-                                          ),
-                                      ],
+                              )
+                            else
+                              SliverPadding(
+                                padding: widget.useMobileLayout
+                                    ? contentInset
+                                    : EdgeInsets.zero,
+                                sliver: SliverMainAxisGroup(
+                                  slivers: [
+                                    PinnedHeaderSliver(
+                                      child: _MonthGridViewport(
+                                        controller: _weekdayScroll,
+                                        child: _WeekdayHeaderRow(
+                                          colors: colors,
+                                        ),
+                                      ),
                                     ),
-                                  ),
+                                    SliverToBoxAdapter(
+                                      child: _MonthGridViewport(
+                                        controller: _weekScroll,
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            for (final week in grid.weeks)
+                                              _MonthWeekRow(
+                                                cellMinHeight: cellMinHeight,
+                                                week: week,
+                                                month: monthAnchor.month,
+                                                selectedDate:
+                                                    widget.state.selectedDate,
+                                                focusedDate: _focusedDate,
+                                                focusNodes: _dateFocusNodes,
+                                                onKeyEvent: _handleDateKey,
+                                                onDateFocused: _focusDate,
+                                                today: widget.state.displayNow,
+                                                eventsByDate: eventsByDate,
+                                                meetingsByDate: meetingsByDate,
+                                                onDateSelected:
+                                                    widget.onDateSelected,
+                                                onOpenDay: widget.onOpenDay,
+                                                onEditEvent: widget.onEditEvent,
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
+                            SliverToBoxAdapter(
+                              child: Divider(
+                                height: context.spacing.l,
+                                color: context.borderSide.color,
+                                thickness: context.borderSide.width,
+                                indent: 0,
+                                endIndent: 0,
+                              ),
+                            ),
+                            _MonthAgenda(
+                              state: widget.state,
+                              onDateSelected: widget.onDateSelected,
+                              onEditEvent: widget.onEditEvent,
+                            ),
+                            if (widget.useMobileLayout)
+                              SliverToBoxAdapter(
+                                child: SizedBox(height: dayClearance),
+                              ),
+                          ],
+                        ),
+                        if (widget.useMobileLayout)
+                          Padding(
+                            padding: EdgeInsets.all(context.spacing.m),
+                            child: Align(
+                              alignment: AlignmentDirectional.bottomEnd,
+                              child: AxiButton.outline(
+                                onPressed: () => widget.onOpenDay(monthAnchor),
+                                child: Text(dayLabel, style: dayStyle),
+                              ),
                             ),
                           ),
-                        SliverToBoxAdapter(
-                          child: Divider(
-                            height: context.spacing.l,
-                            color: context.borderSide.color,
-                            thickness: context.borderSide.width,
-                            indent: 0,
-                            endIndent: 0,
-                          ),
-                        ),
-                        _MonthAgenda(
-                          state: widget.state,
-                          onDateSelected: widget.onDateSelected,
-                          onEditEvent: widget.onEditEvent,
-                        ),
                       ],
                     );
                   },
                 ),
               ),
-              if (widget.useMobileLayout)
-                Padding(
-                  padding: EdgeInsets.all(context.spacing.m),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: AxiButton.outline(
-                      onPressed: () => widget.onOpenDay(monthAnchor),
-                      child: Text(
-                        context.l10n.calendarBackToDayView,
-                        style: context.textTheme.label.strong,
-                      ),
-                    ),
-                  ),
-                ),
             ],
           ),
         ),
