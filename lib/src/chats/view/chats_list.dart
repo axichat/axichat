@@ -833,7 +833,8 @@ class AnimatedChatsListView extends StatefulWidget {
   State<AnimatedChatsListView> createState() => _AnimatedChatsListViewState();
 }
 
-class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
+class _AnimatedChatsListViewState extends State<AnimatedChatsListView>
+    with SingleTickerProviderStateMixin, AxiPageFade {
   GlobalKey<SliverAnimatedListState> _listKey =
       GlobalKey<SliverAnimatedListState>();
   final ScrollController _scrollController = ScrollController();
@@ -914,6 +915,24 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
         _displayedItems.setAll(0, newItems);
         return;
       }
+    }
+    if (widget.onNearEnd != null &&
+        fadeAppendedPage(
+          _displayedItems.map((chat) => chat.chatId),
+          newItems.map((chat) => chat.chatId),
+        )) {
+      final start = _displayedItems.length;
+      if (newItems.length - start > largeAnimatedDeltaItemCount) {
+        _resetDisplayedItems(newItems);
+        return;
+      }
+      _displayedItems = List.of(newItems);
+      listState.insertAllItems(
+        start,
+        newItems.length - start,
+        duration: Duration.zero,
+      );
+      return;
     }
     final currentJids = _displayedItems.map((chat) => chat.chatId).toSet();
     final Set<String> newJids = newItems.map((chat) => chat.chatId).toSet();
@@ -1114,18 +1133,21 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
                   key: ValueKey(chat.chatId),
                   itemKey: chat.chatId,
                   traverseChildren: true,
-                  builder: (context, focusNode) => _AnimatedChatTile(
-                    chat: chat,
-                    focusNode: focusNode,
-                    contactsByRosterKey: widget.contactsByRosterKey,
-                    animation: animation,
-                    showContent: true,
-                    archivedContext: false,
-                    onArchivedTap: null,
-                    selectionActive: widget.selectedJids.isNotEmpty,
-                    isSelected: widget.selectedJids.contains(chat.chatId),
-                    isOpen: widget.openJid == chat.chatId,
-                    selfIdentity: widget.selfIdentity,
+                  builder: (context, focusNode) => FadeTransition(
+                    opacity: pageOpacity(chat.chatId),
+                    child: _AnimatedChatTile(
+                      chat: chat,
+                      focusNode: focusNode,
+                      contactsByRosterKey: widget.contactsByRosterKey,
+                      animation: animation,
+                      showContent: true,
+                      archivedContext: false,
+                      onArchivedTap: null,
+                      selectionActive: widget.selectedJids.isNotEmpty,
+                      isSelected: widget.selectedJids.contains(chat.chatId),
+                      isOpen: widget.openJid == chat.chatId,
+                      selfIdentity: widget.selfIdentity,
+                    ),
                   ),
                 );
               },

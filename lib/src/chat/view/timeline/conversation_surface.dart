@@ -53,75 +53,76 @@ class _ChatTimelineViewport extends StatelessWidget {
         ? _ChatTimelineLoadingPhase.waitingForInitialReadiness
         : _ChatTimelineLoadingPhase.ready;
     return LayoutBuilder(
-      builder: (context, constraints) => Column(
+      builder: (context, viewport) => Column(
         children: [
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, viewport) => Column(
-                children: [
-                  Expanded(
-                    child: KeyedSubtree(
-                      key: messageListKey,
-                      child: Listener(
-                        behavior: HitTestBehavior.translucent,
-                        onPointerMove: onPointerMove,
-                        onPointerUp: onPointerUp,
-                        onPointerCancel: onPointerCancel,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            if (loadingPhase.paintsTimeline)
-                              FocusRegion(
-                                role: FocusRegionRole.content,
-                                label: context.l10n.accessibilityMessagesTitle,
-                                onEnter: _ChatHistoryScope.maybeOf(
-                                  context,
-                                )?.controller.focusCurrent,
-                                child: messageList,
-                              ),
-                            _ChatTimelineLoadingOverlay(
-                              phase: loadingPhase,
-                              backgroundColor: context.colorScheme.background,
-                            ),
-                            if (active)
-                              const MessageOperationOverlayAnchor.timeline(
-                                child: SizedBox.expand(),
-                              ),
-                          ],
+            child: KeyedSubtree(
+              key: messageListKey,
+              child: Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerMove: onPointerMove,
+                onPointerUp: onPointerUp,
+                onPointerCancel: onPointerCancel,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (loadingPhase.paintsTimeline)
+                      FocusRegion(
+                        role: FocusRegionRole.content,
+                        label: context.l10n.accessibilityMessagesTitle,
+                        onEnter: _ChatHistoryScope.maybeOf(
+                          context,
+                        )?.controller.focusCurrent,
+                        child: messageList,
+                      ),
+                    _ChatTimelineLoadingOverlay(
+                      phase: loadingPhase,
+                      backgroundColor: context.colorScheme.background,
+                    ),
+                    if (loadingPhase == _ChatTimelineLoadingPhase.ready &&
+                        typingVisible)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: LayoutBuilder(
+                            builder: (context, constraints) =>
+                                constraints.maxHeight <
+                                    context.sizing.listTileTwoLineMinHeight
+                                ? const SizedBox.shrink()
+                                : Align(
+                                    alignment: Alignment.bottomCenter,
+                                    child: Padding(
+                                      padding: EdgeInsets.all(
+                                        context.spacing.s,
+                                      ),
+                                      child: _TypingIndicatorPill(
+                                        participants: typingAvatars,
+                                        avatarPaths: typingAvatarPaths,
+                                      ),
+                                    ),
+                                  ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  if (loadingPhase.paintsTimeline)
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: viewport.maxHeight,
+                    if (active)
+                      const MessageOperationOverlayAnchor.timeline(
+                        child: SizedBox.expand(),
                       ),
-                      child: SingleChildScrollView(
-                        primary: false,
-                        reverse: true,
-                        child: _ComposerBottomOverlay(
-                          sourceBanner: sourceBanner,
-                          notices: notices,
-                          banner: banner,
-                        ),
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-          if (loadingPhase == _ChatTimelineLoadingPhase.ready &&
-              typingVisible &&
-              constraints.maxHeight >= context.sizing.listTileTwoLineMinHeight)
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.spacing.s,
-                vertical: context.spacing.xs,
-              ),
-              child: _TypingIndicatorPill(
-                participants: typingAvatars,
-                avatarPaths: typingAvatarPaths,
+          if (loadingPhase.paintsTimeline)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: viewport.maxHeight),
+              child: SingleChildScrollView(
+                primary: false,
+                reverse: true,
+                child: _ComposerBottomOverlay(
+                  sourceBanner: sourceBanner,
+                  notices: notices,
+                  banner: banner,
+                ),
               ),
             ),
         ],

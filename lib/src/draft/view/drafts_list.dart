@@ -422,6 +422,7 @@ class _DraftsListBody extends StatelessWidget {
     return ColoredBox(
       color: context.colorScheme.background,
       child: AxiCollectionListView(
+        loadingMore: olderStatus == _OlderDraftsStatus.loading,
         scrollStorageKey: const PageStorageKey('drafts-scroll'),
         onLoadMore: onLoadMore,
         physics: physics,
@@ -564,10 +565,13 @@ class _OlderDraftsFooter extends StatelessWidget {
           if (status == _OlderDraftsStatus.failed && unavailable == null)
             Text(
               l10n.draftHistoryLoadFailed,
-              style: context.textTheme.metadata,
+              style: context.textTheme.supporting,
             ),
           if (status == _OlderDraftsStatus.exhausted)
-            Text(l10n.draftHistoryCheckAgain, style: context.textTheme.metadata)
+            Text(
+              l10n.draftHistoryCheckAgain,
+              style: context.textTheme.supporting,
+            )
           else if (onLoad != null ||
               unavailable != null ||
               status == _OlderDraftsStatus.loading)
@@ -583,7 +587,7 @@ class _OlderDraftsFooter extends StatelessWidget {
             Text(
               message,
               textAlign: TextAlign.center,
-              style: context.textTheme.metadata,
+              style: context.textTheme.supporting,
             ),
         ],
       ),

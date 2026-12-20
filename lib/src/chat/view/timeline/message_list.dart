@@ -488,7 +488,8 @@ class _ChatMessageListRowState extends State<_ChatMessageListRow> {
   }
 }
 
-class _ChatMessageListState extends State<_ChatMessageList> {
+class _ChatMessageListState extends State<_ChatMessageList>
+    with SingleTickerProviderStateMixin, AxiPageFade {
   bool _scrollToBottomVisible = false;
   bool _renderedMessagesNotificationScheduled = false;
   bool _renderedMessagesNotificationForced = false;
@@ -527,6 +528,11 @@ class _ChatMessageListState extends State<_ChatMessageList> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.showSearchResults != widget.showSearchResults) {
       _scrollToBottomVisible = false;
+    } else if (oldWidget.isLoadingEarlier || widget.isLoadingEarlier) {
+      fadeAppendedPage(
+        oldWidget.items.map((item) => item.id),
+        widget.items.map((item) => item.id),
+      );
     }
     if (oldWidget.renderedMessagesHydrationKey !=
         widget.renderedMessagesHydrationKey) {
@@ -658,19 +664,22 @@ class _ChatMessageListState extends State<_ChatMessageList> {
                                 final visualOrder = widget.showSearchResults
                                     ? index + 1
                                     : items.length - index;
-                                final row = _ChatMessageListRow(
-                                  item: items[index],
-                                  previousItem: widget.showSearchResults
-                                      ? nextItem
-                                      : previousItem,
-                                  nextItem: widget.showSearchResults
-                                      ? previousItem
-                                      : nextItem,
-                                  visualOrder: visualOrder,
-                                  itemBuilder: itemBuilder,
-                                  messageListOptions: messageListOptions,
-                                  onRegister: _registerRow,
-                                  onUnregister: _unregisterRow,
+                                final row = FadeTransition(
+                                  opacity: pageOpacity(items[index].id),
+                                  child: _ChatMessageListRow(
+                                    item: items[index],
+                                    previousItem: widget.showSearchResults
+                                        ? nextItem
+                                        : previousItem,
+                                    nextItem: widget.showSearchResults
+                                        ? previousItem
+                                        : nextItem,
+                                    visualOrder: visualOrder,
+                                    itemBuilder: itemBuilder,
+                                    messageListOptions: messageListOptions,
+                                    onRegister: _registerRow,
+                                    onUnregister: _unregisterRow,
+                                  ),
                                 );
                                 return Align(
                                   key: ValueKey<String>(items[index].id),

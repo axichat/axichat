@@ -411,6 +411,7 @@ class EmailRecipientResults extends StatelessWidget {
       children: [
         Expanded(
           child: AxiCollectionListView(
+            loadingMore: state.loading,
             onLoadMore: state.hasMore && !state.loading && !state.failed
                 ? onLoadMore
                 : null,

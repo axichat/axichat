@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/axi_collection_focus.dart';
+import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
@@ -130,6 +132,43 @@ class AxiListInset extends InheritedWidget {
   }
 }
 
+mixin AxiPageFade<T extends StatefulWidget> on State<T>, TickerProvider {
+  AnimationController? _fade;
+  Set<Object> _appended = const {};
+
+  bool fadeAppendedPage(Iterable<Object> previous, Iterable<Object> current) {
+    if (previous.isEmpty || current.length <= previous.length) return false;
+    final keys = current.iterator;
+    for (final key in previous) {
+      if (!keys.moveNext() || keys.current != key) return false;
+    }
+    _fadePage(current.skip(previous.length));
+    return true;
+  }
+
+  void _fadePage(Iterable<Object> keys) {
+    if (context.reduceOrnamentalMotion) return;
+    _appended = keys.toSet();
+    (_fade ??= AnimationController(
+      vsync: this,
+      duration: baseAnimationDuration,
+    )).forward(from: 0);
+  }
+
+  Animation<double> pageOpacity(Object key) {
+    final fade = _fade;
+    return fade != null && fade.isAnimating && _appended.contains(key)
+        ? fade
+        : kAlwaysCompleteAnimation;
+  }
+
+  @override
+  void dispose() {
+    _fade?.dispose();
+    super.dispose();
+  }
+}
+
 class AxiCollectionListView extends StatefulWidget {
   const AxiCollectionListView({
     super.key,
@@ -145,6 +184,7 @@ class AxiCollectionListView extends StatefulWidget {
     this.physics,
     this.autofocus = false,
     this.onLoadMore,
+    this.loadingMore = false,
     this.traverseItemChildren,
     this.scrollStorageKey,
   });
@@ -162,6 +202,7 @@ class AxiCollectionListView extends StatefulWidget {
   final ScrollPhysics? physics;
   final bool autofocus;
   final VoidCallback? onLoadMore;
+  final bool loadingMore;
   final bool Function(int index)? traverseItemChildren;
   final PageStorageKey<String>? scrollStorageKey;
 
@@ -169,7 +210,8 @@ class AxiCollectionListView extends StatefulWidget {
   State<AxiCollectionListView> createState() => _AxiCollectionListViewState();
 }
 
-class _AxiCollectionListViewState extends State<AxiCollectionListView> {
+class _AxiCollectionListViewState extends State<AxiCollectionListView>
+    with SingleTickerProviderStateMixin, AxiPageFade {
   final ScrollController _scrollController = ScrollController();
   AxiCollectionFocusController? _internalController;
 
@@ -187,6 +229,16 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView> {
   @override
   void didUpdateWidget(covariant AxiCollectionListView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if ((widget.loadingMore || oldWidget.loadingMore) &&
+        oldWidget.itemKeys.isNotEmpty &&
+        widget.itemKeys.length > oldWidget.itemKeys.length) {
+      final added = widget.itemKeys.toSet()..removeAll(oldWidget.itemKeys);
+      if (added.length == widget.itemKeys.length - oldWidget.itemKeys.length) {
+        _fadePage(added);
+      }
+    } else if (widget.onLoadMore != null || oldWidget.onLoadMore != null) {
+      fadeAppendedPage(oldWidget.itemKeys, widget.itemKeys);
+    }
     if (widget.controller == null) {
       _internalController ??= AxiCollectionFocusController();
     }
@@ -235,8 +287,10 @@ class _AxiCollectionListViewState extends State<AxiCollectionListView> {
                 itemKey: widget.itemKeys[index],
                 traverseChildren:
                     widget.traverseItemChildren?.call(index) == true,
-                builder: (context, focusNode) =>
-                    widget.itemBuilder(context, index, focusNode),
+                builder: (context, focusNode) => FadeTransition(
+                  opacity: pageOpacity(widget.itemKeys[index]),
+                  child: widget.itemBuilder(context, index, focusNode),
+                ),
               ),
             ),
     );

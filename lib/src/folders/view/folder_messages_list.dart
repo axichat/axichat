@@ -156,6 +156,7 @@ class _FolderMessagesListState extends State<FolderMessagesList> {
                   ),
                 )
               : AxiCollectionListView(
+                  loadingMore: state.itemsLoading,
                   physics: const AlwaysScrollableScrollPhysics(),
                   scrollStorageKey: const PageStorageKey(
                     'folder-messages-scroll',
@@ -336,12 +337,12 @@ class _FolderHistoryFooter extends StatelessWidget {
         if (failed)
           Text(
             context.l10n.folderLoadMessagesFailed,
-            style: context.textTheme.metadata,
+            style: context.textTheme.supporting,
           ),
         if (exhausted && !failed)
           Text(
             context.l10n.historyOlderExhausted,
-            style: context.textTheme.metadata,
+            style: context.textTheme.supporting,
           ),
         if (onSearch != null)
           AxiButton.ghost(
