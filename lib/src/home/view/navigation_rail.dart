@@ -15,7 +15,7 @@ class _HomeRailLayout extends InheritedWidget {
   final AxiRailMetrics? metrics;
   final double maxWidth;
   final bool showsStatus;
-  final GlobalKey<DrawerControllerState>? drawerKey;
+  final GlobalKey<_TemporaryRailDrawerState>? drawerKey;
 
   void closeDrawer() => drawerKey?.currentState?.close();
 
@@ -59,7 +59,7 @@ class _HomeRailLayout extends InheritedWidget {
     );
     final drawerKey =
         desktop && metrics != null && metrics.expandedWidth > maxWidth
-        ? GlobalObjectKey<DrawerControllerState>(context)
+        ? GlobalObjectKey<_TemporaryRailDrawerState>(context)
         : null;
     return _HomeRailLayout(
       metrics: metrics,
@@ -77,12 +77,8 @@ class _HomeRailLayout extends InheritedWidget {
                 const SingleActivator(LogicalKeyboardKey.escape): () =>
                     drawerKey.currentState?.close(),
               },
-              child: DrawerController(
+              child: _TemporaryRailDrawer(
                 key: drawerKey,
-                alignment: DrawerAlignment.start,
-                enableOpenDragGesture: false,
-                scrimColor:
-                    context.materialTheme.bottomSheetTheme.modalBarrierColor,
                 child: Drawer(
                   width: metrics.expandedWidth,
                   elevation: context.sizing.appBarElevation,
@@ -110,6 +106,83 @@ class _HomeRailLayout extends InheritedWidget {
       metrics?.countSize != oldWidget.metrics?.countSize;
 }
 
+class _TemporaryRailDrawer extends StatefulWidget {
+  const _TemporaryRailDrawer({required super.key, required this.child});
+
+  final Drawer child;
+
+  @override
+  State<_TemporaryRailDrawer> createState() => _TemporaryRailDrawerState();
+}
+
+class _TemporaryRailDrawerState extends State<_TemporaryRailDrawer> {
+  final _controller = GlobalKey<DrawerControllerState>();
+  final _focus = FocusScopeNode(
+    traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
+  );
+  bool _instantOpen = false;
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void open() {
+    if (context.reduceOrnamentalMotion) {
+      FocusScope.of(context).setFirstFocus(_focus);
+      setState(() => _instantOpen = true);
+    } else {
+      _controller.currentState?.open();
+    }
+  }
+
+  void close() {
+    if (_instantOpen) {
+      setState(() => _instantOpen = false);
+    } else {
+      _controller.currentState?.close();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_instantOpen && context.reduceOrnamentalMotion) {
+      return const SizedBox.shrink();
+    }
+    return DrawerController(
+      key: _controller,
+      alignment: DrawerAlignment.start,
+      enableOpenDragGesture: false,
+      scrimColor: context.materialTheme.bottomSheetTheme.modalBarrierColor,
+      isDrawerOpen: _instantOpen,
+      drawerCallback: (open) {
+        if (!open && _instantOpen) close();
+      },
+      child: AxiSurfacePopScope(
+        canPop: false,
+        onBlockedPop: close,
+        child: _instantOpen
+            ? FocusScope(node: _focus, child: widget.child)
+            : widget.child,
+      ),
+    );
+  }
+}
+
+double _accountFilterWidth(BuildContext context) {
+  final sizing = context.sizing;
+  final spacing = context.spacing;
+  final selected =
+      EnvScope.of(context).isDesktopPlatform &&
+      context.select<ChatsCubit, bool>(
+        (cubit) => cubit.state.accountFilterJid != null,
+      );
+  return sizing.iconButtonTapTarget +
+      spacing.xs +
+      (selected ? sizing.recipientSummaryAvatarSize + spacing.xs : 0);
+}
+
 double _titleWidth(BuildContext context, HomeTabEntry tab) =>
     TextPainter.computeWidth(
       text: TextSpan(text: tab.label, style: context.pageTitleTextStyle),
@@ -135,9 +208,7 @@ double _minimumListWidth(
         (statusInHeader
             ? ConnectionStatusIndicators.maxIconsWidth(context) + spacing.s
             : 0) +
-        (tab.id == HomeTab.drafts
-            ? 0
-            : sizing.iconButtonTapTarget + spacing.xs) +
+        (tab.id == HomeTab.drafts ? 0 : _accountFilterWidth(context)) +
         sizing.iconButtonTapTarget +
         (create
             ? spacing.s + _listActionWidth(context, tab.id, primaryOnly: true)

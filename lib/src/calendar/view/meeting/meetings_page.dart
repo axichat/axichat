@@ -42,17 +42,6 @@ class MeetingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final addMeeting = BlocSelector<MeetingBloc, MeetingState, bool>(
-      selector: (state) => state.canCreateMeeting,
-      builder: (_, canCreateMeeting) =>
-          BlocSelector<CalendarBloc, CalendarState, CalendarCollection?>(
-            selector: (state) => state.model.collection,
-            builder: (_, collection) => _NewMeetingButton(
-              collection: collection,
-              enabled: canCreateMeeting,
-            ),
-          ),
-    );
     return LayoutBuilder(
       builder: (context, constraints) {
         final sizing = context.sizing;
@@ -62,6 +51,22 @@ class MeetingsPage extends StatelessWidget {
               sizing.desktopPrimaryPaneMinWidth +
                   sizing.desktopSecondaryPaneMinWidth,
             );
+        final compact =
+            !inline &&
+            EnvScope.maybeOf(context)?.isDesktopPlatform == true &&
+            constraints.maxWidth < _headerWidth(context);
+        final addMeeting = BlocSelector<MeetingBloc, MeetingState, bool>(
+          selector: (state) => state.canCreateMeeting,
+          builder: (_, canCreateMeeting) =>
+              BlocSelector<CalendarBloc, CalendarState, CalendarCollection?>(
+                selector: (state) => state.model.collection,
+                builder: (_, collection) => _NewMeetingButton(
+                  collection: collection,
+                  enabled: canCreateMeeting,
+                  compact: compact,
+                ),
+              ),
+        );
         return BlocBuilder<MeetingBloc, MeetingState>(
           buildWhen: (previous, current) =>
               previous.startup != current.startup ||
@@ -80,6 +85,27 @@ class MeetingsPage extends StatelessWidget {
         );
       },
     );
+  }
+
+  double _headerWidth(BuildContext context) {
+    final spacing = context.spacing;
+    final sizing = context.sizing;
+    final l10n = context.l10n;
+    double measure(String label, TextStyle style) => TextPainter.computeWidth(
+      text: TextSpan(text: label, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+    ).ceilToDouble();
+
+    return spacing.m * 2 +
+        (showBack ? sizing.iconButtonTapTarget + spacing.s : 0) +
+        measure(l10n.meetingsTitle, context.textTheme.pageTitle) +
+        spacing.s +
+        measure(l10n.meetingsNewAction, context.textTheme.compactButtonLabel) +
+        sizing.iconButtonIconSize +
+        AxiButtonSize.sm.padding(spacing).horizontal +
+        spacing.xs * 3;
   }
 }
 
@@ -266,10 +292,13 @@ class MeetingsHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
+    final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     final title = AxiSelectionArea(
       child: Text(
         context.l10n.meetingsTitle,
         style: context.textTheme.pageTitle,
+        maxLines: desktop ? 1 : null,
+        overflow: desktop ? TextOverflow.ellipsis : null,
       ),
     );
     return Container(
@@ -313,7 +342,13 @@ class MeetingsHeader extends StatelessWidget {
 }
 
 class _NewMeetingButton extends StatelessWidget {
-  const _NewMeetingButton({required this.collection, required this.enabled});
+  const _NewMeetingButton({
+    required this.collection,
+    required this.enabled,
+    required this.compact,
+  });
+
+  final bool compact;
 
   final CalendarCollection? collection;
   final bool enabled;
@@ -321,23 +356,31 @@ class _NewMeetingButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final zone = context.displayTimeZone;
+    final label = context.l10n.meetingsNewAction;
+    final VoidCallback? onPressed = enabled
+        ? () => showMeetingEditorPage(
+            context,
+            seed: MeetingEditorSeed(
+              collection: collection,
+              prefilledTimeZone: zone.id,
+              prefilledStart: zone.followsDevice ? null : DateTime.timestamp(),
+            ),
+            locate: context.read,
+          )
+        : null;
+    if (compact) {
+      return AxiButton.primary(
+        leading: const Icon(Icons.add),
+        tooltip: label,
+        semanticLabel: label,
+        onPressed: onPressed,
+      );
+    }
     return AxiFab(
-      text: context.l10n.meetingsNewAction,
-      tooltip: context.l10n.meetingsNewAction,
+      text: label,
+      tooltip: label,
       iconData: Icons.add,
-      onPressed: enabled
-          ? () => showMeetingEditorPage(
-              context,
-              seed: MeetingEditorSeed(
-                collection: collection,
-                prefilledTimeZone: zone.id,
-                prefilledStart: zone.followsDevice
-                    ? null
-                    : DateTime.timestamp(),
-              ),
-              locate: context.read,
-            )
-          : null,
+      onPressed: onPressed,
     );
   }
 }

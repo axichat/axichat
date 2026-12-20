@@ -544,7 +544,7 @@ class _NexusHeaderBody extends StatelessWidget {
             ? 0.0
             : ConnectionStatusIndicators.maxIconsWidth(context);
         final filterWidth = showAccountFilter
-            ? sizing.iconButtonTapTarget + spacing.xs
+            ? _accountFilterWidth(context)
             : 0.0;
         final inset = spacing.m + _homeListInset(context, constraints.maxWidth);
         final toolbarSpace =
@@ -557,6 +557,18 @@ class _NexusHeaderBody extends StatelessWidget {
             toolbarSpace -
             titleWidth -
             (tab == null || statusInRail ? 0 : spacing.s);
+        final action = actionTab;
+        final hasListActions =
+            action != null &&
+            (action.fab != null || action.id == HomeTab.folders);
+        final groupFits =
+            !hasListActions ||
+            action.id == HomeTab.drafts ||
+            buttonSpace >=
+                _listActionWidth(context, action.id) +
+                    spacing.s +
+                    (sizing.iconButtonTapTarget + spacing.xs) *
+                        headerActions.length;
         final controls = Row(
           mainAxisSize: .min,
           children: [
@@ -565,11 +577,11 @@ class _NexusHeaderBody extends StatelessWidget {
                 padding: EdgeInsetsDirectional.only(end: spacing.xs),
                 child: ChatsAccountFilterButton(locate: context.read),
               ),
-            if (actionTab case final action?
-                when action.fab != null || action.id == HomeTab.folders)
+            if (hasListActions)
               _DesktopListActions(
                 key: ValueKey(action.id),
                 tab: action,
+                groupFits: groupFits,
                 actions: headerActions,
                 availableWidth: buttonSpace.clamp(0.0, constraints.maxWidth),
               )
@@ -582,8 +594,9 @@ class _NexusHeaderBody extends StatelessWidget {
               ),
           ],
         );
+        final Widget header;
         if (tab == null) {
-          return AxiAppBar(
+          header = AxiAppBar(
             showTitle: false,
             leading: _TransportStatusChips(
               showLabels:
@@ -592,39 +605,106 @@ class _NexusHeaderBody extends StatelessWidget {
             ),
             trailing: controls,
           );
+        } else {
+          final title = Semantics(
+            header: true,
+            child: Text(
+              tab.label,
+              style: context.pageTitleTextStyle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          );
+          const status = _TransportStatusChips(showLabels: false);
+          header = AxiAppBar(
+            showTitle: false,
+            startInset: inset,
+            endInset: inset,
+            leading: statusInRail
+                ? title
+                : buttonSpace < sizing.iconButtonTapTarget
+                ? Column(
+                    mainAxisSize: .min,
+                    crossAxisAlignment: .start,
+                    children: [title, status],
+                  )
+                : Row(
+                    spacing: spacing.s,
+                    children: [
+                      Expanded(child: title),
+                      status,
+                    ],
+                  ),
+            trailing: controls,
+          );
         }
-        final title = Semantics(
-          header: true,
-          child: Text(
-            tab.label,
-            style: context.pageTitleTextStyle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        );
-        const status = _TransportStatusChips(showLabels: false);
-        return AxiAppBar(
-          showTitle: false,
-          startInset: inset,
-          endInset: inset,
-          leading: statusInRail
-              ? title
-              : buttonSpace < sizing.iconButtonTapTarget
-              ? Column(
-                  mainAxisSize: .min,
-                  crossAxisAlignment: .start,
-                  children: [title, status],
-                )
-              : Row(
-                  spacing: spacing.s,
-                  children: [
-                    Expanded(child: title),
-                    status,
-                  ],
-                ),
-          trailing: controls,
+        if (!EnvScope.of(context).isDesktopPlatform) return header;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            header,
+            if (!groupFits && action?.id == HomeTab.chats)
+              _ActiveChatFilters(inset: inset),
+          ],
         );
       },
+    );
+  }
+}
+
+class _ActiveChatFilters extends StatelessWidget {
+  const _ActiveChatFilters({required this.inset});
+
+  final double inset;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final filterId = context.select<HomeBloc, SearchFilterId?>(
+      (bloc) => bloc.state.stateFor(HomeTab.chats).filterId,
+    );
+    final unreadOnly = context.select<ChatsCubit, bool>(
+      (cubit) => cubit.state.unreadOnly,
+    );
+    final filter = ChatsFilterButton.selectedFilter(
+      chatsSearchFilters(l10n),
+      filterId,
+    );
+    if (filter.id == SearchFilterId.all && !unreadOnly) {
+      return const SizedBox.shrink();
+    }
+    final labels = [
+      if (filter.id != SearchFilterId.all) filter.label,
+      if (unreadOnly) l10n.chatsUnreadOnly,
+    ];
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: inset),
+      child: Row(
+        spacing: context.spacing.s,
+        children: [
+          Expanded(
+            child: Text(
+              l10n.filterTooltip(labels.join(l10n.commonListSeparator)),
+              style: context.textTheme.small,
+            ),
+          ),
+          AxiButton.ghost(
+            size: AxiButtonSize.toolbar,
+            onPressed: () {
+              if (unreadOnly) context.read<ChatsCubit>().setUnreadOnly(false);
+              if (filter.id != SearchFilterId.all) {
+                context.read<HomeBloc>().add(
+                  const HomeSearchFilterChanged(
+                    SearchFilterId.all,
+                    tab: HomeTab.chats,
+                  ),
+                );
+              }
+            },
+            child: Text(l10n.commonClear),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -635,8 +715,10 @@ class _DesktopListActions extends StatelessWidget {
     required this.tab,
     required this.actions,
     required this.availableWidth,
+    required this.groupFits,
   });
 
+  final bool groupFits;
   final HomeTabEntry tab;
   final List<AppBarActionItem> actions;
   final double availableWidth;
@@ -658,12 +740,6 @@ class _DesktopListActions extends StatelessWidget {
         availableWidth: availableWidth,
       );
     }
-    final groupFits =
-        tab.id == HomeTab.drafts ||
-        availableWidth >=
-            _listActionWidth(context, tab.id) +
-                spacing.s +
-                (sizing.iconButtonTapTarget + spacing.xs) * actions.length;
     final overflow = <AxiMenuAction>[];
     final Widget create;
     if (groupFits) {
