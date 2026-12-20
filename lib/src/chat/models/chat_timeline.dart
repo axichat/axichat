@@ -269,7 +269,9 @@ bool chatTimelineItemsShouldChain(
       neighbor.createdAt.day != current.createdAt.day) {
     return false;
   }
-  if (!current.emailVisualKind.requiresEmailBoundary &&
+  if (!current.messageModel.isMailingListEmail &&
+      !neighbor.messageModel.isMailingListEmail &&
+      !current.emailVisualKind.requiresEmailBoundary &&
       !neighbor.emailVisualKind.requiresEmailBoundary) {
     return true;
   }

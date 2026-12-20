@@ -515,27 +515,24 @@ class CalendarBloc extends BaseCalendarBloc {
     Emitter<CalendarState> emit,
   ) async {
     switch (event.operation) {
-      case 'add':
       case 'update':
-        if (event.operation == 'update' &&
-            !state.model.tasks.containsKey(event.task.id)) {
-          return;
-        }
-        final updatedModel = state.model.restoreTasks({
-          event.task.id: event.task,
-        });
-        await emitModel(updatedModel, emit, lastSyncTime: nextSyncTimestamp());
+        if (!state.model.tasks.containsKey(event.task.id)) return;
+      case 'add':
       case 'delete':
-        final CalendarModel updatedModel = state.model.deleteTask(
-          event.task.id,
-        );
-        await emitModel(updatedModel, emit, lastSyncTime: nextSyncTimestamp());
+        break;
       default:
         SafeLogging.debugLog(
           'Unknown remote operation: ${event.operation}',
           name: 'CalendarBloc',
         );
         return;
+    }
+    final result = state.model.mergeRemoteTask(
+      event.task,
+      deleted: event.operation == 'delete',
+    );
+    if (result.applied) {
+      await emitModel(result.model, emit, lastSyncTime: nextSyncTimestamp());
     }
   }
 

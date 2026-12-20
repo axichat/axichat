@@ -9,6 +9,8 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:app_settings/app_settings.dart';
+import 'package:axichat/src/calendar/models/reminder_preferences.dart'
+    show ReminderRepeat, ScheduledReminder;
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/display_time_zone.dart';
@@ -17,6 +19,7 @@ import 'package:axichat/src/common/foreground_task_messages.dart';
 import 'package:axichat/src/common/notification_privacy.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
+import 'package:axichat/src/notifications/notification_payload.dart';
 import 'package:dbus/dbus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -582,6 +585,9 @@ class NotificationService {
   _messageNotificationHistoryByThread =
       <String, List<_MessageNotificationEntry>>{};
 
+  NotificationPayloadCodec? _messageAccount;
+  final _linuxNotificationOwners = <int, String>{};
+
   bool mute = false;
   bool backgroundMessageNotificationsEnabled = false;
   bool chatNotificationsMuted = false;
@@ -596,6 +602,21 @@ class NotificationService {
       Platform.isIOS ||
       Platform.isMacOS ||
       Platform.isWindows;
+
+  bool get remindersRequireApp =>
+      _schedulingUnsupported || !_supportsPlatformScheduling;
+
+  bool get requiresRemovalBeforeReplacement => Platform.isWindows;
+
+  Set<ReminderRepeat> get supportedReminderRepeats {
+    if (_schedulingUnsupported) return const {};
+    if (Platform.isAndroid || Platform.isIOS) {
+      return const {ReminderRepeat.daily, ReminderRepeat.weekly};
+    }
+    if (Platform.isMacOS) return const {ReminderRepeat.weekly};
+    return const {};
+  }
+
   AndroidFlutterLocalNotificationsPlugin? get _androidNotificationsPlugin =>
       _plugin
           .resolvePlatformSpecificImplementation<
@@ -1048,6 +1069,54 @@ class NotificationService {
     );
   }
 
+  void activateMessageAccount(String accountJid) {
+    final account = NotificationPayloadCodec.forAccount(accountJid);
+    if (account == null) throw ArgumentError('Missing notification owner.');
+    if (_messageAccount?.token == account.token) return;
+    _resetMessageSession();
+    _messageAccount = account;
+  }
+
+  void _resetMessageSession() {
+    _messageAccount = null;
+    _messageNotificationHistoryByThread.clear();
+    _messageNotificationPerThreadLimiter.reset();
+    _messageNotificationGlobalLimiter.reset();
+  }
+
+  Future<void> dismissAccountNotifications(String accountJid) async {
+    final account = NotificationPayloadCodec.forAccount(accountJid);
+    if (account == null) throw ArgumentError('Missing notification owner.');
+    if (_messageAccount?.token == account.token) _resetMessageSession();
+    final ids = <int>{};
+    if (Platform.isLinux) {
+      for (final entry in _linuxNotificationOwners.entries) {
+        if (entry.value == account.token) ids.add(entry.key);
+      }
+    } else if (Platform.isWindows) {
+      await _ensureInitialized();
+      for (final toast in await _windowsNotifications('activeNotifications')) {
+        if (_ownedBy(account, toast.payload)) ids.add(toast.id);
+      }
+    } else if (Platform.isAndroid || Platform.isIOS || Platform.isMacOS) {
+      await _ensureInitialized();
+      for (final notification in await _plugin.getActiveNotifications()) {
+        final id = notification.id;
+        if (id == null || id == foregroundServiceNotificationId) continue;
+        if (notification.groupKey == account.messageGroup ||
+            _ownedBy(account, notification.payload)) {
+          ids.add(id);
+        }
+      }
+    }
+    await Future.wait(ids.map(cancelNotification));
+  }
+
+  bool _ownedBy(NotificationPayloadCodec account, String? payload) {
+    return account.owns(payload) ||
+        ScheduledReminder.payloadHasSourcePrefix(payload, '${account.token}:');
+  }
+
   Future<void> sendMessageNotification({
     required String title,
     String? body,
@@ -1058,18 +1127,20 @@ class NotificationService {
     bool isGroupConversation = false,
     List<FutureOr<bool>> extraConditions = const [],
     bool allowForeground = false,
-    String? payload,
-    String? threadKey,
+    required String threadKey,
     bool? showPreviewOverride,
     MessageNotificationChannel channel = MessageNotificationChannel.chat,
     bool ignoreChannelMute = false,
-    bool Function()? isCurrent,
+    required bool Function() isCurrent,
   }) async {
-    if (isCurrent?.call() == false) return;
+    final account = _messageAccount;
+    if (account == null || !account.isChatPayload(threadKey) || !isCurrent()) {
+      return;
+    }
     if (mute || (!ignoreChannelMute && _isChannelMuted(channel))) return;
     if (!backgroundMessageNotificationsEnabled) return;
     if (!await hasNotificationDisplayPermission()) return;
-    if (isCurrent?.call() == false) return;
+    if (!identical(account, _messageAccount) || !isCurrent()) return;
     final bool appInForeground = await _isAppOnForeground();
     if (!allowForeground && appInForeground) {
       return;
@@ -1078,12 +1149,11 @@ class NotificationService {
       if (!await condition) return;
     }
 
-    if (isCurrent?.call() == false) return;
+    if (!identical(account, _messageAccount) || !isCurrent()) return;
     await _ensureInitialized();
     final packageInfo = await _resolvePackageInfo();
-    if (isCurrent?.call() == false) return;
-    final stableKey = (threadKey ?? payload)?.trim();
-    if (!_allowMessageNotification(stableKey)) {
+    if (!identical(account, _messageAccount) || !isCurrent()) return;
+    if (!_allowMessageNotification(threadKey)) {
       return;
     }
 
@@ -1108,13 +1178,14 @@ class NotificationService {
     );
     final notificationDetails = _messageNotificationDetails(
       packageInfo: packageInfo,
+      groupKey: account.messageGroup,
       showPreview: showPreview,
       conversationTitle: isGroupConversation
           ? resolvedConversationTitle
           : resolvedSenderName,
       isGroupConversation: isGroupConversation,
       messages: _buildMessageNotificationHistory(
-        threadKey: stableKey,
+        threadKey: threadKey,
         showPreview: showPreview,
         senderName: resolvedSenderName,
         senderKey: resolvedSenderKey,
@@ -1122,11 +1193,7 @@ class NotificationService {
         sentAt: sentAt,
       ),
     );
-    final notificationId = stableKey == null || stableKey.isEmpty
-        ? reserveForegroundNotificationId(
-            Random(DateTime.now().millisecondsSinceEpoch).nextInt(10000),
-          )
-        : _stableNotificationId(stableKey);
+    final notificationId = foregroundNotificationStableId(threadKey);
     final String? sanitizedBody = showPreview
         ? sanitizeNotificationPreview(body)
         : null;
@@ -1142,13 +1209,13 @@ class NotificationService {
       useMessagingStyle: useMessagingStyle,
     );
 
-    if (isCurrent?.call() == false) return;
+    if (!identical(account, _messageAccount) || !isCurrent()) return;
     await _showNotification(
       id: notificationId,
       title: presentation.title,
       body: presentation.body,
       notificationDetails: notificationDetails,
-      payload: payload,
+      payload: threadKey,
     );
   }
 
@@ -1160,16 +1227,21 @@ class NotificationService {
   }
 
   Future<void> dismissMessageNotification({required String threadKey}) async {
-    final normalized = threadKey.trim();
-    if (normalized.isEmpty) return;
-    _messageNotificationHistoryByThread.remove(normalized);
-    await cancelNotification(_stableNotificationId(normalized));
-  }
-
-  Future<void> dismissNotifications() async {
-    _messageNotificationHistoryByThread.clear();
-    await _ensureInitialized();
-    await _plugin.cancelAll();
+    if (_messageAccount?.isChatPayload(threadKey) != true) return;
+    _messageNotificationHistoryByThread.remove(threadKey);
+    try {
+      await cancelNotification(foregroundNotificationStableId(threadKey));
+    } on PlatformException catch (error, stackTrace) {
+      _log.warning(
+        'Unable to dismiss message notification.',
+        error,
+        stackTrace,
+      );
+    } on MissingPluginException {
+    } on DBusMethodResponseException {
+    } on DBusClosedException {
+    } on SocketException {
+    }
   }
 
   Future<bool> _isAppOnForeground() async {
@@ -1206,47 +1278,42 @@ class NotificationService {
     String? body,
     String? payload,
     NotificationUrgency urgency = NotificationUrgency.normal,
-    bool preservePlatformSchedule = false,
+    required bool exact,
+    required bool preservePlatformSchedule,
+    ReminderRepeat? repeat,
+    String? groupKey,
   }) async {
     if (mute) return NotificationSchedulingResult.skipped;
-    final hasPermissions = await hasNotificationDisplayPermission();
-    if (!hasPermissions) return NotificationSchedulingResult.skipped;
-    await _ensureInitialized();
-    final scheduledLocal = scheduledAt.toLocal();
-    if (!await hasReminderSchedulingPermission()) {
-      _log.warning(
-        'Exact alarm permission denied; using in-app reminder fallback until alarms & reminders access is granted.',
-      );
-      await _scheduleInAppTimer(
-        id: id,
-        scheduledAt: scheduledLocal,
-        title: title,
-        body: body,
-        payload: payload,
-        urgency: urgency,
-        awaitingSchedulingPermission: true,
-      );
-      return NotificationSchedulingResult.inApp;
-    }
-    if (_schedulingUnsupported || !_supportsPlatformScheduling) {
-      _markSchedulingUnsupported();
+    NotificationSchedulingResult inApp() {
       if (preservePlatformSchedule) return NotificationSchedulingResult.skipped;
-      await _scheduleInAppTimer(
+      _scheduleInAppTimer(
         id: id,
-        scheduledAt: scheduledLocal,
+        groupKey: groupKey,
+        scheduledAt: scheduledAt,
         title: title,
         body: body,
         payload: payload,
         urgency: urgency,
-        awaitingSchedulingPermission: false,
+        awaitingSchedulingPermission: !exact,
       );
       return NotificationSchedulingResult.inApp;
     }
-    await _ensureTimeZones(force: true);
 
-    final notificationDetails = await _notificationDetails(urgency: urgency);
-    final scheduled = tz.TZDateTime.from(scheduledAt, tz.UTC);
+    if (!exact || remindersRequireApp) return inApp();
+    final notificationDetails = await _notificationDetails(
+      urgency: urgency,
+      groupKey: groupKey,
+    );
+    if (repeat != null && scheduledAt is! tz.TZDateTime) {
+      throw ArgumentError('A repeating alert requires its calendar time zone.');
+    }
+    final scheduled = repeat == null
+        ? tz.TZDateTime.from(scheduledAt, tz.UTC)
+        : scheduledAt as tz.TZDateTime;
 
+    if (repeat == null && !scheduled.isAfter(DateTime.now())) {
+      return NotificationSchedulingResult.skipped;
+    }
     try {
       await _plugin.zonedSchedule(
         id: id,
@@ -1256,23 +1323,17 @@ class NotificationService {
         title: title,
         body: body,
         payload: payload,
-        matchDateTimeComponents: null,
+        matchDateTimeComponents: switch (repeat) {
+          ReminderRepeat.daily => DateTimeComponents.time,
+          ReminderRepeat.weekly => DateTimeComponents.dayOfWeekAndTime,
+          null => null,
+        },
       );
       _cancelInAppTimer(id);
       return NotificationSchedulingResult.platform;
     } on UnimplementedError catch (error, stackTrace) {
       _markSchedulingUnsupported(error: error, stackTrace: stackTrace);
-      if (preservePlatformSchedule) return NotificationSchedulingResult.skipped;
-      await _scheduleInAppTimer(
-        id: id,
-        scheduledAt: scheduledLocal,
-        title: title,
-        body: body,
-        payload: payload,
-        urgency: urgency,
-        awaitingSchedulingPermission: false,
-      );
-      return NotificationSchedulingResult.inApp;
+      return inApp();
     }
   }
 
@@ -1285,26 +1346,68 @@ class NotificationService {
       );
       return;
     }
+    if (Platform.isWindows) {
+      await _windowsNotificationChannel.invokeMethod<void>(
+        'cancelNotification',
+        {..._windowsIdentity, 'id': id},
+      );
+      return;
+    }
+    if (Platform.isLinux) _linuxNotificationOwners.remove(id);
     await _plugin.cancel(id: id);
+  }
+
+  Map<String, String> get _windowsIdentity => {
+    if (!MsixUtils.hasPackageIdentity())
+      'appUserModelId': _windowsAppUserModelId,
+  };
+
+  Future<List<PendingNotificationRequest>> _windowsNotifications(
+    String method,
+  ) async {
+    final rows = await _windowsNotificationChannel.invokeListMethod<Object?>(
+      method,
+      _windowsIdentity,
+    );
+    return [
+      for (final row in rows ?? const [])
+        if (row case [
+          final String tag,
+          final String title,
+          final String body,
+          final String payload,
+        ])
+          if (int.tryParse(tag) case final id?)
+            PendingNotificationRequest(
+              id,
+              title,
+              body.isEmpty ? null : body,
+              payload,
+            ),
+    ];
   }
 
   Future<List<PendingNotificationReference>>
   pendingNotificationRequests() async {
     await _ensureInitialized();
+    if (!_supportsPlatformScheduling) {
+      return List.unmodifiable(_inAppNotificationReferences.values);
+    }
     try {
-      final List<PendingNotificationRequest> requests = await _plugin
-          .pendingNotificationRequests();
-      final Map<int, PendingNotificationReference> pending =
-          <int, PendingNotificationReference>{
-            for (final PendingNotificationRequest request in requests)
-              request.id: PendingNotificationReference(
-                id: request.id,
-                title: request.title,
-                body: request.body,
-                payload: request.payload,
-              ),
-            ..._inAppNotificationReferences,
-          };
+      final requests = Platform.isWindows
+          ? await _windowsNotifications('pendingNotifications')
+          : await _plugin.pendingNotificationRequests();
+      final pending = <int, PendingNotificationReference>{};
+      for (final request in requests) {
+        final duplicate = pending.containsKey(request.id);
+        pending[request.id] = PendingNotificationReference(
+          id: request.id,
+          title: duplicate ? null : request.title,
+          body: request.body == '' ? null : request.body,
+          payload: request.payload,
+        );
+      }
+      pending.addAll(_inAppNotificationReferences);
       return List<PendingNotificationReference>.unmodifiable(pending.values);
     } on UnimplementedError catch (error, stackTrace) {
       _log.warning(
@@ -1365,39 +1468,20 @@ class NotificationService {
     _log.warning(_unsupportedLaunchDetailsMessage, error, stackTrace);
   }
 
-  Future<void> _scheduleInAppTimer({
+  void _scheduleInAppTimer({
     required int id,
+    required String? groupKey,
     required DateTime scheduledAt,
     required String title,
     required bool awaitingSchedulingPermission,
     String? body,
     String? payload,
     NotificationUrgency urgency = NotificationUrgency.normal,
-  }) async {
-    final delay = scheduledAt.difference(DateTime.now());
+  }) {
     _cancelInAppTimer(id);
-    if (delay.isNegative || delay.inMicroseconds == 0) {
-      await _fireImmediate(
-        id: id,
-        title: title,
-        body: body,
-        payload: payload,
-        urgency: urgency,
-      );
-      return;
-    }
-    _inAppTimers[id] = Timer(delay, () async {
-      _inAppTimers.remove(id);
-      _inAppNotificationReferences.remove(id);
-      await _fireImmediate(
-        id: id,
-        title: title,
-        body: body,
-        payload: payload,
-        urgency: urgency,
-      );
-    });
-    _inAppNotificationReferences[id] = PendingNotificationReference(
+    final delay = scheduledAt.difference(DateTime.now());
+    if (delay <= Duration.zero) return;
+    final request = PendingNotificationReference(
       id: id,
       title: title,
       body: body,
@@ -1405,23 +1489,28 @@ class NotificationService {
       awaitingSchedulingPermission: awaitingSchedulingPermission,
       platformScheduled: false,
     );
+    _inAppNotificationReferences[id] = request;
+    _inAppTimers[id] = Timer(delay, () async {
+      final notificationDetails = await _notificationDetails(
+        urgency: urgency,
+        groupKey: groupKey,
+      );
+      if (!identical(_inAppNotificationReferences[id], request)) return;
+      _cancelInAppTimer(id);
+      await _showNotification(
+        id: id,
+        title: title,
+        body: body,
+        notificationDetails: notificationDetails,
+        payload: payload,
+      );
+    });
   }
 
-  Future<void> _fireImmediate({
-    required int id,
-    required String title,
-    String? body,
-    String? payload,
-    NotificationUrgency urgency = NotificationUrgency.normal,
-  }) async {
-    final notificationDetails = await _notificationDetails(urgency: urgency);
-    await _showNotification(
-      id: id,
-      title: title,
-      body: body,
-      notificationDetails: notificationDetails,
-      payload: payload,
-    );
+  void cancelInAppReminders(bool Function(String? payload) matches) {
+    for (final entry in _inAppNotificationReferences.values.toList()) {
+      if (matches(entry.payload)) _cancelInAppTimer(entry.id);
+    }
   }
 
   void _cancelInAppTimer(int id) {
@@ -1456,6 +1545,7 @@ class NotificationService {
   }
 
   Future<NotificationDetails> _notificationDetails({
+    String? groupKey,
     NotificationUrgency urgency = NotificationUrgency.normal,
   }) async {
     await _ensureInitialized();
@@ -1464,7 +1554,7 @@ class NotificationService {
     final androidDetails = AndroidNotificationDetails(
       channel,
       channel,
-      groupKey: '${packageInfo.packageName}.MESSAGES',
+      groupKey: groupKey ?? '${packageInfo.packageName}.MESSAGES',
       importance: Importance.max,
       priority: urgency == NotificationUrgency.timeSensitive
           ? Priority.max
@@ -1487,6 +1577,7 @@ class NotificationService {
 
   NotificationDetails _messageNotificationDetails({
     required PackageInfo packageInfo,
+    required String groupKey,
     required bool showPreview,
     required String conversationTitle,
     required bool isGroupConversation,
@@ -1511,7 +1602,7 @@ class NotificationService {
     final androidDetails = AndroidNotificationDetails(
       channel,
       channel,
-      groupKey: '${packageInfo.packageName}.MESSAGES',
+      groupKey: groupKey,
       importance: Importance.max,
       priority: Priority.high,
       icon: _androidIconPath,
@@ -1541,6 +1632,7 @@ class NotificationService {
     required NotificationDetails notificationDetails,
     String? payload,
   }) async {
+    final account = _messageAccount;
     try {
       await _plugin.show(
         id: id,
@@ -1549,6 +1641,13 @@ class NotificationService {
         notificationDetails: notificationDetails,
         payload: payload,
       );
+      if (account != null && _ownedBy(account, payload)) {
+        if (!identical(account, _messageAccount)) {
+          await cancelNotification(id);
+          return false;
+        }
+        if (Platform.isLinux) _linuxNotificationOwners[id] = account.token;
+      }
       return true;
     } on Exception catch (error, stackTrace) {
       if (Platform.isLinux) {
@@ -1646,15 +1745,6 @@ class NotificationService {
     return history
         .map((item) => item._toAndroidMessage())
         .toList(growable: false);
-  }
-
-  int _stableNotificationId(String key) {
-    var hash = 0x811c9dc5;
-    for (final codeUnit in key.codeUnits) {
-      hash ^= codeUnit;
-      hash = (hash * 0x01000193) & 0xffffffff;
-    }
-    return reserveForegroundNotificationId((hash & 0x7fffffff) + 1);
   }
 
   Future<PackageInfo> _resolvePackageInfo() async {

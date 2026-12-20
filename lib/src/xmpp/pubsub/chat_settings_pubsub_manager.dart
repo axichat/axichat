@@ -273,16 +273,8 @@ final class ChatSettingsSyncPayload {
         'blocked' => AttachmentAutoDownload.blocked.name,
         _ => null,
       },
-      ChatSettingId.notificationPreview => switch (value?.toString()) {
-        'show' => NotificationPreviewSetting.show.name,
-        'hide' => NotificationPreviewSetting.hide.name,
-        _ => null,
-      },
-      ChatSettingId.notificationBehavior => switch (value?.toString()) {
-        'muted' => ChatNotificationBehavior.muted.name,
-        'alwaysNotify' => ChatNotificationBehavior.alwaysNotify.name,
-        _ => null,
-      },
+      ChatSettingId.notificationPreview ||
+      ChatSettingId.notificationBehavior => null,
       _ => value is bool ? value : null,
     };
   }

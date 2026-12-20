@@ -76,6 +76,17 @@ class CalendarHydratedStorage implements Storage {
     }
   }
 
+  Iterable<String> keysWithPrefix(String prefix) => _scopedKeys
+      .where((key) => key.startsWith(_namespaced(prefix)))
+      .map((key) => key.substring(_prefix.length + 1));
+
+  Stream<String> watchKeysWithPrefix(String prefix) => _box
+      .watch()
+      .map((event) => event.key)
+      .where((key) => key is String && key.startsWith(_namespaced(prefix)))
+      .cast<String>()
+      .map((key) => key.substring(_prefix.length + 1));
+
   @override
   dynamic read(String key) {
     if (!_box.isOpen) {

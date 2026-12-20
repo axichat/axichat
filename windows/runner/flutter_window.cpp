@@ -39,6 +39,81 @@ bool FlutterWindow::OnCreate() {
       [](const flutter::MethodCall<flutter::EncodableValue>& call,
          std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
         const auto& method = call.method_name();
+        if (method == "pendingNotifications" || method == "activeNotifications" ||
+            method == "cancelNotification") {
+          const auto* args = call.arguments()
+              ? std::get_if<flutter::EncodableMap>(call.arguments())
+              : nullptr;
+          if (!args) {
+            result->Error("invalid_arguments", "Missing notification arguments.");
+            return;
+          }
+          const auto app = args->find(flutter::EncodableValue("appUserModelId"));
+          const auto* app_id = app == args->end()
+              ? nullptr
+              : std::get_if<std::string>(&app->second);
+          try {
+            using winrt::Windows::UI::Notifications::ToastNotificationManager;
+            flutter::EncodableList rows;
+            const auto append = [&rows](const auto& toast) {
+              const auto xml = toast.Content();
+              const auto lines = xml.GetElementsByTagName(L"text");
+              const auto line = [&lines](uint32_t index) {
+                return index < lines.Length()
+                    ? winrt::to_string(lines.Item(index).InnerText())
+                    : std::string();
+              };
+              rows.emplace_back(flutter::EncodableList{
+                  flutter::EncodableValue(winrt::to_string(toast.Tag())),
+                  flutter::EncodableValue(line(0)),
+                  flutter::EncodableValue(line(1)),
+                  flutter::EncodableValue(winrt::to_string(
+                      xml.DocumentElement().GetAttribute(L"launch"))),
+              });
+            };
+            const auto history = ToastNotificationManager::History();
+            if (method == "activeNotifications") {
+              const auto active = app_id
+                  ? history.GetHistory(winrt::to_hstring(*app_id))
+                  : history.GetHistory();
+              for (const auto& toast : active) append(toast);
+            } else {
+              const auto notifier = app_id
+                  ? ToastNotificationManager::CreateToastNotifier(
+                        winrt::to_hstring(*app_id))
+                  : ToastNotificationManager::CreateToastNotifier();
+              if (method == "cancelNotification") {
+                const auto entry = args->find(flutter::EncodableValue("id"));
+                const auto* id = entry == args->end()
+                    ? nullptr
+                    : std::get_if<int32_t>(&entry->second);
+                if (!id || (*id >= -0x7fffffff && *id <= -0x40000000)) {
+                  result->Error("invalid_arguments", "Invalid notification ID.");
+                  return;
+                }
+                const auto tag = winrt::to_hstring(*id);
+                for (const auto& toast : notifier.GetScheduledToastNotifications()) {
+                  if (toast.Tag() == tag) notifier.RemoveFromSchedule(toast);
+                }
+                if (app_id) {
+                  history.Remove(tag, L"", winrt::to_hstring(*app_id));
+                } else {
+                  history.Remove(tag);
+                }
+                result->Success();
+                return;
+              }
+              for (const auto& toast : notifier.GetScheduledToastNotifications()) {
+                append(toast);
+              }
+            }
+            result->Success(flutter::EncodableValue(rows));
+          } catch (const winrt::hresult_error&) {
+            result->Error("notification_request_failed",
+                          "Windows could not process the notification request.");
+          }
+          return;
+        }
         if (method != "cancelTransfer" && method != "showTransfer" &&
             method != "updateTransfer") {
           result->NotImplemented();

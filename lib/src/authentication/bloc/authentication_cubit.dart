@@ -284,6 +284,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     bool Function()? isBackgroundRestore,
     Future<void> Function(String accountJid, EndpointConfig config)?
     onLocalSessionReady,
+    Future<void> Function(String accountJid)? cancelAccountNotifications,
     Future<void> Function(bool restored)? onLoginFinished,
     bool preserveSessionOnDetach = false,
     void Function()? terminateProcess,
@@ -311,6 +312,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
        _checkStoredLoginCurrent = checkStoredLoginCurrent,
        _isBackgroundRestore = isBackgroundRestore,
        _onLocalSessionReady = onLocalSessionReady,
+       _cancelAccountNotifications = cancelAccountNotifications,
        _onLoginFinished = onLoginFinished,
        _preserveSessionOnDetach = preserveSessionOnDetach,
        _terminateProcess = terminateProcess ?? _terminateCurrentProcess,
@@ -480,6 +482,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
   final Future<void> Function(String accountJid, EndpointConfig config)?
   _onLocalSessionReady;
+  final Future<void> Function(String accountJid)? _cancelAccountNotifications;
   final Future<void> Function(bool restored)? _onLoginFinished;
   final bool _preserveSessionOnDetach;
   Future<bool>? _hostShutdown;
@@ -1456,6 +1459,13 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       return (durableCleanupSucceeded: false, runtimeOwnershipReleased: false);
     }
   }
+
+  Future<bool> _clearAccountNotifications(String jid) =>
+      _runAccountLocalCleanupStep('cancel account notifications', () async {
+        await _cancelAccountNotifications
+            ?.call(jid)
+            .timeout(const Duration(seconds: 3));
+      });
 
   Future<({bool durableCleanupSucceeded, bool runtimeOwnershipReleased})>
   _shutdownExplicitLogoutServices({required String? jid}) async {
@@ -5096,6 +5106,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }) async {
     final severity = reason.severity;
     final logoutJid = expectedJid;
+    final notificationsCleared = logoutJid == null
+        ? null
+        : _clearAccountNotifications(logoutJid);
     var runtimeOwnershipReleased = true;
     var durableCleanupSucceeded = true;
     try {
@@ -5195,6 +5208,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       }
     }
 
+    if (await notificationsCleared == false) durableCleanupSucceeded = false;
     if (severity == LogoutSeverity.normal) {
       try {
         final storedLoginCredentialsCleared = await _runLoggedLogoutStep(
@@ -5255,6 +5269,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   Future<bool> _cleanupAccountLocalData(
     _UnregisterCleanupContext cleanupContext,
   ) async {
+    final notificationsCleared = await _clearAccountNotifications(
+      cleanupContext.jid,
+    );
     await _hostedAccountService?.forget(cleanupContext.jid);
     final xmppCleanupSucceeded = await _runAccountLocalCleanupStep(
       'XMPP local data cleanup',
@@ -5282,7 +5299,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         );
       },
     );
-    return xmppCleanupSucceeded &&
+    return notificationsCleared &&
+        xmppCleanupSucceeded &&
         emailCleanupSucceeded &&
         accountCleanupSucceeded;
   }

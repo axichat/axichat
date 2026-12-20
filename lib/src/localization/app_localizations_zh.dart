@@ -189,6 +189,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailInternetMessageIdLabel => 'Message-ID';
 
   @override
+  String get emailMailingListLabel => '邮件列表';
+
+  @override
   String get homeTabNew => '新消息';
 
   @override
@@ -8396,6 +8399,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarSyncedReminderEnableAction => '启用';
 
   @override
+  String get calendarReminderLimitedTitle => '提醒受限';
+
+  @override
+  String get calendarReminderCapacityMessage =>
+      '此设备一次能安排的提醒数量有限。请定期打开 Axichat，以便有空位时安排更多提醒。';
+
+  @override
+  String get calendarReminderAppOnlyMessage => '请保持 Axichat 运行，以便在此设备上接收提醒。';
+
+  @override
+  String get calendarReminderAppOnlyCapacityMessage =>
+      '部分提醒正在等待空位。请保持 Axichat 运行，以便接收提醒并安排后续提醒。';
+
+  @override
+  String get calendarReminderUnavailableMessage =>
+      '此设备未能安排部分提醒。请重新打开 Axichat 再试。';
+
+  @override
   String get calendarReminderBeforeStartLabel => '开始前';
 
   @override
@@ -10747,6 +10768,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get emailInternetMessageIdLabel => 'Message-ID';
+
+  @override
+  String get emailMailingListLabel => '郵件清單';
 
   @override
   String get homeTabNew => '新訊息';
@@ -18957,6 +18981,24 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get calendarSyncedReminderEnableAction => '啟用';
+
+  @override
+  String get calendarReminderLimitedTitle => '提醒受限';
+
+  @override
+  String get calendarReminderCapacityMessage =>
+      '此裝置一次可安排的提醒數量有限。請定期開啟 Axichat，以便有空位時安排更多提醒。';
+
+  @override
+  String get calendarReminderAppOnlyMessage => '請保持 Axichat 運作，以便在此裝置上接收提醒。';
+
+  @override
+  String get calendarReminderAppOnlyCapacityMessage =>
+      '部分提醒正在等候空位。請保持 Axichat 運作，以便接收提醒並安排後續提醒。';
+
+  @override
+  String get calendarReminderUnavailableMessage =>
+      '此裝置未能安排部分提醒。請重新開啟 Axichat 再試。';
 
   @override
   String get calendarReminderBeforeStartLabel => '開始前';

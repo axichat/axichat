@@ -138,7 +138,6 @@ class MessageExporter {
   Future<MessageExportResult> exportXmppMessages({
     required List<Chat> chats,
     String? fileLabel,
-    bool Function(Message message)? messageFilter,
   }) async {
     final selectedChats = _xmppMessageChats(chats).toList(growable: false);
     if (selectedChats.isEmpty) {
@@ -151,7 +150,7 @@ class MessageExporter {
       loadHistoryPage: ({required jid, required offset, required limit}) =>
           _xmppService.loadChatMessagesPage(jid, start: offset, end: limit),
       fileLabel: fileLabel,
-      messageFilter: messageFilter,
+      messageFilter: (message) => !message.isEmailBacked,
       onStage: (stage) => _onProgress?.call(stage, null, null),
     );
     final file = exportResult.file;
@@ -227,7 +226,6 @@ class MessageExporter {
       final xmppResult = await exportXmppMessages(
         chats: xmppChats,
         fileLabel: 'xmpp-messages',
-        messageFilter: _isXmppTranscriptMessage,
       );
       if (xmppResult.file case final File file) {
         parts.add((path: 'xmpp/${p.basename(file.path)}', file: file));
@@ -332,8 +330,6 @@ class MessageExporter {
       }
     }
   }
-
-  bool _isXmppTranscriptMessage(Message message) => !message.isEmailBacked;
 
   Future<List<Message>> _prepareEmailEmlPage({
     required Chat chat,

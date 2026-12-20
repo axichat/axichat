@@ -947,7 +947,7 @@ class DeltaEventConsumer {
     required XmppDatabase db,
   }) async {
     Chat? chat;
-    if (_deltaCoreChatCache[chatId]?.type != DeltaChatType.group) {
+    if (!_usesEnvelopePeers(_deltaCoreChatCache[chatId])) {
       try {
         chat = await _ensureChat(chatId);
       } on ChatIdentityConflict {
@@ -1105,7 +1105,7 @@ class DeltaEventConsumer {
           await syncFreshMessages(unreadIds, isCurrent: isCurrent);
           if (cancelled()) return;
         }
-        if (_deltaCoreChatCache[chatId]?.type == DeltaChatType.group) {
+        if (_usesEnvelopePeers(_deltaCoreChatCache[chatId])) {
           if (entry.msgId > _deltaMessageIdUnset &&
               !_isDeltaMessageMarkerId(entry.msgId)) {
             await _refreshSummaryForHydrationResult(
@@ -1692,7 +1692,7 @@ class DeltaEventConsumer {
     if (await _isDeltaSystemChat(chatId)) {
       return;
     }
-    if (_deltaCoreChatCache[chatId]?.type == DeltaChatType.group) {
+    if (_usesEnvelopePeers(_deltaCoreChatCache[chatId])) {
       await _syncFreshMessagesForChat(chatId: chatId);
       return;
     }
@@ -2201,7 +2201,7 @@ class DeltaEventConsumer {
           : _deltaCoreChatCache[chatId];
       if (submittedChat != null) {
         chat = submittedChat;
-      } else if (remote?.type == DeltaChatType.group ||
+      } else if (_usesEnvelopePeers(remote) ||
           !msg.isEncryptionStatusSystemMessage) {
         final envelopeChat = await _chatForEnvelope(msg, remote);
         if (envelopeChat == null) {
@@ -2300,6 +2300,13 @@ class DeltaEventConsumer {
         }
         existingByDeltaId = rehomedDeltaMessage;
       }
+      final groupMetadata = _usesEnvelopePeers(remote)
+          ? <String, dynamic>{
+              'emailNativeGroupId': chatId,
+              if (remote?.type == DeltaChatType.mailingList)
+                'emailMailingList': true,
+            }
+          : null;
       if (existingByDeltaId != null) {
         if (providerHistory &&
             !changedToOutgoing &&
@@ -2310,12 +2317,14 @@ class DeltaEventConsumer {
           return outcome(affectsUserChat: true, unreadStateResolved: true);
         }
         var existing = existingByDeltaId;
-        if (remote?.type == DeltaChatType.group &&
-            existing.pseudoMessageData?['emailNativeGroupId'] != chatId) {
+        if (groupMetadata != null &&
+            groupMetadata.entries.any(
+              (entry) => existing.pseudoMessageData?[entry.key] != entry.value,
+            )) {
           existing = existing.copyWith(
             pseudoMessageData: {
               ...?existing.pseudoMessageData,
-              'emailNativeGroupId': chatId,
+              ...groupMetadata,
             },
           );
           await db.updateMessage(existing);
@@ -2419,9 +2428,7 @@ class DeltaEventConsumer {
         acked: deliveryStatus.acked,
         displayed: deliveryStatus.displayed,
         deltaSeenSynced: msg.isIncomingSeen,
-        pseudoMessageData: remote?.type == DeltaChatType.group
-            ? {'emailNativeGroupId': chatId}
-            : null,
+        pseudoMessageData: groupMetadata,
         deltaAccountId: deltaAccountId,
         deltaChatId: chatId,
         deltaMsgId: msg.id,
@@ -3767,7 +3774,7 @@ class DeltaEventConsumer {
     if (_isDeltaCoreSystemChat(chatId: chatId, remote: remote)) {
       throw StateError('Delta chat $chatId has no supported direct peer.');
     }
-    if (remote?.type == DeltaChatType.group) {
+    if (_usesEnvelopePeers(remote)) {
       throw StateError('A native email group requires a message sender.');
     }
     final peerJid = _requiredRemoteAddress(remote);
@@ -3821,7 +3828,7 @@ class DeltaEventConsumer {
     if (await _isDeltaSystemChat(chatId)) {
       return;
     }
-    if (_deltaCoreChatCache[chatId]?.type == DeltaChatType.group) return;
+    if (_usesEnvelopePeers(_deltaCoreChatCache[chatId])) return;
     final remote = await _core.getChat(chatId);
     if (remote == null || await _isLocallyDeletedChat(chatId)) return;
     try {
@@ -3834,7 +3841,7 @@ class DeltaEventConsumer {
   Future<bool> _isLocallyDeletedChat(int chatId) async {
     final remote = await _core.getChat(chatId);
     if (remote == null) return false;
-    if (remote.type == DeltaChatType.group) return false;
+    if (_usesEnvelopePeers(remote)) return false;
     final db = await _db();
     final peerJid = _requiredRemoteAddress(remote);
     return await db.isConversationDeleted(
@@ -3844,17 +3851,9 @@ class DeltaEventConsumer {
         await db.getDirectChat(accountJid: _selfJid, peerJid: peerJid) == null;
   }
 
-  ChatType _mapChatType(int? type) {
-    switch (type) {
-      case DeltaChatType.group:
-      case DeltaChatType.mailingList:
-      case DeltaChatType.outBroadcast:
-      case DeltaChatType.inBroadcast:
-        return ChatType.groupChat;
-      default:
-        return ChatType.chat;
-    }
-  }
+  bool _usesEnvelopePeers(DeltaChat? chat) =>
+      chat?.type == DeltaChatType.group ||
+      chat?.type == DeltaChatType.mailingList;
 
   Future<XmppDatabase> _db() async {
     return await _databaseBuilder();
@@ -4206,7 +4205,7 @@ class DeltaEventConsumer {
       final storedChat = await db.getStoredChat(chat.chatId);
       final Chat currentChat;
       if (storedChat == null) {
-        if (_deltaCoreChatCache[nativeChatId]?.type == DeltaChatType.group) {
+        if (_usesEnvelopePeers(_deltaCoreChatCache[nativeChatId])) {
           final accountJid = validatedEmailAddress(chat.accountJid);
           final peerJid = validatedEmailAddress(chat.peerJid);
           if (accountJid == null ||
@@ -4620,8 +4619,9 @@ class DeltaEventConsumer {
       return true;
     }
     if (remote == null) return true;
-    if (remote.type == DeltaChatType.group) return false;
-    if (_mapChatType(remote.type) != ChatType.chat) {
+    if (_usesEnvelopePeers(remote)) return false;
+    if (remote.type == DeltaChatType.outBroadcast ||
+        remote.type == DeltaChatType.inBroadcast) {
       return true;
     }
     final address = validatedEmailAddress(remote.contactAddress);

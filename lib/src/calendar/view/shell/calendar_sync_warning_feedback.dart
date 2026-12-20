@@ -4,6 +4,7 @@
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
+import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/notifications/bloc/notification_request_cubit.dart';
@@ -53,74 +54,89 @@ class CalendarReminderPermissionFeedback<B extends BaseCalendarBloc>
                 current.hasReminderSchedulingPermission,
         listener: (context, state) =>
             context.read<B>().add(const CalendarEvent.dataChanged()),
-        child: BlocSelector<B, CalendarState, bool>(
-          selector: (state) => state.reminderPermissionNeeded,
-          builder: (context, blocked) =>
-              _ReminderPermissionNotice<B>(blocked: blocked, child: child),
+        child: BlocSelector<B, CalendarState, ReminderAlertIssue?>(
+          selector: (state) => state.reminderAlertIssue,
+          builder: (context, issue) =>
+              _ReminderNotice<B>(issue: issue, child: child),
         ),
       );
 }
 
-class _ReminderPermissionNotice<B extends BaseCalendarBloc>
-    extends StatefulWidget {
-  const _ReminderPermissionNotice({required this.blocked, required this.child});
+class _ReminderNotice<B extends BaseCalendarBloc> extends StatefulWidget {
+  const _ReminderNotice({required this.issue, required this.child});
 
-  final bool blocked;
+  final ReminderAlertIssue? issue;
   final Widget child;
 
   @override
-  State<_ReminderPermissionNotice<B>> createState() =>
-      _ReminderPermissionNoticeState<B>();
+  State<_ReminderNotice<B>> createState() => _ReminderNoticeState<B>();
 }
 
-class _ReminderPermissionNoticeState<B extends BaseCalendarBloc>
-    extends State<_ReminderPermissionNotice<B>> {
+class _ReminderNoticeState<B extends BaseCalendarBloc>
+    extends State<_ReminderNotice<B>> {
   bool _dismissed = false;
 
   @override
-  void didUpdateWidget(covariant _ReminderPermissionNotice<B> oldWidget) {
+  void didUpdateWidget(covariant _ReminderNotice<B> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.blocked) _dismissed = false;
+    if (widget.issue != oldWidget.issue) _dismissed = false;
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final issue = widget.issue;
     return Stack(
       fit: StackFit.passthrough,
       children: [
         widget.child,
-        if (widget.blocked && !_dismissed)
+        if (issue != null && !_dismissed)
           PersistentFeedback(
             feedback: FeedbackMessage(
-              tone: FeedbackTone.error,
-              title: l10n.calendarSyncedReminderNoticeTitle,
-              message: l10n.calendarSyncedReminderNoticeMessage,
+              tone: issue == ReminderAlertIssue.permission
+                  ? FeedbackTone.error
+                  : FeedbackTone.warning,
+              title: issue == ReminderAlertIssue.permission
+                  ? l10n.calendarSyncedReminderNoticeTitle
+                  : l10n.calendarReminderLimitedTitle,
+              message: switch (issue) {
+                ReminderAlertIssue.permission =>
+                  l10n.calendarSyncedReminderNoticeMessage,
+                ReminderAlertIssue.capacity =>
+                  l10n.calendarReminderCapacityMessage,
+                ReminderAlertIssue.appOnly =>
+                  l10n.calendarReminderAppOnlyMessage,
+                ReminderAlertIssue.appOnlyCapacity =>
+                  l10n.calendarReminderAppOnlyCapacityMessage,
+                ReminderAlertIssue.unavailable =>
+                  l10n.calendarReminderUnavailableMessage,
+              },
             ),
             onDismiss: () => setState(() => _dismissed = true),
-            action:
-                BlocSelector<
-                  NotificationRequestCubit,
-                  NotificationRequestState,
-                  bool
-                >(
-                  selector: (state) => state.isRequestingPermissions,
-                  builder: (context, requesting) => AxiButton.outline(
-                    size: AxiButtonSize.sm,
-                    onPressed: requesting
-                        ? null
-                        : () async {
-                            await context
-                                .read<NotificationRequestCubit>()
-                                .requestReminderPermissions();
-                            if (!context.mounted) return;
-                            context.read<B>().add(
-                              const CalendarEvent.dataChanged(),
-                            );
-                          },
-                    child: Text(l10n.calendarSyncedReminderEnableAction),
+            action: issue != ReminderAlertIssue.permission
+                ? null
+                : BlocSelector<
+                    NotificationRequestCubit,
+                    NotificationRequestState,
+                    bool
+                  >(
+                    selector: (state) => state.isRequestingPermissions,
+                    builder: (context, requesting) => AxiButton.outline(
+                      size: AxiButtonSize.sm,
+                      onPressed: requesting
+                          ? null
+                          : () async {
+                              await context
+                                  .read<NotificationRequestCubit>()
+                                  .requestReminderPermissions();
+                              if (!context.mounted) return;
+                              context.read<B>().add(
+                                const CalendarEvent.dataChanged(),
+                              );
+                            },
+                      child: Text(l10n.calendarSyncedReminderEnableAction),
+                    ),
                   ),
-                ),
           ),
       ],
     );

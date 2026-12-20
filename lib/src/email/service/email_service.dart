@@ -1222,8 +1222,6 @@ class EmailService {
     'no',
     'off',
   };
-  static const NotificationPayloadCodec _notificationPayloadCodec =
-      NotificationPayloadCodec();
 
   static const String _deltaQueueOperationNameProcessDeltaEvent =
       'EmailService.processDeltaEvent';
@@ -10009,10 +10007,12 @@ class EmailService {
       _notificationQueue.clear();
       return;
     }
+    final epoch = _deltaOperationQueueEpoch;
     final pending = _notificationQueue.drain();
     if (pending.isEmpty) return;
     final notifiedEmailRfcGroups = <String>{};
     for (final entry in pending) {
+      if (epoch != _deltaOperationQueueEpoch) return;
       await _notifyIncoming(
         chatId: entry.chatId,
         msgId: entry.msgId,
@@ -10105,9 +10105,13 @@ class EmailService {
             activeEmailSourcesOnly: true,
           ) ==
           0) {
-        await _notificationService?.dismissMessageNotification(
-          threadKey: _notificationThreadKey(id),
-        );
+        if (epoch != _deltaOperationQueueEpoch) return;
+        final thread = _notificationThreadKey(id);
+        if (thread != null) {
+          await _notificationService?.dismissMessageNotification(
+            threadKey: thread,
+          );
+        }
       }
     }
   }
@@ -10126,6 +10130,7 @@ class EmailService {
     final notificationService = _notificationService;
     if (notificationService == null) return;
     if (!_canProcessDeltaWork) return;
+    final epoch = _deltaOperationQueueEpoch;
     final threadKey = await _trackAppDatabaseOperation(() async {
       final db = await _databaseBuilder();
       final message = await db.getMessageByDeltaId(
@@ -10142,7 +10147,9 @@ class EmailService {
       }
       return _notificationThreadKey(message.chatId);
     });
-    if (threadKey == null || !_canProcessDeltaWork) {
+    if (threadKey == null ||
+        epoch != _deltaOperationQueueEpoch ||
+        !_canProcessDeltaWork) {
       return;
     }
     await notificationService.dismissMessageNotification(threadKey: threadKey);
@@ -10168,6 +10175,7 @@ class EmailService {
         !_canProcessDeltaWork) {
       return;
     }
+    final epoch = _deltaOperationQueueEpoch;
     final empty = await _trackAppDatabaseOperation(() async {
       final db = await _databaseBuilder();
       return [
@@ -10182,10 +10190,11 @@ class EmailService {
       ];
     });
     for (final id in empty) {
-      if (!_canProcessDeltaWork) return;
-      await notifications.dismissMessageNotification(
-        threadKey: _notificationThreadKey(id),
-      );
+      if (!_canProcessDeltaWork || epoch != _deltaOperationQueueEpoch) return;
+      final thread = _notificationThreadKey(id);
+      if (thread != null) {
+        await notifications.dismissMessageNotification(threadKey: thread);
+      }
     }
   }
 
@@ -10235,10 +10244,12 @@ class EmailService {
       message: message,
       chat: chat,
     );
+    final thread = _notificationThreadKey(chat.chatId);
+    if (thread == null) return null;
     return _EmailNotificationTarget(
       message: message,
       chat: chat,
-      threadKey: _notificationThreadKey(chat.chatId),
+      threadKey: thread,
       conversationTitle: conversationTitle,
       senderName: _notificationSenderName(
         message: message,
@@ -10268,17 +10279,10 @@ class EmailService {
         message.deltaChatId == id.chatId;
   }
 
-  String _notificationThreadKey(String chatId) {
-    final normalized = chatId.trim();
-    if (normalized.isEmpty) {
-      throw StateError('Notification chat ID is unavailable.');
-    }
-    final encoded = _notificationPayloadCodec.encodeChatId(normalized);
-    if (encoded == null) {
-      throw StateError('Notification chat ID cannot be encoded.');
-    }
-    return encoded;
-  }
+  String? _notificationThreadKey(String chatId) =>
+      NotificationPayloadCodec.forAccount(
+        _xmppSelfJidProvider?.call(),
+      )?.encodeChatId(chatId);
 
   String _notificationConversationTitle({
     required Message message,
@@ -10357,6 +10361,7 @@ class EmailService {
     final notificationService = _notificationService;
     if (notificationService == null) return;
     if (!_canProcessDeltaWork) return;
+    final epoch = _deltaOperationQueueEpoch;
     try {
       final delivery = await _trackAppDatabaseOperation(() async {
         final db = await _databaseBuilder();
@@ -10392,27 +10397,21 @@ class EmailService {
         if (notificationBody == null) {
           return null;
         }
-        final threadKey = target.threadKey;
-        if (threadKey.isEmpty) {
-          return null;
-        }
         return _EmailNotificationDelivery(
           target: target,
           body: notificationBody,
-          threadKey: threadKey,
           showPreview: NotificationPreviewSetting.resolveOverride(
             target.previewSetting,
             notificationService.notificationPreviewsEnabled,
           ),
         );
       });
-      if (delivery == null || !_canProcessDeltaWork) {
+      if (delivery == null ||
+          epoch != _deltaOperationQueueEpoch ||
+          !_canProcessDeltaWork) {
         return;
       }
       final target = delivery.target;
-      if (!_canProcessDeltaWork) {
-        return;
-      }
       await notificationService.sendMessageNotification(
         title: target.localizedTitle(_l10n),
         body: delivery.body,
@@ -10422,8 +10421,9 @@ class EmailService {
         sentAt: target.sentAt,
         isGroupConversation: target.isGroupConversation,
         ignoreChannelMute: target.ignoreChannelMute,
-        payload: delivery.threadKey,
-        threadKey: delivery.threadKey,
+        threadKey: target.threadKey,
+        isCurrent: () =>
+            _canProcessDeltaWork && epoch == _deltaOperationQueueEpoch,
         showPreviewOverride: delivery.showPreview,
         channel: MessageNotificationChannel.email,
       );
@@ -10468,6 +10468,7 @@ class EmailService {
     final notificationService = _notificationService;
     if (notificationService == null) return;
     if (!_canProcessDeltaWork) return;
+    final epoch = _deltaOperationQueueEpoch;
     try {
       final delivery = await _trackAppDatabaseOperation(() async {
         final db = await _databaseBuilder();
@@ -10486,21 +10487,18 @@ class EmailService {
         final body = normalizedReaction == null || normalizedReaction.isEmpty
             ? _l10n.notificationReactionFallback
             : _l10n.notificationReactionLabel(normalizedReaction);
-        final threadKey = target.threadKey;
-        if (threadKey.isEmpty) {
-          return null;
-        }
         return _EmailNotificationDelivery(
           target: target,
           body: body,
-          threadKey: threadKey,
           showPreview: NotificationPreviewSetting.resolveOverride(
             target.previewSetting,
             notificationService.notificationPreviewsEnabled,
           ),
         );
       });
-      if (delivery == null || !_canProcessDeltaWork) {
+      if (delivery == null ||
+          epoch != _deltaOperationQueueEpoch ||
+          !_canProcessDeltaWork) {
         return;
       }
       final target = delivery.target;
@@ -10513,8 +10511,9 @@ class EmailService {
         sentAt: target.sentAt,
         isGroupConversation: target.isGroupConversation,
         ignoreChannelMute: target.ignoreChannelMute,
-        payload: delivery.threadKey,
-        threadKey: delivery.threadKey,
+        threadKey: target.threadKey,
+        isCurrent: () =>
+            _canProcessDeltaWork && epoch == _deltaOperationQueueEpoch,
         showPreviewOverride: delivery.showPreview,
         channel: MessageNotificationChannel.email,
       );
@@ -10537,6 +10536,7 @@ class EmailService {
     final notificationService = _notificationService;
     if (notificationService == null) return;
     if (!_canProcessDeltaWork) return;
+    final epoch = _deltaOperationQueueEpoch;
     try {
       final delivery = await _trackAppDatabaseOperation(() async {
         final db = await _databaseBuilder();
@@ -10555,21 +10555,18 @@ class EmailService {
         final body = normalizedText == null || normalizedText.isEmpty
             ? _l10n.notificationWebxdcFallback
             : normalizedText;
-        final threadKey = target.threadKey;
-        if (threadKey.isEmpty) {
-          return null;
-        }
         return _EmailNotificationDelivery(
           target: target,
           body: body,
-          threadKey: threadKey,
           showPreview: NotificationPreviewSetting.resolveOverride(
             target.previewSetting,
             notificationService.notificationPreviewsEnabled,
           ),
         );
       });
-      if (delivery == null || !_canProcessDeltaWork) {
+      if (delivery == null ||
+          epoch != _deltaOperationQueueEpoch ||
+          !_canProcessDeltaWork) {
         return;
       }
       final target = delivery.target;
@@ -10582,8 +10579,9 @@ class EmailService {
         sentAt: target.sentAt,
         isGroupConversation: target.isGroupConversation,
         ignoreChannelMute: target.ignoreChannelMute,
-        payload: delivery.threadKey,
-        threadKey: delivery.threadKey,
+        threadKey: target.threadKey,
+        isCurrent: () =>
+            _canProcessDeltaWork && epoch == _deltaOperationQueueEpoch,
         showPreviewOverride: delivery.showPreview,
         channel: MessageNotificationChannel.email,
       );
@@ -18624,37 +18622,35 @@ final class _EmailNotificationTarget {
   });
 
   final Message message;
-  final Chat? chat;
+  final Chat chat;
   final String threadKey;
   final String conversationTitle;
   final String senderName;
 
   NotificationPreviewSetting? get previewSetting =>
-      chat?.notificationPreviewSetting;
+      chat.notificationPreviewSetting;
 
   String localizedTitle(AppLocalizations l10n) =>
-      chat?.localizedDisplayName(l10n) ?? message.senderJid;
+      chat.localizedDisplayName(l10n);
 
   String get senderKey => message.senderJid;
 
   DateTime? get sentAt => message.timestamp;
 
-  bool get isGroupConversation => chat?.type == ChatType.groupChat;
+  bool get isGroupConversation => chat.type == ChatType.groupChat;
 
   bool get ignoreChannelMute =>
-      chat?.effectiveNotificationBehavior?.isAlwaysNotify ?? false;
+      chat.effectiveNotificationBehavior?.isAlwaysNotify ?? false;
 }
 
 final class _EmailNotificationDelivery {
   const _EmailNotificationDelivery({
     required this.target,
     required this.body,
-    required this.threadKey,
     required this.showPreview,
   });
 
   final _EmailNotificationTarget target;
   final String body;
-  final String threadKey;
   final bool showPreview;
 }

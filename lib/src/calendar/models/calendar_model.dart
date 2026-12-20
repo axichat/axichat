@@ -48,33 +48,6 @@ class CalendarModelOperation {
       ) ==
       after;
 
-  CalendarModelOperation acknowledgeTask(
-    CalendarTask previous,
-    CalendarTask acknowledged,
-  ) {
-    CalendarModel update(CalendarModel model) {
-      final task = model.tasks[previous.id];
-      if (task == null) return model;
-      return model.copyWith(
-        tasks: {
-          ...model.tasks,
-          task.id: task.copyWith(
-            isRead: acknowledged.isRead,
-            modifiedAt: _sameCalendarValue(task, previous)
-                ? acknowledged.modifiedAt
-                : task.modifiedAt,
-          ),
-        },
-      );
-    }
-
-    return CalendarModelOperation(
-      id: id,
-      before: update(before),
-      after: update(after),
-    );
-  }
-
   CalendarModelOperation rebaseAfterReversal(
     CalendarModelOperation reversed,
     CalendarModel current,
@@ -320,7 +293,11 @@ class CalendarModelOperation {
     for (final id in _changedCalendarKeys(before, after)) {
       if (before.containsKey(id)) {
         final value = before[id] as T;
-        restored[id] = value;
+        restored[id] = switch ((value, current[id])) {
+          (CalendarTask task, CalendarTask(isRead: true)) =>
+            task.copyWith(isRead: true) as T,
+          _ => value,
+        };
       } else {
         restored.remove(id);
       }
@@ -359,7 +336,7 @@ Iterable<String> _changedCalendarKeys<T>(
 bool _sameCalendarValue(Object? first, Object? second) {
   Object? normalize(Object? value) => switch (value) {
     DateTime value => value.toUtc(),
-    CalendarTask value => value.normalizedForSync(),
+    CalendarTask value => value.normalizedForSync().copyWith(isRead: false),
     DayEvent value => value.copyWith(
       createdAt: value.createdAt.toUtc(),
       modifiedAt: value.modifiedAt.toUtc(),
@@ -493,12 +470,31 @@ abstract class CalendarModel with _$CalendarModel {
     }
   }
 
-  Iterable<Reminder> remindersAfter(DateTime now) sync* {
-    for (final CalendarTask task in tasks.values) {
-      yield* task.reminderInstancesAfter(now, collection: collection);
+  Iterable<ScheduledReminder> scheduledAlertsAfter(
+    DateTime now, {
+    required Set<ReminderRepeat> supported,
+  }) sync* {
+    for (final task in tasks.values) {
+      final repeats = task.repeatingAlertsAfter(
+        now,
+        collection: collection,
+        supported: supported,
+      );
+      if (repeats != null) {
+        yield* repeats;
+        continue;
+      }
+      for (final instance in task.reminderInstancesAfter(
+        now,
+        collection: collection,
+      )) {
+        yield* instance.scheduledRemindersAfter(now);
+      }
     }
-    for (final DayEvent event in dayEvents.values) {
-      yield* event.reminderInstancesAfter(now);
+    for (final event in dayEvents.values) {
+      for (final instance in event.reminderInstancesAfter(now)) {
+        yield* instance.scheduledRemindersAfter(now);
+      }
     }
   }
 
@@ -1211,10 +1207,24 @@ bool _shouldPreferRemote({
   return compareTiedContent() > 0;
 }
 
-int _compareTaskContent(CalendarTask remote, CalendarTask local) {
-  if (remote == local) {
-    return 0;
+CalendarTask _mergeTaskRevision(CalendarTask local, CalendarTask remote) {
+  if (local == remote) return local;
+  if (_sameCalendarValue(local, remote)) {
+    return remote.isRead && !local.isRead
+        ? local.copyWith(isRead: true)
+        : local;
   }
+  final preferRemote = _shouldPreferRemote(
+    localModifiedAt: local.modifiedAt,
+    remoteModifiedAt: remote.modifiedAt,
+    localMeta: local.icsMeta,
+    remoteMeta: remote.icsMeta,
+    compareTiedContent: () => _compareTaskContent(remote, local),
+  );
+  return preferRemote ? remote : local;
+}
+
+int _compareTaskContent(CalendarTask remote, CalendarTask local) {
   Object? canonicalize(Object? value) {
     if (value is Map<String, dynamic>) {
       return <String, Object?>{
@@ -1228,9 +1238,12 @@ int _compareTaskContent(CalendarTask remote, CalendarTask local) {
     return value;
   }
 
-  return jsonEncode(
-    canonicalize(remote.normalizedForSync().toJson()),
-  ).compareTo(jsonEncode(canonicalize(local.normalizedForSync().toJson())));
+  String content(CalendarTask task) {
+    final fields = task.normalizedForSync().toJson()..remove('is_read');
+    return jsonEncode(canonicalize(fields));
+  }
+
+  return content(remote).compareTo(content(local));
 }
 
 extension CalendarModelRemoteMerge on CalendarModel {
@@ -1251,25 +1264,24 @@ extension CalendarModelRemoteMerge on CalendarModel {
         ).restoreTasks({remoteTask.id: remoteTask});
         return _mergeResult(updated);
       }
-      if (!_shouldPreferRemote(
-        localModifiedAt: localTask.modifiedAt,
-        remoteModifiedAt: remoteTask.modifiedAt,
-        localMeta: localTask.icsMeta,
-        remoteMeta: remoteTask.icsMeta,
-        compareTiedContent: () => _compareTaskContent(remoteTask, localTask),
-      )) {
-        return _mergeResult(this);
+      final selected = _mergeTaskRevision(localTask, remoteTask);
+      if (identical(selected, localTask)) return _mergeResult(this);
+      if (_sameCalendarValue(localTask, selected)) {
+        final acknowledged = copyWith(tasks: {...tasks, selected.id: selected});
+        return _mergeResult(
+          acknowledged.copyWith(checksum: acknowledged.calculateChecksum()),
+        );
       }
-      return _mergeResult(restoreTasks({remoteTask.id: remoteTask}));
+      return _mergeResult(restoreTasks({selected.id: selected}));
     }
 
     final CalendarTask? existing = tasks[remoteTask.id];
     if (existing != null) {
-      if (!_shouldPreferRemote(
-        localModifiedAt: existing.modifiedAt,
-        remoteModifiedAt: remoteTask.modifiedAt,
-        localMeta: existing.icsMeta,
-        remoteMeta: remoteTask.icsMeta,
+      if (_shouldPreferRemote(
+        localModifiedAt: remoteTask.modifiedAt,
+        remoteModifiedAt: existing.modifiedAt,
+        localMeta: remoteTask.icsMeta,
+        remoteMeta: existing.icsMeta,
       )) {
         return _mergeResult(this);
       }
@@ -1646,14 +1658,7 @@ extension CalendarModelMerge on CalendarModel {
       } else if (remoteTask == null) {
         selectedTask = localTask;
       } else {
-        final bool preferRemote = _shouldPreferRemote(
-          localModifiedAt: localTask.modifiedAt,
-          remoteModifiedAt: remoteTask.modifiedAt,
-          localMeta: localTask.icsMeta,
-          remoteMeta: remoteTask.icsMeta,
-          compareTiedContent: () => _compareTaskContent(remoteTask, localTask),
-        );
-        selectedTask = preferRemote ? remoteTask : localTask;
+        selectedTask = _mergeTaskRevision(localTask, remoteTask);
       }
 
       if (selectedTask == null) {

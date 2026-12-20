@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:rrule/rrule.dart' as rrule;
+import 'package:timezone/timezone.dart' as tz;
 
 import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
@@ -968,6 +969,138 @@ extension CalendarTaskInstanceX on CalendarTask {
     return result;
   }
 
+  List<ScheduledReminder>? repeatingAlertsAfter(
+    DateTime now, {
+    required CalendarCollection? collection,
+    required Set<ReminderRepeat> supported,
+  }) {
+    final rule = effectiveRecurrence;
+    final frequency = switch (rule.frequency) {
+      RecurrenceFrequency.daily => ReminderRepeat.daily,
+      RecurrenceFrequency.weekly => ReminderRepeat.weekly,
+      _ => null,
+    };
+    if (frequency == null ||
+        !supported.contains(frequency) ||
+        meeting != null ||
+        !reminderActive ||
+        occurrenceOverrides.isNotEmpty ||
+        rule !=
+            RecurrenceRule(
+              frequency: rule.frequency,
+              byWeekdays: rule.byWeekdays,
+              byDays: rule.byDays,
+              weekStart: rule.weekStart,
+              untilIsDate: rule.untilIsDate,
+            )) {
+      return null;
+    }
+    final preferences = activeReminderPreferences;
+    if (!preferences.isEnabled || preferences.deadlineOffsets.isNotEmpty) {
+      return null;
+    }
+    const codec = CalendarIcsCodec();
+    final source = codec.schedulingTaskStart(this, collection);
+    if (source == null || source.isFloating || source.isAllDay) return null;
+    final zone = source.tzid;
+    if (zone == null) {
+      if (!source.value.isUtc || scheduledTime?.isUtc != true) return null;
+    } else if (_importedRuleStart(collection) == null ||
+        collection?.timeZones.any((definition) => definition.tzid == zone) ==
+            true) {
+      return null;
+    }
+    final location = zone == null ? tz.UTC : timeZoneLocation(zone);
+    if (location == null) return null;
+    final weekly = frequency == ReminderRepeat.weekly;
+    if (rule.byWeekdays case final days? when days.isNotEmpty) {
+      if (!weekly || days.length != 1 || days.single != source.value.weekday) {
+        return null;
+      }
+    }
+    if (rule.byDays case final days? when days.isNotEmpty) {
+      if (!weekly ||
+          days.length != 1 ||
+          days.single.position != null ||
+          days.single.weekday.isoValue != source.value.weekday) {
+        return null;
+      }
+    }
+    final period = Duration(days: weekly ? _daysPerWeek : 1);
+    if (!_stableReminderClock(
+      location,
+      source.value,
+      period,
+      preferences.maxOffset,
+      now,
+    )) {
+      return null;
+    }
+    final alerts = <ScheduledReminder>[];
+    for (final offset in preferences.startOffsets) {
+      final next = nextOccurrenceStartingAtOrAfter(
+        now.add(offset).add(const Duration(microseconds: 1)),
+        collection: collection,
+      );
+      final start = next?.scheduledTime;
+      if (start == null) return null;
+      final time = tz.TZDateTime.from(start.subtract(offset), location);
+      final previous = tz.TZDateTime(
+        location,
+        time.year,
+        time.month,
+        time.day - period.inDays,
+        time.hour,
+        time.minute,
+        time.second,
+      );
+      if (time.millisecond != 0 ||
+          time.microsecond != 0 ||
+          !previous.isBefore(now) ||
+          !time.isAfter(now)) {
+        return null;
+      }
+      alerts.add(
+        ScheduledReminder(
+          kind: reminderKind,
+          ownerId: id,
+          ownerTitle: reminderTitle,
+          body: reminderBody,
+          time: time,
+          anchor: ReminderAnchor.start,
+          anchorTime: start,
+          offset: offset,
+          message: reminderKind.messageFor(ReminderAnchor.start, offset),
+          repeat: (frequency: frequency, zone: location.name),
+        ),
+      );
+    }
+    return alerts;
+  }
+
+  static bool _stableReminderClock(
+    tz.Location location,
+    DateTime start,
+    Duration period,
+    Duration lead,
+    DateTime now,
+  ) {
+    final clock = _civilDateTime(start).millisecondsSinceEpoch;
+    for (final transition in location.transitionAt) {
+      if (transition < now.millisecondsSinceEpoch) continue;
+      final before = location.timeZone(transition - 1).offset;
+      final after = location.timeZone(transition).offset;
+      if (before == after) continue;
+      final earliest =
+          transition + (before < after ? before : after).inMilliseconds;
+      final latest =
+          transition + (before > after ? before : after).inMilliseconds;
+      final nextStart = earliest + (clock - earliest) % period.inMilliseconds;
+      if (nextStart - lead.inMilliseconds < latest) return false;
+    }
+    return true;
+  }
+
   Iterable<CalendarTask> reminderInstancesAfter(
     DateTime now, {
     CalendarCollection? collection,
@@ -984,6 +1117,17 @@ extension CalendarTaskInstanceX on CalendarTask {
     }
     final ReminderPreferences preferences = activeReminderPreferences;
     if (preferences.maxRecurringInstances == 0) {
+      return;
+    }
+    if (!reminderActive) {
+      if (isCompleted && occurrenceOverrides.isNotEmpty) {
+        for (final occurrence in _explicitOverrideOccurrences(
+          _overridesForSchedule(collection),
+          collection,
+        )) {
+          if (occurrence.hasScheduledReminderAfter(now)) yield occurrence;
+        }
+      }
       return;
     }
     DateTime cursor = now.subtract(
@@ -1536,6 +1680,7 @@ extension DayEventRecurrenceX on DayEvent {
   }
 
   Iterable<DayEvent> reminderInstancesAfter(DateTime now) sync* {
+    if (!reminderActive) return;
     if (recurrence == null || recurrence!.isNone) {
       if (hasScheduledReminderAfter(now)) {
         yield this;

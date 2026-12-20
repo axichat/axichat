@@ -1009,17 +1009,10 @@ class XmppService extends XmppBase
 
   static const bool _enableStreamManagement = true;
   static const String entityCapabilitiesNode = 'https://axichat.im/caps';
-  static const NotificationPayloadCodec _notificationPayloadCodec =
-      NotificationPayloadCodec();
   static const _defaultConnectingWatchdogTimeout = Duration(seconds: 20);
   static const _foregroundNotificationSnapshotAckTimeout = Duration(seconds: 5);
   final Map<String, String> _notificationPayloadCache = <String, String>{};
-  final Map<String, String> _notificationPayloadLowerCache = <String, String>{};
-  bool _notificationPayloadCacheReady = false;
-  Future<void>? _notificationPayloadCacheFuture;
   int _foregroundNotificationSnapshotSequence = 0;
-  static const int _notificationPayloadLookupStart = 0;
-  static const int _notificationPayloadLookupEnd = 0;
   static const Duration _foregroundNotificationDedupeTtl = Duration(
     seconds: 90,
   );
@@ -1217,8 +1210,10 @@ class XmppService extends XmppBase
       );
       return false;
     }
-    final accountJid = normalizedBareAddressValue(myJid);
-    if (accountJid == null) {
+    final epoch = lifecycleEpoch;
+    final accountJid = myJid;
+    final codec = NotificationPayloadCodec.forAccount(accountJid);
+    if (accountJid == null || codec == null) {
       _xmppLogger.fine(
         'Skipping foreground notification snapshot publish: '
         'source=$source reason=missingJid',
@@ -1244,6 +1239,7 @@ class XmppService extends XmppBase
             ),
           );
       final chats = await applyStoredChatSettingsToList(snapshotData.chats);
+      if (epoch != lifecycleEpoch || myJid != accountJid) return false;
       final snapshot = ForegroundNotificationSnapshot(
         accountJid: accountJid,
         backgroundMessageNotificationsEnabled:
@@ -1252,7 +1248,11 @@ class XmppService extends XmppBase
         emailNotificationsMuted: _foregroundEmailNotificationsMuted,
         notificationPreviewsEnabled: _foregroundNotificationPreviewsEnabled,
         strings: _foregroundNotificationStrings,
-        chatPolicies: _foregroundNotificationPoliciesFor(chats),
+        chatPolicies: _foregroundNotificationPoliciesFor(
+          chats,
+          accountJid,
+          codec,
+        ),
         blockedJids: snapshotData.blocklist.map((entry) => entry.jid),
       );
       final token = (++_foregroundNotificationSnapshotSequence).toString();
@@ -1313,13 +1313,18 @@ class XmppService extends XmppBase
 
   Iterable<ForegroundChatNotificationPolicy> _foregroundNotificationPoliciesFor(
     Iterable<Chat> chats,
+    String principalJid,
+    NotificationPayloadCodec codec,
   ) sync* {
     for (final chat in chats) {
-      if (chat.isDetachedArchive || chat.accountJid == null) {
+      if (chat.isDetachedArchive ||
+          !chat.defaultTransport.isXmpp ||
+          !chat.ownsXmppAccount(principalJid)) {
         continue;
       }
+      final threadKey = codec.encodeChatId(chat.chatId);
       final addressKeys = <String>{?normalizedAddressKey(chat.peerJid)};
-      if (addressKeys.isEmpty) {
+      if (threadKey == null || addressKeys.isEmpty) {
         continue;
       }
       yield ForegroundChatNotificationPolicy(
@@ -1327,7 +1332,7 @@ class XmppService extends XmppBase
         suppressed: chat.spam,
         addressKeys: addressKeys,
         title: chat.localizedDisplayName(localizations),
-        threadKey: _notificationPayloadCodec.encodeChatId(chat.chatId) ?? '',
+        threadKey: threadKey,
         isGroupConversation: chat.type == ChatType.groupChat,
         myNickname: chat.myNickname,
         previewSetting: switch (chat.notificationPreviewSetting) {
@@ -1362,27 +1367,25 @@ class XmppService extends XmppBase
     }
   }
 
-  bool _consumeForegroundNotificationForMessage(Message message) {
+  bool _consumeForegroundNotificationForMessage(Message message, Chat chat) {
     final now = DateTime.timestamp();
     _foregroundNotificationDedupeKeys.removeWhere(
       (key, createdAt) =>
           now.difference(createdAt) > _foregroundNotificationDedupeTtl,
     );
     var consumed = false;
-    for (final key in _foregroundNotificationDedupeKeysFor(message)) {
-      if (_foregroundNotificationDedupeKeys.remove(key) != null) {
+    for (final id in message.referenceIds) {
+      final key = foregroundNotificationStanzaDedupeKey(
+        id,
+        principalJid: myJid,
+        peerJid: chat.peerJid,
+      );
+      if (key != null &&
+          _foregroundNotificationDedupeKeys.remove(key) != null) {
         consumed = true;
       }
     }
     return consumed;
-  }
-
-  Iterable<String> _foregroundNotificationDedupeKeysFor(Message message) sync* {
-    for (final id in message.referenceIds) {
-      if (foregroundNotificationStanzaDedupeKey(id) case final key?) {
-        yield key;
-      }
-    }
   }
 
   @override
@@ -1481,97 +1484,48 @@ class XmppService extends XmppBase
   mox.JID? _myJid;
 
   Future<String?> resolveNotificationPayload(String payload) async {
-    final trimmed = payload.trim();
-    if (trimmed.isEmpty ||
-        !_notificationPayloadCodec.isPayloadLengthValid(trimmed)) {
+    final principal = myJid;
+    final codec = NotificationPayloadCodec.forAccount(principal);
+    if (principal == null || codec == null || !codec.isChatPayload(payload)) {
       return null;
     }
-    if (_notificationPayloadCacheReady) {
-      final cached = _resolveCachedNotificationPayload(trimmed);
+    final epoch = lifecycleEpoch;
+    bool current() => myJid == principal && lifecycleEpoch == epoch;
+    String? peerPayload(Chat chat) =>
+        chat.defaultTransport.isXmpp && chat.ownsXmppAccount(principal)
+        ? codec.principalPeerPayload(chat.peerJid)
+        : null;
+    try {
+      final cached = _notificationPayloadCache[payload];
       if (cached != null) {
-        if (await _chatExists(cached)) {
-          return cached;
+        final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+          (db) => db.getChat(cached),
+        );
+        if (!current()) return null;
+        if (chat != null &&
+            !chat.isDetachedArchive &&
+            (codec.encodeChatId(chat.chatId) == payload ||
+                peerPayload(chat) == payload)) {
+          return chat.chatId;
         }
-        _invalidateNotificationPayloadCache();
       }
-    }
-    await _refreshNotificationPayloadCache();
-    final resolved = _resolveCachedNotificationPayload(trimmed);
-    if (resolved == null) {
+      final chats = await _dbOpReturning<XmppDatabase, List<Chat>>(
+        (db) => db.getAllChats(includePreviews: false),
+      );
+      if (!current()) return null;
+      _notificationPayloadCache.clear();
+      for (final chat in chats) {
+        if (chat.isDetachedArchive) continue;
+        final key = codec.encodeChatId(chat.chatId);
+        if (key == null) continue;
+        _notificationPayloadCache[key] = chat.chatId;
+        final peer = peerPayload(chat);
+        if (peer != null) _notificationPayloadCache[peer] = chat.chatId;
+      }
+      return _notificationPayloadCache[payload];
+    } on XmppAbortedException {
       return null;
     }
-    if (await _chatExists(resolved)) {
-      return resolved;
-    }
-    _invalidateNotificationPayloadCache();
-    return null;
-  }
-
-  String? _resolveCachedNotificationPayload(String payload) {
-    final cached = _notificationPayloadCache[payload];
-    if (cached != null) {
-      return cached;
-    }
-    return _notificationPayloadLowerCache[payload.toLowerCase()];
-  }
-
-  void _invalidateNotificationPayloadCache() {
-    _notificationPayloadCache.clear();
-    _notificationPayloadLowerCache.clear();
-    _notificationPayloadCacheReady = false;
-  }
-
-  Future<bool> _chatExists(String chatId) async {
-    final db = await database;
-    return (await db.getChat(chatId)) != null;
-  }
-
-  Future<void> _refreshNotificationPayloadCache() {
-    final existing = _notificationPayloadCacheFuture;
-    if (existing != null) {
-      return existing;
-    }
-    final future = _loadNotificationPayloadCache();
-    _notificationPayloadCacheFuture = future;
-    return future.whenComplete(() {
-      _notificationPayloadCacheFuture = null;
-    });
-  }
-
-  Future<void> _loadNotificationPayloadCache() async {
-    final db = await database;
-    final chats = await db.getChats(
-      start: _notificationPayloadLookupStart,
-      end: _notificationPayloadLookupEnd,
-    );
-    final chatIds = chats.map((chat) => chat.chatId);
-    _buildNotificationPayloadCache(chatIds);
-  }
-
-  void _buildNotificationPayloadCache(Iterable<String> chatIds) {
-    _notificationPayloadCache
-      ..clear()
-      ..addEntries(
-        chatIds.map((chatId) {
-          final encoded = _notificationPayloadCodec.encodeChatId(chatId);
-          if (encoded == null) {
-            return null;
-          }
-          return MapEntry(encoded, chatId);
-        }).whereType<MapEntry<String, String>>(),
-      );
-    _notificationPayloadLowerCache
-      ..clear()
-      ..addEntries(
-        chatIds.map((chatId) {
-          final normalized = chatId.trim();
-          if (normalized.isEmpty) {
-            return null;
-          }
-          return MapEntry(normalized.toLowerCase(), normalized);
-        }).whereType<MapEntry<String, String>>(),
-      );
-    _notificationPayloadCacheReady = true;
   }
 
   @override
@@ -3053,37 +3007,37 @@ class XmppService extends XmppBase
     if (!isCurrent()) return;
     final chat = await applyStoredChatSettings(storedChat);
     if (!isCurrent()) return;
-    if (chat != null &&
-        chat.accountJid == myJid &&
-        _consumeForegroundNotificationForMessage(message)) {
+    final principal = myJid;
+    if (principal == null ||
+        chat == null ||
+        chat.accountJid == null ||
+        chat.isDetachedArchive ||
+        chat.spam ||
+        !chat.defaultTransport.isXmpp) {
       return;
     }
-    if (chat?.spam == true) {
+    if (chat.ownsXmppAccount(principal) &&
+        _consumeForegroundNotificationForMessage(message, chat)) {
       return;
     }
-    final notificationBehavior = chat?.effectiveNotificationBehavior;
+    final notificationBehavior = chat.effectiveNotificationBehavior;
     if (notificationBehavior?.isMuted ?? false) {
       return;
     }
-    final previewSetting = chat?.notificationPreviewSetting;
+    final previewSetting = chat.notificationPreviewSetting;
     final showPreview = NotificationPreviewSetting.resolveOverride(
       previewSetting,
       _notificationService.notificationPreviewsEnabled,
     );
-    final threadKey =
-        _notificationPayloadCodec.encodeChatId(message.chatId) ??
-        message.chatId.trim();
-    if (threadKey.isEmpty) {
-      return;
-    }
-    final isGroupConversation = chat?.type == ChatType.groupChat;
-    final notificationAccountJid = chat?.defaultTransport.isXmpp == true
-        ? chat?.accountJid
-        : myJid;
+    final threadKey = NotificationPayloadCodec.forAccount(
+      principal,
+    )?.encodeChatId(chat.chatId);
+    if (threadKey == null) return;
+    final isGroupConversation = chat.type == ChatType.groupChat;
     final notificationBody = await _notificationBodyForMessage(message);
     if (!isCurrent()) return;
     await _notificationService.sendMessageNotification(
-      title: chat?.localizedDisplayName(localizations) ?? message.senderJid,
+      title: chat.localizedDisplayName(localizations),
       body: notificationBody,
       senderName: _notificationSenderName(chat: chat, message: message),
       senderKey: message.senderJid,
@@ -3093,9 +3047,8 @@ class XmppService extends XmppBase
       ),
       sentAt: message.timestamp,
       isGroupConversation: isGroupConversation,
-      extraConditions: [!message.isFromAccount(notificationAccountJid)],
+      extraConditions: [!message.isFromAccount(chat.accountJid)],
       ignoreChannelMute: notificationBehavior?.isAlwaysNotify ?? false,
-      payload: threadKey,
       threadKey: threadKey,
       showPreviewOverride: showPreview,
       channel: MessageNotificationChannel.chat,
@@ -5258,6 +5211,7 @@ class XmppService extends XmppBase
     await _omemoActivitySubscription?.cancel();
     _omemoActivitySubscription = null;
     _foregroundNotificationDedupeKeys.clear();
+    _notificationPayloadCache.clear();
 
     await _runResetStep('manager stream drain', _closeManagerStreams);
 

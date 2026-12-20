@@ -412,6 +412,12 @@ abstract class AppLocalizations {
   /// **'Message-ID'**
   String get emailInternetMessageIdLabel;
 
+  /// No description provided for @emailMailingListLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Mailing list'**
+  String get emailMailingListLabel;
+
   /// No description provided for @homeTabNew.
   ///
   /// In en, this message translates to:
@@ -15200,6 +15206,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enable'**
   String get calendarSyncedReminderEnableAction;
+
+  /// No description provided for @calendarReminderLimitedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminder alerts limited'**
+  String get calendarReminderLimitedTitle;
+
+  /// No description provided for @calendarReminderCapacityMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Some alerts don’t fit on this device. Open Axichat regularly to schedule more as space becomes available.'**
+  String get calendarReminderCapacityMessage;
+
+  /// No description provided for @calendarReminderAppOnlyMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep Axichat running to receive reminders on this device.'**
+  String get calendarReminderAppOnlyMessage;
+
+  /// No description provided for @calendarReminderAppOnlyCapacityMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Some alerts are waiting for space. Keep Axichat running to receive reminders and schedule the next ones.'**
+  String get calendarReminderAppOnlyCapacityMessage;
+
+  /// No description provided for @calendarReminderUnavailableMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This device couldn’t schedule some reminders. Reopen Axichat to try again.'**
+  String get calendarReminderUnavailableMessage;
 
   /// No description provided for @calendarReminderBeforeStartLabel.
   ///

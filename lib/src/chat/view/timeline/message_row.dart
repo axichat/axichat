@@ -9,6 +9,7 @@ class _MessageSenderLabel extends StatelessWidget {
     required this.isSelf,
     required this.alignRight,
     required this.selfLabel,
+    required this.secondaryLabel,
     required this.leftInset,
   });
 
@@ -16,6 +17,7 @@ class _MessageSenderLabel extends StatelessWidget {
   final bool isSelf;
   final bool alignRight;
   final String selfLabel;
+  final String? secondaryLabel;
   final double leftInset;
 
   @override
@@ -35,7 +37,7 @@ class _MessageSenderLabel extends StatelessWidget {
       }
       return _SenderLabelBlock(
         primaryLabel: trimmedSelfLabel,
-        secondaryLabel: null,
+        secondaryLabel: secondaryLabel,
         alignRight: alignRight,
         leftInset: leftInset,
       );
@@ -48,7 +50,7 @@ class _MessageSenderLabel extends StatelessWidget {
         : safeAddress;
     return _SenderLabelBlock(
       primaryLabel: primaryLabel,
-      secondaryLabel: null,
+      secondaryLabel: secondaryLabel,
       alignRight: alignRight,
       leftInset: leftInset,
     );

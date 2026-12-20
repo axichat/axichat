@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/notifications/notification_payload.dart';
 
 enum ForegroundNotificationPreviewSetting {
   show,
@@ -301,20 +302,29 @@ final class ForegroundNotificationSnapshot {
   }
 }
 
-String? foregroundNotificationStanzaDedupeKey(String? stanzaId) {
-  final normalized = stanzaId?.trim();
-  if (normalized == null || normalized.isEmpty) {
-    return null;
-  }
-  return 'stanza:$normalized';
+String? foregroundNotificationStanzaDedupeKey(
+  String? stanzaId, {
+  required String? principalJid,
+  required String? peerJid,
+}) {
+  final peer = NotificationPayloadCodec.forAccount(
+    principalJid,
+  )?.principalPeerPayload(peerJid);
+  final id = stanzaId?.trim();
+  if (peer == null || id == null || id.isEmpty) return null;
+  return '$peer:$id';
 }
 
-String? foregroundNotificationMailPushDedupeKey(String? stanzaId) {
-  final normalized = stanzaId?.trim();
-  if (normalized == null || normalized.isEmpty) {
-    return null;
-  }
-  return 'mail-push-stanza:$normalized';
+String? foregroundNotificationMailPushDedupeKey(
+  String? stanzaId,
+  String principalJid,
+) {
+  final inbox = NotificationPayloadCodec.forAccount(
+    principalJid,
+  )?.emailInboxPayload;
+  final id = stanzaId?.trim();
+  if (inbox == null || id == null || id.isEmpty) return null;
+  return '$inbox:$id';
 }
 
 int foregroundNotificationStableId(String key) {

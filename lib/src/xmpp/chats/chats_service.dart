@@ -670,7 +670,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     }
     return projected.copyWith(
       chatSettingsPendingPatch: {...stored.settings.pendingPatch}
-        ..remove(ChatSettingId.notificationBehavior.syncKey),
+        ..removeWhere((key, _) => ChatSettingId.deviceOnlyKeys.contains(key)),
     );
   }
 
@@ -1276,12 +1276,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     }
     final previous = existing?.settings;
     final retained = <String, dynamic>{
-      if (previous?.current.containsKey(
-            ChatSettingId.notificationBehavior.syncKey,
-          ) ==
-          true)
-        ChatSettingId.notificationBehavior.syncKey:
-            previous!.current[ChatSettingId.notificationBehavior.syncKey],
+      for (final key in ChatSettingId.deviceOnlyKeys)
+        if (previous?.current.containsKey(key) == true)
+          key: previous!.current[key],
       if (!server.containsKey(ChatSettingId.requestPlacement.syncKey) &&
           previous?.current.containsKey(
                 ChatSettingId.requestPlacement.syncKey,
@@ -1299,12 +1296,17 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       accountJid: identity.accountJid,
       addressKey: identity.addressKey,
       settings: SettingsSyncState(
-        current: {...retained, ...server},
+        current: {
+          ...retained,
+          for (final entry in server.entries)
+            if (!ChatSettingId.deviceOnlyKeys.contains(entry.key))
+              entry.key: entry.value,
+        },
         pendingPatch: {
           for (final entry
               in previous?.pendingPatch.entries ??
                   const <MapEntry<String, dynamic>>[])
-            if (entry.key != ChatSettingId.notificationBehavior.syncKey &&
+            if (!ChatSettingId.deviceOnlyKeys.contains(entry.key) &&
                 !confirmed.contains(entry.key) &&
                 (!server.containsKey(entry.key) ||
                     server[entry.key] != entry.value))
@@ -2127,7 +2129,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     required Object? value,
   }) async {
     final epoch = lifecycleEpoch;
-    if (settingId != ChatSettingId.notificationBehavior &&
+    if (ChatSettingId.syncedSettings.contains(settingId) &&
         !protocolActionsReady) {
       return false;
     }
@@ -2139,7 +2141,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       if (chat == null) return false;
       final identity = chat.chatSettingsSyncIdentity;
       if (identity == null) return false;
-      if (settingId == ChatSettingId.notificationBehavior) {
+      if (!ChatSettingId.syncedSettings.contains(settingId)) {
         await _saveLocalChatFields(identity, {settingId.syncKey: value}, epoch);
         scheduleForegroundNotificationSnapshotPublish();
         return true;

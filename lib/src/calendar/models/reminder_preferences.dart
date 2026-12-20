@@ -17,6 +17,16 @@ import 'package:hive_ce/hive.dart';
 part 'reminder_preferences.freezed.dart';
 part 'reminder_preferences.g.dart';
 
+enum ReminderAlertIssue {
+  permission,
+  capacity,
+  appOnly,
+  appOnlyCapacity,
+  unavailable,
+}
+
+enum ReminderRepeat { daily, weekly }
+
 enum ReminderAnchor {
   start,
   deadline;
@@ -118,6 +128,7 @@ class ScheduledReminder {
     required this.offset,
     required this.message,
     this.body,
+    this.repeat,
   });
 
   final ReminderKind kind;
@@ -129,6 +140,7 @@ class ScheduledReminder {
   final Duration offset;
   final ReminderMessage message;
   final String? body;
+  final ({ReminderRepeat frequency, String zone})? repeat;
 
   String payloadFor(String sourceId) =>
       'axichat-calendar-reminder-v2:${Uri.encodeComponent(sourceId)}:'
@@ -140,7 +152,26 @@ class ScheduledReminder {
 
   int get legacyNotificationId => _notificationId(null);
 
-  int notificationIdFor(String sourceId) => _notificationId(sourceId);
+  int notificationIdFor(String sourceId) {
+    final rule = repeat;
+    if (rule == null) return _notificationId(sourceId);
+    return _digestId(
+      jsonEncode([
+        'calendar-repeat-v1',
+        sourceId,
+        kind.storageKey,
+        ownerId,
+        anchor.name,
+        offset.inMicroseconds,
+        rule.frequency.name,
+        rule.zone,
+        if (rule.frequency == ReminderRepeat.weekly) time.weekday,
+        time.hour,
+        time.minute,
+        time.second,
+      ]),
+    );
+  }
 
   int _notificationId(String? sourceId) {
     final String input = <String>[
@@ -153,6 +184,10 @@ class ScheduledReminder {
       offset.inMicroseconds.toString(),
       time.toUtc().microsecondsSinceEpoch.toString(),
     ].join('|');
+    return _digestId(input);
+  }
+
+  static int _digestId(String input) {
     final Digest digest = sha256.convert(utf8.encode(input));
     return reserveForegroundNotificationId(
       ((digest.bytes[0] << 24) |
@@ -166,11 +201,24 @@ class ScheduledReminder {
   static bool isLegacyPayload(String? payload) =>
       payload?.startsWith('axichat-calendar-reminder-v1:') ?? false;
 
-  static bool payloadBelongsToSource(String? payload, String sourceId) =>
+  static bool payloadHasSourcePrefix(String? payload, String prefix) =>
       payload?.startsWith(
-        'axichat-calendar-reminder-v2:${Uri.encodeComponent(sourceId)}:',
+        'axichat-calendar-reminder-v2:${Uri.encodeComponent(prefix)}',
       ) ??
       false;
+
+  static bool payloadBelongsToSource(
+    String? payload,
+    String sourceId, {
+    ReminderKind? kind,
+  }) {
+    final prefix =
+        'axichat-calendar-reminder-v2:${Uri.encodeComponent(sourceId)}:';
+    return payload?.startsWith(
+          kind == null ? prefix : '$prefix${kind.storageKey}:',
+        ) ==
+        true;
+  }
 
   String title(AppLocalizations l10n) =>
       '$ownerTitle — ${message.resolve(l10n, offset)}';
@@ -362,17 +410,8 @@ abstract class ReminderPreferences with _$ReminderPreferences {
     return List<Duration>.unmodifiable(offsets);
   }
 
-  int get maxRecurringInstances {
-    if (!isEnabled) {
-      return 0;
-    }
-    final int reminderCount = startOffsets.length + deadlineOffsets.length;
-    if (reminderCount == 0) {
-      return 0;
-    }
-    final int instances = maxScheduledNotifications ~/ reminderCount;
-    return instances < 1 ? 1 : instances;
-  }
+  int get maxRecurringInstances =>
+      isEnabled ? maxScheduledNotifications + 1 : 0;
 
   Duration get maxOffset {
     var result = Duration.zero;

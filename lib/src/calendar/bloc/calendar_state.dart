@@ -152,7 +152,7 @@ abstract class CalendarState with _$CalendarState {
     String? lastCreatedCriticalPathId,
     String? lastCriticalPathTaskAddedPathId,
     String? lastCriticalPathTaskAddedTaskId,
-    @Default(<MeetingDetails>[]) List<MeetingDetails> meetings,
+    List<MeetingDetails>? meetingSnapshot,
     @Default(<MeetingOccurrence>[]) List<MeetingOccurrence> meetingOccurrences,
     String? reminderAccountAddress,
     @Default(<ReminderTarget, ReminderRule>{})
@@ -169,7 +169,7 @@ abstract class CalendarState with _$CalendarState {
       ({ReminderPreferences preferences, List<CalendarAlarm>? alarms})
     >
     failedReminderEdits,
-    @Default(false) bool reminderPermissionNeeded,
+    ReminderAlertIssue? reminderAlertIssue,
   }) = _CalendarState;
 
   factory CalendarState.initial({
@@ -185,6 +185,8 @@ abstract class CalendarState with _$CalendarState {
 }
 
 extension CalendarStateExtensions on CalendarState {
+  List<MeetingDetails> get meetings => meetingSnapshot ?? const [];
+
   ({
     ReminderPreferences preferences,
     List<CalendarAlarm> alarms,

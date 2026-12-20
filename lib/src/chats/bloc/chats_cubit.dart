@@ -1146,9 +1146,12 @@ class ChatsCubit extends Cubit<ChatsState> {
     MessageTransport? composerTransport,
   }) async {
     final navigation = state.navigation;
+    final epoch = _chatsService.lifecycleEpoch;
     final permission = _beforeSwitch(jid);
     if (permission != null &&
-        (!await permission || state.navigation != navigation)) {
+        (!await permission ||
+            _chatsService.lifecycleEpoch != epoch ||
+            state.navigation != navigation)) {
       return;
     }
     _stageOpenChatUnreadBoundarySeed(jid);

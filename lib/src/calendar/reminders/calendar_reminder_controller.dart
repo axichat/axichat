@@ -1,20 +1,90 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
 import 'dart:ui';
 
+import 'package:flutter/services.dart' show PlatformException;
+import 'package:logging/logging.dart';
+
+import 'package:axichat/src/calendar/models/calendar_model.dart';
+import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
+import 'package:axichat/src/calendar/storage/storage_builders.dart';
 import 'package:axichat/src/common/async_queue.dart';
+import 'package:axichat/src/notifications/notification_payload.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/notifications/notification_service.dart';
 
 enum CalendarReminderSourceKind { authenticated, guest }
 
 class CalendarReminderSource {
-  CalendarReminderSource._(this.sourceId, this.kind);
+  CalendarReminderSource._(this.storageId, this.kind, this.account);
 
-  final String sourceId;
+  final String storageId;
   final CalendarReminderSourceKind kind;
+  final NotificationPayloadCodec? account;
+  final _issues = StreamController<ReminderAlertIssue?>.broadcast();
+  Stream<ReminderAlertIssue?> get issues => _issues.stream.distinct();
+
+  String get sourceId => switch (kind) {
+    CalendarReminderSourceKind.guest => storageId,
+    CalendarReminderSourceKind.authenticated => '${account!.token}:$storageId',
+  };
+
+  ({
+    CalendarModel calendar,
+    Map<String, CalendarModel> chatCalendars,
+    List<MeetingDetails>? meetings,
+  })?
+  _snapshot;
+
+  Iterable<_CalendarAlert> _alerts(
+    DateTime now,
+    Set<ReminderRepeat> supported,
+  ) sync* {
+    final snapshot = _snapshot;
+    if (snapshot == null) return;
+    for (final reminder in snapshot.calendar.scheduledAlertsAfter(
+      now,
+      supported: supported,
+    )) {
+      yield _CalendarAlert(this, sourceId, reminder);
+    }
+    for (final chat in snapshot.chatCalendars.entries) {
+      for (final reminder in chat.value.scheduledAlertsAfter(
+        now,
+        supported: supported,
+      )) {
+        yield _CalendarAlert(this, '$sourceId${chat.key}', reminder);
+      }
+    }
+    final meetings = snapshot.meetings;
+    if (meetings == null) return;
+    for (final meeting in meetings.remindersAfter(now)) {
+      for (final reminder in meeting.scheduledRemindersAfter(now)) {
+        yield _CalendarAlert(this, sourceId, reminder);
+      }
+    }
+  }
+}
+
+final class _CalendarAlert implements Comparable<_CalendarAlert> {
+  _CalendarAlert(this.source, this.sourceId, this.reminder);
+
+  final CalendarReminderSource source;
+  final String sourceId;
+  final ScheduledReminder reminder;
+  late final int id = reminder.notificationIdFor(sourceId);
+  late final String payload = reminder.payloadFor(sourceId);
+
+  @override
+  int compareTo(_CalendarAlert other) {
+    final priority = source.kind.index.compareTo(other.source.kind.index);
+    if (priority != 0) return priority;
+    final time = reminder.time.compareTo(other.reminder.time);
+    return time != 0 ? time : id.compareTo(other.id);
+  }
 }
 
 class CalendarReminderController {
@@ -27,11 +97,9 @@ class CalendarReminderController {
   final NotificationService _notificationService;
   final DateTime Function() _now;
   final AsyncQueue _reconciliation = AsyncQueue();
-  final Map<
-    String,
-    ({CalendarReminderSource source, List<Reminder>? reminders})
-  >
-  _sources = {};
+  final _sources = <String, CalendarReminderSource>{};
+  final _log = Logger('CalendarReminderController');
+  Timer? _refreshTimer;
   AppLocalizations? _localizations;
 
   AppLocalizations get _l10n =>
@@ -48,91 +116,162 @@ class CalendarReminderController {
   CalendarReminderSource registerSource({
     required String sourceId,
     required CalendarReminderSourceKind kind,
+    required String? accountJid,
   }) {
     if (sourceId.isEmpty) throw ArgumentError.value(sourceId, 'sourceId');
-    final source = CalendarReminderSource._(sourceId, kind);
-    _sources[sourceId] = (source: source, reminders: null);
+    final account = NotificationPayloadCodec.forAccount(accountJid);
+    if ((kind == CalendarReminderSourceKind.authenticated) !=
+        (account != null)) {
+      throw ArgumentError('Invalid calendar reminder owner.');
+    }
+    final source = CalendarReminderSource._(sourceId, kind, account);
+    _sources[source.sourceId] = source;
     return source;
   }
 
-  Future<void> releaseSource(CalendarReminderSource source) =>
-      _reconciliation.run(() async {
-        if (identical(_sources[source.sourceId]?.source, source)) {
-          _sources.remove(source.sourceId);
-        }
-      });
+  bool _registered(CalendarReminderSource source) =>
+      identical(_sources[source.sourceId], source);
 
-  Future<({bool permissionNeeded, DateTime? refreshAt})> syncSource({
+  Future<void> releaseSource(CalendarReminderSource source) async {
+    if (_registered(source)) _sources.remove(source.sourceId);
+    if (_sources.isEmpty) _refreshTimer?.cancel();
+    await source._issues.close();
+  }
+
+  Future<void> syncSource({
     required CalendarReminderSource source,
-    required Iterable<Reminder> reminders,
+    required CalendarModel calendar,
+    required Map<String, CalendarModel> chatCalendars,
+    required List<MeetingDetails>? meetings,
   }) {
-    final snapshot = List<Reminder>.unmodifiable(reminders);
+    if (!_registered(source)) return Future.value();
+    source._snapshot = (
+      calendar: calendar,
+      chatCalendars: chatCalendars,
+      meetings: meetings,
+    );
+    return reconcile();
+  }
+
+  Future<void> cancelAccount(String accountJid) {
+    final token = NotificationPayloadCodec.accountToken(accountJid);
+    if (token == null) throw ArgumentError('Missing reminder owner.');
+    _sources.removeWhere((_, source) => source.account?.token == token);
+    if (_sources.isEmpty) _refreshTimer?.cancel();
+    bool belongsToAccount(String? payload) =>
+        ScheduledReminder.payloadHasSourcePrefix(payload, '$token:') ||
+        ScheduledReminder.payloadHasSourcePrefix(
+          payload,
+          '$authStoragePrefix:',
+        );
+    _notificationService.cancelInAppReminders(belongsToAccount);
     return _reconciliation.run(() async {
-      if (!identical(_sources[source.sourceId]?.source, source)) {
-        return (permissionNeeded: false, refreshAt: null);
+      try {
+        final pending = await _notificationService
+            .pendingNotificationRequests();
+        await Future.wait([
+          for (final request in pending)
+            if (belongsToAccount(request.payload))
+              _notificationService.cancelNotification(request.id),
+        ]);
+      } finally {
+        unawaited(reconcile());
       }
-      _sources[source.sourceId] = (source: source, reminders: snapshot);
-      final result = await _reconcile();
-      final now = _now();
-      final times = snapshot
-          .expand((reminder) => reminder.scheduledRemindersAfter(now))
-          .map((reminder) => reminder.time);
-      DateTime? refreshAt;
-      for (final time in times) {
-        if (refreshAt == null || time.isBefore(refreshAt)) refreshAt = time;
-      }
-      return (
-        permissionNeeded: refreshAt != null && result,
-        refreshAt: refreshAt,
-      );
     });
   }
 
   Future<void> reconcile() => _reconciliation.run(() async {
-    await _reconcile();
+    if (!_sources.values.any((source) => source._snapshot != null)) return;
+    try {
+      await _reconcile();
+    } on PlatformException catch (error, stack) {
+      _log.warning('Unable to schedule calendar reminders.', error, stack);
+      for (final source in _sources.values) {
+        if (source._snapshot != null) {
+          source._issues.add(ReminderAlertIssue.unavailable);
+        }
+      }
+    }
   });
 
   CalendarReminderSource? _sourceForPayload(String? payload) {
-    for (final entry in _sources.values) {
-      if (ScheduledReminder.payloadBelongsToSource(
-        payload,
-        entry.source.sourceId,
-      )) {
-        return entry.source;
+    for (final source in _sources.values) {
+      for (final id in {source.sourceId, source.storageId}) {
+        if (!ScheduledReminder.payloadBelongsToSource(payload, id)) {
+          for (final chatId
+              in source._snapshot?.chatCalendars.keys ?? const <String>[]) {
+            if (ScheduledReminder.payloadBelongsToSource(
+              payload,
+              '$id$chatId',
+            )) {
+              return source;
+            }
+          }
+          continue;
+        }
+        if (source.kind == CalendarReminderSourceKind.authenticated &&
+            source._snapshot?.meetings == null &&
+            ScheduledReminder.payloadBelongsToSource(
+              payload,
+              id,
+              kind: ReminderKind.meeting,
+            )) {
+          return null;
+        }
+        return source;
       }
     }
     return null;
   }
 
-  Future<bool> _reconcile() async {
+  Future<void> _reconcile() async {
     await _notificationService.init();
     await _notificationService.refreshTimeZone();
+    final pending = await _notificationService.pendingNotificationRequests();
+    final display = await _notificationService
+        .hasNotificationDisplayPermission();
+    final exact = await _notificationService.hasReminderSchedulingPermission();
+    final supportsRepeats =
+        display &&
+        exact &&
+        !pending.any(
+          (request) => ScheduledReminder.isLegacyPayload(request.payload),
+        );
+    final supported = supportsRepeats
+        ? _notificationService.supportedReminderRepeats
+        : const <ReminderRepeat>{};
+    final now = _now();
+    final sources = _sources.values.where((s) => s._snapshot != null).toList();
+    final schedules = [
+      for (final source in sources) ...source._alerts(now, supported),
+    ]..sort();
 
-    final DateTime now = _now();
-    final schedules =
-        [
-          for (final entry in _sources.values)
-            if (entry.reminders case final reminders?)
-              for (final reminder in reminders)
-                for (final scheduled in reminder.scheduledRemindersAfter(now))
-                  (source: entry.source, reminder: scheduled),
-        ]..sort((first, second) {
-          final priority = first.source.kind.index.compareTo(
-            second.source.kind.index,
-          );
-          if (priority != 0) return priority;
-          final time = first.reminder.time.compareTo(second.reminder.time);
-          return time != 0
-              ? time
-              : first.reminder
-                    .notificationIdFor(first.source.sourceId)
-                    .compareTo(
-                      second.reminder.notificationIdFor(second.source.sourceId),
-                    );
-        });
+    _refreshTimer?.cancel();
+    DateTime? refreshAt;
+    for (final schedule in schedules) {
+      final time = schedule.reminder.time;
+      if (refreshAt == null || time.isBefore(refreshAt)) refreshAt = time;
+    }
+    if (refreshAt != null) {
+      _refreshTimer = Timer(
+        refreshAt.difference(_now()) + const Duration(seconds: 1),
+        () => unawaited(reconcile()),
+      );
+    }
+    final issues = <CalendarReminderSource, ReminderAlertIssue>{};
+    void reportIssues() {
+      for (final source in sources) {
+        if (!_registered(source)) continue;
+        final issue = issues[source];
+        source._issues.add(
+          issue == ReminderAlertIssue.capacity &&
+                  _notificationService.remindersRequireApp
+              ? ReminderAlertIssue.appOnlyCapacity
+              : issue,
+        );
+      }
+    }
 
-    final List<PendingNotificationReference> pending =
-        await _notificationService.pendingNotificationRequests();
     final managedIds = <int>{};
     final unloadedGuestIds = <int>[];
     final adoptedIds = <int, int>{};
@@ -143,42 +282,36 @@ class CalendarReminderController {
         final matches = schedules
             .where(
               (schedule) =>
-                  schedule.reminder.legacyNotificationId == notification.id &&
-                  schedule.reminder.legacyPayload == notification.payload,
+                  schedule.reminder.legacyPayload == notification.payload &&
+                  schedule.reminder.legacyNotificationId == notification.id,
             )
             .toList();
         if (matches.length == 1 &&
-            _sources.values.any(
-              (entry) =>
-                  entry.source.kind ==
-                      CalendarReminderSourceKind.authenticated &&
-                  entry.reminders != null,
+            sources.any(
+              (source) =>
+                  source.kind == CalendarReminderSourceKind.authenticated,
             ) &&
-            _sources.values.every((entry) => entry.reminders != null)) {
+            sources.length == _sources.length) {
           final match = matches.single;
-          adoptedIds[match.reminder.notificationIdFor(match.source.sourceId)] =
-              notification.id;
+          adoptedIds[match.id] = notification.id;
           managedIds.add(notification.id);
         } else {
           reserved++;
           for (final match in matches) {
-            protectedSchedules.add(
-              match.reminder.notificationIdFor(match.source.sourceId),
-            );
+            protectedSchedules.add(match.id);
           }
         }
         continue;
       }
       final source = _sourceForPayload(notification.payload);
-      if (source != null && _sources[source.sourceId]?.reminders != null) {
+      if (source != null && source._snapshot != null) {
         managedIds.add(notification.id);
         for (final schedule in schedules) {
           if (identical(schedule.source, source) &&
-              schedule.reminder.legacyNotificationId == notification.id &&
-              schedule.reminder.payloadFor(source.sourceId) ==
-                  notification.payload) {
-            adoptedIds[schedule.reminder.notificationIdFor(source.sourceId)] =
-                notification.id;
+              schedule.payload == notification.payload &&
+              schedule.id != notification.id &&
+              schedule.reminder.legacyNotificationId == notification.id) {
+            adoptedIds[schedule.id] = notification.id;
           }
         }
       } else if (source?.kind == CalendarReminderSourceKind.guest) {
@@ -189,30 +322,31 @@ class CalendarReminderController {
     }
     final available = (ReminderPreferences.maxScheduledNotifications - reserved)
         .clamp(0, ReminderPreferences.maxScheduledNotifications);
-    final desired = {
-      for (final schedule
-          in schedules
-              .where(
-                (schedule) => !protectedSchedules.contains(
-                  schedule.reminder.notificationIdFor(schedule.source.sourceId),
-                ),
-              )
-              .take(available))
-        switch (adoptedIds[schedule.reminder.notificationIdFor(
-          schedule.source.sourceId,
-        )]) {
-          final existingId? => existingId,
-          null => schedule.reminder.notificationIdFor(schedule.source.sourceId),
-        }: schedule,
-    };
+    final desired = <int, _CalendarAlert>{};
+    for (final schedule in schedules) {
+      final id = schedule.id;
+      if (protectedSchedules.contains(id)) continue;
+      if (desired.length >= available) {
+        issues[schedule.source] = ReminderAlertIssue.capacity;
+        continue;
+      }
+      final notificationId = switch (adoptedIds[id]) {
+        final legacyId? => legacyId,
+        null => id,
+      };
+      desired[notificationId] = schedule;
+    }
     final retainedGuestIds = unloadedGuestIds
         .take(available - desired.length)
         .toSet();
-    if (schedules.isNotEmpty &&
-        !await _notificationService.hasNotificationDisplayPermission()) {
+    if (!display || !exact) {
+      for (final schedule in schedules) {
+        issues[schedule.source] = ReminderAlertIssue.permission;
+      }
+    }
+    if (schedules.isNotEmpty && !display) {
       final retainedPayloads = {
-        for (final schedule in schedules)
-          schedule.reminder.payloadFor(schedule.source.sourceId),
+        for (final schedule in schedules) schedule.payload,
       };
       for (final notification in pending) {
         if (managedIds.contains(notification.id) &&
@@ -221,7 +355,8 @@ class CalendarReminderController {
           await _notificationService.cancelNotification(notification.id);
         }
       }
-      return true;
+      reportIssues();
+      return;
     }
 
     final Map<int, PendingNotificationReference> current =
@@ -229,8 +364,6 @@ class CalendarReminderController {
           for (final PendingNotificationReference notification in pending)
             notification.id: notification,
         };
-    final bool hasReminderSchedulingPermission = await _notificationService
-        .hasReminderSchedulingPermission();
     final obsolete = {
       for (final notification in pending)
         if ((managedIds.contains(notification.id) ||
@@ -240,43 +373,65 @@ class CalendarReminderController {
           notification.id: notification,
     };
     final desiredPayloads = {
-      for (final schedule in desired.values)
-        schedule.reminder.payloadFor(schedule.source.sourceId),
+      for (final schedule in desired.values) schedule.payload,
     };
     final incompletePayloads = <String>{};
     for (final entry in desired.entries) {
       final source = entry.value.source;
-      if (!identical(_sources[source.sourceId]?.source, source)) continue;
+      if (!_registered(source)) return;
       final reminder = entry.value.reminder;
       final String title = reminder.title(_l10n);
-      final String payload = reminder.payloadFor(source.sourceId);
+      final body = reminder.body == '' ? null : reminder.body;
+      final String payload = entry.value.payload;
       final PendingNotificationReference? existing = current[entry.key];
       if (existing?.title == title &&
-          existing?.body == reminder.body &&
+          existing?.body == body &&
           existing?.payload == payload &&
-          (existing?.platformScheduled != true ||
-              hasReminderSchedulingPermission) &&
-          !(existing?.awaitingSchedulingPermission == true &&
-              hasReminderSchedulingPermission)) {
+          (existing?.platformScheduled != true || exact) &&
+          !(existing?.awaitingSchedulingPermission == true && exact)) {
+        if (existing?.platformScheduled == false) {
+          issues.putIfAbsent(source, () => ReminderAlertIssue.appOnly);
+        }
         continue;
       }
-      final result = await _notificationService.scheduleNotification(
-        id: entry.key,
-        scheduledAt: reminder.time,
-        title: title,
-        body: reminder.body,
-        payload: payload,
-        urgency: NotificationUrgency.timeSensitive,
-        preservePlatformSchedule:
-            hasReminderSchedulingPermission &&
-            (existing?.platformScheduled == true ||
-                pending.any(
-                  (notification) =>
-                      notification.platformScheduled &&
-                      notification.payload == payload,
-                )),
-      );
+      final NotificationSchedulingResult result;
+      try {
+        if (existing?.platformScheduled == true &&
+            (!exact || _notificationService.requiresRemovalBeforeReplacement)) {
+          await _notificationService.cancelNotification(entry.key);
+          if (!_registered(source)) return;
+        }
+        result = await _notificationService.scheduleNotification(
+          id: entry.key,
+          scheduledAt: reminder.time,
+          exact: exact,
+          repeat: reminder.repeat?.frequency,
+          groupKey: source.account?.messageGroup,
+          title: title,
+          body: body,
+          payload: payload,
+          urgency: NotificationUrgency.timeSensitive,
+          preservePlatformSchedule:
+              exact &&
+              (existing?.platformScheduled == true ||
+                  pending.any(
+                    (notification) =>
+                        notification.platformScheduled &&
+                        notification.payload == payload,
+                  )),
+        );
+      } on PlatformException catch (error, stack) {
+        _log.warning('Unable to schedule reminder.', error, stack);
+        issues[source] = ReminderAlertIssue.unavailable;
+        incompletePayloads.add(payload);
+        continue;
+      }
+      if (!_registered(source)) return;
+      if (result == NotificationSchedulingResult.inApp) {
+        issues.putIfAbsent(source, () => ReminderAlertIssue.appOnly);
+      }
       if (result == NotificationSchedulingResult.skipped) {
+        issues[source] = ReminderAlertIssue.unavailable;
         incompletePayloads.add(payload);
       } else if (existing == null && obsolete.isNotEmpty) {
         final replacements =
@@ -306,11 +461,12 @@ class CalendarReminderController {
     }
 
     for (final notification in obsolete.values) {
+      if (!sources.every(_registered)) return;
       if (!incompletePayloads.contains(notification.payload)) {
         await _notificationService.cancelNotification(notification.id);
       }
     }
 
-    return schedules.isNotEmpty && !hasReminderSchedulingPermission;
+    reportIssues();
   }
 }

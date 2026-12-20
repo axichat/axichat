@@ -3,95 +3,47 @@
 
 import 'dart:convert';
 
+import 'package:axichat/src/common/address_tools.dart';
 import 'package:crypto/crypto.dart';
 
-const String _notificationPayloadPrefix = 'axichat-chat-v1:';
-const String _emailInboxPayload = 'axichat-email-v1:inbox';
+final class NotificationPayloadCodec {
+  const NotificationPayloadCodec._(this.token);
 
-class NotificationPayloadCodec {
-  const NotificationPayloadCodec();
+  final String token;
 
-  static const int _payloadMaxLength = 256;
+  static String _digest(String value) =>
+      base64Url.encode(sha256.convert(utf8.encode(value)).bytes);
 
-  String get emailInboxPayload => _emailInboxPayload;
+  static String? accountToken(String? principalJid) {
+    final account = validatedAccountAddress(principalJid)?.toLowerCase();
+    return account == null ? null : _digest(account);
+  }
+
+  static NotificationPayloadCodec? forAccount(String? principalJid) {
+    final token = accountToken(principalJid);
+    return token == null ? null : NotificationPayloadCodec._(token);
+  }
+
+  String get messageGroup => 'axichat-messages:$token';
+  String get emailInboxPayload => 'axichat-email-v2:$token:inbox';
+  String get _chatPrefix => 'axichat-chat-v2:$token:';
+  String get _peerPrefix => 'axichat-peer-v2:$token:';
 
   String? encodeChatId(String chatId) {
-    final normalized = chatId.trim();
-    if (normalized.isEmpty) {
-      return null;
-    }
-    return '$_notificationPayloadPrefix${_hashChatId(normalized)}';
+    if (chatId.isEmpty || chatId.trim() != chatId) return null;
+    return '$_chatPrefix${_digest(chatId)}';
   }
 
-  bool isEncodedPayload(String payload) {
-    final normalized = payload.trim();
-    if (normalized.isEmpty || normalized.length > _payloadMaxLength) {
-      return false;
-    }
-    return normalized.startsWith(_notificationPayloadPrefix);
+  String? principalPeerPayload(String? peerJid) {
+    final peer = validatedBareAddress(peerJid)?.toLowerCase();
+    return peer == null ? null : '$_peerPrefix${_digest(peer)}';
   }
 
-  bool isPayloadLengthValid(String payload) {
-    final normalized = payload.trim();
-    return normalized.isNotEmpty && normalized.length <= _payloadMaxLength;
-  }
+  bool isChatPayload(String payload) =>
+      payload.length == _chatPrefix.length + token.length &&
+      (payload.startsWith(_chatPrefix) || payload.startsWith(_peerPrefix));
 
-  bool isEmailInboxPayload(String payload) =>
-      payload.trim() == _emailInboxPayload;
-
-  String? resolveChatId({
-    required String payload,
-    required Iterable<String> chatIds,
-  }) {
-    final normalized = payload.trim();
-    if (normalized.isEmpty) {
-      return null;
-    }
-    if (normalized.length > _payloadMaxLength) {
-      return null;
-    }
-    if (!normalized.startsWith(_notificationPayloadPrefix)) {
-      return _matchChatId(normalized, chatIds);
-    }
-    final token = normalized.substring(_notificationPayloadPrefix.length);
-    if (token.isEmpty) {
-      return null;
-    }
-    for (final chatId in chatIds) {
-      final candidate = chatId.trim();
-      if (candidate.isEmpty) {
-        continue;
-      }
-      if (_hashChatId(candidate) == token) {
-        return candidate;
-      }
-    }
-    return null;
-  }
-
-  String? _matchChatId(String payload, Iterable<String> chatIds) {
-    final normalized = payload.trim();
-    if (normalized.isEmpty) {
-      return null;
-    }
-    final normalizedLower = normalized.toLowerCase();
-    for (final chatId in chatIds) {
-      final candidate = chatId.trim();
-      if (candidate.isEmpty) {
-        continue;
-      }
-      if (candidate == normalized) {
-        return candidate;
-      }
-      if (candidate.toLowerCase() == normalizedLower) {
-        return candidate;
-      }
-    }
-    return null;
-  }
-
-  String _hashChatId(String chatId) {
-    final digest = sha256.convert(utf8.encode(chatId));
-    return base64Url.encode(digest.bytes);
-  }
+  bool owns(String? payload) =>
+      payload != null &&
+      (payload == emailInboxPayload || isChatPayload(payload));
 }

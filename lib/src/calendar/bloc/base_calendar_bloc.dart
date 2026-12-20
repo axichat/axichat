@@ -6,7 +6,6 @@ import 'dart:collection';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show PlatformException;
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:json_annotation/json_annotation.dart'
     show CheckedFromJsonException;
@@ -31,7 +30,9 @@ import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/reminders/calendar_reminder_controller.dart';
 import 'package:axichat/src/calendar/reminders/reminder_service.dart';
+import 'package:axichat/src/calendar/storage/calendar_hydrated_storage.dart';
 import 'package:axichat/src/calendar/storage/calendar_storage_registry.dart';
+import 'package:axichat/src/calendar/storage/chat_calendar_storage.dart';
 import 'package:axichat/src/calendar/storage/calendar_state_storage_codec.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
@@ -126,10 +127,13 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
          ),
        ) {
     _restoreFailed = state.error == CalendarFailure.storage;
-    _reminderSource = reminderController?.registerSource(
-      sourceId: _reminderSourceId,
-      kind: reminderSourceKind,
-    );
+    _reminderSource = storageId.isEmpty
+        ? reminderController?.registerSource(
+            sourceId: _reminderSourceId,
+            accountJid: reminderAccountAddress,
+            kind: reminderSourceKind,
+          )
+        : null;
     on<CalendarStarted>(_onStarted);
     on<CalendarDataChanged>(_onDataChanged);
     on<_CalendarQueueBarrier>((event, emit) => event.reached.complete());
@@ -142,10 +146,6 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     if (reminderService != null) {
       add(const _CalendarReminderRulesSubscriptionRequested());
     }
-    on<CalendarReminderSourcesChanged>(
-      _onReminderSourcesChanged,
-      transformer: sequential(),
-    );
     on<_CalendarReminderSourcesSubscriptionRequested>(
       _onReminderSourcesSubscriptionRequested,
       transformer: restartable(),
@@ -276,6 +276,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
 
   final CalendarReminderController? _reminderController;
   late final CalendarReminderSource? _reminderSource;
+  final _chatCalendarModels = <String, CalendarModel>{};
   final ReminderService? _reminderService;
   final CalendarTransferService _transferService;
 
@@ -699,7 +700,6 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   final String _storagePrefix;
   final String _storageId;
   final Storage _storage;
-  Timer? _reminderRefreshTimer;
   final AsyncQueue _reminderWrites = AsyncQueue();
   static const int _undoHistoryLimit = 50;
   final ListQueue<_CalendarHistoryEntry> _undoStack =
@@ -998,7 +998,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     Emitter<CalendarState> emit,
   ) async {
     await emitModel(state.model, emit, selectedDate: state.selectedDate);
-    await _synchronizeReminders(emit);
+    await _synchronizeReminders();
   }
 
   Future<void> _onReminderPermissionsRequested(
@@ -1006,7 +1006,7 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     Emitter<CalendarState> emit,
   ) async {
     if (await _reminderController?.requestReminderPermissions() == true) {
-      await _synchronizeReminders(emit);
+      await _reminderController?.reconcile();
     }
   }
 
@@ -1217,62 +1217,88 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     }
   }
 
-  Future<void> _onReminderSourcesChanged(
-    CalendarReminderSourcesChanged event,
-    Emitter<CalendarState> emit,
-  ) => _synchronizeReminders(emit);
-
-  Future<void> _synchronizeReminders(Emitter<CalendarState> emit) async {
-    try {
-      final DateTime now = _now();
-      final source = _reminderSource;
-      if (source == null) return;
-      final ({bool permissionNeeded, DateTime? refreshAt})? result =
-          await _reminderController?.syncSource(
-            source: source,
-            reminders: <Reminder>[
-              ...state.calendarWithReminderPreferences.remindersAfter(now),
-              ...state.meetings.remindersAfter(now),
-            ],
-          );
-      if (emit.isDone) return;
-      _reminderRefreshTimer?.cancel();
-      final DateTime? refreshAt = result?.refreshAt;
-      if (refreshAt != null) {
-        _reminderRefreshTimer = Timer(refreshAt.difference(_now()), () {
-          add(const CalendarReminderSourcesChanged());
-        });
-      } else {
-        _reminderRefreshTimer = null;
-      }
-      final bool permissionNeeded = result?.permissionNeeded ?? false;
-      if (state.reminderPermissionNeeded != permissionNeeded) {
-        emit(state.copyWith(reminderPermissionNeeded: permissionNeeded));
-      }
-    } on PlatformException catch (error) {
-      logError('Failed to schedule calendar reminders', error);
+  Future<void> _synchronizeReminders() async {
+    final source = _reminderSource;
+    if (source == null ||
+        !ownsCalendarStorage ||
+        (_reminderService != null && state.reminderAccountAddress == null)) {
+      return;
     }
+    await _reminderController?.syncSource(
+      source: source,
+      calendar: state.calendarWithReminderPreferences,
+      chatCalendars: {
+        for (final entry in _chatCalendarModels.entries)
+          entry.key: state
+              .copyWith(model: entry.value)
+              .calendarWithReminderPreferences,
+      },
+      meetings: state.meetingSnapshot,
+    );
   }
 
   Future<void> _onReminderSourcesSubscriptionRequested(
     _CalendarReminderSourcesSubscriptionRequested event,
     Emitter<CalendarState> emit,
   ) async {
+    final source = _reminderSource;
+    if (source == null) return;
+    final storage = _storage;
+    Future<void>? chatUpdates;
+    if (source.kind == CalendarReminderSourceKind.authenticated &&
+        storage is CalendarHydratedStorage &&
+        ownsCalendarStorage) {
+      final prefix = '$_storagePrefix$chatCalendarStorageIdPrefix';
+      void readCalendar(String key) {
+        if (!ownsCalendarStorage) return;
+        final id = key.substring(_storagePrefix.length);
+        final saved = _restoreCalendar(
+          storage,
+          _storagePrefix,
+          id,
+          state.displayTimeZone,
+          _now,
+        );
+        if (saved.error != CalendarFailure.storage) {
+          _chatCalendarModels[id] = saved.model;
+        }
+      }
+
+      for (final key in storage.keysWithPrefix(prefix)) {
+        readCalendar(key);
+      }
+      chatUpdates = emit.onEach(
+        storage.watchKeysWithPrefix(prefix).asyncMap((key) {
+          readCalendar(key);
+          return _synchronizeReminders();
+        }),
+        onData: (_) {},
+      );
+    }
+    final issues = emit.onEach<ReminderAlertIssue?>(
+      source.issues,
+      onData: (issue) {
+        if (issue != state.reminderAlertIssue) {
+          emit(state.copyWith(reminderAlertIssue: issue));
+        }
+      },
+    );
     final updates = emit.onEach(
       stream
           .map(
             (state) => (
               model: state.model,
+              account: state.reminderAccountAddress,
               rules: state.reminderRules,
-              meetings: state.meetings,
+              meetings: state.meetingSnapshot,
             ),
           )
           .distinct()
-          .asyncMap((_) => _synchronizeReminders(emit)),
+          .asyncMap((_) => _synchronizeReminders()),
       onData: (_) {},
     );
-    await _synchronizeReminders(emit);
-    await updates;
+    await _synchronizeReminders();
+    await Future.wait([updates, issues, ?chatUpdates]);
   }
 
   Future<void> _onTaskAdded(
@@ -1527,22 +1553,12 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     if (task == null || task.isRead) {
       return;
     }
-    final CalendarTask readTask = task.copyWith(
-      isRead: true,
-      modifiedAt: _now(),
-    );
     await emitModel(
-      _prepareTaskUpdate(readTask),
+      state.model.copyWith(
+        tasks: {...state.model.tasks, task.id: task.copyWith(isRead: true)},
+      ),
       emit,
       recordHistory: false,
-      onCommitted: (committed) {
-        for (final entry in [..._undoStack, ..._redoStack]) {
-          entry.operation = entry.operation.acknowledgeTask(
-            task,
-            committed.tasks[task.id]!,
-          );
-        }
-      },
     );
   }
 
@@ -3355,7 +3371,9 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   @protected
   CalendarState stateWithMeetings(List<MeetingDetails> meetings) {
     return _stateWithDerived(
-      state.copyWith(meetings: List<MeetingDetails>.unmodifiable(meetings)),
+      state.copyWith(
+        meetingSnapshot: List<MeetingDetails>.unmodifiable(meetings),
+      ),
     );
   }
 
@@ -3891,14 +3909,12 @@ abstract class BaseCalendarBloc extends Bloc<CalendarEvent, CalendarState> {
 
   @override
   Future<void> close() => _closing ??= () async {
-    _reminderRefreshTimer?.cancel();
     await stopCalendarObservation();
     await _flushDispatch();
     await _calendarWrites.pending;
     await _flushDispatch();
     await _reminderWrites.pending;
     await super.close();
-    _reminderRefreshTimer?.cancel();
     final source = _reminderSource;
     if (source != null) await _reminderController?.releaseSource(source);
   }();

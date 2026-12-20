@@ -1241,6 +1241,9 @@ extension MessageContent on Message {
 
   bool get isEmailBacked => deltaChatId != null || deltaMsgId != null;
 
+  bool get isMailingListEmail =>
+      isEmailBacked && pseudoMessageData?['emailMailingList'] == true;
+
   bool needsEmailBodyForForward(Chat chat) =>
       needsEmailAttachmentQuoteRefresh(chat) ||
       rfc822BodyStatus.isPendingDownload ||

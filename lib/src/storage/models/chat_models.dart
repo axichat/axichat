@@ -414,9 +414,14 @@ enum ChatSettingId {
     emailComposerWatermark,
     shareSignature,
     attachmentAutoDownload,
-    notificationPreview,
     requestPlacement,
   };
+
+  static final Set<String> deviceOnlyKeys = Set.unmodifiable(
+    values
+        .where((setting) => !syncedSettings.contains(setting))
+        .map((setting) => setting.syncKey),
+  );
 
   String get syncKey => switch (this) {
     ChatSettingId.readReceipts => 'read_receipts',

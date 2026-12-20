@@ -212,6 +212,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get emailInternetMessageIdLabel => 'Message-ID';
 
   @override
+  String get emailMailingListLabel => 'Lista de correo';
+
+  @override
   String get homeTabNew => 'Nuevos';
 
   @override
@@ -9042,6 +9045,26 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get calendarSyncedReminderEnableAction => 'Activar';
+
+  @override
+  String get calendarReminderLimitedTitle =>
+      'Avisos de recordatorios limitados';
+
+  @override
+  String get calendarReminderCapacityMessage =>
+      'Este dispositivo no admite todos los avisos. Abre Axichat con frecuencia para programar más a medida que se libere espacio.';
+
+  @override
+  String get calendarReminderAppOnlyMessage =>
+      'Mantén Axichat abierto para recibir recordatorios en este dispositivo.';
+
+  @override
+  String get calendarReminderAppOnlyCapacityMessage =>
+      'Algunos avisos están en espera por falta de espacio. Mantén Axichat abierto para recibir recordatorios y programar los siguientes.';
+
+  @override
+  String get calendarReminderUnavailableMessage =>
+      'Este dispositivo no pudo programar algunos recordatorios. Vuelve a abrir Axichat para intentarlo de nuevo.';
 
   @override
   String get calendarReminderBeforeStartLabel => 'Antes del inicio';

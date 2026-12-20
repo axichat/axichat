@@ -290,6 +290,11 @@ _resolveTimelineMessageRowDecorations({
     avatarContentInset: avatarContentInset,
     user: messageUser,
     selfLabel: context.l10n.chatSenderYou,
+    secondaryLabel:
+        currentItem is ChatTimelineMessageItem &&
+            currentItem.messageModel.isMailingListEmail
+        ? context.l10n.emailMailingListLabel
+        : null,
   );
   return (
     attachmentsAligned: attachmentsAligned,

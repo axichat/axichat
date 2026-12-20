@@ -545,12 +545,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (chatId != null) {
       final selectedChatId = _selectedChatId;
       if (selectedChatId == null) return;
-      final threadKey =
-          _notificationPayloadCodec.encodeChatId(selectedChatId) ??
-          selectedChatId.trim();
-      if (sessionMode.allowsRemoteActivity && threadKey.isNotEmpty) {
-        _notificationService.dismissMessageNotification(threadKey: threadKey);
-      }
       _chatSubscription = _chatsService
           .chatStream(selectedChatId)
           .skipWhile((chat) => chat == null && sessionMode.allowsRemoteActivity)
@@ -668,8 +662,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   static const int _emailMessageBatchSize = 15;
   static const int _emailHydrationResultChunkSize = 4;
   static const int _emptyMessageCount = 0;
-  static const NotificationPayloadCodec _notificationPayloadCodec =
-      NotificationPayloadCodec();
 
   bool get _forceAllWithContactViewFilter {
     return _isEmailChat;
@@ -2569,6 +2561,23 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         firstChatSideEffects && !_initialChatSideEffectsStarted;
     _retainMucPresence(chat);
     if (runFirstChatSideEffects) {
+      final principal = _chatsService.myJid;
+      final codec = NotificationPayloadCodec.forAccount(principal);
+      if (sessionMode.allowsRemoteActivity &&
+          principal != null &&
+          codec != null) {
+        for (final key in [
+          ?codec.encodeChatId(chat.chatId),
+          if (Platform.isAndroid &&
+              chat.defaultTransport.isXmpp &&
+              chat.ownsXmppAccount(principal))
+            ?codec.principalPeerPayload(chat.peerJid),
+        ]) {
+          unawaited(
+            _notificationService.dismissMessageNotification(threadKey: key),
+          );
+        }
+      }
       _messageService.resetChatArchiveSession(
         sessionId: _chatArchiveSessionId,
         chat: chat,

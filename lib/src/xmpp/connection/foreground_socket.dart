@@ -604,8 +604,7 @@ class ForegroundSocket extends TaskHandler {
   }) : _createSocket = createSocket ?? XmppSocketWrapper.new,
        _notificationResolver =
            notificationResolver ?? ForegroundSocketNotificationResolver(),
-       _showNotification =
-           showNotification ?? ForegroundSocketNotificationPresenter().show,
+       _showNotification = showNotification,
        _isAppOnForeground = isAppOnForeground ?? _defaultIsAppOnForeground,
        _sendToMainOverride = sendToMain,
        _mainAliveProbeTimeout =
@@ -620,8 +619,9 @@ class ForegroundSocket extends TaskHandler {
   final XmppSocketWrapper Function() _createSocket;
   String? _attemptId;
   final ForegroundSocketNotificationResolver _notificationResolver;
-  final Future<bool> Function(ForegroundSocketNotificationRequest)
+  final Future<bool> Function(ForegroundSocketNotificationRequest)?
   _showNotification;
+  late final _presenter = ForegroundSocketNotificationPresenter();
   final Future<bool> Function() _isAppOnForeground;
   final void Function(List<Object> strings)? _sendToMainOverride;
   final Duration _mainAliveProbeTimeout;
@@ -711,7 +711,7 @@ class ForegroundSocket extends TaskHandler {
       }
       final requests = _notificationResolver.resolve(data);
       if (requests.isNotEmpty) {
-        _scheduleFallbackNotifications(requests);
+        _scheduleFallbackNotifications(requests, attemptId);
       }
     } on Exception catch (error, stackTrace) {
       _log.warning(
@@ -724,9 +724,10 @@ class ForegroundSocket extends TaskHandler {
 
   void _scheduleFallbackNotifications(
     List<ForegroundSocketNotificationRequest> requests,
+    String? attemptId,
   ) {
     fireAndForget(
-      () => _showFallbackNotificationsIfMainUnavailable(requests),
+      () => _showFallbackNotificationsIfMainUnavailable(requests, attemptId),
       operationName: 'ForegroundSocket.fallbackNotifications',
       loggerName: 'ForegroundSocket',
     );
@@ -734,6 +735,7 @@ class ForegroundSocket extends TaskHandler {
 
   Future<void> _showFallbackNotificationsIfMainUnavailable(
     List<ForegroundSocketNotificationRequest> requests,
+    String? attemptId,
   ) async {
     if (await _mainIsolateResponds()) {
       return;
@@ -742,10 +744,17 @@ class ForegroundSocket extends TaskHandler {
       return;
     }
     for (final request in requests) {
+      bool current() =>
+          attemptId == _attemptId && _notificationResolver.owns(request);
+      if (!current()) return;
       if (!_allowMessageNotification(request)) {
         continue;
       }
-      if (await _showNotification(request)) {
+      final show = _showNotification;
+      final shown = show == null
+          ? await _presenter.show(request, isCurrent: current)
+          : await show(request);
+      if (shown && current()) {
         _sendDataToMain([
           foregroundNotificationShownPrefix,
           jsonEncode(request.dedupeKeys),
@@ -874,7 +883,12 @@ class ForegroundSocket extends TaskHandler {
       final snapshotPayload = tokenSeparator == -1
           ? payload
           : payload.substring(tokenSeparator + join.length);
+      final previous = _notificationResolver.accountJid;
       final updated = _notificationResolver.updateSnapshot(snapshotPayload);
+      if (previous != _notificationResolver.accountJid) {
+        _messageNotificationGlobalLimiter.reset();
+        _messageNotificationPerThreadLimiter.reset();
+      }
       if (updated && token != null && token.isNotEmpty) {
         _sendDataToMain([foregroundNotificationSnapshotAckPrefix, token]);
       }
@@ -977,6 +991,7 @@ class ForegroundSocket extends TaskHandler {
 final class ForegroundSocketNotificationRequest {
   const ForegroundSocketNotificationRequest({
     required this.notificationId,
+    required this.groupKey,
     required this.title,
     required this.body,
     required this.payload,
@@ -986,6 +1001,7 @@ final class ForegroundSocketNotificationRequest {
   });
 
   final int notificationId;
+  final String groupKey;
   final String title;
   final String? body;
   final String payload;
@@ -1012,12 +1028,25 @@ final class ForegroundSocketNotificationResolver {
   final Map<String, DateTime> _recentNotificationKeys = <String, DateTime>{};
   ForegroundNotificationSnapshot? _snapshot;
 
+  String? get accountJid => _snapshot?.accountJid;
+
   void resetStream() => _buffer.clear();
+
+  bool owns(ForegroundSocketNotificationRequest request) =>
+      NotificationPayloadCodec.forAccount(
+        _snapshot?.accountJid,
+      )?.owns(request.payload) ==
+      true;
 
   bool updateSnapshot(String raw) {
     final snapshot = ForegroundNotificationSnapshot.tryDecode(raw);
-    if (snapshot == null) {
+    if (snapshot == null ||
+        NotificationPayloadCodec.forAccount(snapshot.accountJid) == null) {
       return false;
+    }
+    if (_snapshot?.accountJid != snapshot.accountJid) {
+      resetStream();
+      _recentNotificationKeys.clear();
     }
     _snapshot = snapshot;
     return true;
@@ -1067,8 +1096,12 @@ final class ForegroundSocketNotificationResolver {
     if (policy == null && snapshot.chatNotificationsMuted) {
       return null;
     }
-    final threadKey = _notificationThreadKey(policy, candidate.peerJid);
-    if (threadKey.isEmpty) {
+    final codec = NotificationPayloadCodec.forAccount(snapshot.accountJid);
+    if (codec == null) return null;
+    final threadKey = policy == null
+        ? codec.principalPeerPayload(candidate.peerJid)
+        : policy.threadKey;
+    if (threadKey == null || !codec.isChatPayload(threadKey)) {
       return null;
     }
     final showPreview =
@@ -1104,6 +1137,7 @@ final class ForegroundSocketNotificationResolver {
     }
     return ForegroundSocketNotificationRequest(
       notificationId: foregroundNotificationStableId(threadKey),
+      groupKey: codec.messageGroup,
       title: presentation.title,
       body: presentation.body,
       payload: threadKey,
@@ -1124,9 +1158,12 @@ final class ForegroundSocketNotificationResolver {
     if (!_reserveDedupeKeys(dedupeKeys)) {
       return null;
     }
-    final payload = const NotificationPayloadCodec().emailInboxPayload;
+    final codec = NotificationPayloadCodec.forAccount(snapshot.accountJid);
+    if (codec == null) return null;
+    final payload = codec.emailInboxPayload;
     return ForegroundSocketNotificationRequest(
       notificationId: foregroundNotificationStableId(payload),
+      groupKey: codec.messageGroup,
       title: snapshot.strings.newEmailTitle.trim(),
       body: null,
       payload: payload,
@@ -1183,18 +1220,6 @@ final class ForegroundSocketNotificationResolver {
       return normalized;
     }
     return fallback.trim();
-  }
-
-  String _notificationThreadKey(
-    ForegroundChatNotificationPolicy? policy,
-    String chatId,
-  ) {
-    final policyThreadKey = policy?.threadKey.trim();
-    if (policyThreadKey != null && policyThreadKey.isNotEmpty) {
-      return policyThreadKey;
-    }
-    return const NotificationPayloadCodec().encodeChatId(chatId) ??
-        chatId.trim();
   }
 }
 
@@ -1461,6 +1486,8 @@ final class ForegroundSocketMessageExtractor {
     if (root.name.local != 'message') {
       return null;
     }
+    final to = root.getAttribute('to');
+    if (to != null && !sameBareAddress(to, snapshot.accountJid)) return null;
     final mailPushHint = _mailPushHintCandidate(root, snapshot);
     if (mailPushHint != null) {
       return mailPushHint;
@@ -1538,7 +1565,11 @@ final class ForegroundSocketMessageExtractor {
           : senderName,
     );
     final dedupeKeys = <String>{
-      ?foregroundNotificationStanzaDedupeKey(root.getAttribute('id')),
+      ?foregroundNotificationStanzaDedupeKey(
+        root.getAttribute('id'),
+        principalJid: snapshot.accountJid,
+        peerJid: peerJid,
+      ),
     }.toList(growable: false);
     return ForegroundSocketMessageCandidate.chat(
       peerJid: peerJid,
@@ -1570,22 +1601,21 @@ final class ForegroundSocketMessageExtractor {
         _mailPushSenderLocalPart) {
       return null;
     }
-    final accountBare = bareAddress(accountJid) ?? accountJid;
-    final fromBare = bareAddress(from) ?? from;
-    final accountDomain = addressDomainPart(accountBare)?.toLowerCase();
-    final fromDomain = addressDomainPart(fromBare)?.toLowerCase();
+    final accountDomain = addressDomainPart(
+      bareAddress(accountJid),
+    )?.toLowerCase();
+    final fromDomain = addressDomainPart(bareAddress(from))?.toLowerCase();
     if (accountDomain == null || fromDomain != accountDomain) {
-      return null;
-    }
-    final to = fullAddress(root.getAttribute('to'))?.trim();
-    if (to != null && to.isNotEmpty && !sameBareAddress(to, accountJid)) {
       return null;
     }
     if (!_hasDirectChild(root, 'x', namespace: _mailPushNamespace)) {
       return null;
     }
     final dedupeKeys = <String>{
-      ?foregroundNotificationMailPushDedupeKey(root.getAttribute('id')),
+      ?foregroundNotificationMailPushDedupeKey(
+        root.getAttribute('id'),
+        accountJid,
+      ),
     }.toList(growable: false);
     return ForegroundSocketMessageCandidate.mailPushHint(
       dedupeKeys: dedupeKeys,
@@ -1718,23 +1748,26 @@ final class ForegroundSocketNotificationPresenter {
            plugin ?? local_notifications.FlutterLocalNotificationsPlugin();
 
   static const String _androidIconPath = '@mipmap/ic_launcher';
-  static const String _androidGroupKey = 'im.axi.axichat.MESSAGES';
 
   final local_notifications.FlutterLocalNotificationsPlugin _plugin;
   var _initialized = false;
   Future<void>? _initialization;
 
-  Future<bool> show(ForegroundSocketNotificationRequest request) async {
+  Future<bool> show(
+    ForegroundSocketNotificationRequest request, {
+    required bool Function() isCurrent,
+  }) async {
     if (!Platform.isAndroid) {
       return false;
     }
     try {
       await _ensureInitialized();
+      if (!isCurrent()) return false;
       final details = local_notifications.NotificationDetails(
         android: local_notifications.AndroidNotificationDetails(
           request.channelName,
           request.channelName,
-          groupKey: _androidGroupKey,
+          groupKey: request.groupKey,
           importance: local_notifications.Importance.max,
           priority: local_notifications.Priority.high,
           icon: _androidIconPath,

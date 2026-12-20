@@ -61,6 +61,7 @@ Widget? _senderLabelForTimelineMessage({
   required double avatarContentInset,
   required ChatUser user,
   required String selfLabel,
+  required String? secondaryLabel,
 }) {
   if (!shouldShow) {
     return null;
@@ -74,6 +75,7 @@ Widget? _senderLabelForTimelineMessage({
     isSelf: isSelfBubble,
     alignRight: alignRight,
     selfLabel: selfLabel,
+    secondaryLabel: secondaryLabel,
     leftInset: leftInset,
   );
 }

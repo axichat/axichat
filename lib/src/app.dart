@@ -403,6 +403,13 @@ class _AxichatState extends State<Axichat> {
                               await locate<NotificationService>()
                                   .hasAllNotificationPermissions();
                         },
+                        cancelAccountNotifications: (accountJid) async {
+                          await Future.wait([
+                            widget._notificationService
+                                .dismissAccountNotifications(accountJid),
+                            _reminderController.cancelAccount(accountJid),
+                          ]);
+                        },
                         onLocalSessionReady: (accountJid, config) async {
                           final locate = context.read;
                           final host = AndroidMessagingRuntime.instance;
@@ -432,6 +439,7 @@ class _AxichatState extends State<Axichat> {
                                     settings.endpointConfig.smtpEnabled,
                               );
                           final notifications = locate<NotificationService>();
+                          notifications.activateMessageAccount(accountJid);
                           final messageNotificationsEnabled =
                               !widget._capability.canBackgroundMessaging ||
                               settings.backgroundMessagingEnabled;
@@ -1054,7 +1062,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   Future<void>? _exitCleanupFuture;
   AuthenticationState? _lastAuthState;
   ({String? payload})? _pendingNotificationIntent;
-  String? _pendingNotificationChatJid;
+  ({String accountJid, int epoch, String chatId})? _pendingNotificationChat;
   late final AppLifecycleListener _lifecycleListener = AppLifecycleListener(
     onStateChange: _handleLifecycleStateChange,
     onResume: _handleLifecycleResume,
@@ -1768,7 +1776,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   void _discardPendingNotificationIntent() {
     clearLaunchedNotification();
     _pendingNotificationIntent = null;
-    _pendingNotificationChatJid = null;
+    _pendingNotificationChat = null;
     _notificationIntentAwaitingRoute = false;
   }
 
@@ -1801,17 +1809,18 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
       final intent = _pendingNotificationIntent;
       if (intent != null) {
         final payload = intent.payload;
-        if (payload == null) {
+        final accountJid = xmppService.myJid;
+        final codec = NotificationPayloadCodec.forAccount(accountJid);
+        final epoch = xmppService.lifecycleEpoch;
+        if (payload == null ||
+            accountJid == null ||
+            codec == null ||
+            !codec.isChatPayload(payload)) {
           _pendingNotificationIntent = null;
-          _pendingNotificationChatJid = null;
-          _refreshEmailForNotificationOpen();
-          await _routeHomeForNotificationIntent();
-          return;
-        }
-        if (const NotificationPayloadCodec().isEmailInboxPayload(payload)) {
-          _pendingNotificationIntent = null;
-          _pendingNotificationChatJid = null;
-          _refreshEmailForNotificationOpen();
+          _pendingNotificationChat = null;
+          if (payload != null && payload == codec?.emailInboxPayload) {
+            _refreshEmailForNotificationOpen();
+          }
           await _routeHomeForNotificationIntent();
           return;
         }
@@ -1826,17 +1835,25 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
           return;
         }
         _pendingNotificationIntent = null;
-        if (chatId != null) {
-          _pendingNotificationChatJid = chatId;
+        if (chatId != null &&
+            accountJid == xmppService.myJid &&
+            epoch == xmppService.lifecycleEpoch) {
+          _pendingNotificationChat = (
+            accountJid: accountJid,
+            epoch: epoch,
+            chatId: chatId,
+          );
         } else {
-          _pendingNotificationChatJid = null;
-          _refreshEmailForNotificationOpen();
+          _pendingNotificationChat = null;
           await _routeHomeForNotificationIntent();
           return;
         }
       }
-      final pendingJid = _pendingNotificationChatJid;
-      if (pendingJid == null) {
+      final pendingChat = _pendingNotificationChat;
+      if (pendingChat == null ||
+          pendingChat.accountJid != xmppService.myJid ||
+          pendingChat.epoch != xmppService.lifecycleEpoch) {
+        _pendingNotificationChat = null;
         _notificationIntentAwaitingRoute = false;
         return;
       }
@@ -1859,13 +1876,15 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
           home == null ||
           !home.mounted ||
           !context.read<AuthenticationCubit>().state.allowsForegroundAccess ||
-          _pendingNotificationChatJid != pendingJid ||
+          _pendingNotificationChat != pendingChat ||
+          pendingChat.accountJid != xmppService.myJid ||
+          pendingChat.epoch != xmppService.lifecycleEpoch ||
           !HomeScreen.revealChatsForIntent(home)) {
         return;
       }
-      await chatsCubit.openChat(jid: pendingJid);
-      if (_pendingNotificationChatJid == pendingJid) {
-        _pendingNotificationChatJid = null;
+      await chatsCubit.openChat(jid: pendingChat.chatId);
+      if (_pendingNotificationChat == pendingChat) {
+        _pendingNotificationChat = null;
       }
     } finally {
       _notificationIntentHandling = false;
@@ -1905,7 +1924,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     _pendingNotificationIntent = (
       payload: _normalizedNotificationPayload(payload),
     );
-    _pendingNotificationChatJid = null;
+    _pendingNotificationChat = null;
     if (context.read<AuthenticationCubit>().state
         is AuthenticationExplicitLogoutInProgress) {
       return;

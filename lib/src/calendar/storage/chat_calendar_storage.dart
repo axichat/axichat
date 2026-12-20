@@ -11,11 +11,11 @@ import 'package:axichat/src/common/address_tools.dart';
 import 'package:crypto/crypto.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 
-const String _chatCalendarStorageIdPrefix = 'chat_calendar_';
+const String chatCalendarStorageIdPrefix = 'chat_calendar_';
 const String _chatCalendarSyncStatePrefix = 'chat_calendar_sync_v1_';
 
 String chatCalendarStorageId(String chatId) {
-  return '$_chatCalendarStorageIdPrefix${_hashChatCalendarJid(chatId)}';
+  return '$chatCalendarStorageIdPrefix${_hashChatCalendarJid(chatId)}';
 }
 
 String chatCalendarSyncStateKey(String chatId) {

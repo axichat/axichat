@@ -394,10 +394,6 @@ abstract class CalendarEvent with _$CalendarEvent {
   }) = CalendarCriticalPathReordered;
 }
 
-final class CalendarReminderSourcesChanged implements CalendarEvent {
-  const CalendarReminderSourcesChanged();
-}
-
 final class CalendarItemRemindersChanged implements CalendarEvent {
   const CalendarItemRemindersChanged({
     required this.kind,
