@@ -957,6 +957,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
       initialItemKey: widget.initialItemKey,
       revealItem: history?.revealItem,
       onUserScrollIntent: widget.onUserScrollIntent,
+      onPageScroll: _releaseRowFocus,
       child: Stack(
         alignment: Alignment.topCenter,
         children: [

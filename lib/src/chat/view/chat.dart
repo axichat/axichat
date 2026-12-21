@@ -7976,7 +7976,7 @@ class _ChatState extends State<_ChatSession> {
       _requestBack,
       _preparePaneExit,
     );
-    _scrollController = ScrollController()
+    _scrollController = ScrollController(keepScrollOffset: false)
       ..addListener(_scheduleReadThresholdSync);
     _syncSelectionCaches(context.read<ChatBloc>().state);
     _scheduleReadThresholdSync();

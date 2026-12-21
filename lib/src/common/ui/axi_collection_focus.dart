@@ -303,6 +303,7 @@ class AxiCollectionFocus extends StatefulWidget {
     this.autofocus = false,
     this.revealItem,
     this.onUserScrollIntent,
+    this.onPageScroll,
     this.onTraverseOutside,
     this.emptyLabel,
   }) : _sliver = false;
@@ -317,6 +318,7 @@ class AxiCollectionFocus extends StatefulWidget {
     this.autofocus = false,
     this.revealItem,
     this.onUserScrollIntent,
+    this.onPageScroll,
     this.onTraverseOutside,
     this.emptyLabel,
   }) : _sliver = true;
@@ -329,6 +331,7 @@ class AxiCollectionFocus extends StatefulWidget {
   final bool autofocus;
   final Future<bool> Function(Object itemKey)? revealItem;
   final VoidCallback? onUserScrollIntent;
+  final VoidCallback? onPageScroll;
   final ValueChanged<bool>? onTraverseOutside;
 
   final String? emptyLabel;
@@ -422,6 +425,7 @@ class _AxiCollectionFocusState extends State<AxiCollectionFocus> {
     if (event.logicalKey == LogicalKeyboardKey.pageUp ||
         event.logicalKey == LogicalKeyboardKey.pageDown) {
       widget.onUserScrollIntent?.call();
+      widget.onPageScroll?.call();
       return KeyEventResult.ignored;
     }
     final keys = _controller._itemKeys;
