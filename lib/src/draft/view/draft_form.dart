@@ -141,7 +141,9 @@ final class _DraftAttachmentRelease {
 class DraftFormState extends State<DraftForm> {
   final _formKey = GlobalKey<FormState>();
   final _recipientBarKey = GlobalKey<RecipientChipsBarState>();
-  String? _sendErrorMessage;
+  final _feedbackKey = GlobalKey();
+  final _saveErrorKey = GlobalKey();
+  DraftIssue? _sendError;
   late final TextEditingController _bodyTextController;
   late final TextEditingController _subjectTextController;
   late final FocusNode _bodyFocusNode;
@@ -194,7 +196,7 @@ class DraftFormState extends State<DraftForm> {
   Timer? _autosaveSavedIndicatorTimer;
   List<Object?>? _lastSavedSignature;
   DateTime? _lastAutosaveAt;
-  String? _autosaveError;
+  DraftIssue? _autosaveError;
   bool _autosaveInFlight = false;
   final _draftFeedback = AxiSnackBarController();
   ({Future<void> completion, Future<Draft?> persistedDraft})?
@@ -418,7 +420,7 @@ class DraftFormState extends State<DraftForm> {
     }
     _lastBodyText = nextText;
     setState(() {
-      _sendErrorMessage = null;
+      _sendError = null;
       _latestEmailRecipientStatuses = const {};
     });
     _scheduleAutosave();
@@ -435,7 +437,7 @@ class DraftFormState extends State<DraftForm> {
     _lastSubjectText = nextText;
     _notifyWindowTitleChanged();
     setState(() {
-      _sendErrorMessage = null;
+      _sendError = null;
       _latestEmailRecipientStatuses = const {};
     });
     _scheduleAutosave();
@@ -641,7 +643,7 @@ class DraftFormState extends State<DraftForm> {
                       if (state is DraftSending) {
                         if (state.ownerId == _sendOwnerId && mounted) {
                           setState(() {
-                            _sendErrorMessage = null;
+                            _sendError = null;
                             if (!state.preparing) {
                               _pendingAttachments = _pendingAttachments
                                   .map(
@@ -660,12 +662,9 @@ class DraftFormState extends State<DraftForm> {
                           return;
                         }
                         if (mounted) {
-                          setState(() {
-                            _sendErrorMessage = _draftFailureMessage(
-                              state.type,
-                              l10n,
-                            );
-                          });
+                          _showSendError(
+                            _draftFailureMessage(state.type, l10n),
+                          );
                         }
                       }
                     },
@@ -716,13 +715,15 @@ class DraftFormState extends State<DraftForm> {
                           enabled && (id != null || hasDraftInput);
                       final sendBlocker =
                           activeRecipients.any((recipient) => recipient.isRoom)
-                          ? l10n.recipientOpenGroupChat
+                          ? DraftIssue(l10n.recipientOpenGroupChat)
                           : activeRecipients.any(
                               (recipient) =>
                                   !recipient.available ||
                                   recipient.needsTransportSelection,
                             )
-                          ? l10n.chatComposerDraftRecipientsUnavailable
+                          ? DraftIssue(
+                              l10n.chatComposerDraftRecipientsUnavailable,
+                            )
                           : _sendValidationMessage(
                               hasActiveRecipients: hasActiveRecipients,
                               hasContent: hasContent,
@@ -752,6 +753,10 @@ class DraftFormState extends State<DraftForm> {
                                   _recipients.isNotEmpty)
                           ? selectedMode
                           : deliveryModes.singleOrNull;
+                      final pending = _pendingRecipientFocus != null;
+                      final validation = pending
+                          ? DraftIssue(l10n.composerPendingRecipientRequired)
+                          : sendBlocker;
                       return DraftComposerView(
                         presentation: widget.minimumContentHeight == null
                             ? DraftComposerPresentation.standalone
@@ -760,6 +765,11 @@ class DraftFormState extends State<DraftForm> {
                         enabled: enabled,
                         recipients: _recipients,
                         recipientBarKey: _recipientBarKey,
+                        onRecipientInputChanged: () {
+                          if (pending != (_pendingRecipientFocus != null)) {
+                            setState(() => _sendError = null);
+                          }
+                        },
                         recipientInputController: _recipientInputController,
                         recipientInputFocusNode: _recipientInputFocusNode,
                         availableChats: chats,
@@ -840,8 +850,14 @@ class DraftFormState extends State<DraftForm> {
                         onValidate: canSubmit && sendBlocker != null
                             ? _validateDraft
                             : null,
-                        validationMessage: sendBlocker,
-                        sendErrorMessage: _sendErrorMessage,
+                        validationMessage: validation?.message,
+                        feedbackField:
+                            validation?.field ??
+                            _sendError?.field ??
+                            DraftField.recipients,
+                        feedbackKey: _feedbackKey,
+                        saveErrorKey: _saveErrorKey,
+                        sendErrorMessage: _sendError?.message,
                         showAutosaveHint: showAutosaveHint,
                         autosaveEnabled: _autosaveEnabled,
                         autosaveSaving: _autosaveInFlight,
@@ -871,18 +887,7 @@ class DraftFormState extends State<DraftForm> {
                     child: form,
                   );
                 }
-                return Column(
-                  mainAxisSize: .min,
-                  crossAxisAlignment: .stretch,
-                  children: [
-                    Expanded(child: form),
-                    if (_recipients.canSaveDraft)
-                      Padding(
-                        padding: .symmetric(horizontal: context.spacing.s),
-                        child: DraftSaveErrorStatus(message: _autosaveError),
-                      ),
-                  ],
-                );
+                return form;
               },
             );
           },
@@ -1132,7 +1137,7 @@ class DraftFormState extends State<DraftForm> {
             transport,
           });
         }
-        _sendErrorMessage = null;
+        _sendError = null;
         _latestEmailRecipientStatuses = const {};
       });
       _notifyWindowTitleChanged();
@@ -1174,7 +1179,7 @@ class DraftFormState extends State<DraftForm> {
       );
       if (!mounted || prepared == null) return null;
       if (!_sameDraftSignature(draftSignature, _currentDraftSignature())) {
-        setState(() => _sendErrorMessage = context.l10n.draftConflictChanged);
+        _showSendError(DraftIssue(context.l10n.draftConflictChanged));
         return null;
       }
       setState(() => _recipients = List.of(prepared.recipients));
@@ -1189,9 +1194,7 @@ class DraftFormState extends State<DraftForm> {
     } on EmailServiceException {
       if (!mounted) return null;
     }
-    setState(
-      () => _sendErrorMessage = context.l10n.conversationAccountUnavailable,
-    );
+    _showSendError(DraftIssue(context.l10n.conversationAccountUnavailable));
     return null;
   }
 
@@ -1222,7 +1225,7 @@ class DraftFormState extends State<DraftForm> {
       (recipient) => recipient.matchesComposeAddress(target),
     );
     setState(() {
-      _sendErrorMessage = null;
+      _sendError = null;
       _latestEmailRecipientStatuses = const {};
       if (existingIndex >= 0) {
         final existing = _recipients[existingIndex];
@@ -1256,7 +1259,7 @@ class DraftFormState extends State<DraftForm> {
       return;
     }
     setState(() {
-      _sendErrorMessage = null;
+      _sendError = null;
       _latestEmailRecipientStatuses = const {};
       _recipients.removeWhere((recipient) => recipient.key == key);
       _draftRecipientsByKey.remove(ComposerRecipientKey(key));
@@ -1692,17 +1695,38 @@ class DraftFormState extends State<DraftForm> {
     if (focusNode != null) {
       _recipientBarKey.currentState?.revealInvalidInput(focusNode);
     }
-    if (invalid?.firstOrNull case final field?) {
-      unawaited(Scrollable.ensureVisible(field.context));
+    if (invalid?.isNotEmpty == true) {
+      unawaited(_revealError(_feedbackKey));
     }
     return invalid?.isEmpty == true && focusNode == null;
   }
 
-  void _showLocalSaveFailure(String message) {
+  Future<void> _revealError(GlobalKey key) async {
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    final target = key.currentContext;
+    if (target == null || !target.mounted) return;
+    final viewport = Scrollable.maybeOf(target)?.position.viewportDimension;
+    await Scrollable.ensureVisible(
+      target,
+      alignment: viewport != null && target.size!.height < viewport ? 0.5 : 0,
+    );
+  }
+
+  void _showSendError(DraftIssue issue) {
+    setState(() => _sendError = issue);
+    unawaited(_revealError(_feedbackKey));
+  }
+
+  void _showLocalSaveFailure(
+    String message, [
+    DraftField field = DraftField.body,
+  ]) {
     setState(() {
       _lastAutosaveAt = null;
-      _autosaveError = message;
+      _autosaveError = DraftIssue(message, field);
     });
+    unawaited(_revealError(_saveErrorKey));
   }
 
   Future<void> _handleSaveDraft() async {
@@ -1723,7 +1747,10 @@ class DraftFormState extends State<DraftForm> {
       await _saveDraft(reason: _DraftSaveReason.manual);
     } on DraftAttachmentHydrationException {
       if (mounted) {
-        _showLocalSaveFailure(context.l10n.draftAttachmentFailed);
+        _showLocalSaveFailure(
+          context.l10n.draftAttachmentFailed,
+          DraftField.attachments,
+        );
       }
     } on XmppException {
       if (mounted) {
@@ -1731,7 +1758,10 @@ class DraftFormState extends State<DraftForm> {
       }
     } on ComposerAttachmentStagingException {
       if (mounted) {
-        _showLocalSaveFailure(context.l10n.draftAttachmentFailed);
+        _showLocalSaveFailure(
+          context.l10n.draftAttachmentFailed,
+          DraftField.attachments,
+        );
       }
     } on FileSystemException {
       if (mounted) {
@@ -1841,6 +1871,7 @@ class DraftFormState extends State<DraftForm> {
       if (mounted) {
         _showLocalSaveFailure(
           context.l10n.chatComposerDraftRecipientsUnavailable,
+          DraftField.recipients,
         );
       }
       return null;
@@ -2284,30 +2315,39 @@ class DraftFormState extends State<DraftForm> {
       onSubmitted: (signature) => submittedSignature = signature,
     );
     List<Object?>? processedSignature;
-    String? failure;
+    DraftIssue? failure;
     try {
       if (await operation != null) {
         processedSignature = _lastSavedSignature;
       }
     } on DraftAttachmentHydrationException {
       if (mounted) {
-        failure = context.l10n.draftAttachmentFailed;
+        failure = DraftIssue(
+          context.l10n.draftAttachmentFailed,
+          DraftField.attachments,
+        );
       }
     } on FormatException {
       if (mounted) {
-        failure = context.l10n.chatComposerDraftRecipientsUnavailable;
+        failure = DraftIssue(
+          context.l10n.chatComposerDraftRecipientsUnavailable,
+          DraftField.recipients,
+        );
       }
     } on XmppException {
       if (mounted) {
-        failure = context.l10n.chatDraftSaveFailed;
+        failure = DraftIssue(context.l10n.chatDraftSaveFailed, DraftField.body);
       }
     } on ComposerAttachmentStagingException {
       if (mounted) {
-        failure = context.l10n.draftAttachmentFailed;
+        failure = DraftIssue(
+          context.l10n.draftAttachmentFailed,
+          DraftField.attachments,
+        );
       }
     } on FileSystemException {
       if (mounted) {
-        failure = context.l10n.chatDraftSaveFailed;
+        failure = DraftIssue(context.l10n.chatDraftSaveFailed, DraftField.body);
       }
     } on DraftMutationException catch (error) {
       if (mounted) {
@@ -2322,14 +2362,14 @@ class DraftFormState extends State<DraftForm> {
             _autosaveTimer?.cancel();
           }
         }
-        failure = switch (error) {
+        failure = DraftIssue(switch (error) {
           DraftMutationException.sendInProgress =>
             context.l10n.draftSendInProgress,
           DraftMutationException.staleEditor =>
             context.l10n.draftConflictChanged,
           DraftMutationException.draftUnavailable =>
             context.l10n.chatDraftUnavailable,
-        };
+        }, DraftField.body);
       }
     } finally {
       if (mounted) {
@@ -2779,7 +2819,10 @@ class DraftFormState extends State<DraftForm> {
       }
     } on DraftAttachmentHydrationException {
       if (mounted) {
-        _showLocalSaveFailure(context.l10n.draftAttachmentFailed);
+        _showLocalSaveFailure(
+          context.l10n.draftAttachmentFailed,
+          DraftField.attachments,
+        );
       }
       return false;
     } on XmppException {
@@ -2789,7 +2832,10 @@ class DraftFormState extends State<DraftForm> {
       return false;
     } on ComposerAttachmentStagingException {
       if (mounted) {
-        _showLocalSaveFailure(context.l10n.draftAttachmentFailed);
+        _showLocalSaveFailure(
+          context.l10n.draftAttachmentFailed,
+          DraftField.attachments,
+        );
       }
       return false;
     } on FileSystemException {
@@ -2881,7 +2927,7 @@ class DraftFormState extends State<DraftForm> {
 
     _autosaveTimer?.cancel();
     setState(() {
-      _sendErrorMessage = null;
+      _sendError = null;
       _latestEmailRecipientStatuses = const {};
       _sendCompletionHandled = false;
     });
@@ -2938,10 +2984,10 @@ class DraftFormState extends State<DraftForm> {
     final includedRecipients = _recipients.includedRecipients;
     final partition = includedRecipients.sendPartition;
     if (!includedRecipients.canSend) {
-      setState(() {
-        _sendErrorMessage = context.l10n.chatComposerDraftRecipientsUnavailable;
-        _pendingAttachments = _resetUploadingPendingAttachments();
-      });
+      _pendingAttachments = _resetUploadingPendingAttachments();
+      _showSendError(
+        DraftIssue(context.l10n.chatComposerDraftRecipientsUnavailable),
+      );
       return;
     }
     final validationMessage = _sendValidationMessage(
@@ -2953,10 +2999,8 @@ class DraftFormState extends State<DraftForm> {
       emailRecipientCount: partition.email.length,
     );
     if (validationMessage != null) {
-      setState(() {
-        _sendErrorMessage = validationMessage;
-        _pendingAttachments = _resetUploadingPendingAttachments();
-      });
+      _pendingAttachments = _resetUploadingPendingAttachments();
+      _showSendError(validationMessage);
       return;
     }
     final submittedSignature = _currentDraftSignature();
@@ -2981,7 +3025,7 @@ class DraftFormState extends State<DraftForm> {
     }
     if (!_validateDraft()) return;
     if (!_sameDraftSignature(submittedSignature, _currentDraftSignature())) {
-      setState(() => _sendErrorMessage = context.l10n.draftConflictChanged);
+      _showSendError(DraftIssue(context.l10n.draftConflictChanged));
       return;
     }
     if (confirmation?.dontShowAgain == true) {
@@ -3072,7 +3116,8 @@ class DraftFormState extends State<DraftForm> {
         outcome.recipientOutcomes,
         context.l10n,
       );
-      final reason = _draftFailureMessage(failureType, context.l10n);
+      final issue = _draftFailureMessage(failureType, context.l10n);
+      final reason = issue.message;
       final failureMessage = details == null
           ? reason
           : failureType == DraftSendFailureType.externalSendingUnavailable ||
@@ -3090,10 +3135,11 @@ class DraftFormState extends State<DraftForm> {
       setState(() {
         _latestEmailRecipientStatuses = outcome.latestEmailRecipientStatuses;
         _partialSendNoticeVisible = _partialSendNoticeVisible || partialSend;
-        _sendErrorMessage = failureMessage;
+        _sendError = DraftIssue(failureMessage, issue.field);
         _pendingAttachments = pendingAttachments;
         _sendCompletionHandled = true;
       });
+      unawaited(_revealError(_feedbackKey));
       final checkpoint = outcome.draftCheckpoint;
       if (checkpoint != null) {
         await _adoptManagedSendDraft(
@@ -3210,10 +3256,10 @@ class DraftFormState extends State<DraftForm> {
 
   void _handleSendAttachmentReadinessFailure() {
     if (!mounted) return;
-    setState(() {
-      _pendingAttachments = _resetUploadingPendingAttachments();
-    });
-    _showToast(context.l10n.draftAttachmentFailed);
+    _pendingAttachments = _resetUploadingPendingAttachments();
+    _showSendError(
+      DraftIssue(context.l10n.draftAttachmentFailed, DraftField.attachments),
+    );
   }
 
   Future<void> _releaseUnmountedSendAttachments({
@@ -3335,7 +3381,7 @@ class DraftFormState extends State<DraftForm> {
         emailWatermark: context.l10n.chatComposerEmailWatermark,
       );
 
-  String? _sendValidationMessage({
+  DraftIssue? _sendValidationMessage({
     required bool hasActiveRecipients,
     required bool hasContent,
     required bool emailRecipientsUnavailable,
@@ -3343,48 +3389,73 @@ class DraftFormState extends State<DraftForm> {
     int? emailRecipientCount,
   }) {
     if (_forwardedBlocks.any((block) => block.pendingSource != null)) {
-      return context.l10n.emailReaderDownloadRequired;
+      return DraftIssue(
+        context.l10n.emailReaderDownloadRequired,
+        DraftField.attachments,
+      );
     }
     if (!_attachmentHydrationComplete && !_loadingAttachments) {
-      return context.l10n.draftAttachmentFailed;
+      return DraftIssue(
+        context.l10n.draftAttachmentFailed,
+        DraftField.attachments,
+      );
     }
     final resolvedEmailRecipientCount =
         emailRecipientCount ??
         (recipients ?? _recipients).emailComposeHintCount;
     if (resolvedEmailRecipientCount > composeRecipientLimit) {
-      return context.l10n.fanOutErrorTooManyRecipients(composeRecipientLimit);
+      return DraftIssue(
+        context.l10n.fanOutErrorTooManyRecipients(composeRecipientLimit),
+      );
     }
     if (emailRecipientsUnavailable) {
-      return context.l10n.chatComposerEmailRecipientUnavailable;
+      return DraftIssue(context.l10n.chatComposerEmailRecipientUnavailable);
     }
     if (!hasActiveRecipients) {
-      return context.l10n.draftNoRecipients;
+      return DraftIssue(context.l10n.draftNoRecipients);
     }
     if (!hasContent) {
-      return context.l10n.draftValidationNoContent;
+      return DraftIssue(context.l10n.draftValidationNoContent, DraftField.body);
     }
     return null;
   }
 
-  String _draftFailureMessage(
+  DraftIssue _draftFailureMessage(
     DraftSendFailureType type,
     AppLocalizations l10n,
   ) {
     return switch (type) {
-      DraftSendFailureType.noRecipients => l10n.draftNoRecipients,
-      DraftSendFailureType.forwardDownloadRequired =>
+      DraftSendFailureType.noRecipients => DraftIssue(l10n.draftNoRecipients),
+      DraftSendFailureType.forwardDownloadRequired => DraftIssue(
         l10n.emailReaderDownloadRequired,
-      DraftSendFailureType.noContent => l10n.draftValidationNoContent,
-      DraftSendFailureType.xmppContentTooLong => l10n.messageXmppContentTooLong,
-      DraftSendFailureType.emailSubjectTooLong =>
+        DraftField.attachments,
+      ),
+      DraftSendFailureType.noContent => DraftIssue(
+        l10n.draftValidationNoContent,
+        DraftField.body,
+      ),
+      DraftSendFailureType.xmppContentTooLong => DraftIssue(
+        l10n.messageXmppContentTooLong,
+        DraftField.body,
+      ),
+      DraftSendFailureType.emailSubjectTooLong => DraftIssue(
         l10n.messageEmailSubjectTooLong,
-      DraftSendFailureType.draftConflict => l10n.draftConflictSendBlocked,
-      DraftSendFailureType.sendInProgress => l10n.draftSendInProgress,
-      DraftSendFailureType.externalSendingUnavailable =>
+        DraftField.subject,
+      ),
+      DraftSendFailureType.draftConflict => DraftIssue(
+        l10n.draftConflictSendBlocked,
+      ),
+      DraftSendFailureType.sendInProgress => DraftIssue(
+        l10n.draftSendInProgress,
+      ),
+      DraftSendFailureType.externalSendingUnavailable => DraftIssue(
         l10n.conversationAccountSendingDenied,
-      DraftSendFailureType.attachmentUploadFailed =>
+      ),
+      DraftSendFailureType.attachmentUploadFailed => DraftIssue(
         l10n.messageErrorFileUploadFailure,
-      DraftSendFailureType.sendFailed => l10n.draftSendFailed,
+        DraftField.attachments,
+      ),
+      DraftSendFailureType.sendFailed => DraftIssue(l10n.draftSendFailed),
     };
   }
 

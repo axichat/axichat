@@ -2074,11 +2074,12 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
 
   void revealInvalidInput(FocusNode node) {
     if (_barCollapsed) {
-      setState(_expandForError);
-      unawaited(Scrollable.ensureVisible(context));
-    } else {
-      node.revealInvalidInput();
+      setState(() {
+        _barCollapsed = false;
+        _collapseController.value = 1;
+      });
     }
+    if (node.canRequestFocus) node.requestFocus();
   }
 
   Future<void> _toggleBarCollapsed() async {

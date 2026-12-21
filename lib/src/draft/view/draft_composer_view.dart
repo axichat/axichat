@@ -26,6 +26,15 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+enum DraftField { recipients, subject, attachments, body }
+
+class DraftIssue {
+  const DraftIssue(this.message, [this.field = DraftField.recipients]);
+
+  final String message;
+  final DraftField field;
+}
+
 enum DraftComposerPresentation {
   embedded,
   standalone,
@@ -70,6 +79,9 @@ class DraftComposerView extends StatelessWidget {
     required this.onSendPressed,
     this.onValidate,
     this.validationMessage,
+    this.feedbackField = DraftField.recipients,
+    this.feedbackKey,
+    this.saveErrorKey,
     required this.sendErrorMessage,
     required this.showAutosaveHint,
     required this.canDiscard,
@@ -84,6 +96,7 @@ class DraftComposerView extends StatelessWidget {
     this.onMoveAll,
     this.onRecipientMoved,
     this.recipientBarKey,
+    this.onRecipientInputChanged,
     this.recipientInputController,
     this.recipientInputFocusNode,
     this.xmppRecipientInputController,
@@ -137,6 +150,7 @@ class DraftComposerView extends StatelessWidget {
   onRecipientMoved;
   final ValueChanged<String> onRecipientRemoved;
   final Key? recipientBarKey;
+  final VoidCallback? onRecipientInputChanged;
   final TextEditingController? recipientInputController;
   final FocusNode? recipientInputFocusNode;
   final TextEditingController? xmppRecipientInputController;
@@ -168,11 +182,14 @@ class DraftComposerView extends StatelessWidget {
   final VoidCallback? onSendPressed;
   final VoidCallback? onValidate;
   final String? validationMessage;
+  final DraftField feedbackField;
+  final Key? feedbackKey;
+  final Key? saveErrorKey;
   final String? sendErrorMessage;
   final bool showAutosaveHint;
   final bool autosaveEnabled;
   final bool autosaveSaving;
-  final String? autosaveError;
+  final DraftIssue? autosaveError;
   final bool autosaveUpdating;
   final ValueChanged<bool>? onAutosaveChanged;
   final bool canDiscard;
@@ -209,36 +226,25 @@ class DraftComposerView extends StatelessWidget {
       disabledReason: disabledSendReason,
       onPressed: readyToSend ? onSendPressed : onValidate,
     );
-    final feedback = ListenableBuilder(
-      listenable: Listenable.merge([
-        recipientInputController,
-        xmppRecipientInputController,
-      ]),
-      builder: (context, _) {
-        String? validate() {
-          if (recipientInputController?.text.trim().isNotEmpty == true ||
-              xmppRecipientInputController?.text.trim().isNotEmpty == true) {
-            return l10n.composerPendingRecipientRequired;
-          }
-          return validationMessage;
-        }
-
-        return FormField<void>(
-          key: ValueKey(validate()),
-          validator: (_) => validate(),
-          builder: (field) {
-            final error = field.errorText ?? sendErrorMessage;
-            if (error == null) return const SizedBox.shrink();
-            return Semantics(
-              liveRegion: true,
-              child: Padding(
-                padding: panel
-                    ? fieldPadding.copyWith(top: 0)
-                    : (horizontalPadding + fieldPadding.copyWith(bottom: 0)),
-                child: AxiErrorText(error),
-              ),
-            );
-          },
+    final errorPadding = horizontalPadding + fieldPadding.copyWith(bottom: 0);
+    final saveError = switch (autosaveError) {
+      final issue? => Padding(
+        key: saveErrorKey,
+        padding: issue.field == DraftField.body ? fieldPadding : errorPadding,
+        child: DraftSaveErrorStatus(message: issue.message),
+      ),
+      null => const SizedBox.shrink(),
+    };
+    final feedback = FormField<void>(
+      key: ValueKey(validationMessage),
+      validator: (_) => validationMessage,
+      builder: (field) {
+        final error = field.errorText ?? sendErrorMessage;
+        if (error == null) return const SizedBox.shrink();
+        return Semantics(
+          key: feedbackKey,
+          liveRegion: true,
+          child: Padding(padding: errorPadding, child: AxiErrorText(error)),
         );
       },
     );
@@ -248,6 +254,7 @@ class DraftComposerView extends StatelessWidget {
       children: [
         RecipientChipsBar(
           key: recipientBarKey,
+          onInputChanged: onRecipientInputChanged,
           presentation: RecipientChipsBarPresentation.form,
           inputController: recipientInputController,
           inputFocusNode: recipientInputFocusNode,
@@ -277,7 +284,8 @@ class DraftComposerView extends StatelessWidget {
           tapRegionGroup: presentation.compact ? tapRegionGroup : null,
           editingEnabled: enabled && !movingRecipients,
         ),
-        if (!panel) feedback,
+        if (feedbackField == DraftField.recipients) feedback,
+        if (autosaveError?.field == DraftField.recipients) saveError,
         if (banner case final Widget banner) banner,
         SizedBox(height: spacing.m),
         Padding(
@@ -328,6 +336,8 @@ class DraftComposerView extends StatelessWidget {
             ],
           ),
         ),
+        if (feedbackField == DraftField.subject) feedback,
+        if (autosaveError?.field == DraftField.subject) saveError,
         SizedBox(height: sectionSpacing),
         Padding(
           padding: horizontalPadding,
@@ -345,6 +355,8 @@ class DraftComposerView extends StatelessWidget {
             contextMenuActionsBuilder: pendingAttachmentMenuActionsBuilder,
           ),
         ),
+        if (feedbackField == DraftField.attachments) feedback,
+        if (autosaveError?.field == DraftField.attachments) saveError,
         SizedBox(height: sectionSpacing),
       ],
     );
@@ -380,19 +392,25 @@ class DraftComposerView extends StatelessWidget {
         ),
       ),
     );
-    final bodyTools = switch (bodyUndoController) {
-      final controller? => Padding(
-        padding: horizontalPadding,
-        child: Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: _DraftBodyUndoButtons(
-            controller: controller,
-            enabled: enabled,
+    final bodyTools = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (feedbackField == DraftField.body) feedback,
+        Padding(
+          padding: horizontalPadding,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              if (autosaveError?.field == DraftField.body)
+                Expanded(child: saveError),
+              if (bodyUndoController case final controller?)
+                _DraftBodyUndoButtons(controller: controller, enabled: enabled),
+            ],
           ),
         ),
-      ),
-      null => const SizedBox.shrink(),
-    };
+      ],
+    );
     final forwarded = Column(
       mainAxisSize: .min,
       crossAxisAlignment: .stretch,
@@ -419,7 +437,6 @@ class DraftComposerView extends StatelessWidget {
           child: Column(
             crossAxisAlignment: .stretch,
             children: [
-              if (panel) feedback,
               AxiSeparatedActions(
                 leading: [
                   if (onAutosaveChanged != null)
@@ -470,12 +487,6 @@ class DraftComposerView extends StatelessWidget {
                   if (panel) sendButton,
                 ],
               ),
-              if (onAutosaveChanged != null &&
-                  presentation != DraftComposerPresentation.standalone)
-                Padding(
-                  padding: .only(top: spacing.xs),
-                  child: DraftSaveErrorStatus(message: autosaveError),
-                ),
               SizedBox(height: spacing.s),
             ],
           ),
@@ -607,16 +618,15 @@ class _DraftAutosaveLabel extends StatelessWidget {
 class DraftSaveErrorStatus extends StatelessWidget {
   const DraftSaveErrorStatus({super.key, required this.message});
 
-  final String? message;
+  final String message;
 
   @override
   Widget build(BuildContext context) {
-    final error = message;
     final style = context.textTheme.metadata.copyWith(
       color: context.colorScheme.destructive,
     );
     final line = Text(
-      error ?? '',
+      message,
       style: style,
       strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
       maxLines: 1,
@@ -624,9 +634,7 @@ class DraftSaveErrorStatus extends StatelessWidget {
     );
     return Semantics(
       liveRegion: true,
-      child: error == null
-          ? line
-          : AxiTooltip(builder: (_) => Text(error), child: line),
+      child: AxiTooltip(builder: (_) => Text(message), child: line),
     );
   }
 }
