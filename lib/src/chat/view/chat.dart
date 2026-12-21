@@ -142,8 +142,7 @@ import 'package:flutter/rendering.dart'
         RenderBoxContainerDefaultsMixin,
         RenderProxyBox,
         ScrollCacheExtent,
-        SelectedContent,
-        SliverMultiBoxAdaptorParentData;
+        SelectedContent;
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:html/dom.dart' as html_dom;

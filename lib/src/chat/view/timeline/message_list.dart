@@ -266,6 +266,7 @@ class _ChatHistoryFocusScope extends InheritedWidget {
 
 class _ChatHistoryRow extends StatefulWidget {
   const _ChatHistoryRow({
+    super.key,
     required this.item,
     required this.visualOrder,
     required this.child,
@@ -591,19 +592,9 @@ class _ChatMessageListState extends State<_ChatMessageList>
   Duration? _resizeFrame;
   final _bounds = <String, ({double start, double height})>{};
 
-  ({SliverMultiBoxAdaptorParentData data, double offset, bool reversed})?
-  _movedRow;
-
   double _readingAdjustment(ScrollMetrics previous, ScrollMetrics current) {
-    final moved = _movedRow;
-    _movedRow = null;
     if (_resizeFrame != WidgetsBinding.instance.currentFrameTimeStamp) {
       _resizes.clear();
-    }
-    if (moved != null && moved.data.layoutOffset != null) {
-      _resizes.clear();
-      final delta = moved.data.layoutOffset! - moved.offset;
-      return moved.reversed ? -delta : delta;
     }
     final viewportDelta =
         previous.viewportDimension - current.viewportDimension;
@@ -643,7 +634,6 @@ class _ChatMessageListState extends State<_ChatMessageList>
   void _rememberRows(ScrollMetrics metrics) {
     _bounds.clear();
     _resizes.clear();
-    _movedRow = null;
     if (metrics.extentBefore == 0) {
       if (_destination != null) setState(() => _destination = null);
       return;
@@ -689,43 +679,35 @@ class _ChatMessageListState extends State<_ChatMessageList>
     return row is RenderBox && row.attached && row.hasSize ? row : null;
   }
 
-  void _trackMovedRow(_ChatMessageList previous) {
-    _movedRow = null;
+  bool _needsHistoryRestore(_ChatMessageList previous) {
+    if (widget.showSearchResults || previous.showSearchResults) return false;
+    final split = widget.itemIndexById[_destination];
+    if (_destination != null && split == null) return true;
     if (_bounds.isEmpty ||
-        !_scrollController.hasClients ||
-        identical(previous.itemIndexById, widget.itemIndexById)) {
-      return;
+        _navigation != null ||
+        identical(previous.itemIndexById, widget.itemIndexById) ||
+        !_scrollController.hasClients) {
+      return false;
     }
     final position = _scrollController.position;
-    final split = previous.itemIndexById[_destination];
-    final nextSplit = widget.itemIndexById[_destination];
+    if (position.extentBefore == 0 || position.isScrollingNotifier.value) {
+      return false;
+    }
+    final oldSplit = previous.itemIndexById[_destination];
     for (final MapEntry(key: id, value: row) in _bounds.entries) {
       if (row.start >= position.pixels + position.viewportDimension ||
           row.start + row.height <= position.pixels) {
         continue;
       }
-      final index = previous.itemIndexById[id];
-      final next = widget.itemIndexById[id];
-      if (index == null ||
-          next == null ||
-          index - (split ?? 0) == next - (nextSplit ?? 0)) {
-        continue;
-      }
-      RenderObject? child = _row(id);
-      while (child != null) {
-        if (child.parentData case SliverMultiBoxAdaptorParentData data) {
-          final offset = data.layoutOffset;
-          if (offset == null) break;
-          _movedRow = (
-            data: data,
-            offset: offset,
-            reversed: split != null && index <= split,
-          );
-          return;
-        }
-        child = child.parent;
+      final before = previous.itemIndexById[id];
+      final after = widget.itemIndexById[id];
+      if (before != null &&
+          after != null &&
+          before - (oldSplit ?? 0) != after - (split ?? 0)) {
+        return true;
       }
     }
+    return false;
   }
 
   void _saveHistory([_ChatMessageList? previous]) {
@@ -864,6 +846,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
   bool _renderedMessagesNotificationForced = false;
   bool _leftAfterFailure = false;
   late final ScrollController _scrollController;
+  final _historyKeys = <String, GlobalKey>{};
   final _mountedRows =
       <String, ({BuildContext owner, ChatTimelineItem item})>{};
   List<String> _lastHydrationSignatures = const <String>[];
@@ -905,15 +888,10 @@ class _ChatMessageListState extends State<_ChatMessageList>
         widget.items.map((item) => item.id),
       );
     }
-    if (!oldWidget.showSearchResults && !widget.showSearchResults) {
-      if (_destination != null &&
-          !widget.itemIndexById.containsKey(_destination)) {
-        _saveHistory(oldWidget);
-        _destination = null;
-        _restoreHistory();
-      } else {
-        _trackMovedRow(oldWidget);
-      }
+    if (_needsHistoryRestore(oldWidget)) {
+      _saveHistory(oldWidget);
+      _destination = null;
+      _restoreHistory();
     }
     if (oldWidget.renderedMessagesHydrationKey !=
         widget.renderedMessagesHydrationKey) {
@@ -1039,6 +1017,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
             : null,
         child: _isKeyboardHistoryItem(items[index])
             ? _ChatHistoryRow(
+                key: _historyKeys.putIfAbsent(items[index].id, GlobalKey.new),
                 item: items[index],
                 visualOrder: visualOrder,
                 child: row,
@@ -1215,6 +1194,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
   }
 
   void _releaseOffscreenFocus() {
+    if (_navigation != null) return;
     final history = _ChatHistoryScope.maybeOf(context)?.controller;
     final id = history?.currentItemKey;
     if (id is! String || history?.itemFocusNode(id)?.hasFocus != true) {
@@ -1306,6 +1286,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
       return;
     }
     _mountedRows.remove(id);
+    _historyKeys.remove(id);
     widget.onTimelineItemUnmounted(id);
     if (row.item is ChatTimelineMessageItem) _scheduleRenderedMessagesChanged();
   }
