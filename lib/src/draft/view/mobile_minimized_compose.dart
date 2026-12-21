@@ -348,6 +348,10 @@ class _MobileMinimizedDraftRowState extends State<_MobileMinimizedDraftRow> {
             Expanded(
               child: AxiListButton(
                 onPressed: _available ? _restore : null,
+                leading: Icon(
+                  LucideIcons.pencilLine,
+                  size: sizing.iconButtonIconSize,
+                ),
                 trailing: attachmentCount > 0
                     ? AxiCountBadge(
                         count: attachmentCount,
