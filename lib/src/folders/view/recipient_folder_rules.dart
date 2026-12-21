@@ -373,8 +373,8 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
             invalid: fromInvalid,
             enabled: !busy,
             onInputChanged: _updateInput,
-            onAdd: (value) =>
-                _add(_senders, RecipientRuleConditions.address(value)),
+            resolveAddress: RecipientRuleConditions.address,
+            onAdd: (value) => _add(_senders, value),
             onRemove: (key) => _remove(_senders, key),
           ),
         ),
@@ -389,7 +389,8 @@ class _RecipientRuleEditorState extends State<_RecipientRuleEditor> {
             invalid: recipientInvalid,
             enabled: !busy,
             onInputChanged: _updateInput,
-            onAdd: (value) => _add(_recipients, _recipientAddress(value)),
+            resolveAddress: _recipientAddress,
+            onAdd: (value) => _add(_recipients, value),
             onRemove: (key) => _remove(_recipients, key),
           ),
         ),
@@ -467,6 +468,7 @@ class _RuleAddressBar extends StatelessWidget {
     required this.addresses,
     required this.invalid,
     required this.enabled,
+    required this.resolveAddress,
     required this.onAdd,
     required this.onInputChanged,
     required this.onRemove,
@@ -479,7 +481,8 @@ class _RuleAddressBar extends StatelessWidget {
   final bool invalid;
   final bool enabled;
   final VoidCallback onInputChanged;
-  final bool Function(String) onAdd;
+  final String? Function(String) resolveAddress;
+  final bool Function(String?) onAdd;
   final ValueChanged<String> onRemove;
 
   @override
@@ -520,7 +523,8 @@ class _RuleAddressBar extends StatelessWidget {
           databaseSuggestionAddresses: state.matchingAddresses,
           latestStatuses: const {},
           selfIdentity: const SelfAvatar(),
-          onRecipientAdded: onAdd,
+          resolveRuleAddress: resolveAddress,
+          onRecipientAdded: (value) => onAdd(resolveAddress(value)),
           onRecipientRemoved: onRemove,
         ),
       ),

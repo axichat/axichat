@@ -176,6 +176,7 @@ class RecipientChipsBar extends StatefulWidget {
     this.allowAddressTargets = true,
     this.allowNewXmppAddresses = false,
     this.showSuggestionsWhenEmpty = true,
+    this.resolveRuleAddress = RecipientRuleConditions.address,
     this.recipientAddError,
     this.readOnly = false,
     this.editingEnabled = true,
@@ -228,6 +229,7 @@ class RecipientChipsBar extends StatefulWidget {
   final bool allowAddressTargets;
   final bool allowNewXmppAddresses;
   final bool showSuggestionsWhenEmpty;
+  final String? Function(String) resolveRuleAddress;
   final String? Function(Contact target)? recipientAddError;
   final bool readOnly;
   final bool editingEnabled;
@@ -1627,6 +1629,9 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     if (!_allowAddressList || !text.contains(_addressSeparator)) {
       return const [];
     }
+    if (widget.suggestionScope == RecipientSuggestionScope.emailRules) {
+      return text.split(_addressSeparator).map((item) => item.trim()).toList();
+    }
     final addresses = <String>[];
     var start = 0;
     for (final match in _domainWithSeparator.allMatches(text)) {
@@ -1656,13 +1661,10 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     for (final (index, address) in addresses.indexed) {
       if (index > 0 && address.startsWith(_addressSeparator)) return false;
       if (widget.suggestionScope == RecipientSuggestionScope.emailRules) {
-        if (RecipientRuleConditions.address(address) == null) return false;
+        if (widget.resolveRuleAddress(address) == null) return false;
         continue;
       }
-      if (!(transport?.acceptsRecipientAddress(address) ??
-          _acceptsTypedAddress(address))) {
-        return false;
-      }
+      if (!_validateAddress(address, transport)) return false;
       if (emailRecipients == null) continue;
       final target = Contact.address(address: address, transport: method);
       if (emailRecipients.any(
@@ -1963,6 +1965,17 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     return method != null ? add(address, method) : false;
   }
 
+  bool _validateAddress(String address, MessageTransport? transport) {
+    if (transport?.acceptsRecipientAddress(address) ??
+        _acceptsTypedAddress(address)) {
+      return true;
+    }
+    ShadToaster.maybeOf(
+      context,
+    )?.show(FeedbackToast.error(message: context.l10n.jidInputInvalid));
+    return false;
+  }
+
   Future<bool> _canAddRecipient(_RecipientEntry entry, Contact target) async {
     final revision = entry.revision;
     bool isCurrent() =>
@@ -1985,12 +1998,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
           _isWelcomeThreadAddress(address)) {
         return false;
       }
-      if (!method.acceptsRecipientAddress(address)) {
-        ShadToaster.maybeOf(
-          context,
-        )?.show(FeedbackToast.error(message: context.l10n.jidInputInvalid));
-        return false;
-      }
+      if (!_validateAddress(address, method)) return false;
     }
     final transport = method ?? widget.deliveryMode?.transport;
     if (widget.suggestionScope.excludesRoomAddresses &&
