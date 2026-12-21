@@ -31,6 +31,7 @@ import 'package:axichat/src/common/ui/buttons/axi_icon_button.dart';
 import 'package:axichat/src/common/ui/buttons/axi_list_button.dart';
 import 'package:axichat/src/common/ui/chips_bar.dart';
 import 'package:axichat/src/common/ui/feedback_toast.dart';
+import 'package:axichat/src/common/ui/focus_extensions.dart';
 import 'package:axichat/src/common/ui/squircle_border.dart';
 import 'package:axichat/src/common/ui/string_to_color.dart';
 import 'package:axichat/src/common/ui/transport_choice_dialog.dart';
@@ -187,7 +188,6 @@ class _RecipientEntry {
   TextEditingController controller;
   FocusNode focusNode;
   late VoidCallback onChanged;
-  late VoidCallback onFocusChanged;
   String lastInput = '';
   int revision = 0;
   List<Contact> suggestions = const [];
@@ -254,12 +254,14 @@ class _MovableRecipientChip extends StatelessWidget {
   const _MovableRecipientChip({
     required this.recipient,
     required this.destinations,
+    required this.label,
     required this.onMove,
     required this.child,
   });
 
   final ComposerRecipient recipient;
   final List<MessageTransport> destinations;
+  final String label;
   final ValueChanged<MessageTransport> onMove;
   final Widget child;
 
@@ -272,13 +274,7 @@ class _MovableRecipientChip extends StatelessWidget {
         offset: Offset(context.spacing.s, -context.sizing.iconButtonTapTarget),
         child: Material(
           color: Colors.transparent,
-          child: AxiButton.secondary(
-            child: Text(
-              recipient.target.providedDisplayName ??
-                  recipient.target.composeAddress ??
-                  recipient.key,
-            ),
-          ),
+          child: AxiButton.secondary(child: Text(label)),
         ),
       ),
     );
@@ -331,7 +327,6 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
   final Map<String, Timer> _enteringChips = <String, Timer>{};
   final Map<String, Timer> _removingChips = <String, Timer>{};
   Duration _animationDuration = chipsBarAnimationDuration;
-  final Set<String> _revealedAddressKeys = <String>{};
   Future<bool>? _pendingRecipientSubmission;
   String? _pendingRemovalKey;
   late final AnimationController _collapseController;
@@ -404,11 +399,8 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     );
     entry.lastInput = entry.controller.text;
     entry.onChanged = () => _handleTextChanged(entry);
-    entry.onFocusChanged = () => _handleEntryFocusChanged(entry);
     entry.controller.addListener(entry.onChanged);
-    entry.focusNode
-      ..addListener(entry.onFocusChanged)
-      ..onKeyEvent = (_, event) => _handleKeyEvent(entry, event);
+    entry.focusNode.onKeyEvent = (_, event) => _handleKeyEvent(entry, event);
     return entry;
   }
 
@@ -429,14 +421,10 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       entry.controller.addListener(entry.onChanged);
     }
     if (previousFocusNode != focusNode) {
-      entry.focusNode
-        ..removeListener(entry.onFocusChanged)
-        ..onKeyEvent = null;
+      entry.focusNode.onKeyEvent = null;
       if (previousFocusNode == null) entry.focusNode.dispose();
       entry.focusNode = focusNode ?? FocusNode();
-      entry.focusNode
-        ..addListener(entry.onFocusChanged)
-        ..onKeyEvent = (_, event) => _handleKeyEvent(entry, event);
+      entry.focusNode.onKeyEvent = (_, event) => _handleKeyEvent(entry, event);
     }
   }
 
@@ -446,9 +434,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     FocusNode? focusNode,
   ) {
     entry.controller.removeListener(entry.onChanged);
-    entry.focusNode
-      ..removeListener(entry.onFocusChanged)
-      ..onKeyEvent = null;
+    entry.focusNode.onKeyEvent = null;
     if (controller == null) entry.controller.dispose();
     if (focusNode == null) entry.focusNode.dispose();
     entry.highlightedIndex.dispose();
@@ -510,7 +496,6 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     }
     _syncRenderedRecipients();
     _prunePendingRemoval();
-    _pruneRevealedAddresses();
     _refreshRecipientData(oldWidget);
   }
 
@@ -562,6 +547,21 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
         : headerLabel;
     final avatarPathsByJid = _avatarPathsByJid;
     final showGroups = mode == RecipientDeliveryMode.mixed;
+    final editors = <MessageTransport?, _RecipientEntry>{
+      if (!hasDeliverySelector)
+        null: _primaryEntry
+      else if (showGroups) ...{
+        if (_allowsEntry(MessageTransport.email))
+          MessageTransport.email: _primaryEntry,
+        if (_allowsEntry(MessageTransport.xmpp))
+          MessageTransport.xmpp: _xmppEntry,
+      } else if (mode != null && widget.deliveryModes.contains(mode))
+        mode.transport:
+            mode == RecipientDeliveryMode.xmpp &&
+                widget.suggestionScope != RecipientSuggestionScope.contacts
+            ? _xmppEntry
+            : _primaryEntry,
+    };
     final Widget? disclosure =
         !showGroups && recipients.length > _collapsedVisibleCount
         ? _ActionChip(
@@ -582,6 +582,15 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     final chipsByTransport = <MessageTransport?, List<Widget>>{};
     for (final recipient in _renderedRecipients) {
       final movable = showGroups && !recipient.pinned && recipient.available;
+      final target = recipient.target;
+      final address = target.chat == null
+          ? target.resolvedAddress
+          : target.composeAddress;
+      final label = address ?? l10n.recipientsFallbackLabel;
+      final transport = target.configuredTransport;
+      final entry = editors[hasDeliverySelector ? transport : null];
+      final removable =
+          !widget.readOnly && widget.editingEnabled && !recipient.pinned;
       final chip = _AnimatedChipWrapper(
         key: ValueKey('recipient-${recipient.key}'),
         isEntering: _enteringChips.containsKey(recipient.key),
@@ -590,27 +599,32 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
           recipient: recipient,
           avatarPathsByJid: avatarPathsByJid,
           selfIdentity: widget.selfIdentity,
-          showAddress: _revealedAddressKeys.contains(recipient.key),
+          label: label,
           status: _statusFor(recipient),
           draggable: movable,
           pendingRemoval: _pendingRemovalKey == recipient.key,
-          onToggle:
-              widget.readOnly || !widget.editingEnabled || !recipient.available
+          onEdit:
+              !removable ||
+                  !widget.allowAddressTargets ||
+                  recipient.isRoom ||
+                  _pendingRecipientSubmission != null
               ? null
-              : recipient.needsTransportSelection && mode?.transport != null
+              : address != null && entry != null
+              ? () => _editRecipient(entry, recipient, address)
+              : recipient.needsTransportSelection &&
+                    mode?.transport != null &&
+                    widget.onRecipientMoved != null
               ? () => unawaited(_moveRecipient(recipient, mode!.transport!))
-              : () => _toggleRecipientLabel(recipient.key),
-          onRemove:
-              widget.readOnly || !widget.editingEnabled || recipient.pinned
-              ? null
-              : () => _removeRecipient(recipient.key),
+              : null,
+          onRemove: removable ? () => _removeRecipient(recipient.key) : null,
         ),
       );
-      final group = showGroups ? recipient.target.configuredTransport : null;
+      final group = showGroups ? transport : null;
       (chipsByTransport[group] ??= []).add(
         movable
             ? _MovableRecipientChip(
                 recipient: recipient,
+                label: label,
                 destinations: [
                   if (activeRecipients.contains(recipient))
                     for (final transport in MessageTransport.values)
@@ -653,46 +667,37 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       (cubit) => cubit.state.endpointConfig.domain,
     );
     final fields = <MessageTransport?, Widget>{
-      for (final (transport, entry) in [
-        if (!hasDeliverySelector)
-          (null, _primaryEntry)
-        else if (mode == RecipientDeliveryMode.mixed) ...[
-          (MessageTransport.email, _primaryEntry),
-          (MessageTransport.xmpp, _xmppEntry),
-        ] else if (mode?.transport case final transport?)
-          (
-            transport,
-            transport.isXmpp &&
-                    widget.suggestionScope != RecipientSuggestionScope.contacts
-                ? _xmppEntry
-                : _primaryEntry,
-          ),
-      ])
+      for (final MapEntry(key: transport, value: entry) in editors.entries)
         transport: _AnimatedChipWrapper(
           key: GlobalObjectKey(entry),
-          child: AutofillGroup(
-            child: _RecipientAutocompleteOverlay(
-              inputHint: widget.inputHint,
-              autofocus: widget.autofocus && identical(entry, _primaryEntry),
-              editingEnabled: widget.editingEnabled,
-              controller: entry.controller,
-              focusNode: entry.focusNode,
-              tapRegionGroup: _tapRegionGroup,
-              fieldPadding:
-                  chipsByTransport.containsKey(showGroups ? transport : null)
-                  ? EdgeInsets.zero
-                  : EdgeInsets.symmetric(
-                      horizontal: recipientHeaderTextInset(context),
-                    ),
-              avatarPathsByJid: _avatarPathsByJid,
-              selfIdentity: widget.selfIdentity,
-              showSuggestionsWhenEmpty: widget.showSuggestionsWhenEmpty,
-              primaryDomain: primaryDomain,
-              matchOptions: _optionsBuilders[transport]!,
-              highlightedIndexListenable: entry.highlightedIndex,
-              onOptionsChanged: entry.updateSuggestions,
-              onSubmitted: () => _handleAutocompleteSubmit(entry),
-              onRecipientAdded: (target) => _submitSuggestion(entry, target),
+          child: Focus(
+            canRequestFocus: false,
+            onFocusChange: (hasFocus) =>
+                _handleEntryFocusChanged(entry, hasFocus),
+            child: AutofillGroup(
+              child: _RecipientAutocompleteOverlay(
+                inputHint: widget.inputHint,
+                autofocus: widget.autofocus && identical(entry, _primaryEntry),
+                editingEnabled: widget.editingEnabled,
+                controller: entry.controller,
+                focusNode: entry.focusNode,
+                tapRegionGroup: _tapRegionGroup,
+                fieldPadding:
+                    chipsByTransport.containsKey(showGroups ? transport : null)
+                    ? EdgeInsets.zero
+                    : EdgeInsets.symmetric(
+                        horizontal: recipientHeaderTextInset(context),
+                      ),
+                avatarPathsByJid: _avatarPathsByJid,
+                selfIdentity: widget.selfIdentity,
+                showSuggestionsWhenEmpty: widget.showSuggestionsWhenEmpty,
+                primaryDomain: primaryDomain,
+                matchOptions: _optionsBuilders[transport]!,
+                highlightedIndexListenable: entry.highlightedIndex,
+                onOptionsChanged: entry.updateSuggestions,
+                onSubmitted: () => _handleAutocompleteSubmit(entry),
+                onRecipientAdded: (target) => _submitSuggestion(entry, target),
+              ),
             ),
           ),
         ),
@@ -815,7 +820,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
         ),
       ),
     );
-    return ChipsBarSurface(
+    final surface = ChipsBarSurface(
       duration: _animationDuration,
       backgroundColor: barBackground,
       padding: .zero,
@@ -922,9 +927,8 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                                   children: [
                                     ...?chipsByTransport[transport],
                                     if (!widget.readOnly &&
-                                        _hasRecipientCapacity &&
-                                        _allowsEntry(transport))
-                                      fields[transport]!,
+                                        _hasRecipientCapacity)
+                                      ?fields[transport],
                                   ],
                                 ),
                             if (!showGroups || ungroupedChips.isNotEmpty)
@@ -947,17 +951,13 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                                   if (!widget.readOnly &&
                                       _hasRecipientCapacity &&
                                       !showGroups &&
-                                      (!hasDeliverySelector ||
-                                          (mode != null &&
-                                              widget.deliveryModes.contains(
-                                                mode,
-                                              ))))
+                                      input != null)
                                     emailRule
                                         ? Semantics(
                                             label: headerLabel,
-                                            child: input!,
+                                            child: input,
                                           )
-                                        : input!,
+                                        : input,
                                 ],
                               ),
                             if (widget.inputError case final error?)
@@ -980,6 +980,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
         ],
       ),
     );
+    return FocusTraversalGroup(child: surface);
   }
 
   void _selectDeliveryMode(RecipientDeliveryMode mode) {
@@ -1459,7 +1460,14 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     }
   }
 
-  void _handleEntryFocusChanged(_RecipientEntry entry) {
+  void _handleEntryFocusChanged(_RecipientEntry entry, bool hasFocus) {
+    final next = FocusManager.instance.primaryFocus;
+    if (!hasFocus &&
+        next != null &&
+        next.enclosingScope == entry.focusNode.enclosingScope &&
+        next.isTextInputFocused) {
+      unawaited(_handleAutocompleteSubmit(entry, onFocusTransfer: true));
+    }
     if (widget.deliveryModes.contains(RecipientDeliveryMode.mixed) &&
         identical(entry, _inputHiddenBy(widget.deliveryMode?.transport)) &&
         entry.lastInput.trim().isEmpty) {
@@ -1495,7 +1503,10 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     return KeyEventResult.handled;
   }
 
-  Future<bool> _handleAutocompleteSubmit(_RecipientEntry entry) async {
+  Future<bool> _handleAutocompleteSubmit(
+    _RecipientEntry entry, {
+    bool onFocusTransfer = false,
+  }) async {
     if (!widget.editingEnabled || widget.readOnly || !_hasRecipientCapacity) {
       return false;
     }
@@ -1503,20 +1514,27 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
         !entry.controller.value.composing.isCollapsed) {
       return false;
     }
-    final text = entry.controller.text.trim();
-    final highlighted = entry.highlightedIndex.value;
+    final highlighted = onFocusTransfer ? null : entry.highlightedIndex.value;
     if (highlighted != null &&
         highlighted >= 0 &&
         highlighted < entry.suggestions.length) {
       final target = entry.suggestions[highlighted];
       return await _submitSuggestion(entry, target);
     }
-    if (text.isEmpty) {
-      return false;
+    final text = entry.controller.text.trim();
+    if (text.isEmpty) return false;
+    if (onFocusTransfer) {
+      final transport = _entryTransport(entry);
+      if (!widget.allowAddressTargets ||
+          !(transport?.acceptsRecipientAddress(text) ??
+              _acceptsTypedAddress(text))) {
+        return false;
+      }
     }
     return await _submitRecipientInput(
       entry,
       () => _handleManualEntry(entry, text),
+      refocus: !onFocusTransfer,
     );
   }
 
@@ -1543,13 +1561,15 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
 
   Future<bool> _submitRecipientInput(
     _RecipientEntry entry,
-    Future<bool> Function() submit,
-  ) async {
+    Future<bool> Function() submit, {
+    bool refocus = true,
+  }) async {
     final initiatingFocus = FocusManager.instance.primaryFocus;
     final revision = entry.revision;
     final added = await submit();
     if (added && mounted && entry.revision == revision) {
-      if (identical(FocusManager.instance.primaryFocus, initiatingFocus)) {
+      if (refocus &&
+          identical(FocusManager.instance.primaryFocus, initiatingFocus)) {
         entry.focusNode.requestFocus();
       }
       entry.controller.clear();
@@ -1594,13 +1614,6 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     }
   }
 
-  void _pruneRevealedAddresses() {
-    final validKeys = widget.recipients
-        .map((recipient) => recipient.key)
-        .toSet();
-    _revealedAddressKeys.removeWhere((key) => !validKeys.contains(key));
-  }
-
   void _removeRecipient(String key) {
     if (_pendingRemovalKey == key) {
       _clearPendingRemoval();
@@ -1608,13 +1621,29 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     widget.onRecipientRemoved(key);
   }
 
-  void _toggleRecipientLabel(String key) {
-    _clearPendingRemoval();
-    setState(() {
-      if (!_revealedAddressKeys.add(key)) {
-        _revealedAddressKeys.remove(key);
-      }
-    });
+  void _editRecipient(
+    _RecipientEntry entry,
+    ComposerRecipient recipient,
+    String address,
+  ) {
+    if (_pendingRecipientSubmission != null ||
+        !widget.recipients.any((current) => identical(current, recipient))) {
+      return;
+    }
+    if (entry.controller.text.trim().isNotEmpty) {
+      context.showDisabledActionFeedback(
+        reason: context.l10n.composerPendingRecipientRequired,
+      );
+      entry.focusNode.requestFocus();
+      return;
+    }
+
+    entry.controller.value = TextEditingValue(
+      text: address,
+      selection: TextSelection(baseOffset: 0, extentOffset: address.length),
+    );
+    _removeRecipient(recipient.key);
+    entry.focusNode.requestFocus();
   }
 
   MessageTransport? _entryTransport(_RecipientEntry entry) {
@@ -2206,8 +2235,8 @@ class _RecipientChip extends StatelessWidget {
     required this.recipient,
     required this.avatarPathsByJid,
     required this.selfIdentity,
-    required this.showAddress,
-    required this.onToggle,
+    required this.label,
+    required this.onEdit,
     required this.onRemove,
     required this.draggable,
     this.pendingRemoval = false,
@@ -2217,9 +2246,9 @@ class _RecipientChip extends StatelessWidget {
   final ComposerRecipient recipient;
   final Map<String, String> avatarPathsByJid;
   final SelfAvatar selfIdentity;
-  final bool showAddress;
+  final String label;
   final bool draggable;
-  final VoidCallback? onToggle;
+  final VoidCallback? onEdit;
   final VoidCallback? onRemove;
   final bool pendingRemoval;
   final FanOutRecipientState? status;
@@ -2251,7 +2280,6 @@ class _RecipientChip extends StatelessWidget {
         ? removalColor
         : (included ? accentColor : Colors.transparent);
 
-    final label = _label(context);
     final chip = _SquircleChipButton(
       backgroundColor: effectiveBackground,
       foregroundColor: effectiveForeground,
@@ -2259,7 +2287,7 @@ class _RecipientChip extends StatelessWidget {
       borderWidth: pendingRemoval || included ? 1.1 : 0,
       elevation: included ? 1.5 : 0,
       shadowColor: colors.foreground.withValues(alpha: 0.18),
-      onPressed: onToggle,
+      onPressed: onEdit,
       longPressFeedback: !draggable,
       disabledReason: !recipient.available
           ? context.l10n.chatComposerDraftRecipientsUnavailable
@@ -2267,7 +2295,6 @@ class _RecipientChip extends StatelessWidget {
       selected: false,
       semanticLabel: {
         label,
-        ?recipient.target.composeAddress,
         if (recipient.target.configuredTransport case final method?)
           method.protocolLabel(context.l10n),
       }.join(', '),
@@ -2319,15 +2346,6 @@ class _RecipientChip extends StatelessWidget {
         Positioned(right: -2, bottom: -2, child: IgnorePointer(child: badge)),
       ],
     );
-  }
-
-  String _label(BuildContext context) {
-    final label = showAddress
-        ? recipient.target.composeAddress
-        : recipient.target.localizedDisplayName(context.l10n).trim();
-    return label == null || label.isEmpty
-        ? context.l10n.recipientsFallbackLabel
-        : label;
   }
 
   Color _chipColor(ShadColorScheme colors, bool colorfulAvatars) {
