@@ -565,7 +565,7 @@ const List<mox.MessageProcessingHint> _chatStateProcessingHints = [
   mox.MessageProcessingHint.noStore,
 ];
 
-enum _InboundMessageWrite { inserted, roomReplay }
+enum _InboundMessageWrite { inserted, replay }
 
 enum _OutboundMessageKind { message, attachment }
 
@@ -7152,13 +7152,22 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
     final stableKey = isGroupChat
         ? _roomStableKey(event, message)
+        : isServerThread
+        ? null
         : _stableKeyForEvent(event, scopeToSender: true);
 
     message = message.copyWith(
       timestamp: message.timestamp ?? DateTime.timestamp(),
     );
     if (isServerThread) {
-      message = _normalizeDefaultDomainSystemMessage(message);
+      final uid = _announcementArchiveUid(event, accountJid);
+      if (event.isFromMAM && uid == null) {
+        return LinkedXmppIngestionOutcome.skipped;
+      }
+      message = _normalizeDefaultDomainSystemMessage(message).copyWith(
+        serverStanzaId: uid,
+        serverStanzaBy: uid == null ? null : accountJid,
+      );
     } else if (!isPrincipalAccount) {
       final senderJid = normalizedBareAddressValue(message.senderJid);
       if (senderJid == null) {
@@ -7202,7 +7211,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
     }
     final axiWelcomeDuplicateKey =
-        isServerThread && _isArchivedOrOfflineMessage(event)
+        isServerThread &&
+            message.serverStanzaId == null &&
+            _isArchivedOrOfflineMessage(event)
         ? _axiWelcomeDuplicateKey(message)
         : null;
     final stableScope = message.chatId;
@@ -7356,7 +7367,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       correctionTargetId: correctionTargetId,
       onInboundWrite: (result) => write = result,
     );
-    if (write == _InboundMessageWrite.roomReplay) {
+    if (write == _InboundMessageWrite.replay) {
       return reconcileDuplicate();
     }
     final storedMessage = await loadMessageByStanzaId(
@@ -7515,10 +7526,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     try {
       await _dbOp<XmppDatabase>((db) async {
         await db.transaction(() async {
-          if (resolvedChatType == ChatType.groupChat &&
-              message.trimmedMucStanzaId != null &&
-              (await _storedRoomMessageMatches(db, message)).isNotEmpty) {
-            onInboundWrite?.call(_InboundMessageWrite.roomReplay);
+          if ((resolvedChatType == ChatType.groupChat &&
+                  message.trimmedMucStanzaId != null &&
+                  (await _storedRoomMessageMatches(db, message)).isNotEmpty) ||
+              (chat.isAxiImServerAnnouncementThread &&
+                  await _storedXmppDuplicate(db: db, message: message) !=
+                      null)) {
+            onInboundWrite?.call(_InboundMessageWrite.replay);
             return;
           }
           if (inboundMetadata != null) {
@@ -8129,6 +8143,35 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         : jsonEncode(['message', event.from.toString(), id]);
   }
 
+  String? _announcementArchiveUid(mox.MessageEvent event, String accountJid) {
+    final assigned = event
+        .get<mox.StableIdData>()
+        ?.stanzaIds
+        ?.where(
+          (id) =>
+              id.by.resource.isEmpty &&
+              sameBareAddress(id.by.toString(), accountJid),
+        )
+        .singleOrNull;
+    if (event.isFromMAM) {
+      final mam = event.get<mox.MAMContextData>();
+      final uid = mam?.mamId;
+      if (mam?.isFromMAM != true ||
+          uid == null ||
+          normalizeWireMessageReferenceValue(uid) != uid) {
+        return null;
+      }
+      if (assigned != null && assigned.id != uid) {
+        _log.warning('Announcement stanza ID differs from its archive UID.');
+      }
+      return uid;
+    }
+    if (!_mamSupported || assigned == null) return null;
+    return normalizeWireMessageReferenceValue(assigned.id) == assigned.id
+        ? assigned.id
+        : null;
+  }
+
   String? _stableKeyForEvent(
     mox.MessageEvent event, {
     bool scopeToSender = false,
@@ -8147,13 +8190,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     if (event.id != null) {
       return 'mid:${event.id}-$sender';
-    }
-    if (event.isFromMAM && isAxiImServerAnnouncementJid(sender.toString())) {
-      final mam = event.get<mox.MAMContextData>();
-      final uid = mam?.mamId;
-      if (mam?.isFromMAM == true && uid != null && uid.trim().isNotEmpty) {
-        return 'mam:$sender:$uid';
-      }
     }
     return null;
   }
@@ -12338,6 +12374,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<void> _sendReactionUpdate({
     required Message message,
+    required String reactionTarget,
     required List<String> emojis,
     required List<String> previousEmojis,
     required ChatType chatType,
@@ -12352,10 +12389,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         chatId: message.chatId,
         chatType: chatType,
       );
-    }
-    final reactionTarget = message.reactionId(isGroupChat: isGroupChat);
-    if (reactionTarget == null || reactionTarget.isEmpty) {
-      return;
     }
     final stanzaId = connection.generateId();
     _log.fine(
@@ -14491,17 +14524,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final resolvedChatType = context.chat.type;
     final sender = context.accountJid;
     final isGroupChat = resolvedChatType == ChatType.groupChat;
+    final reactionTarget = normalizeWireMessageReferenceValue(
+      message.reactionId(isGroupChat: isGroupChat),
+    );
+    if (reactionTarget == null) return false;
     final existing = await _reactionsForSender(message, sender);
     final previousEmojis = existing.map((reaction) => reaction.emoji).toList();
     final sanitizedEmojis = _toggledReactionEmojis(
       previousEmojis,
       normalizedEmoji,
     );
-    if (isGroupChat && !message.hasMucReference) {
-      return false;
-    }
     await _sendReactionUpdate(
       message: message,
+      reactionTarget: reactionTarget,
       emojis: sanitizedEmojis,
       previousEmojis: previousEmojis,
       chatType: resolvedChatType,

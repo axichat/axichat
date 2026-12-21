@@ -1925,9 +1925,9 @@ extension MessageReferenceIds on Message {
     }
     final originId = trimmedOriginId;
     if (originId != null) {
-      return normalizeWireMessageReferenceValue(originId);
+      return originId;
     }
-    return normalizeWireMessageReferenceValue(stanzaID);
+    return trimmedStanzaId;
   }
 
   String? pinId({required bool isGroupChat}) {

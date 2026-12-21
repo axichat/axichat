@@ -1464,15 +1464,7 @@ final class ForegroundSocketMessageExtractor {
       return mailPushHint;
     }
     final type = root.getAttribute('type')?.trim();
-    if (type == 'error' ||
-        (type == 'headline' &&
-            !isAxiImServerAnnouncementAddressedToAccount(
-              from: root.getAttribute('from'),
-              to: to,
-              accountJid: snapshot.accountJid,
-            ))) {
-      return null;
-    }
+    if (type == 'error') return null;
     if (_hasSuppressedWrapper(root) || _hasSuppressedMutation(root)) {
       return null;
     }
@@ -1486,6 +1478,18 @@ final class ForegroundSocketMessageExtractor {
     final isGroupConversation = type == 'groupchat';
     final peerJid = bareAddress(from)?.trim();
     if (peerJid == null || peerJid.isEmpty) {
+      return null;
+    }
+    if (isAxiImServerAnnouncementJid(peerJid)) {
+      if (isGroupConversation ||
+          !isAxiImServerAnnouncementAddressedToAccount(
+            from: from,
+            to: to,
+            accountJid: snapshot.accountJid,
+          )) {
+        return null;
+      }
+    } else if (type == 'headline') {
       return null;
     }
     if (_isSelfDirectMessage(
