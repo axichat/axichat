@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/axi_context_menu_region.dart';
 import 'package:axichat/src/common/ui/axi_link.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/gestures.dart';
@@ -324,11 +325,17 @@ class _EmailHtmlLinkState extends State<_EmailHtmlLink> {
         onTap: widget.anchor.onTap,
         onLongPress: widget.anchor.onShowActions,
         onSecondaryTap: widget.anchor.onShowActions,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: _focused ? Border.fromBorderSide(context.borderSide) : null,
+        child: Listener(
+          onPointerDown: (event) =>
+              AxiContextMenuRegion.claimSecondaryTap(context, event),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: _focused
+                  ? Border.fromBorderSide(context.borderSide)
+                  : null,
+            ),
+            child: widget.child,
           ),
-          child: widget.child,
         ),
       ),
     ),

@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -1226,27 +1227,72 @@ String _emailDomHeightMetricsExpression() => r'''(() => {
 String emailDomHeightMetricsExpressionForTesting() =>
     _emailDomHeightMetricsExpression();
 
-const _emailLinkRoutingScript =
+final _emailLinkRoutingScript =
     """
   function installEmailLinks(doc) {
     if (!doc || doc.__axichatLinkRoutingInstalled) return;
     doc.__axichatLinkRoutingInstalled = true;
     const allowedLinkProtocols = new Set(['http:', 'https:', 'mailto:', 'xmpp:']);
-    const routeLink = (event) => {
+    const linkAt = (event) => {
       const target = event.target.nodeType === Node.ELEMENT_NODE
         ? event.target : event.target.parentElement;
-      const anchor = target?.closest('a[href]');
-      if (!anchor) return;
+      return target && target.closest('a[href]');
+    };
+    const send = (anchor, action) => {
+      if (anchor && (!(anchor.getAttribute('href') || '').trim() ||
+          !allowedLinkProtocols.has(anchor.protocol))) return;
+      const bridge = window.flutter_inappwebview;
+      if (bridge && typeof bridge.callHandler === 'function') {
+        const result = bridge.callHandler('${_EmailHtmlWebViewState._linkHandlerName}',
+          anchor ? anchor.href : null, action);
+        if (result) result.catch(() => {});
+      }
+    };
+    let timer, start;
+    let handled = false;
+    const cancelHold = () => {
+      clearTimeout(timer);
+      start = null;
+    };
+    const showActions = (anchor) => {
+      cancelHold();
+      if (handled) return;
+      handled = true;
+      send(anchor, 'contextmenu');
+    };
+    doc.addEventListener('pointerdown', (event) => {
+      cancelHold();
+      handled = false;
+      const anchor = linkAt(event);
+      if (!anchor || event.button !== 0 || !event.isPrimary) return;
+      start = event;
+      timer = setTimeout(() => showActions(anchor), ${kLongPressTimeout.inMilliseconds});
+    }, true);
+    doc.addEventListener('pointermove', (event) => {
+      if (start && Math.hypot(event.clientX - start.clientX,
+          event.clientY - start.clientY) > $kTouchSlop) cancelHold();
+    }, true);
+    for (const type of ['pointerup', 'pointercancel', 'dragstart', 'scroll']) {
+      doc.addEventListener(type, cancelHold, true);
+    }
+    doc.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === 'ContextMenu') handled = false;
+    }, true);
+    const routeLink = (event) => {
+      const anchor = linkAt(event);
+      if (!anchor) {
+        if (event.type === 'contextmenu') send(null, 'contextmenu');
+        return;
+      }
+      if (event.type === 'click' && !handled && doc === document) return;
       event.preventDefault();
       event.stopPropagation();
-      if (!anchor.getAttribute('href')?.trim() || !allowedLinkProtocols.has(anchor.protocol)) return;
-      window.flutter_inappwebview?.callHandler(
-        '${_EmailHtmlWebViewState._linkHandlerName}', anchor.href, event.type
-      )?.catch(() => {});
+      if (event.type === 'contextmenu') showActions(anchor);
+      else if (!handled) send(anchor, 'click');
     };
     doc.addEventListener('contextmenu', routeLink, true);
+    doc.addEventListener('click', routeLink, true);
     if (doc !== document) {
-      doc.addEventListener('click', routeLink, true);
       doc.addEventListener('submit', (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -1254,6 +1300,21 @@ const _emailLinkRoutingScript =
     }
   }
 """;
+
+final _emailLinkScripts = UnmodifiableListView([
+  UserScript(
+    injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+    forMainFrameOnly: true,
+    source:
+        '''(() => {
+  $_emailLinkRoutingScript
+  if (window === window.top) installEmailLinks(document);
+})();''',
+  ),
+]);
+
+@visibleForTesting
+UserScript emailLinkScriptForTesting() => _emailLinkScripts.single;
 
 String _emailDocumentHeightObserverExpression() =>
     '''
@@ -1265,8 +1326,6 @@ String _emailDocumentHeightObserverExpression() =>
     return true;
   }
 
-  $_emailLinkRoutingScript
-  installEmailLinks(document);
   const measureHeight = () => ${_emailDomHeightMetricsExpression()};
   let lastReportedMetricsKey = '';
 
@@ -1855,6 +1914,9 @@ html, body {
 }
 *, *::before, *::after {
   box-sizing: border-box !important;
+}
+a[href], a[href] * {
+  -webkit-touch-callout: none;
 }
 $layoutStyle
 ${textColor == null ? '' : '''
@@ -3915,38 +3977,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
     );
   }
 
-  Future<void> _showHeldLink(LongPressStartDetails details) async {
-    final controller = _controller;
-    final size = _platformViewSizeKey.currentContext?.size;
-    if (controller == null || size == null || size.isEmpty) return;
-    final generation = _webViewGenerationForController(controller);
-    final epoch = _loadEpoch;
-    if (!_canUseController(controller, generation)) return;
-    final position = details.localPosition;
-    try {
-      final href = await controller.evaluateJavascript(
-        source:
-            '''(() => {
-  const x = ${position.dx / size.width} * window.innerWidth;
-  const y = ${position.dy / size.height} * window.innerHeight;
-  let target = document.elementFromPoint(x, y);
-  if (target?.id === 'axichat-original-email-frame' && target.contentDocument) {
-    const rect = target.getBoundingClientRect();
-    target = target.contentDocument.elementFromPoint(x - rect.left, y - rect.top);
-  }
-  const anchor = target?.closest('a[href]');
-  return anchor?.getAttribute('href')?.trim() ? anchor.href : null;
-})()''',
-      );
-      if (href is String &&
-          _canUseController(controller, generation) &&
-          epoch == _loadEpoch) {
-        _showLinkActions(href);
-      }
-    } on PlatformException catch (error) {
-      _traceMeasurement('link-hit-test-exception', details: error.code);
-    }
-  }
+  VoidCallback? _showParentMenu;
 
   void _showLinkActions(String href) {
     if (href.startsWith(_emailWebViewBaseUrl)) return;
@@ -4152,6 +4183,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
                       ? _panningGestureRecognizers
                       : _tapOnlyGestureRecognizers
                 : null,
+            initialUserScripts: _emailLinkScripts,
             initialData: InAppWebViewInitialData(
               data: _preparedHtmlData!,
               baseUrl: _emailWebViewUri,
@@ -4273,7 +4305,11 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
                       final url = _safeEmailLinkUrl(href);
                       if (url != null) widget.onLinkTap(url);
                     case [final String href, 'contextmenu']:
+                      _showParentMenu = null;
                       _showLinkActions(href);
+                    case [null, 'contextmenu']:
+                      _showParentMenu?.call();
+                      _showParentMenu = null;
                   }
                   return null;
                 },
@@ -4496,9 +4532,13 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
                 maintainState: webViewVisibility.maintainState,
                 maintainAnimation: true,
                 maintainSize: true,
-                child: GestureDetector(
-                  excludeFromSemantics: true,
-                  onLongPressStart: _showHeldLink,
+                child: Listener(
+                  onPointerDown: (event) {
+                    _showParentMenu = AxiContextMenuRegion.claimSecondaryTap(
+                      context,
+                      event,
+                    );
+                  },
                   child: webView,
                 ),
               ),

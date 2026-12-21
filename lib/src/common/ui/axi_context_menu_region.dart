@@ -295,6 +295,22 @@ class AxiContextMenuRegion extends StatefulWidget {
   final bool? longPressEnabled;
   final ValueChanged<bool>? onMenuVisibilityChanged;
 
+  static VoidCallback? claimSecondaryTap(
+    BuildContext context,
+    PointerDownEvent event,
+  ) {
+    if (event.buttons & kSecondaryButton == 0) return null;
+    final region = context
+        .findAncestorStateOfType<_AxiContextMenuRegionState>();
+    if (region == null || !region.widget.secondaryTapEnabled) return null;
+    region._claimedPointer = event.pointer;
+    return () {
+      if (region._claimedPointer == event.pointer) {
+        region._showAtOffset(event.position);
+      }
+    };
+  }
+
   @override
   State<AxiContextMenuRegion> createState() => _AxiContextMenuRegionState();
 }
@@ -347,6 +363,7 @@ class _AxiContextMenuRegionState extends State<AxiContextMenuRegion> {
   ShadGlobalAnchor? _anchor;
   int? _pendingOpeningPointer;
   int? _pendingSecondaryPointer;
+  int? _claimedPointer;
   final bool _isContextMenuAlreadyDisabled =
       kIsWeb && !BrowserContextMenu.enabled;
   var _controllerOpen = false;
@@ -411,6 +428,8 @@ class _AxiContextMenuRegionState extends State<AxiContextMenuRegion> {
     PointerDownEvent event, {
     required bool isWindows,
   }) async {
+    if (_claimedPointer == event.pointer) return;
+    _claimedPointer = null;
     _pendingOpeningPointer = event.pointer;
     if (!widget.secondaryTapEnabled || event.buttons & kSecondaryButton == 0) {
       return;
@@ -452,6 +471,7 @@ class _AxiContextMenuRegionState extends State<AxiContextMenuRegion> {
   }
 
   Future<void> _handlePointerCancel(PointerCancelEvent event) async {
+    if (_claimedPointer == event.pointer) _claimedPointer = null;
     if (_pendingOpeningPointer == event.pointer) {
       _pendingOpeningPointer = null;
     }

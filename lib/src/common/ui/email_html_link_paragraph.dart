@@ -18,6 +18,9 @@ class _EmailHtmlAnchor {
 }
 
 class _EmailLinkRecognizer extends TapGestureRecognizer {
+  _EmailLinkRecognizer(this.context);
+
+  final BuildContext context;
   final _hold = LongPressGestureRecognizer();
 
   void update(_EmailHtmlAnchor anchor) {
@@ -28,6 +31,7 @@ class _EmailLinkRecognizer extends TapGestureRecognizer {
 
   @override
   void addAllowedPointer(PointerDownEvent event) {
+    AxiContextMenuRegion.claimSecondaryTap(context, event);
     super.addAllowedPointer(event);
     _hold.addPointer(event);
   }
@@ -153,7 +157,7 @@ class _EmailLinkParagraphState extends State<_EmailLinkParagraph> {
           identifier: 'email-link-${links.length}',
           recognizer:
               (previousRecognizers.remove((span.anchor.key, span.anchor.uri)) ??
-                    _EmailLinkRecognizer())
+                    _EmailLinkRecognizer(context))
                 ..update(span.anchor),
         );
         links.add(link);
