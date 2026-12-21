@@ -1018,6 +1018,44 @@ _ChatSettingStatusKind? _chatSettingStatusKind(
   return null;
 }
 
+Future<void> _changeChatContact(
+  BuildContext context,
+  chat_models.Chat chat, {
+  VoidCallback? onSelected,
+}) async {
+  if (!chat.savedContact && chat.defaultTransport.isXmpp) {
+    final principal = normalizedBareAddressValue(
+      context.read<BlocklistCubit>().principalJid,
+    );
+    final account = chat.accountJid;
+    final peer = chat.peerJid;
+    if (principal == null || account == null || peer == null) {
+      context.showDisabledActionFeedback(
+        reason: context.l10n.senderActionUnavailable,
+      );
+      return;
+    }
+    if (chat.isLinkedChat(principal)) {
+      final approved = await confirm(
+        context,
+        title: context.l10n.rosterAddTitle,
+        message: '$peer\n${context.l10n.chatsAccountLabel(account)}',
+        confirmLabel: context.l10n.rosterAddTitle,
+        destructiveConfirm: false,
+      );
+      if (approved != true || !context.mounted) return;
+    }
+  }
+  context.read<ChatBloc>().add(
+    ChatContactChanged(
+      chatId: chat.chatId,
+      contact: !chat.savedContact,
+      failureMessage: context.l10n.senderContactUpdateFailed,
+    ),
+  );
+  onSelected?.call();
+}
+
 class _ChatSenderActions extends StatelessWidget {
   const _ChatSenderActions({this.onSelected, this.inSettings = false});
 
@@ -1096,16 +1134,8 @@ class _ChatSenderActions extends StatelessWidget {
                       contactOfflineReason == null &&
                       !state.senderActionPending,
                   disabledReason: contactOfflineReason,
-                  onPressed: () {
-                    onSelected?.call();
-                    context.read<ChatBloc>().add(
-                      ChatContactChanged(
-                        chatId: chat.chatId,
-                        contact: !chat.savedContact,
-                        failureMessage: context.l10n.senderContactUpdateFailed,
-                      ),
-                    );
-                  },
+                  onPressed: () =>
+                      _changeChatContact(context, chat, onSelected: onSelected),
                 ),
               if (!inSettings)
                 AxiMenuAction(

@@ -131,11 +131,9 @@ class _UnknownSenderBanner extends StatefulWidget {
   const _UnknownSenderBanner({
     required this.readOnly,
     required this.isSelfChat,
-    required this.showAccount,
   });
   final bool readOnly;
   final bool isSelfChat;
-  final bool showAccount;
 
   @override
   State<_UnknownSenderBanner> createState() => _UnknownSenderBannerState();
@@ -207,13 +205,7 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                 !state.senderActionPending &&
                     contactOfflineReason == null &&
                     state.canAddContact
-                ? () => context.read<ChatBloc>().add(
-                    ChatContactChanged(
-                      chatId: chat.chatId,
-                      contact: true,
-                      failureMessage: l10n.senderContactUpdateFailed,
-                    ),
-                  )
+                ? () => _changeChatContact(context, chat)
                 : null,
             child: Text(l10n.rosterAddTitle),
           ),
@@ -227,141 +219,132 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
           ),
         );
         return BlocBuilder<BlocklistCubit, BlocklistState>(
-          builder: (context, blocking) => DecoratedBox(
-            decoration: BoxDecoration(
-              color: context.colorScheme.card,
-              border: Border(bottom: context.borderSide),
-            ),
-            child: !chat.isMessageRequest
-                ? Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: spacing.m,
-                      vertical: spacing.s,
-                    ),
-                    child: Row(
-                      spacing: spacing.s,
-                      children: [
-                        Expanded(
-                          child: Wrap(
-                            spacing: spacing.s,
-                            runSpacing: spacing.xs,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              primaryAction,
-                              if (chat.accountJid case final accountJid?
-                                  when widget.showAccount)
-                                Text(
-                                  l10n.chatsAccountLabel(accountJid),
-                                  style: context.textTheme.metadata,
-                                ),
-                              if (blocking.entryForConversation(chat) != null)
-                                Text(
-                                  l10n.blocklistBlockedStatus,
-                                  style: context.textTheme.muted,
-                                ),
-                            ],
-                          ),
-                        ),
-                        dismiss,
-                      ],
-                    ),
-                  )
-                : Padding(
-                    padding: EdgeInsetsDirectional.fromSTEB(
-                      spacing.m,
-                      spacing.s,
-                      spacing.m,
-                      spacing.m,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: .stretch,
-                      mainAxisSize: .min,
-                      spacing: spacing.xs,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              LucideIcons.circleQuestionMark,
-                              size: sizing.menuItemIconSize,
-                              color: context.colorScheme.warningIconOnCard,
-                            ),
-                            SizedBox(width: spacing.s),
-                            Expanded(
-                              child: Semantics(
-                                liveRegion: true,
-                                child: Text(
-                                  l10n.unknownSenderTitle,
-                                  style: context.textTheme.sectionTitle,
-                                ),
-                              ),
-                            ),
-                            SizedBox(width: spacing.s),
-                            AxiPopover(
-                              controller: _actions,
-                              padding: .zero,
-                              decoration: ShadDecoration.none,
-                              shadows: const [],
-                              popover: (_) => MultiBlocProvider(
-                                providers: [
-                                  BlocProvider.value(value: locate<ChatBloc>()),
-                                  BlocProvider.value(
-                                    value: locate<ChatsCubit>(),
-                                  ),
-                                  BlocProvider.value(
-                                    value: locate<BlocklistCubit>(),
-                                  ),
-                                ],
-                                child: _ChatSenderActions(
-                                  onSelected: _actions.hide,
-                                ),
-                              ),
-                              child: AxiIconButton.ghost(
-                                iconData: LucideIcons.ellipsisVertical,
-                                tooltip: l10n.commonMoreOptions,
-                                semanticLabel: l10n.commonMoreOptions,
-                                loading:
-                                    state.senderActionPending ||
-                                    blocking.isUpdatingConversation(chat),
-                                onPressed:
-                                    state.senderActionPending ||
-                                        blocking.isUpdatingConversation(chat)
-                                    ? null
-                                    : _actions.toggle,
-                              ),
-                            ),
-                            SizedBox(width: spacing.xs),
-                            dismiss,
-                          ],
-                        ),
-                        Padding(
-                          padding: EdgeInsetsDirectional.only(
-                            start: sizing.menuItemIconSize + spacing.s,
-                          ),
-                          child: Column(
-                            mainAxisSize: .min,
-                            crossAxisAlignment: .start,
-                            spacing: spacing.s,
-                            children: [
-                              if (blocking.entryForConversation(chat) != null)
-                                Semantics(
-                                  liveRegion: true,
-                                  child: Text(
+          builder: (context, blocking) {
+            final controls = <Widget>[
+              AxiPopover(
+                controller: _actions,
+                padding: .zero,
+                decoration: ShadDecoration.none,
+                shadows: const [],
+                popover: (_) => MultiBlocProvider(
+                  providers: [
+                    BlocProvider.value(value: locate<ChatBloc>()),
+                    BlocProvider.value(value: locate<ChatsCubit>()),
+                    BlocProvider.value(value: locate<BlocklistCubit>()),
+                  ],
+                  child: _ChatSenderActions(onSelected: _actions.hide),
+                ),
+                child: AxiIconButton.ghost(
+                  iconData: LucideIcons.ellipsisVertical,
+                  tooltip: l10n.commonMoreOptions,
+                  semanticLabel: l10n.commonMoreOptions,
+                  loading:
+                      state.senderActionPending ||
+                      blocking.isUpdatingConversation(chat),
+                  onPressed:
+                      state.senderActionPending ||
+                          blocking.isUpdatingConversation(chat)
+                      ? null
+                      : _actions.toggle,
+                ),
+              ),
+              SizedBox(width: spacing.xs),
+              dismiss,
+            ];
+            return DecoratedBox(
+              decoration: BoxDecoration(
+                color: context.colorScheme.card,
+                border: Border(bottom: context.borderSide),
+              ),
+              child: !chat.isMessageRequest
+                  ? Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: spacing.s,
+                        vertical: spacing.xs,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Wrap(
+                              spacing: spacing.s,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                primaryAction,
+                                if (blocking.entryForConversation(chat) != null)
+                                  Text(
                                     l10n.blocklistBlockedStatus,
                                     style: context.textTheme.muted,
                                   ),
-                                ),
-                              Text(
-                                l10n.unknownSenderReplyNotice,
-                                style: context.textTheme.supporting,
+                              ],
+                            ),
+                          ),
+                          ...controls,
+                        ],
+                      ),
+                    )
+                  : Padding(
+                      padding: EdgeInsetsDirectional.fromSTEB(
+                        spacing.m,
+                        spacing.s,
+                        spacing.m,
+                        spacing.m,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: .stretch,
+                        mainAxisSize: .min,
+                        spacing: spacing.xs,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                LucideIcons.circleQuestionMark,
+                                size: sizing.menuItemIconSize,
+                                color: context.colorScheme.warningIconOnCard,
                               ),
-                              primaryAction,
+                              SizedBox(width: spacing.s),
+                              Expanded(
+                                child: Semantics(
+                                  liveRegion: true,
+                                  child: Text(
+                                    l10n.unknownSenderTitle,
+                                    style: context.textTheme.sectionTitle,
+                                  ),
+                                ),
+                              ),
+                              SizedBox(width: spacing.s),
+                              ...controls,
                             ],
                           ),
-                        ),
-                      ],
+                          Padding(
+                            padding: EdgeInsetsDirectional.only(
+                              start: sizing.menuItemIconSize + spacing.s,
+                            ),
+                            child: Column(
+                              mainAxisSize: .min,
+                              crossAxisAlignment: .start,
+                              spacing: spacing.s,
+                              children: [
+                                if (blocking.entryForConversation(chat) != null)
+                                  Semantics(
+                                    liveRegion: true,
+                                    child: Text(
+                                      l10n.blocklistBlockedStatus,
+                                      style: context.textTheme.muted,
+                                    ),
+                                  ),
+                                Text(
+                                  l10n.unknownSenderReplyNotice,
+                                  style: context.textTheme.supporting,
+                                ),
+                                primaryAction,
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-          ),
+            );
+          },
         );
       },
     );
@@ -708,11 +691,7 @@ class _ChatScaffoldBody extends StatelessWidget {
             mainAxisSize: .min,
             children: [
               const ChatAlert(),
-              _UnknownSenderBanner(
-                readOnly: readOnly,
-                isSelfChat: isSelfChat,
-                showAccount: isLinkedChat || principalJid == null,
-              ),
+              _UnknownSenderBanner(readOnly: readOnly, isSelfChat: isSelfChat),
               if (chatEntity?.pendingRoomBookmark == true)
                 const _PendingRoomBookmarkBanner(),
             ],

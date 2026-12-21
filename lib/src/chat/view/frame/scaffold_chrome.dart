@@ -355,7 +355,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
               )
             : context.l10n.chatSendingFromLabel(chatEntity!.accountJid!);
         const addressStatusSeparator = ' · ';
-        final secondaryLabel = switch ((
+        final peerLabel = switch ((
           addressLabel.isNotEmpty &&
               (!sameBareAddress(addressLabel, chatTitle)),
           statusLabel.isNotEmpty &&
@@ -367,6 +367,14 @@ class _ChatScaffoldLayout extends StatelessWidget {
           (false, true) => statusLabel,
           (false, false) => _emptyText,
         };
+        final (
+          secondaryLabel,
+          secondaryTooltip,
+        ) = isLinkedChat && chatEntity!.defaultTransport.isXmpp
+            ? peerLabel.isEmpty
+                  ? (linkedAccountLabel, linkedAccountLabel)
+                  : (peerLabel, '$peerLabel\n$linkedAccountLabel')
+            : (peerLabel, peerLabel);
         final avatarTooltip = isGroupChat ? context.l10n.chatRoomMembers : null;
         final titleStyle = context.pageTitleTextStyle;
         final subtitleStyle = context.textTheme.metadata;
@@ -503,6 +511,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
               visibleLeadingButtonCount: visibleLeadingButtonCount,
               navigationActions: navigationActions,
               secondaryLabel: secondaryLabel,
+              secondaryTooltip: secondaryTooltip,
               canToggleEncryption: canToggleEncryption,
               avatarTooltip: avatarTooltip,
               titleStyle: titleStyle,
@@ -610,6 +619,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
     required this.visibleLeadingButtonCount,
     required this.navigationActions,
     required this.secondaryLabel,
+    required this.secondaryTooltip,
     required this.canToggleEncryption,
     required this.avatarTooltip,
     required this.titleStyle,
@@ -646,6 +656,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
   final int visibleLeadingButtonCount;
   final List<AppBarActionItem> navigationActions;
   final String secondaryLabel;
+  final String secondaryTooltip;
   final bool canToggleEncryption;
   final String? avatarTooltip;
   final TextStyle titleStyle;
@@ -673,7 +684,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
     final Widget? recipientAddress = secondaryLabel.isEmpty
         ? null
         : AxiTooltip(
-            builder: (_) => Text(secondaryLabel),
+            builder: (_) => Text(secondaryTooltip),
             child: AxiSelectionArea(
               child: Text(
                 secondaryLabel,

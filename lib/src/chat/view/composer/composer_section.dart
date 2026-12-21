@@ -1898,20 +1898,16 @@ class AxichatInvitePrompt extends StatelessWidget {
     final spacing = context.spacing;
 
     return _ComposerAttachedBannerSurface(
-      padding: .symmetric(horizontal: spacing.m),
+      padding: .symmetric(horizontal: spacing.s, vertical: spacing.xs),
       child: Row(
         children: [
           Expanded(
             child: Align(
               alignment: AlignmentDirectional.centerStart,
-              child: AxiButton.ghost(
-                size: AxiButtonSize.toolbar,
+              child: AxiButton.secondary(
                 onPressed: onPrepare,
                 tooltip: l10n.chatAxichatInviteAdd,
-                child: Text(
-                  l10n.chatAxichatInviteAddCompact,
-                  style: context.textTheme.secondaryControl,
-                ),
+                child: Text(l10n.chatAxichatInviteAddCompact),
               ),
             ),
           ),
