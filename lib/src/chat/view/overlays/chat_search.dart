@@ -58,7 +58,6 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
     traversalEdgeBehavior: .parentScope,
   );
   var _programmatic = false;
-  bool _filtersExpanded = false;
 
   @override
   void initState() {
@@ -110,10 +109,7 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
     final emailSearchScope = widget.emailSearchScope;
     final locate = context.read;
     final l10n = context.l10n;
-    final spacing = context.spacing;
     final colors = context.colorScheme;
-    final historyLocation =
-        '${l10n.settingsButtonLabel} > ${l10n.settingsSectionData}';
     return ExcludeFocus(
       excluding: !state.active,
       child: ExcludeSemantics(
@@ -131,248 +127,145 @@ class _ChatSearchControlsState extends State<_ChatSearchControls> {
           },
           child: Container(
             width: double.infinity,
-            padding: .symmetric(horizontal: spacing.m, vertical: spacing.s),
             decoration: BoxDecoration(
               color: colors.card,
               border: Border(bottom: context.borderSide),
             ),
-            child: Column(
-              mainAxisSize: .min,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: SearchInputField(
-                        autofocus:
-                            state.active &&
-                            EnvScope.of(context).isDesktopPlatform,
-                        controller: _controller,
-                        focusNode: _focusNode,
-                        semanticsLabel: emailSearchScope
-                            ? l10n.chatSearchOnDeviceEmailPlaceholder
-                            : l10n.homeSearchOnDeviceMessagesPlaceholder,
-                        placeholder: Text(
-                          emailSearchScope
-                              ? l10n.chatSearchOnDeviceEmailPlaceholder
-                              : l10n.homeSearchOnDeviceMessagesPlaceholder,
-                        ),
-                        clearTooltip: l10n.commonClear,
-                        onClear: _controller.clear,
+            child: SearchPanelContent(
+              controller: _controller,
+              focusNode: _focusNode,
+              autofocus: state.active && EnvScope.of(context).isDesktopPlatform,
+              placeholder: emailSearchScope
+                  ? l10n.chatSearchOnDeviceEmailPlaceholder
+                  : l10n.homeSearchOnDeviceMessagesPlaceholder,
+              onClear: _controller.clear,
+              onCancel: () => locate<ChatSearchCubit>().cancelSearch(),
+              searching: state.status.isLoading,
+              showEmailHistoryHint: emailSearchScope,
+              status: switch (state.error) {
+                final error? => Text(
+                  error,
+                  style: context.textTheme.muted.copyWith(
+                    color: colors.destructive,
+                  ),
+                ),
+                null
+                    when state.hasSearchCriteria &&
+                        state.status.isSuccess &&
+                        state.results.isNotEmpty =>
+                  Text(
+                    l10n.chatSearchMatchCount(state.results.length),
+                    style: context.textTheme.muted,
+                  ),
+                null => null,
+              },
+              filters: [
+                if (emailSearchScope)
+                  for (final bySender in const [true, false])
+                    EmailRecipientFilterButton(
+                      bySender: bySender,
+                      compact: true,
+                      value: bySender ? state.sender : state.recipient,
+                      accountJid: context
+                          .watch<ChatBloc>()
+                          .state
+                          .chat
+                          ?.accountJid,
+                      onChanged: (value) => bySender
+                          ? locate<ChatSearchCubit>().updateSender(value)
+                          : locate<ChatSearchCubit>().updateRecipient(value),
+                    ),
+                AxiDropdown<SearchSortOrder>(
+                  value: state.sort,
+                  onChanged: (value) =>
+                      locate<ChatSearchCubit>().updateSort(value),
+                  options: SearchSortOrder.values.map((order) {
+                    final label = _sortLabel(order, l10n);
+                    return AxiDropdownOption(
+                      value: order,
+                      label: label,
+                      child: Text(label),
+                    );
+                  }).toList(),
+                  selectedBuilder: (_, value) => Text(
+                    l10n.commonLabeledValue(
+                      l10n.commonSort,
+                      _sortLabel(value, l10n),
+                    ),
+                  ),
+                ),
+                AxiDropdown<MessageTimelineFilter>(
+                  value: state.filter,
+                  onChanged: (value) =>
+                      locate<ChatSearchCubit>().updateFilter(value),
+                  options: MessageTimelineFilter.values.map((filter) {
+                    final label = filter.menuLabel(l10n);
+                    return AxiDropdownOption(
+                      value: filter,
+                      label: label,
+                      child: Text(label),
+                    );
+                  }).toList(),
+                  selectedBuilder: (_, value) => Text(
+                    l10n.commonLabeledValue(
+                      l10n.commonFilter,
+                      value.menuLabel(l10n),
+                    ),
+                  ),
+                ),
+                AxiDropdown<String>(
+                  value: state.subjectFilter ?? '',
+                  onChanged: (value) {
+                    locate<ChatSearchCubit>().updateSubjectFilter(
+                      value.isEmpty ? null : value,
+                    );
+                  },
+                  options: [
+                    AxiDropdownOption<String>(
+                      value: '',
+                      label: l10n.chatSearchAnySubject,
+                      child: Text(l10n.chatSearchAnySubject),
+                    ),
+                    ...state.subjects.map(
+                      (subject) => AxiDropdownOption<String>(
+                        value: subject,
+                        label: subject,
+                        child: Text(subject),
                       ),
                     ),
-                    SizedBox(width: spacing.s),
-                    AxiIconButton.ghost(
-                      iconData: LucideIcons.listFilter,
-                      buttonSize: context.sizing.inputHeight,
-                      tapTargetSize: context.sizing.inputHeight,
-                      semanticLabel: l10n.commonFilter,
-                      tooltip: l10n.commonFilter,
-                      selected:
-                          _filtersExpanded ||
-                          state.importantOnly ||
-                          state.excludeSubject ||
-                          state.subjectFilter != null ||
-                          state.filter != MessageTimelineFilter.directOnly ||
-                          state.sort != SearchSortOrder.newestFirst,
-                      onPressed: () =>
-                          setState(() => _filtersExpanded = !_filtersExpanded),
+                  ],
+                  selectedBuilder: (_, value) => Text(
+                    l10n.commonLabeledValue(
+                      l10n.chatMessageSubjectLabel,
+                      value.isNotEmpty ? value : l10n.chatSearchAnySubject,
                     ),
-                    SizedBox(width: spacing.s),
-                    AxiButton(
-                      variant: AxiButtonVariant.ghost,
-                      size: AxiButtonSize.lg,
-                      padding: AxiButtonSize.regular.padding(spacing),
-                      onPressed: () => locate<ChatSearchCubit>().cancelSearch(),
-                      child: Text(l10n.commonCancel),
+                  ),
+                ),
+                Wrap(
+                  spacing: context.spacing.s,
+                  runSpacing: context.spacing.s,
+                  crossAxisAlignment: .center,
+                  children: [
+                    AxiSwitch(
+                      label: Text(
+                        l10n.chatSearchExcludeSubject,
+                        style: context.textTheme.muted,
+                      ),
+                      value: state.excludeSubject,
+                      onChanged: (value) =>
+                          locate<ChatSearchCubit>().toggleExcludeSubject(value),
+                    ),
+                    AxiSwitch(
+                      label: Text(
+                        l10n.chatSearchImportantOnly,
+                        style: context.textTheme.muted,
+                      ),
+                      value: state.importantOnly,
+                      onChanged: (value) =>
+                          locate<ChatSearchCubit>().updateImportantOnly(value),
                     ),
                   ],
                 ),
-                Visibility(
-                  maintainState: true,
-                  visible: _filtersExpanded,
-                  child: Column(
-                    mainAxisSize: .min,
-                    children: [
-                      SizedBox(height: spacing.m),
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: spacing.s,
-                          runSpacing: spacing.s,
-                          children: [
-                            if (emailSearchScope)
-                              for (final bySender in const [true, false])
-                                EmailRecipientFilterButton(
-                                  bySender: bySender,
-                                  value: bySender
-                                      ? state.sender
-                                      : state.recipient,
-                                  accountJid: context
-                                      .watch<ChatBloc>()
-                                      .state
-                                      .chat
-                                      ?.accountJid,
-                                  onChanged: (value) => bySender
-                                      ? locate<ChatSearchCubit>().updateSender(
-                                          value,
-                                        )
-                                      : locate<ChatSearchCubit>()
-                                            .updateRecipient(value),
-                                ),
-                            AxiDropdown<SearchSortOrder>(
-                              value: state.sort,
-                              onChanged: (value) =>
-                                  locate<ChatSearchCubit>().updateSort(value),
-                              options: SearchSortOrder.values.map((order) {
-                                final label = _sortLabel(order, l10n);
-                                return AxiDropdownOption(
-                                  value: order,
-                                  label: label,
-                                  child: Text(label),
-                                );
-                              }).toList(),
-                              selectedBuilder: (_, value) => Text(
-                                l10n.commonLabeledValue(
-                                  l10n.commonSort,
-                                  _sortLabel(value, l10n),
-                                ),
-                              ),
-                            ),
-                            AxiDropdown<MessageTimelineFilter>(
-                              value: state.filter,
-                              onChanged: (value) =>
-                                  locate<ChatSearchCubit>().updateFilter(value),
-                              options: MessageTimelineFilter.values.map((
-                                filter,
-                              ) {
-                                final label = filter.menuLabel(l10n);
-                                return AxiDropdownOption(
-                                  value: filter,
-                                  label: label,
-                                  child: Text(label),
-                                );
-                              }).toList(),
-                              selectedBuilder: (_, value) => Text(
-                                l10n.commonLabeledValue(
-                                  l10n.commonFilter,
-                                  value.menuLabel(l10n),
-                                ),
-                              ),
-                            ),
-                            AxiDropdown<String>(
-                              value: state.subjectFilter ?? '',
-                              onChanged: (value) {
-                                locate<ChatSearchCubit>().updateSubjectFilter(
-                                  value.isEmpty ? null : value,
-                                );
-                              },
-                              options: [
-                                AxiDropdownOption<String>(
-                                  value: '',
-                                  label: l10n.chatSearchAnySubject,
-                                  child: Text(l10n.chatSearchAnySubject),
-                                ),
-                                ...state.subjects.map(
-                                  (subject) => AxiDropdownOption<String>(
-                                    value: subject,
-                                    label: subject,
-                                    child: Text(subject),
-                                  ),
-                                ),
-                              ],
-                              selectedBuilder: (_, value) => Text(
-                                l10n.commonLabeledValue(
-                                  l10n.chatMessageSubjectLabel,
-                                  value.isNotEmpty
-                                      ? value
-                                      : l10n.chatSearchAnySubject,
-                                ),
-                              ),
-                            ),
-                            AxiSwitch(
-                              label: Text(
-                                l10n.chatSearchExcludeSubject,
-                                style: context.textTheme.muted,
-                              ),
-                              value: state.excludeSubject,
-                              onChanged: (value) => locate<ChatSearchCubit>()
-                                  .toggleExcludeSubject(value),
-                            ),
-                            AxiSwitch(
-                              label: Text(
-                                l10n.chatSearchImportantOnly,
-                                style: context.textTheme.muted,
-                              ),
-                              value: state.importantOnly,
-                              onChanged: (value) => locate<ChatSearchCubit>()
-                                  .updateImportantOnly(value),
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(height: spacing.s),
-                    ],
-                  ),
-                ),
-                if (!_filtersExpanded) SizedBox(height: spacing.s),
-                Builder(
-                  builder: (context) {
-                    Widget? statusChild;
-                    if (state.error != null) {
-                      statusChild = Text(
-                        state.error ?? l10n.chatSearchFailed,
-                        style: context.textTheme.muted.copyWith(
-                          color: context.colorScheme.destructive,
-                        ),
-                      );
-                    } else if (state.status.isLoading) {
-                      statusChild = Row(
-                        mainAxisSize: .min,
-                        children: [
-                          AxiProgressIndicator(
-                            color: context.colorScheme.primary,
-                          ),
-                          SizedBox(width: spacing.s),
-                          Flexible(
-                            child: Text(
-                              l10n.chatSearchInProgress,
-                              style: context.textTheme.muted,
-                            ),
-                          ),
-                        ],
-                      );
-                    } else if (state.hasSearchCriteria &&
-                        state.status.isSuccess &&
-                        state.results.isNotEmpty) {
-                      statusChild = Text(
-                        l10n.chatSearchMatchCount(state.results.length),
-                        style: context.textTheme.muted,
-                      );
-                    }
-                    if (statusChild == null) {
-                      return const SizedBox.shrink();
-                    }
-                    return Align(
-                      alignment: Alignment.centerLeft,
-                      child: statusChild,
-                    );
-                  },
-                ),
-                if (emailSearchScope) ...[
-                  SizedBox(height: spacing.s),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: AxiHighlightedSubstringText(
-                      text: l10n.emailSearchOnDeviceHistoryHint(
-                        historyLocation,
-                      ),
-                      substring: historyLocation,
-                      style: context.textTheme.muted,
-                      highlightStyle: context.textTheme.muted.strong,
-                    ),
-                  ),
-                ],
               ],
             ),
           ),

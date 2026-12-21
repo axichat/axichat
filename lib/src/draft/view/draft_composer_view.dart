@@ -40,7 +40,6 @@ class DraftComposerView extends StatelessWidget {
   const DraftComposerView({
     super.key,
     required this.enabled,
-    required this.showValidationMessages,
     required this.recipients,
     required this.availableChats,
     required this.rosterItems,
@@ -69,8 +68,8 @@ class DraftComposerView extends StatelessWidget {
     required this.readyToSend,
     required this.sending,
     required this.onSendPressed,
-    required this.showSendBlockerMessage,
-    required this.sendBlockerMessage,
+    this.onValidate,
+    this.validationMessage,
     required this.sendErrorMessage,
     required this.showAutosaveHint,
     required this.canDiscard,
@@ -115,7 +114,6 @@ class DraftComposerView extends StatelessWidget {
        );
 
   final bool enabled;
-  final bool showValidationMessages;
   final List<ComposerRecipient> recipients;
   final List<Chat> availableChats;
   final List<RosterItem> rosterItems;
@@ -166,8 +164,8 @@ class DraftComposerView extends StatelessWidget {
   final bool sending;
   final String? disabledSendReason;
   final VoidCallback? onSendPressed;
-  final bool showSendBlockerMessage;
-  final String? sendBlockerMessage;
+  final VoidCallback? onValidate;
+  final String? validationMessage;
   final String? sendErrorMessage;
   final bool showAutosaveHint;
   final bool autosaveEnabled;
@@ -208,145 +206,130 @@ class DraftComposerView extends StatelessWidget {
       readyToSend: readyToSend,
       sending: sending,
       disabledReason: disabledSendReason,
-      onPressed: sending ? null : onSendPressed,
+      onPressed: readyToSend ? onSendPressed : onValidate,
     );
     final prefix = Column(
       mainAxisSize: .min,
       crossAxisAlignment: .stretch,
       children: [
-        FormField<void>(
-          validator: (_) => recipients.includedRecipients.isNotEmpty
-              ? null
-              : l10n.draftNoRecipients,
-          builder: (field) {
-            return Column(
-              crossAxisAlignment: .stretch,
-              children: [
-                RecipientChipsBar(
-                  presentation: RecipientChipsBarPresentation.form,
-                  inputController: recipientInputController,
-                  inputFocusNode: recipientInputFocusNode,
-                  recipients: recipients,
-                  availableChats: availableChats,
-                  rosterItems: rosterItems,
-                  databaseSuggestionAddresses: databaseSuggestionAddresses,
-                  selfJid: selfJid,
-                  selfIdentity: selfIdentity,
-                  recipientAddError: recipientAddError,
-                  deliveryModes: deliveryModes,
-                  deliveryMode: deliveryMode,
-                  onDeliveryModeChanged: onDeliveryModeChanged,
-                  onMoveAll: onMoveAll,
-                  onRecipientMoved: onRecipientMoved,
-                  xmppInputController: xmppRecipientInputController,
-                  xmppInputFocusNode: xmppRecipientInputFocusNode,
-                  onAddressWithTransportAdded: (address, transport) async {
-                    final added = await onRecipientAdded(address, transport);
-                    if (added && field.mounted) {
-                      field.didChange(null);
-                    }
-                    return added;
-                  },
-                  onRecipientRemoved: (key) {
-                    onRecipientRemoved(key);
-                    if (field.mounted) {
-                      field.didChange(null);
-                    }
-                  },
-                  latestStatuses: latestStatuses,
-                  collapsedByDefault: collapsedRecipientsByDefault,
-                  suggestionAddresses: suggestionAddresses,
-                  suggestionDomains: suggestionDomains,
-                  horizontalPadding: presentation.compact
-                      ? spacing.s
-                      : spacing.m,
-                  showEmailDeliveryInfo: true,
-                  emailDeliveryInfoTapRegionGroup: tapRegionGroup,
-                  tapRegionGroup: presentation.compact ? tapRegionGroup : null,
-                  editingEnabled: enabled && !movingRecipients,
-                ),
-                if (showValidationMessages && field.hasError)
-                  Padding(
-                    padding: .only(top: spacing.s),
+        RecipientChipsBar(
+          presentation: RecipientChipsBarPresentation.form,
+          inputController: recipientInputController,
+          inputFocusNode: recipientInputFocusNode,
+          recipients: recipients,
+          availableChats: availableChats,
+          rosterItems: rosterItems,
+          databaseSuggestionAddresses: databaseSuggestionAddresses,
+          selfJid: selfJid,
+          selfIdentity: selfIdentity,
+          recipientAddError: recipientAddError,
+          deliveryModes: deliveryModes,
+          deliveryMode: deliveryMode,
+          onDeliveryModeChanged: onDeliveryModeChanged,
+          onMoveAll: onMoveAll,
+          onRecipientMoved: onRecipientMoved,
+          xmppInputController: xmppRecipientInputController,
+          xmppInputFocusNode: xmppRecipientInputFocusNode,
+          onAddressWithTransportAdded: onRecipientAdded,
+          onRecipientRemoved: onRecipientRemoved,
+          latestStatuses: latestStatuses,
+          collapsedByDefault: collapsedRecipientsByDefault,
+          suggestionAddresses: suggestionAddresses,
+          suggestionDomains: suggestionDomains,
+          horizontalPadding: presentation.compact ? spacing.s : spacing.m,
+          showEmailDeliveryInfo: true,
+          emailDeliveryInfoTapRegionGroup: tapRegionGroup,
+          tapRegionGroup: presentation.compact ? tapRegionGroup : null,
+          editingEnabled: enabled && !movingRecipients,
+        ),
+        ListenableBuilder(
+          listenable: Listenable.merge([
+            recipientInputController,
+            xmppRecipientInputController,
+          ]),
+          builder: (context, _) {
+            String? validate() {
+              if (recipientInputController?.text.trim().isNotEmpty == true ||
+                  xmppRecipientInputController?.text.trim().isNotEmpty ==
+                      true) {
+                return l10n.composerPendingRecipientRequired;
+              }
+              return validationMessage;
+            }
+
+            return FormField<void>(
+              key: ValueKey(validate()),
+              validator: (_) => validate(),
+              builder: (field) {
+                final error = field.errorText ?? sendErrorMessage;
+                if (error == null) return const SizedBox.shrink();
+                return Semantics(
+                  liveRegion: true,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal:
+                          horizontalPadding.left +
+                          recipientHeaderTextInset(context),
+                    ).copyWith(top: spacing.s),
                     child: Text(
-                      field.errorText ?? '',
+                      error,
                       style: textTheme.small.copyWith(
                         color: colors.destructive,
                       ),
                     ),
                   ),
-              ],
+                );
+              },
             );
           },
         ),
         if (banner case final Widget banner) banner,
-        SizedBox(height: sectionSpacing),
+        SizedBox(height: spacing.m),
         Padding(
           padding: horizontalPadding,
-          child: Column(
-            crossAxisAlignment: .stretch,
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: context.sizing.inputHeight,
-                      ),
-                      child: Semantics(
-                        label: l10n.draftSubjectSemantics,
-                        textField: true,
-                        child: LayoutBuilder(
-                          builder: (_, constraints) => AxiInput(
-                            controller: subjectController,
-                            focusNode: subjectFocusNode,
-                            style: textTheme.fieldInput,
-                            crossAxisAlignment: .center,
-                            readOnly: !enabled,
-                            retainInputConnectionOnReadOnly: true,
+              Expanded(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: context.sizing.iconButtonSize,
+                  ),
+                  child: Semantics(
+                    label: l10n.draftSubjectSemantics,
+                    textField: true,
+                    child: LayoutBuilder(
+                      builder: (_, constraints) => AxiInput(
+                        controller: subjectController,
+                        focusNode: subjectFocusNode,
+                        style: textTheme.fieldInput,
+                        crossAxisAlignment: .center,
+                        readOnly: !enabled,
+                        retainInputConnectionOnReadOnly: true,
+                        maxLines: 1,
+                        padding: .symmetric(horizontal: fieldPadding.left),
+                        textInputAction: .next,
+                        onSubmitted: enabled
+                            ? (_) => onSubjectSubmitted()
+                            : null,
+                        leading: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: constraints.maxWidth / 2,
+                          ),
+                          child: Text(
+                            '${l10n.chatSubjectHint}:',
                             maxLines: 1,
-                            padding: .symmetric(horizontal: fieldPadding.left),
-                            textInputAction: .next,
-                            onSubmitted: enabled
-                                ? (_) => onSubjectSubmitted()
-                                : null,
-                            leading: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: constraints.maxWidth / 2,
-                              ),
-                              child: Text(
-                                '${l10n.chatSubjectHint}:',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: textTheme.fieldLabelSecondary,
-                              ),
-                            ),
-                            trailing: subjectTrailing,
-                            groupId: tapRegionGroup,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.fieldLabelSecondary,
                           ),
                         ),
+                        trailing: subjectTrailing,
+                        groupId: tapRegionGroup,
                       ),
                     ),
                   ),
-                  if (!panel) ...[SizedBox(width: spacing.s), sendButton],
-                ],
+                ),
               ),
-              if (showSendBlockerMessage && sendBlockerMessage != null)
-                Padding(
-                  padding: .only(top: spacing.s),
-                  child: Text(
-                    sendBlockerMessage!,
-                    style: textTheme.small.copyWith(color: colors.destructive),
-                  ),
-                ),
-              if (sendErrorMessage case final String message)
-                Padding(
-                  padding: .only(top: spacing.s),
-                  child: Text(
-                    message,
-                    style: textTheme.small.copyWith(color: colors.destructive),
-                  ),
-                ),
+              if (!panel) ...[SizedBox(width: spacing.s), sendButton],
             ],
           ),
         ),
@@ -443,6 +426,18 @@ class DraftComposerView extends StatelessWidget {
             children: [
               AxiSeparatedActions(
                 leading: [
+                  if (onAutosaveChanged != null)
+                    AxiSwitch(
+                      value: autosaveEnabled,
+                      enabled: enabled && !autosaveSaving && !autosaveUpdating,
+                      label: _DraftAutosaveLabel(
+                        saving: autosaveSaving,
+                        saved: showAutosaveHint,
+                      ),
+                      onChanged: onAutosaveChanged,
+                    ),
+                ],
+                trailing: [
                   AxiMore(
                     preserveTextInputFocus: true,
                     anchor: ShadAnchorAuto(
@@ -469,20 +464,9 @@ class DraftComposerView extends StatelessWidget {
                       ),
                     ],
                   ),
-                  if (onAutosaveChanged != null)
-                    AxiSwitch(
-                      value: autosaveEnabled,
-                      enabled: enabled && !autosaveSaving && !autosaveUpdating,
-                      label: _DraftAutosaveLabel(
-                        saving: autosaveSaving,
-                        saved: showAutosaveHint,
-                      ),
-                      onChanged: onAutosaveChanged,
-                    ),
-                ],
-                trailing: [
                   if (recipients.canSaveDraft)
                     AxiButton.outline(
+                      size: AxiButtonSize.toolbar,
                       loading: saving,
                       onPressed: canSave ? onSavePressed : null,
                       child: Text(l10n.commonSave),
@@ -1069,12 +1053,11 @@ class _DraftSendButton extends StatelessWidget {
       semanticLabel: tooltip,
       disabledReason: sending ? null : disabledReason,
       iconData: LucideIcons.send,
-      onPressed: readyToSend && !sending ? onPressed : null,
+      onPressed: sending ? null : onPressed,
       loading: sending,
       color: iconColor,
       borderColor: context.borderSide.color,
       borderWidth: context.borderSide.width,
-      buttonSize: context.sizing.inputHeight,
     );
   }
 }
@@ -1204,7 +1187,6 @@ class _DraftAttachmentsSection extends StatelessWidget {
               color: addAttachment != null
                   ? context.colorScheme.foreground
                   : context.colorScheme.mutedForeground,
-              buttonSize: context.sizing.inputHeight,
               loading: addingAttachment,
               onPressed: addAttachment,
             ),

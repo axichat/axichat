@@ -271,7 +271,6 @@ class _InlineExpandedDraftComposerSectionState
                   recipientInputFocusNode:
                       widget.controller.recipientInputFocusNode,
                   enabled: widget.enabled,
-                  showValidationMessages: false,
                   recipients: widget.recipients,
                   availableChats: widget.availableChats,
                   rosterItems: rosterItems,
@@ -327,8 +326,6 @@ class _InlineExpandedDraftComposerSectionState
                   onSendPressed: readyToSend && !widget.sending
                       ? () => widget.onSend(hasInputFocus)
                       : null,
-                  showSendBlockerMessage: false,
-                  sendBlockerMessage: widget.sendBlocker,
                   sendErrorMessage: null,
                   showAutosaveHint: false,
                   canDiscard: canDiscard,

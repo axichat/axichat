@@ -158,7 +158,6 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
       builder: (context, state) {
         final locate = context.read;
         final l10n = context.l10n;
-        final spacing = context.spacing;
         final tab = state.activeTab;
         final searchSlot = _resolveHomeSearchSlot(context, tab);
         final searchPresentation = _resolveHomeSearchPresentation(
@@ -200,8 +199,6 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
             (searchPresentation.label == null
                 ? l10n.homeSearchPlaceholderTabs
                 : l10n.homeSearchPlaceholderForTab(searchPresentation.label!));
-        final historyLocation =
-            '${l10n.settingsButtonLabel} > ${l10n.settingsSectionData}';
         return AnimatedCrossFade(
           crossFadeState: active
               ? CrossFadeState.showSecond
@@ -223,190 +220,115 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
                     border: Border(bottom: context.borderSide),
                   ),
                   child: _HomeListArea(
-                    child: Padding(
-                      padding: .symmetric(
-                        horizontal: spacing.m,
-                        vertical: spacing.s,
+                    child: SearchPanelContent(
+                      controller: _controller,
+                      focusNode: _focusNode,
+                      autofocus: active && _focusOnOpen,
+                      placeholder: placeholder,
+                      searching: searchSlot == HomeSearchSlot.chats
+                          ? searching
+                          : null,
+                      onClear: () => locate<HomeBloc>().add(
+                        HomeSearchQueryChanged('', tab: tab, slot: searchSlot),
                       ),
-                      child: Column(
-                        mainAxisSize: .min,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: SearchInputField(
-                                  leading: searchSlot != HomeSearchSlot.chats
-                                      ? null
-                                      : searching
-                                      ? AxiProgressIndicator(
-                                          iconSize: context
-                                              .sizing
-                                              .inputSuffixIconSize,
-                                          semanticsLabel:
-                                              l10n.chatSearchInProgress,
-                                        )
-                                      : Icon(
-                                          LucideIcons.search,
-                                          size: context
-                                              .sizing
-                                              .inputSuffixIconSize,
-                                          color: context
-                                              .colorScheme
-                                              .mutedForeground,
-                                        ),
-                                  autofocus: active && _focusOnOpen,
-                                  controller: _controller,
-                                  focusNode: _focusNode,
-                                  semanticsLabel: placeholder,
-                                  placeholder: Text(placeholder),
-                                  clearTooltip: l10n.commonClear,
-                                  onClear: () => locate<HomeBloc>().add(
-                                    HomeSearchQueryChanged(
-                                      '',
-                                      tab: tab,
-                                      slot: searchSlot,
-                                    ),
-                                  ),
+                      onCancel: () => locate<HomeBloc>().add(
+                        HomeSearchCanceled(searchSlot),
+                      ),
+                      showEmailHistoryHint:
+                          searchPresentation.showEmailHistorySearchHint,
+                      filters: [
+                        if (showAddressFilters)
+                          for (final bySender in const [true, false])
+                            EmailRecipientFilterButton(
+                              bySender: bySender,
+                              compact: true,
+                              accountJid: filterAccount,
+                              value: bySender ? sender : recipient,
+                              onChanged: (recipient) => locate<HomeBloc>().add(
+                                HomeSearchRecipientChanged(
+                                  recipient,
+                                  bySender: bySender,
+                                  slot: searchSlot!,
                                 ),
                               ),
-                              SizedBox(width: spacing.s),
-                              AxiButton.ghost(
-                                size: AxiButtonSize.lg,
-                                padding: AxiButtonSize.regular.padding(spacing),
-                                onPressed: () => locate<HomeBloc>().add(
-                                  HomeSearchCanceled(searchSlot),
+                            ),
+                        if (tab == HomeTab.contacts)
+                          const ContactsSortControl()
+                        else
+                          AxiDropdown<SearchSortOrder>(
+                            value: sortValue,
+                            onChanged: (value) {
+                              locate<HomeBloc>().add(
+                                HomeSearchSortChanged(
+                                  value,
+                                  tab: tab,
+                                  slot: searchSlot,
                                 ),
-                                child: Text(l10n.commonCancel),
-                              ),
-                            ],
-                          ),
-                          SizedBox(height: spacing.s),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Wrap(
-                              crossAxisAlignment:
-                                  EnvScope.of(context).isDesktopPlatform
-                                  ? WrapCrossAlignment.center
-                                  : WrapCrossAlignment.start,
-                              spacing: spacing.s,
-                              runSpacing: spacing.s,
-                              children: [
-                                if (showAddressFilters)
-                                  for (final bySender in const [true, false])
-                                    EmailRecipientFilterButton(
-                                      bySender: bySender,
-                                      compact: true,
-                                      accountJid: filterAccount,
-                                      value: bySender ? sender : recipient,
-                                      onChanged: (recipient) =>
-                                          locate<HomeBloc>().add(
-                                            HomeSearchRecipientChanged(
-                                              recipient,
-                                              bySender: bySender,
-                                              slot: searchSlot!,
-                                            ),
-                                          ),
-                                    ),
-                                if (tab == HomeTab.contacts)
-                                  const ContactsSortControl()
-                                else
-                                  AxiDropdown<SearchSortOrder>(
-                                    value: sortValue,
-                                    onChanged: (value) {
-                                      locate<HomeBloc>().add(
-                                        HomeSearchSortChanged(
-                                          value,
-                                          tab: tab,
-                                          slot: searchSlot,
-                                        ),
-                                      );
-                                    },
-                                    options: SearchSortOrder.values.map((
+                              );
+                            },
+                            options: SearchSortOrder.values.map((order) {
+                              final label = order == sortValue
+                                  ? sortLabel
+                                  : searchPresentation.sortLabels.label(
                                       order,
-                                    ) {
-                                      final label = order == sortValue
-                                          ? sortLabel
-                                          : searchPresentation.sortLabels.label(
-                                              order,
-                                              l10n,
-                                            );
-                                      return AxiDropdownOption<SearchSortOrder>(
-                                        value: order,
-                                        label: label,
-                                        child: Text(label),
-                                      );
-                                    }).toList(),
-                                    selectedBuilder: (_, _) => Text(
-                                      l10n.commonLabeledValue(
-                                        l10n.commonSort,
-                                        sortLabel,
-                                      ),
-                                    ),
-                                  ),
-                                if (filters.length > 1 &&
-                                    effectiveFilterId != null) ...[
-                                  AxiDropdown<SearchFilterId>(
-                                    value: effectiveFilterId,
-                                    onChanged: (value) {
-                                      locate<HomeBloc>().add(
-                                        HomeSearchFilterChanged(
-                                          value,
-                                          tab: tab,
-                                          slot: searchSlot,
-                                        ),
-                                      );
-                                    },
-                                    options: filters
-                                        .map(
-                                          (
-                                            filter,
-                                          ) => AxiDropdownOption<SearchFilterId>(
-                                            value: filter.id,
-                                            label: filter.label,
-                                            sectionLabel: tab != HomeTab.chats
-                                                ? null
-                                                : switch (filter.id) {
-                                                    SearchFilterId.favorites =>
-                                                      l10n.homeTabChats,
-                                                    SearchFilterId.xmpp =>
-                                                      l10n.attachmentGalleryTypeFilterLabel,
-                                                    SearchFilterId
-                                                        .contactFolderImportant =>
-                                                      l10n.homeTabFolders,
-                                                    _ => null,
-                                                  },
-                                            child: Text(filter.label),
-                                          ),
-                                        )
-                                        .toList(),
-                                    selectedBuilder: (_, value) => Text(
-                                      l10n.commonLabeledValue(
-                                        l10n.commonFilter,
-                                        _filterLabel(filters, value),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                          if (searchPresentation
-                              .showEmailHistorySearchHint) ...[
-                            SizedBox(height: spacing.s),
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: AxiHighlightedSubstringText(
-                                text: l10n.emailSearchOnDeviceHistoryHint(
-                                  historyLocation,
-                                ),
-                                substring: historyLocation,
-                                style: context.textTheme.muted,
-                                highlightStyle: context.textTheme.muted.strong,
+                                      l10n,
+                                    );
+                              return AxiDropdownOption<SearchSortOrder>(
+                                value: order,
+                                label: label,
+                                child: Text(label),
+                              );
+                            }).toList(),
+                            selectedBuilder: (_, _) => Text(
+                              l10n.commonLabeledValue(
+                                l10n.commonSort,
+                                sortLabel,
                               ),
                             ),
-                          ],
+                          ),
+                        if (filters.length > 1 &&
+                            effectiveFilterId != null) ...[
+                          AxiDropdown<SearchFilterId>(
+                            value: effectiveFilterId,
+                            onChanged: (value) {
+                              locate<HomeBloc>().add(
+                                HomeSearchFilterChanged(
+                                  value,
+                                  tab: tab,
+                                  slot: searchSlot,
+                                ),
+                              );
+                            },
+                            options: filters
+                                .map(
+                                  (filter) => AxiDropdownOption<SearchFilterId>(
+                                    value: filter.id,
+                                    label: filter.label,
+                                    sectionLabel: tab != HomeTab.chats
+                                        ? null
+                                        : switch (filter.id) {
+                                            SearchFilterId.favorites =>
+                                              l10n.homeTabChats,
+                                            SearchFilterId.xmpp =>
+                                              l10n.attachmentGalleryTypeFilterLabel,
+                                            SearchFilterId
+                                                .contactFolderImportant =>
+                                              l10n.homeTabFolders,
+                                            _ => null,
+                                          },
+                                    child: Text(filter.label),
+                                  ),
+                                )
+                                .toList(),
+                            selectedBuilder: (_, value) => Text(
+                              l10n.commonLabeledValue(
+                                l10n.commonFilter,
+                                _filterLabel(filters, value),
+                              ),
+                            ),
+                          ),
                         ],
-                      ),
+                      ],
                     ),
                   ),
                 ),

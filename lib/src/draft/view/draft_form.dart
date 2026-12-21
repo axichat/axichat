@@ -140,7 +140,6 @@ final class _DraftAttachmentRelease {
 
 class DraftFormState extends State<DraftForm> {
   final _formKey = GlobalKey<FormState>();
-  bool _showValidationMessages = false;
   String? _sendErrorMessage;
   late final TextEditingController _bodyTextController;
   late final TextEditingController _subjectTextController;
@@ -626,12 +625,8 @@ class DraftFormState extends State<DraftForm> {
             return BlocBuilder<ChatsCubit, ChatsState>(
               builder: (context, chatsState) {
                 final chats = chatsState.items ?? const <Chat>[];
-                final autovalidateMode = _showValidationMessages
-                    ? AutovalidateMode.always
-                    : AutovalidateMode.disabled;
                 final form = Form(
                   key: _formKey,
-                  autovalidateMode: autovalidateMode,
                   child: BlocConsumer<DraftCubit, DraftState>(
                     buildWhen: (previous, current) =>
                         previous.isSendingOwner(_sendOwnerId) !=
@@ -729,24 +724,14 @@ class DraftFormState extends State<DraftForm> {
                                   !endpointConfig.smtpEnabled &&
                                   hasEmailRecipients,
                             );
-                      final showSendBlockerMessage =
-                          (_showValidationMessages ||
-                              activeRecipients.any(
-                                (recipient) =>
-                                    !recipient.available || recipient.isRoom,
-                              )) &&
-                          sendBlocker != null &&
-                          sendBlocker != l10n.draftNoRecipients;
-                      final sendErrorMessage = _sendErrorMessage;
                       final canAcceptAttachments =
                           enabled &&
                           !_addingAttachment &&
                           !_loadingAttachments &&
                           !hasPreparingAttachments;
-                      final readyToSend =
-                          canAcceptAttachments &&
-                          sendBlocker == null &&
-                          _recipientMove == null;
+                      final canSubmit =
+                          canAcceptAttachments && _recipientMove == null;
+                      final readyToSend = canSubmit && sendBlocker == null;
                       final showAutosaveHint =
                           _autosaveEnabled &&
                           _lastAutosaveAt != null &&
@@ -767,7 +752,6 @@ class DraftFormState extends State<DraftForm> {
                             : DraftComposerPresentation.standaloneMobile,
                         minimumContentHeight: widget.minimumContentHeight,
                         enabled: enabled,
-                        showValidationMessages: _showValidationMessages,
                         recipients: _recipients,
                         recipientInputController: _recipientInputController,
                         recipientInputFocusNode: _recipientInputFocusNode,
@@ -845,13 +829,12 @@ class DraftFormState extends State<DraftForm> {
                         onAttachmentPreview: _showAttachmentPreview,
                         readyToSend: readyToSend,
                         sending: sendFlowActive,
-                        disabledSendReason: sendBlocker,
                         onSendPressed: readyToSend ? _handleSendDraft : null,
-                        showSendBlockerMessage: showSendBlockerMessage,
-                        sendBlockerMessage: sendBlocker,
-                        sendErrorMessage: sendBlocker == null
-                            ? sendErrorMessage
+                        onValidate: canSubmit && sendBlocker != null
+                            ? _validateDraft
                             : null,
+                        validationMessage: sendBlocker,
+                        sendErrorMessage: _sendErrorMessage,
                         showAutosaveHint: showAutosaveHint,
                         autosaveEnabled: _autosaveEnabled,
                         autosaveSaving: _autosaveInFlight,
@@ -1251,7 +1234,6 @@ class DraftFormState extends State<DraftForm> {
       _recipients.add(ComposerRecipient(target: target));
     });
     _notifyWindowTitleChanged();
-    _revalidateFormIfNeeded();
     _scheduleAutosave();
     return true;
   }
@@ -1278,7 +1260,6 @@ class DraftFormState extends State<DraftForm> {
       _draftRecipientsByKey.remove(ComposerRecipientKey(key));
     });
     _notifyWindowTitleChanged();
-    _revalidateFormIfNeeded();
     _scheduleAutosave();
   }
 
@@ -1696,18 +1677,15 @@ class DraftFormState extends State<DraftForm> {
     _scheduleAutosave();
   }
 
-  bool _checkRecipientInputBeforeSend() {
+  bool _validateDraft() {
     final focusNode = _recipientInputController.text.trim().isNotEmpty
         ? _recipientInputFocusNode
         : _xmppRecipientInputController.text.trim().isNotEmpty
         ? _xmppRecipientInputFocusNode
         : null;
-    if (focusNode == null) return true;
-    setState(
-      () => _sendErrorMessage = context.l10n.composerPendingRecipientRequired,
-    );
-    focusNode.revealInvalidInput();
-    return false;
+    final valid = _formKey.currentState?.validate() == true;
+    focusNode?.revealInvalidInput();
+    return valid && focusNode == null;
   }
 
   void _showLocalSaveFailure(String message) {
@@ -2867,7 +2845,7 @@ class DraftFormState extends State<DraftForm> {
         context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
       return;
     }
-    if (!_checkRecipientInputBeforeSend()) {
+    if (!_validateDraft()) {
       return;
     }
     final hadPendingAutosave =
@@ -2893,7 +2871,6 @@ class DraftFormState extends State<DraftForm> {
 
     _autosaveTimer?.cancel();
     setState(() {
-      _showValidationMessages = true;
       _sendErrorMessage = null;
       _latestEmailRecipientStatuses = const {};
       _sendCompletionHandled = false;
@@ -2965,9 +2942,9 @@ class DraftFormState extends State<DraftForm> {
       recipients: includedRecipients,
       emailRecipientCount: partition.email.length,
     );
-    final formValid = _formKey.currentState?.validate() ?? false;
-    if (validationMessage != null || !formValid) {
+    if (validationMessage != null) {
       setState(() {
+        _sendErrorMessage = validationMessage;
         _pendingAttachments = _resetUploadingPendingAttachments();
       });
       return;
@@ -2992,7 +2969,7 @@ class DraftFormState extends State<DraftForm> {
         return;
       }
     }
-    if (!_checkRecipientInputBeforeSend()) return;
+    if (!_validateDraft()) return;
     if (!_sameDraftSignature(submittedSignature, _currentDraftSignature())) {
       setState(() => _sendErrorMessage = context.l10n.draftConflictChanged);
       return;
@@ -3399,11 +3376,6 @@ class DraftFormState extends State<DraftForm> {
         l10n.messageErrorFileUploadFailure,
       DraftSendFailureType.sendFailed => l10n.draftSendFailed,
     };
-  }
-
-  void _revalidateFormIfNeeded() {
-    if (!_showValidationMessages) return;
-    _formKey.currentState?.validate();
   }
 
   void _handlePendingAttachmentRetry(PendingAttachment pending) {

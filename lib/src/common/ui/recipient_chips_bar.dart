@@ -64,8 +64,6 @@ enum RecipientSuggestionScope {
   };
 }
 
-/// Validate the entire change before the owner replaces its recipient list.
-/// Only the chat composer can supply a replacement for its pinned chat.
 Future<List<ComposerRecipient>?> resolveRecipientMoves(
   BuildContext context, {
   required List<ComposerRecipient> Function() recipients,
@@ -601,6 +599,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
         (widget.deliveryModes.length > 1 ||
             (widget.deliveryModes.isNotEmpty &&
                 !widget.deliveryModes.contains(mode)));
+    final choosingDelivery = showDeliveryModes && mode == null;
     final headerLabel =
         widget.headerLabel ??
         (hasDeliverySelector || mode != null
@@ -709,17 +708,19 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       RecipientChipsBarPresentation.form => chipsBarBackground(context, colors),
     };
     final spacing = context.spacing;
-    final contentPadding = EdgeInsets.symmetric(
-      horizontal: widget.horizontalPadding,
-      vertical: spacing.s,
+    final contentPadding = EdgeInsets.only(
+      left: widget.horizontalPadding,
+      right: widget.horizontalPadding,
+      top: choosingDelivery ? 0 : spacing.s,
+      bottom: spacing.s,
     );
     final showEmailDeliveryInfo =
         widget.showEmailDeliveryInfo && emailRecipientCount > 1;
-    final headerMinHeight = switch (widget.presentation) {
-      RecipientChipsBarPresentation.inlineComposer =>
-        context.sizing.iconButtonTapTarget,
-      RecipientChipsBarPresentation.form => chipsBarHeight,
-    };
+    final headerMinHeight =
+        showDeliveryModes ||
+            widget.presentation == RecipientChipsBarPresentation.inlineComposer
+        ? context.sizing.iconButtonTapTarget
+        : chipsBarHeight;
     final headerPadding = EdgeInsetsDirectional.only(
       start: widget.horizontalPadding,
       end: showEmailDeliveryInfo ? spacing.xs : widget.horizontalPadding,
@@ -750,7 +751,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                 tapRegionGroup: _tapRegionGroup,
                 fieldPadding:
                     chipsByTransport.containsKey(showGroups ? transport : null)
-                    ? EdgeInsets.zero
+                    ? EdgeInsetsDirectional.only(start: spacing.s)
                     : EdgeInsets.symmetric(
                         horizontal: recipientHeaderTextInset(context),
                       ),
@@ -886,6 +887,17 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
         ),
       ),
     );
+    final prompt = Padding(
+      padding: EdgeInsetsDirectional.only(
+        start: widget.horizontalPadding + recipientHeaderTextInset(context),
+      ),
+      child: Text(
+        widget.suggestionScope == RecipientSuggestionScope.contacts
+            ? l10n.contactsChooseAddressType
+            : '${l10n.chatTransportChoiceTitle}${l10n.commonLabelSeparator.trimRight()}',
+        style: context.textTheme.small,
+      ),
+    );
     final surface = ChipsBarSurface(
       duration: _animationDuration,
       backgroundColor: barBackground,
@@ -902,30 +914,72 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
             crossAxisAlignment: .start,
             children: [
               Expanded(
-                child: AxiAdaptiveRow(
-                  spacing: showDeliveryModes ? spacing.xxs : 0,
-                  wrapWhenBothLong:
-                      widget.presentation ==
-                      RecipientChipsBarPresentation.inlineComposer,
-                  leading: headerToggle,
-                  trailing: showDeliveryModes
-                      ? Padding(
-                          padding: EdgeInsetsDirectional.only(
-                            end: showEmailDeliveryInfo
-                                ? spacing.xxs
-                                : widget.horizontalPadding,
-                          ),
-                          child: _RecipientDeliverySelector(
-                            modes: widget.deliveryModes,
-                            selected: mode,
-                            onChanged:
-                                widget.editingEnabled &&
-                                    _pendingRecipientSubmission == null
-                                ? _selectDeliveryMode
-                                : null,
-                          ),
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(end: choosingDelivery ? 1.0 : 0.0),
+                  duration: _animationDuration,
+                  curve: Curves.easeOutCubic,
+                  child: showDeliveryModes
+                      ? _RecipientDeliverySelector(
+                          modes: widget.deliveryModes,
+                          selected: mode,
+                          onChanged:
+                              widget.editingEnabled &&
+                                  _pendingRecipientSubmission == null
+                              ? _selectDeliveryMode
+                              : null,
                         )
-                      : const SizedBox.shrink(),
+                      : null,
+                  builder: (context, progress, selector) {
+                    if (selector == null) return headerToggle;
+                    final inline = choosingDelivery || progress > 0;
+                    final position = choosingDelivery ? 1.0 : progress;
+                    return Stack(
+                      alignment: AlignmentDirectional.topStart,
+                      children: [
+                        if (inline) headerToggle,
+                        Padding(
+                          padding: EdgeInsets.only(
+                            top: headerMinHeight * position,
+                          ),
+                          child: Align(
+                            alignment: AlignmentDirectional(
+                              1 - 2 * position,
+                              0,
+                            ),
+                            child: AxiAdaptiveRow(
+                              mainAxisSize: inline ? .min : .max,
+                              spacing: inline
+                                  ? spacing.s + spacing.xs
+                                  : spacing.xxs,
+                              allowLeadingWrap: inline,
+                              wrapWhenBothLong:
+                                  !inline &&
+                                  widget.presentation ==
+                                      RecipientChipsBarPresentation
+                                          .inlineComposer,
+                              leading: inline
+                                  ? Visibility(
+                                      visible: choosingDelivery,
+                                      maintainSize: true,
+                                      maintainAnimation: true,
+                                      maintainState: true,
+                                      child: prompt,
+                                    )
+                                  : headerToggle,
+                              trailing: Padding(
+                                padding: EdgeInsetsDirectional.only(
+                                  end: showEmailDeliveryInfo
+                                      ? spacing.xxs
+                                      : widget.horizontalPadding,
+                                ),
+                                child: selector,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
               if (showEmailDeliveryInfo)
@@ -964,19 +1018,6 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                           crossAxisAlignment: .start,
                           spacing: spacing.s,
                           children: [
-                            if (showDeliveryModes && mode == null)
-                              Padding(
-                                padding: EdgeInsetsDirectional.only(
-                                  start: recipientHeaderTextInset(context),
-                                ),
-                                child: Text(
-                                  widget.suggestionScope ==
-                                          RecipientSuggestionScope.contacts
-                                      ? l10n.contactsChooseAddressType
-                                      : l10n.chatTransportChoiceTitle,
-                                  style: context.textTheme.muted,
-                                ),
-                              ),
                             if (showGroups)
                               for (final transport in [
                                 MessageTransport.email,
@@ -1088,20 +1129,14 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
         }
         return;
       }
-      otherInput.focusNode.unfocus();
     }
+    _unfocusRecipientFields();
     widget.onDeliveryModeChanged?.call(mode);
-    if (mode == RecipientDeliveryMode.mixed) {
-      _primaryEntry.focusNode.unfocus();
-      _xmppEntry.focusNode.unfocus();
-    } else if (widget.recipients.isEmpty) {
-      final entry =
-          method == MessageTransport.xmpp &&
-              widget.suggestionScope != RecipientSuggestionScope.contacts
-          ? _xmppEntry
-          : _primaryEntry;
-      entry.focusNode.requestFocus();
-    }
+  }
+
+  void _unfocusRecipientFields() {
+    _primaryEntry.focusNode.unfocus();
+    _xmppEntry.focusNode.unfocus();
   }
 
   Future<void> _confirmMoveAll(MessageTransport transport) async {
@@ -1123,6 +1158,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       return;
     }
     if (widget.onMoveAll case final move?) {
+      _unfocusRecipientFields();
       await _trackMove(move(transport));
     }
   }
@@ -1914,10 +1950,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     setState(() {
       _barCollapsed = next;
     });
-    if (next) {
-      _primaryEntry.focusNode.unfocus();
-      _xmppEntry.focusNode.unfocus();
-    }
+    if (next) _unfocusRecipientFields();
     _animateCollapse(next);
   }
 
@@ -2148,20 +2181,20 @@ class _RecipientDeliverySelector extends StatelessWidget {
     final sizing = context.sizing;
     final spacing = context.spacing;
     final colors = context.colorScheme;
-    final style = context.textTheme.metadata;
+    final style = context.textTheme.compactBody;
     final options = RecipientDeliveryMode.values
         .where(modes.contains)
         .toList(growable: false);
     final selectMode = onChanged;
     final desktop = EnvScope.maybeOf(context)?.isDesktopPlatform == true;
-    final segmentInset = desktop ? spacing.s : spacing.xs;
+    final segmentInset = desktop ? spacing.m : spacing.s;
     final painter = TextPainter(
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
       locale: Localizations.maybeLocaleOf(context),
       maxLines: 1,
     );
-    var segmentWidth = sizing.iconButtonTapTarget;
+    var segmentWidth = sizing.iconButtonTapTarget + spacing.s;
     var trackHeight = sizing.menuItemHeight;
     for (final mode in options) {
       painter.text = TextSpan(
@@ -2175,7 +2208,16 @@ class _RecipientDeliverySelector extends StatelessWidget {
       trackHeight = math.max(trackHeight, painter.height + spacing.xxs * 2);
     }
     painter.dispose();
-    final width = segmentWidth * options.length + spacing.xxs * 2;
+    final trackRadius = desktop
+        ? BorderRadius.circular(context.radii.button)
+        : context.radius;
+    final trackInset = context.borderSide.width;
+    final indicatorBorder = context.borderSide.copyWith(
+      color: colors.primaryForeground.withValues(
+        alpha: context.motion.tapSplashAlpha,
+      ),
+    );
+    final width = segmentWidth * options.length + trackInset * 2;
     final hitHeight = math.max(trackHeight, sizing.iconButtonTapTarget);
     final selectedIndex = options.indexWhere((mode) => mode == selected);
     final theme = ShadTheme.of(context);
@@ -2212,19 +2254,14 @@ class _RecipientDeliverySelector extends StatelessWidget {
                       height: trackHeight,
                       child: DecoratedBox(
                         decoration: ShapeDecoration(
-                          color: colors.muted,
+                          color: colors.background,
                           shape: RoundedSuperellipseBorder(
-                            borderRadius: desktop
-                                ? BorderRadius.circular(context.radii.button)
-                                : context.radius,
+                            borderRadius: trackRadius,
                             side: context.borderSide,
                           ),
                         ),
                         child: Padding(
-                          padding: .symmetric(
-                            horizontal: spacing.xxs,
-                            vertical: context.borderSide.width,
-                          ),
+                          padding: .all(trackInset),
                           child: AnimatedAlign(
                             alignment: AlignmentDirectional(
                               options.length > 1 && selectedIndex >= 0
@@ -2241,16 +2278,19 @@ class _RecipientDeliverySelector extends StatelessWidget {
                               height: double.infinity,
                               child: selectedIndex < 0
                                   ? null
-                                  : DecoratedBox(
-                                      decoration: ShapeDecoration(
-                                        color: colors.card,
-                                        shape: RoundedSuperellipseBorder(
-                                          borderRadius: desktop
-                                              ? BorderRadius.circular(
-                                                  context.radii.buttonSm,
-                                                )
-                                              : context.radius,
-                                          side: context.borderSide,
+                                  : Padding(
+                                      padding: .all(trackInset),
+                                      child: DecoratedBox(
+                                        decoration: ShapeDecoration(
+                                          color: colors.primary,
+                                          shape: RoundedSuperellipseBorder(
+                                            borderRadius:
+                                                trackRadius -
+                                                BorderRadius.circular(
+                                                  trackInset * 2,
+                                                ),
+                                            side: indicatorBorder,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -2270,7 +2310,7 @@ class _RecipientDeliverySelector extends StatelessWidget {
                   ),
                 ),
                 child: Padding(
-                  padding: .symmetric(horizontal: spacing.xxs),
+                  padding: .symmetric(horizontal: trackInset),
                   child: Row(
                     mainAxisSize: .min,
                     children: [
@@ -2286,7 +2326,11 @@ class _RecipientDeliverySelector extends StatelessWidget {
                               : () => selectMode(mode),
                           child: Text(
                             mode.label(l10n),
-                            style: style,
+                            style: mode == selected
+                                ? style.copyWith(
+                                    color: colors.primaryForeground,
+                                  )
+                                : style,
                             softWrap: false,
                           ),
                         ),
@@ -2950,7 +2994,7 @@ class _RecipientAutocompleteOverlay extends StatefulWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final Object tapRegionGroup;
-  final EdgeInsets fieldPadding;
+  final EdgeInsetsGeometry fieldPadding;
   final Map<String, String> avatarPathsByJid;
   final SelfAvatar selfIdentity;
   final bool showSuggestionsWhenEmpty;

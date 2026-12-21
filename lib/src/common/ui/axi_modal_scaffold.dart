@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/axi_adaptive_row.dart';
 import 'package:axichat/src/common/ui/axi_pinned_scroll_view.dart';
 import 'package:axichat/src/common/ui/axi_selection_area.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button.dart';
@@ -581,15 +582,10 @@ class AxiSeparatedActions extends StatelessWidget {
   final double? gap;
 
   @override
-  Widget build(BuildContext context) => OverflowBar(
-    alignment: MainAxisAlignment.spaceBetween,
-    overflowAlignment: OverflowBarAlignment.end,
-    spacing: context.spacing.m,
-    overflowSpacing: context.spacing.s,
-    children: [
-      if (leading.isNotEmpty) _AxiActionGroup(gap: gap, children: leading),
-      if (trailing.isNotEmpty) _AxiActionGroup(gap: gap, children: trailing),
-    ],
+  Widget build(BuildContext context) => AxiAdaptiveRow(
+    spacing: leading.isEmpty || trailing.isEmpty ? 0 : context.spacing.m,
+    leading: _AxiActionGroup(gap: gap, children: leading),
+    trailing: _AxiActionGroup(gap: gap, children: trailing),
   );
 }
 
