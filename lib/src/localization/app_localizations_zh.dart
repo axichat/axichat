@@ -2185,7 +2185,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get authLogin => '登录';
 
   @override
-  String get authRetrySavedLogin => '使用已保存的密码重试';
+  String authRetrySavedLogin(String address) {
+    return '使用 $address 重试';
+  }
 
   @override
   String get authRememberMeLabel => '在此设备上记住我';
@@ -12761,7 +12763,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get authLogin => '登入';
 
   @override
-  String get authRetrySavedLogin => '使用已儲存的密碼重試';
+  String authRetrySavedLogin(String address) {
+    return '使用 $address 重試';
+  }
 
   @override
   String get authRememberMeLabel => '在此裝置上記住我';

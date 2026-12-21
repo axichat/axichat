@@ -48,7 +48,8 @@ class _LoginFormState extends State<LoginForm> {
   final _rememberMeFieldKey = GlobalKey<FormFieldState<bool>>();
 
   bool rememberMe = true;
-  String? _rememberedPrincipal;
+  ({String address, EndpointConfig config})? _savedLogin;
+  AuthMessage? _retryMessage;
 
   @override
   void initState() {
@@ -73,29 +74,27 @@ class _LoginFormState extends State<LoginForm> {
   }
 
   Future<void> _restoreRememberedPrincipal() async {
+    final config = context.read<AuthenticationCubit>().state.config;
     final principal = await context
         .read<AuthenticationCubit>()
         .rememberedPrincipal();
-    if (!mounted ||
-        principal == null ||
-        _jidTextController.text.isNotEmpty ||
-        _passwordTextController.text.isNotEmpty) {
-      return;
-    }
+    if (!mounted || principal == null) return;
     final username = addressLocalPart(principal);
     if (username == null) return;
-    final config = context.read<AuthenticationCubit>().state.config;
     if (!sameBareAddress(
       principal,
       validatedAccountAddress('$username@${config.domain}'),
     )) {
       return;
     }
+    setState(() => _savedLogin = (address: principal, config: config));
+    if (_jidTextController.text.isNotEmpty ||
+        _passwordTextController.text.isNotEmpty ||
+        context.read<AuthenticationCubit>().state.config != config) {
+      return;
+    }
     _jidTextController.removeListener(_handleEditing);
-    setState(() {
-      _rememberedPrincipal = principal;
-      _jidTextController.text = username;
-    });
+    _jidTextController.text = username;
     _jidTextController.addListener(_handleEditing);
     _notifyTargetChanged();
   }
@@ -103,18 +102,6 @@ class _LoginFormState extends State<LoginForm> {
   void _handleEditing() {
     widget.onEdited?.call();
     _notifyTargetChanged();
-  }
-
-  bool _usingRememberedPrincipal(EndpointConfig config) {
-    if (!rememberMe ||
-        _rememberedPrincipal == null ||
-        _passwordTextController.text.isNotEmpty) {
-      return false;
-    }
-    final username = normalizeAddress(_jidTextController.text);
-    return username != null &&
-        validatedAccountAddress('$username@${config.domain}') ==
-            _rememberedPrincipal;
   }
 
   void _notifyTargetChanged() {
@@ -137,11 +124,6 @@ class _LoginFormState extends State<LoginForm> {
 
   void _onPressed() {
     final endpointConfig = context.read<AuthenticationCubit>().state.config;
-    if (_usingRememberedPrincipal(endpointConfig)) {
-      widget.onSubmitStart?.call();
-      context.read<AuthenticationCubit>().login();
-      return;
-    }
     final formState = _formKey.currentState;
     if (formState == null || !formState.validateAndFocus()) {
       return;
@@ -177,7 +159,7 @@ class _LoginFormState extends State<LoginForm> {
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<AuthenticationCubit, AuthenticationState>(
-      listener: (_, state) {
+      listener: (_, state) async {
         _notifyTargetChanged();
         if (state case AuthenticationFailure(
           message: AuthKeyMessage(
@@ -185,7 +167,14 @@ class _LoginFormState extends State<LoginForm> {
                 AuthMessageKey.emailAuthFailed,
           ),
         )) {
-          if (_passwordTextController.text.isEmpty) _rememberedPrincipal = null;
+          final saved = _savedLogin;
+          if (saved == null) return;
+          final principal = await context
+              .read<AuthenticationCubit>()
+              .rememberedPrincipal();
+          if (mounted && _savedLogin == saved && principal != saved.address) {
+            setState(() => _savedLogin = null);
+          }
         }
       },
       builder: (context, state) {
@@ -196,6 +185,14 @@ class _LoginFormState extends State<LoginForm> {
                 (state.foregroundRestoring || state.foregroundAccess);
         final isBusy = widget.busy || loading;
         final formEnabled = widget.enabled && !isBusy;
+        final saved = _savedLogin;
+        final canRetry =
+            rememberMe && saved != null && saved.config == state.config;
+        final retrying =
+            canRetry &&
+            (state is AuthenticationLogInInProgress &&
+                    state.usingStoredCredentials ||
+                state is AuthenticationComplete && state.foregroundRestoring);
         final showRecovery =
             state.config.isAxiImDomain && widget.onRecovery != null;
         final spacing = context.spacing;
@@ -208,6 +205,8 @@ class _LoginFormState extends State<LoginForm> {
         final errorPadding = EdgeInsets.fromLTRB(0, 0, 0, sectionGap);
         final errorMessagePadding = EdgeInsets.only(bottom: spacing.m);
         final errorText = switch (state) {
+          AuthenticationLogInInProgress() when retrying =>
+            _retryMessage?.resolve(context.l10n),
           AuthenticationFailure(:final message) => message.resolve(
             context.l10n,
           ),
@@ -260,6 +259,26 @@ class _LoginFormState extends State<LoginForm> {
                               ),
                             ),
                     ),
+                    if (canRetry) ...[
+                      AxiButton.primary(
+                        widthBehavior: AxiButtonWidth.expand,
+                        loading: retrying,
+                        onPressed: formEnabled
+                            ? () {
+                                _retryMessage = state is AuthenticationFailure
+                                    ? state.message
+                                    : null;
+                                FocusScope.of(context).unfocus();
+                                widget.onSubmitStart?.call();
+                                context.read<AuthenticationCubit>().login();
+                              }
+                            : null,
+                        child: Text(
+                          context.l10n.authRetrySavedLogin(saved.address),
+                        ),
+                      ),
+                      SizedBox(height: sectionGap),
+                    ],
                     FocusTraversalGroup(
                       policy: OrderedTraversalPolicy(
                         secondary: WidgetOrderTraversalPolicy(),
@@ -354,9 +373,7 @@ class _LoginFormState extends State<LoginForm> {
                                 readOnly: isBusy,
                                 controller: _passwordTextController,
                                 maxLength: null,
-                                confirmValidator: (value) =>
-                                    _usingRememberedPrincipal(state.config) ||
-                                        value.isNotEmpty
+                                confirmValidator: (value) => value.isNotEmpty
                                     ? null
                                     : context.l10n.authPasswordRequired,
                                 focusNode: _passwordFocusNode,
@@ -421,19 +438,12 @@ class _LoginFormState extends State<LoginForm> {
                             key: loginSubmitKey,
                             size: AxiButtonSize.regular,
                             widthBehavior: AxiButtonWidth.expand,
-                            loading: isBusy,
+                            loading: canRetry
+                                ? state is AuthenticationLogInInProgress &&
+                                      !state.usingStoredCredentials
+                                : isBusy,
                             onPressed: formEnabled ? _onPressed : null,
-                            child: ListenableBuilder(
-                              listenable: Listenable.merge([
-                                _jidTextController,
-                                _passwordTextController,
-                              ]),
-                              builder: (context, _) => Text(
-                                _usingRememberedPrincipal(state.config)
-                                    ? context.l10n.authRetrySavedLogin
-                                    : context.l10n.authLogin,
-                              ),
-                            ),
+                            child: Text(context.l10n.authLogin),
                           ),
                         ),
                       ),

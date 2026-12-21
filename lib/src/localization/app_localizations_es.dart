@@ -2375,7 +2375,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get authLogin => 'Iniciar sesión';
 
   @override
-  String get authRetrySavedLogin => 'Reintentar con la contraseña guardada';
+  String authRetrySavedLogin(String address) {
+    return 'Reintentar como $address';
+  }
 
   @override
   String get authRememberMeLabel => 'Recordarme en este dispositivo';

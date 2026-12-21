@@ -898,7 +898,12 @@
   "authToggleLogin": "Already registered? Log in",
   "authGuestCalendarCta": "Guest calendar",
   "authLogin": "Log in",
-  "authRetrySavedLogin": "Retry with saved password",
+  "authRetrySavedLogin": "Retry as {address}",
+  "@authRetrySavedLogin": {
+    "placeholders": {
+      "address": {"type": "String"}
+    }
+  },
   "authRememberMeLabel": "Remember me on this device",
   "authSignUp": "Sign up",
   "authToggleSelected": "Current selection",

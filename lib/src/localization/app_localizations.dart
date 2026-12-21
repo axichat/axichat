@@ -4085,8 +4085,8 @@ abstract class AppLocalizations {
   /// No description provided for @authRetrySavedLogin.
   ///
   /// In en, this message translates to:
-  /// **'Retry with saved password'**
-  String get authRetrySavedLogin;
+  /// **'Retry as {address}'**
+  String authRetrySavedLogin(String address);
 
   /// No description provided for @authRememberMeLabel.
   ///

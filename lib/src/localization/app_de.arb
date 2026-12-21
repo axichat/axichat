@@ -753,7 +753,7 @@
   "authToggleLogin": "Schon registriert? Anmelden",
   "authGuestCalendarCta": "Kalender testen (Gastmodus)",
   "authLogin": "Anmelden",
-  "authRetrySavedLogin": "Mit gespeichertem Passwort erneut anmelden",
+  "authRetrySavedLogin": "Erneut als {address} anmelden",
   "authRememberMeLabel": "Auf diesem Gerät angemeldet bleiben",
   "authSignUp": "Registrieren",
   "authToggleSelected": "Aktuelle Auswahl",

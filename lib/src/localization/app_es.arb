@@ -754,7 +754,7 @@
   "authToggleLogin": "¿Ya registrado? Inicia sesión",
   "authGuestCalendarCta": "Probar Calendario (Modo invitado)",
   "authLogin": "Iniciar sesión",
-  "authRetrySavedLogin": "Reintentar con la contraseña guardada",
+  "authRetrySavedLogin": "Reintentar como {address}",
   "authRememberMeLabel": "Recordarme en este dispositivo",
   "authSignUp": "Registrarse",
   "authToggleSelected": "Selección actual",

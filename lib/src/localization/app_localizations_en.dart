@@ -2327,7 +2327,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authLogin => 'Log in';
 
   @override
-  String get authRetrySavedLogin => 'Retry with saved password';
+  String authRetrySavedLogin(String address) {
+    return 'Retry as $address';
+  }
 
   @override
   String get authRememberMeLabel => 'Remember me on this device';
