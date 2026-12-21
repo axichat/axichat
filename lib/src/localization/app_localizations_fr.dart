@@ -2386,15 +2386,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get authLogin => 'Se connecter';
 
   @override
-  String get authRetryLogin => 'Réessayer la connexion';
-
-  @override
-  String get authLoginManually => 'Se connecter manuellement';
-
-  @override
-  String authSavedLoginFor(String address) {
-    return 'Vos identifiants pour $address sont enregistrés.';
-  }
+  String get authRetrySavedLogin => 'Réessayer avec le mot de passe enregistré';
 
   @override
   String get authRememberMeLabel => 'Se souvenir de moi sur cet appareil';

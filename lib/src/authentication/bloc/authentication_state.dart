@@ -117,14 +117,12 @@ final class AuthenticationLogInInProgress extends AuthenticationInProgress {
   const AuthenticationLogInInProgress({
     this.fromSignup = false,
     this.usingStoredCredentials = false,
-    this.retryFailure,
     this.cancellation = LoginCancellation.available,
     super.config,
   });
 
   final bool fromSignup;
   final bool usingStoredCredentials;
-  final AuthenticationFailure? retryFailure;
   final LoginCancellation cancellation;
 
   bool get canCancel =>
@@ -135,7 +133,6 @@ final class AuthenticationLogInInProgress extends AuthenticationInProgress {
   ) => AuthenticationLogInInProgress(
     fromSignup: fromSignup,
     usingStoredCredentials: usingStoredCredentials,
-    retryFailure: retryFailure,
     cancellation: cancellation,
     config: config,
   );
@@ -145,7 +142,6 @@ final class AuthenticationLogInInProgress extends AuthenticationInProgress {
       AuthenticationLogInInProgress(
         fromSignup: fromSignup,
         usingStoredCredentials: usingStoredCredentials,
-        retryFailure: this.config == config ? retryFailure : null,
         cancellation: cancellation,
         config: config,
       );
@@ -155,7 +151,6 @@ final class AuthenticationLogInInProgress extends AuthenticationInProgress {
     config,
     fromSignup,
     usingStoredCredentials,
-    retryFailure,
     cancellation,
   ];
 }
@@ -572,26 +567,16 @@ final class AuthenticationUnregisterFailure extends AuthenticationComplete {
 }
 
 final class AuthenticationFailure extends AuthenticationState {
-  const AuthenticationFailure(
-    this.message, {
-    super.config,
-    this.retryPrincipal,
-  });
-
-  final String? retryPrincipal;
+  const AuthenticationFailure(this.message, {super.config});
 
   final AuthMessage message;
 
   @override
   AuthenticationFailure copyWithConfig(EndpointConfig config) =>
-      AuthenticationFailure(
-        message,
-        config: config,
-        retryPrincipal: config == this.config ? retryPrincipal : null,
-      );
+      AuthenticationFailure(message, config: config);
 
   @override
-  List<Object?> get props => [config, message, retryPrincipal];
+  List<Object?> get props => [config, message];
 }
 
 final class AuthenticationSessionFailure extends AuthenticationFailure {

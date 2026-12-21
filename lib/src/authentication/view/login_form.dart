@@ -105,15 +105,13 @@ class _LoginFormState extends State<LoginForm> {
     _notifyTargetChanged();
   }
 
-  bool get _usingRememberedPrincipal {
-    if (context.read<AuthenticationCubit>().state is AuthenticationFailure ||
-        !rememberMe ||
+  bool _usingRememberedPrincipal(EndpointConfig config) {
+    if (!rememberMe ||
         _rememberedPrincipal == null ||
         _passwordTextController.text.isNotEmpty) {
       return false;
     }
     final username = normalizeAddress(_jidTextController.text);
-    final config = context.read<AuthenticationCubit>().state.config;
     return username != null &&
         validatedAccountAddress('$username@${config.domain}') ==
             _rememberedPrincipal;
@@ -138,7 +136,8 @@ class _LoginFormState extends State<LoginForm> {
   }
 
   void _onPressed() {
-    if (_usingRememberedPrincipal) {
+    final endpointConfig = context.read<AuthenticationCubit>().state.config;
+    if (_usingRememberedPrincipal(endpointConfig)) {
       widget.onSubmitStart?.call();
       context.read<AuthenticationCubit>().login();
       return;
@@ -147,7 +146,6 @@ class _LoginFormState extends State<LoginForm> {
     if (formState == null || !formState.validateAndFocus()) {
       return;
     }
-    final endpointConfig = context.read<AuthenticationCubit>().state.config;
     final username = _usernameForInput(
       _jidTextController.value.text,
       endpointConfig,
@@ -187,7 +185,7 @@ class _LoginFormState extends State<LoginForm> {
                 AuthMessageKey.emailAuthFailed,
           ),
         )) {
-          _rememberedPrincipal = null;
+          if (_passwordTextController.text.isEmpty) _rememberedPrincipal = null;
         }
       },
       builder: (context, state) {
@@ -209,22 +207,10 @@ class _LoginFormState extends State<LoginForm> {
             : spacing.l;
         final errorPadding = EdgeInsets.fromLTRB(0, 0, 0, sectionGap);
         final errorMessagePadding = EdgeInsets.only(bottom: spacing.m);
-        final retryPrincipal = switch (state) {
-          AuthenticationFailure(:final retryPrincipal) ||
-          AuthenticationLogInInProgress(
-            retryFailure: AuthenticationFailure(:final retryPrincipal),
-          ) when rememberMe => retryPrincipal,
-          _ => null,
-        };
-        final retrying =
-            retryPrincipal != null &&
-            state is AuthenticationLogInInProgress &&
-            state.usingStoredCredentials;
         final errorText = switch (state) {
-          AuthenticationFailure(:final message) ||
-          AuthenticationLogInInProgress(
-            retryFailure: AuthenticationFailure(:final message),
-          ) => message.resolve(context.l10n),
+          AuthenticationFailure(:final message) => message.resolve(
+            context.l10n,
+          ),
           AuthenticationComplete(:final foregroundFailure) =>
             foregroundFailure?.resolve(context.l10n),
           AuthenticationCredentialStorageUnavailable() =>
@@ -274,37 +260,6 @@ class _LoginFormState extends State<LoginForm> {
                               ),
                             ),
                     ),
-                    if (retryPrincipal != null) ...[
-                      Text(
-                        context.l10n.authSavedLoginFor(retryPrincipal),
-                        style: context.textTheme.small,
-                      ),
-                      SizedBox(height: sectionGap),
-                      AxiButton.primary(
-                        key: const Key('retrySavedLogin'),
-                        widthBehavior: AxiButtonWidth.expand,
-                        loading: retrying,
-                        onPressed: formEnabled && state is AuthenticationFailure
-                            ? () {
-                                FocusScope.of(context).unfocus();
-                                widget.onSubmitStart?.call();
-                                context
-                                    .read<AuthenticationCubit>()
-                                    .retrySavedLogin(state);
-                              }
-                            : null,
-                        child: Text(context.l10n.authRetryLogin),
-                      ),
-                      SizedBox(height: sectionGap),
-                      Semantics(
-                        header: true,
-                        child: Text(
-                          context.l10n.authLoginManually,
-                          style: context.textTheme.h4,
-                        ),
-                      ),
-                      SizedBox(height: spacing.s),
-                    ],
                     FocusTraversalGroup(
                       policy: OrderedTraversalPolicy(
                         secondary: WidgetOrderTraversalPolicy(),
@@ -400,7 +355,7 @@ class _LoginFormState extends State<LoginForm> {
                                 controller: _passwordTextController,
                                 maxLength: null,
                                 confirmValidator: (value) =>
-                                    _usingRememberedPrincipal ||
+                                    _usingRememberedPrincipal(state.config) ||
                                         value.isNotEmpty
                                     ? null
                                     : context.l10n.authPasswordRequired,
@@ -466,12 +421,19 @@ class _LoginFormState extends State<LoginForm> {
                             key: loginSubmitKey,
                             size: AxiButtonSize.regular,
                             widthBehavior: AxiButtonWidth.expand,
-                            loading:
-                                isBusy && retryPrincipal == null ||
-                                (state is AuthenticationLogInInProgress &&
-                                    !state.usingStoredCredentials),
+                            loading: isBusy,
                             onPressed: formEnabled ? _onPressed : null,
-                            child: Text(context.l10n.authLogin),
+                            child: ListenableBuilder(
+                              listenable: Listenable.merge([
+                                _jidTextController,
+                                _passwordTextController,
+                              ]),
+                              builder: (context, _) => Text(
+                                _usingRememberedPrincipal(state.config)
+                                    ? context.l10n.authRetrySavedLogin
+                                    : context.l10n.authLogin,
+                              ),
+                            ),
                           ),
                         ),
                       ),

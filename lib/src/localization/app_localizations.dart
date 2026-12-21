@@ -4082,23 +4082,11 @@ abstract class AppLocalizations {
   /// **'Log in'**
   String get authLogin;
 
-  /// No description provided for @authRetryLogin.
+  /// No description provided for @authRetrySavedLogin.
   ///
   /// In en, this message translates to:
-  /// **'Retry login'**
-  String get authRetryLogin;
-
-  /// No description provided for @authLoginManually.
-  ///
-  /// In en, this message translates to:
-  /// **'Log in manually'**
-  String get authLoginManually;
-
-  /// No description provided for @authSavedLoginFor.
-  ///
-  /// In en, this message translates to:
-  /// **'Your login is saved for {address}.'**
-  String authSavedLoginFor(String address);
+  /// **'Retry with saved password'**
+  String get authRetrySavedLogin;
 
   /// No description provided for @authRememberMeLabel.
   ///

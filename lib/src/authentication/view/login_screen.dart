@@ -64,6 +64,7 @@ class LoginScreenState extends State<LoginScreen>
   bool _didPrecacheAxichatAppIcon = false;
   Future<bool>? _completion;
   bool _manualLoginStarted = false;
+  bool _saveAutofill = false;
   late EndpointConfig? _loginTargetConfig;
   EndpointConfig? _signupEndpointConfig;
   Future<void>? _signupChoiceOperation;
@@ -206,6 +207,7 @@ class LoginScreenState extends State<LoginScreen>
       return;
     }
     if (state is AuthenticationSignUpInProgress) {
+      _saveAutofill = true;
       _completion = null;
       _selectFlow(_AuthFlow.signup);
       _startAuthProgress(
@@ -215,6 +217,7 @@ class LoginScreenState extends State<LoginScreen>
       return;
     }
     if (state is AuthenticationLogInInProgress) {
+      _saveAutofill = !state.usingStoredCredentials;
       _completion = null;
       if (state.fromSignup) {
         _selectFlow(_AuthFlow.signup);
@@ -241,6 +244,7 @@ class LoginScreenState extends State<LoginScreen>
     if (state is AuthenticationComplete && !state.foregroundAccess) {
       _completion = null;
       if (state.foregroundRestoring) {
+        _saveAutofill = false;
         _startAuthProgress(
           label: context.l10n.authLoggingIn,
           rampDuration: authProgressRampDuration,
@@ -271,7 +275,7 @@ class LoginScreenState extends State<LoginScreen>
 
   Future<bool> _finishLoginProgress() async {
     if (!_authProgressController.snapshot.isVisible) return true;
-    TextInput.finishAutofillContext();
+    TextInput.finishAutofillContext(shouldSave: _saveAutofill);
     try {
       await _authProgressController.complete(
         duration:

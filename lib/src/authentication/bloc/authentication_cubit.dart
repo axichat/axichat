@@ -563,14 +563,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           state is AuthenticationInProgress &&
           state is! AuthenticationSessionEnding) {
         _completeActiveLogin(attempt);
-        if (state case AuthenticationLogInInProgress(
-          retryFailure: final failure?,
-          cancellation: LoginCancellation.requested,
-        )) {
-          _emit(failure);
-        } else {
-          _emit(AuthenticationNone(config: endpointConfig));
-        }
+        _emit(AuthenticationNone(config: endpointConfig));
       }
     } finally {
       _completeActiveLogin(attempt);
@@ -2789,13 +2782,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
   }
 
-  Future<void> retrySavedLogin(AuthenticationFailure failure) async {
-    if (!identical(state, failure) || failure.retryPrincipal == null) {
-      return;
-    }
-    await login();
-  }
-
   Future<void> login({
     String? username,
     String? password,
@@ -2956,8 +2942,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           return;
         }
       }
-      final previousState = state;
-      var terminalState = await _performLogin(
+      final terminalState = await _performLogin(
         attempt: attempt,
         username: username,
         password: password,
@@ -2970,31 +2955,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         endpointConfigOverride: endpointConfigOverride,
       );
       if (!identical(_activeAuthenticationAttempt, attempt)) return;
-      if (terminalState is AuthenticationFailure && !attempt.backgroundOnly) {
-        final principal = switch (terminalState.message) {
-          AuthKeyMessage(
-            key: AuthMessageKey.connectionUnavailable ||
-                AuthMessageKey.emailServerUnreachable,
-          )
-              when username == null && password == null =>
-            attempt.principalJid,
-          _
-              when username != null &&
-                  rememberMe &&
-                  previousState is AuthenticationFailure &&
-                  previousState.config == terminalState.config =>
-            previousState.retryPrincipal,
-          _ => null,
-        };
-        if (principal != null && await rememberedPrincipal() == principal) {
-          terminalState = AuthenticationFailure(
-            terminalState.message,
-            config: terminalState.config,
-            retryPrincipal: principal,
-          );
-        }
-        if (!identical(_activeAuthenticationAttempt, attempt)) return;
-      }
       final current = state;
       if (terminalState is AuthenticationComplete ||
           current is AuthenticationLogInInProgress &&
@@ -3098,15 +3058,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     final previousState = state;
     final wasAuthenticated = previousState is AuthenticationComplete;
     final fromSignup = previousState is AuthenticationSignUpInProgress;
-    final retryFailure =
-        previousState is AuthenticationFailure &&
-            previousState.retryPrincipal != null &&
-            previousState.config == currentConfig &&
-            rememberMe
-        ? previousState
-        : null;
     final loginState = AuthenticationLogInInProgress(
-      retryFailure: retryFailure,
       fromSignup: fromSignup,
       usingStoredCredentials: usingStoredCredentials,
       cancellation: attempt.backgroundOnly
@@ -3132,15 +3084,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         return AuthenticationNone(config: currentConfig);
       }
       storedLogin = await _readStoredLoginCredentials();
-      final retryPrincipal = retryFailure?.retryPrincipal;
-      if (retryPrincipal != null &&
-          (storedLogin.jid != retryPrincipal ||
-              !storedLogin.hasUsableCredentials)) {
-        return AuthenticationFailure(
-          const AuthKeyMessage(AuthMessageKey.passwordRequired),
-          config: currentConfig,
-        );
-      }
       if (storedLogin.jid != null &&
           storedLogin.password != null &&
           !storedLogin.hasPreHashedFlag) {
