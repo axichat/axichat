@@ -8166,7 +8166,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       return uid;
     }
-    if (!_mamSupported || assigned == null) return null;
+    if (assigned == null) return null;
+    if (_mamSupportResolved && !_mamSupported) return null;
     return normalizeWireMessageReferenceValue(assigned.id) == assigned.id
         ? assigned.id
         : null;
@@ -14524,9 +14525,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final resolvedChatType = context.chat.type;
     final sender = context.accountJid;
     final isGroupChat = resolvedChatType == ChatType.groupChat;
-    final reactionTarget = normalizeWireMessageReferenceValue(
-      message.reactionId(isGroupChat: isGroupChat),
-    );
+    final reactionTarget = message.reactionId(isGroupChat: isGroupChat);
     if (reactionTarget == null) return false;
     final existing = await _reactionsForSender(message, sender);
     final previousEmojis = existing.map((reaction) => reaction.emoji).toList();

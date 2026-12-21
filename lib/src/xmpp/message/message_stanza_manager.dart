@@ -1064,7 +1064,8 @@ class MessageStanzaManager extends mox.XmppManagerBase {
   ) async {
     final hasFrom = stanza.from != null && stanza.from!.isNotEmpty;
     if (!hasFrom ||
-        (isAxiImServerAnnouncementJid(stanza.from) &&
+        (stanza.type != _messageTypeError &&
+            isAxiImServerAnnouncementJid(stanza.from) &&
             validatedBareAddress(stanza.to) == null)) {
       _log.warning('Dropping malformed message stanza missing required fields');
       return rejectIncomingMessage(state);

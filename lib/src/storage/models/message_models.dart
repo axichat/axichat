@@ -1921,13 +1921,12 @@ extension MessageReferenceIds on Message {
       return null;
     }
     if (isGroupChat) {
-      return trimmedMucStanzaId;
+      return normalizeWireMessageReferenceValue(mucStanzaId);
     }
-    final originId = trimmedOriginId;
-    if (originId != null) {
-      return originId;
+    if (originID != null) {
+      return normalizeWireMessageReferenceValue(originID);
     }
-    return trimmedStanzaId;
+    return normalizeWireMessageReferenceValue(stanzaID);
   }
 
   String? pinId({required bool isGroupChat}) {
