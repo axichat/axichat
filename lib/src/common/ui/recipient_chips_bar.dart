@@ -185,6 +185,7 @@ class RecipientChipsBar extends StatefulWidget {
     this.onInputChanged,
     this.inputFocusNode,
     this.inputError,
+    this.pendingInputFeedback,
     this.inputHint,
   }) : assert(
          suggestionScope != RecipientSuggestionScope.emailRules ||
@@ -238,6 +239,7 @@ class RecipientChipsBar extends StatefulWidget {
   final VoidCallback? onInputChanged;
   final FocusNode? inputFocusNode;
   final String? inputError;
+  final Widget? pendingInputFeedback;
   final String? inputHint;
 
   bool get _usesDeliverySuggestions =>
@@ -270,6 +272,7 @@ class _RecipientDeliverySection extends StatelessWidget {
     required this.label,
     required this.count,
     required this.labelInset,
+    required this.feedback,
     required this.canMove,
     required this.onMove,
     required this.children,
@@ -278,6 +281,7 @@ class _RecipientDeliverySection extends StatelessWidget {
   final String label;
   final int count;
   final double labelInset;
+  final Widget? feedback;
   final bool Function(ComposerRecipient) canMove;
   final ValueChanged<ComposerRecipient> onMove;
   final List<Widget> children;
@@ -309,6 +313,7 @@ class _RecipientDeliverySection extends StatelessWidget {
               runSpacing: context.spacing.s,
               children: children,
             ),
+            ?feedback,
           ],
         ),
       ),
@@ -630,6 +635,10 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
             ? _xmppEntry
             : _primaryEntry,
     };
+    late final pendingTransport = editors.entries
+        .where((editor) => editor.value.controller.text.trim().isNotEmpty)
+        .firstOrNull
+        ?.key;
     final Widget? disclosure =
         !showGroups && recipients.length > _collapsedVisibleCount
         ? _ActionChip(
@@ -1027,6 +1036,9 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                               ])
                                 _RecipientDeliverySection(
                                   label: transport.protocolLabel(l10n),
+                                  feedback: transport == pendingTransport
+                                      ? widget.pendingInputFeedback
+                                      : null,
                                   labelInset:
                                       widget.presentation ==
                                           RecipientChipsBarPresentation.form

@@ -17,6 +17,7 @@ import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/notifications/view/operation_overlay.dart';
@@ -25,15 +26,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
-
-enum DraftField { recipients, subject, attachments, body }
-
-class DraftIssue {
-  const DraftIssue(this.message, [this.field = DraftField.recipients]);
-
-  final String message;
-  final DraftField field;
-}
 
 enum DraftComposerPresentation {
   embedded,
@@ -79,9 +71,9 @@ class DraftComposerView extends StatelessWidget {
     required this.onSendPressed,
     this.onValidate,
     this.validationMessage,
-    this.feedbackField = DraftField.recipients,
+    this.pendingRecipient = false,
+    this.failureType,
     this.feedbackKey,
-    this.saveErrorKey,
     required this.sendErrorMessage,
     required this.showAutosaveHint,
     required this.canDiscard,
@@ -182,14 +174,14 @@ class DraftComposerView extends StatelessWidget {
   final VoidCallback? onSendPressed;
   final VoidCallback? onValidate;
   final String? validationMessage;
-  final DraftField feedbackField;
+  final bool pendingRecipient;
+  final DraftSendFailureType? failureType;
   final Key? feedbackKey;
-  final Key? saveErrorKey;
   final String? sendErrorMessage;
   final bool showAutosaveHint;
   final bool autosaveEnabled;
   final bool autosaveSaving;
-  final DraftIssue? autosaveError;
+  final String? autosaveError;
   final bool autosaveUpdating;
   final ValueChanged<bool>? onAutosaveChanged;
   final bool canDiscard;
@@ -227,14 +219,8 @@ class DraftComposerView extends StatelessWidget {
       onPressed: readyToSend ? onSendPressed : onValidate,
     );
     final errorPadding = horizontalPadding + fieldPadding.copyWith(bottom: 0);
-    final saveError = switch (autosaveError) {
-      final issue? => Padding(
-        key: saveErrorKey,
-        padding: issue.field == DraftField.body ? fieldPadding : errorPadding,
-        child: DraftSaveErrorStatus(message: issue.message),
-      ),
-      null => const SizedBox.shrink(),
-    };
+    final pendingInGroup =
+        pendingRecipient && deliveryMode == RecipientDeliveryMode.mixed;
     final feedback = FormField<void>(
       key: ValueKey(validationMessage),
       validator: (_) => validationMessage,
@@ -244,10 +230,33 @@ class DraftComposerView extends StatelessWidget {
         return Semantics(
           key: feedbackKey,
           liveRegion: true,
-          child: Padding(padding: errorPadding, child: AxiErrorText(error)),
+          child: Padding(
+            padding: pendingInGroup
+                ? EdgeInsetsDirectional.only(start: fieldPadding.left)
+                : errorPadding,
+            child: AxiErrorText(error),
+          ),
         );
       },
     );
+    Widget? recipientError,
+        subjectError,
+        attachmentError,
+        bodyError,
+        forwardError;
+    switch (failureType) {
+      case DraftSendFailureType.emailSubjectTooLong:
+        subjectError = feedback;
+      case DraftSendFailureType.attachmentUploadFailed:
+        attachmentError = feedback;
+      case DraftSendFailureType.noContent ||
+          DraftSendFailureType.xmppContentTooLong:
+        bodyError = feedback;
+      case DraftSendFailureType.forwardDownloadRequired:
+        forwardError = feedback;
+      default:
+        recipientError = feedback;
+    }
     final prefix = Column(
       mainAxisSize: .min,
       crossAxisAlignment: .stretch,
@@ -255,6 +264,7 @@ class DraftComposerView extends StatelessWidget {
         RecipientChipsBar(
           key: recipientBarKey,
           onInputChanged: onRecipientInputChanged,
+          pendingInputFeedback: pendingInGroup ? recipientError : null,
           presentation: RecipientChipsBarPresentation.form,
           inputController: recipientInputController,
           inputFocusNode: recipientInputFocusNode,
@@ -284,11 +294,11 @@ class DraftComposerView extends StatelessWidget {
           tapRegionGroup: presentation.compact ? tapRegionGroup : null,
           editingEnabled: enabled && !movingRecipients,
         ),
-        if (feedbackField == DraftField.recipients) feedback,
-        if (autosaveError?.field == DraftField.recipients) saveError,
+        if (!pendingInGroup) ?recipientError,
         if (banner case final Widget banner) banner,
         SizedBox(height: spacing.m),
         Padding(
+          key: ObjectKey(subjectController),
           padding: horizontalPadding,
           child: Row(
             children: [
@@ -336,8 +346,7 @@ class DraftComposerView extends StatelessWidget {
             ],
           ),
         ),
-        if (feedbackField == DraftField.subject) feedback,
-        if (autosaveError?.field == DraftField.subject) saveError,
+        ?subjectError,
         SizedBox(height: sectionSpacing),
         Padding(
           padding: horizontalPadding,
@@ -355,8 +364,7 @@ class DraftComposerView extends StatelessWidget {
             contextMenuActionsBuilder: pendingAttachmentMenuActionsBuilder,
           ),
         ),
-        if (feedbackField == DraftField.attachments) feedback,
-        if (autosaveError?.field == DraftField.attachments) saveError,
+        ?attachmentError,
         SizedBox(height: sectionSpacing),
       ],
     );
@@ -396,19 +404,18 @@ class DraftComposerView extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (feedbackField == DraftField.body) feedback,
-        Padding(
-          padding: horizontalPadding,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (autosaveError?.field == DraftField.body)
-                Expanded(child: saveError),
-              if (bodyUndoController case final controller?)
-                _DraftBodyUndoButtons(controller: controller, enabled: enabled),
-            ],
+        ?bodyError,
+        if (bodyUndoController case final controller?)
+          Padding(
+            padding: horizontalPadding,
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: _DraftBodyUndoButtons(
+                controller: controller,
+                enabled: enabled,
+              ),
+            ),
           ),
-        ),
       ],
     );
     final forwarded = Column(
@@ -419,6 +426,7 @@ class DraftComposerView extends StatelessWidget {
           SizedBox(height: sectionSpacing),
           Padding(padding: horizontalPadding, child: preview),
         ],
+        ?forwardError,
       ],
     );
     final suffix = Column(
@@ -446,6 +454,7 @@ class DraftComposerView extends StatelessWidget {
                       label: _DraftAutosaveLabel(
                         saving: autosaveSaving,
                         saved: showAutosaveHint,
+                        error: autosaveError,
                       ),
                       onChanged: onAutosaveChanged,
                     ),
@@ -572,7 +581,13 @@ class DraftComposerView extends StatelessWidget {
 }
 
 class _DraftAutosaveLabel extends StatelessWidget {
-  const _DraftAutosaveLabel({required this.saving, required this.saved});
+  const _DraftAutosaveLabel({
+    required this.saving,
+    required this.saved,
+    required this.error,
+  });
+
+  final String? error;
 
   final bool saving;
   final bool saved;
@@ -600,17 +615,19 @@ class _DraftAutosaveLabel extends StatelessWidget {
         : saved
         ? l10n.draftAutosaved
         : l10n.draftAutosave;
-    return ConstrainedBox(
-      constraints: BoxConstraints(minWidth: labelWidths.reduce(math.max)),
-      child: Semantics(
-        liveRegion: true,
-        child: Text(
-          label,
-          style: style,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
+    return SizedBox(
+      width: labelWidths.reduce(math.max),
+      child: error != null && !saving
+          ? DraftSaveErrorStatus(message: error!)
+          : Semantics(
+              liveRegion: true,
+              child: Text(
+                label,
+                style: style,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
     );
   }
 }
@@ -622,19 +639,33 @@ class DraftSaveErrorStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = context.textTheme.metadata.copyWith(
-      color: context.colorScheme.destructive,
-    );
-    final line = Text(
-      message,
-      style: style,
-      strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
     return Semantics(
       liveRegion: true,
-      child: AxiTooltip(builder: (_) => Text(message), child: line),
+      label: message,
+      child: AxiTooltip(
+        builder: (_) => Text(message),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              LucideIcons.triangleAlert,
+              size: context.sizing.menuItemIconSize,
+              color: context.colorScheme.destructive,
+            ),
+            SizedBox(width: context.spacing.xs),
+            Flexible(
+              child: Text(
+                context.l10n.draftAutosave,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.metadata.copyWith(
+                  color: context.colorScheme.destructive,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
