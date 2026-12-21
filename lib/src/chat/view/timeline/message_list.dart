@@ -590,7 +590,7 @@ class _TimelineSliver extends SliverList {
 
 class _TimelineLayout {
   _RenderTimeline? current;
-  _TimelineDestination? savedHistory;
+  ({_TimelineDestination? row, double offset})? savedHistory;
 }
 
 class _TimelineDestination {
@@ -646,6 +646,7 @@ class _RenderTimeline extends RenderSliverList {
 
   void release({String? only}) {
     if (only != null && _destination?.id != only) return;
+    if (history && timeline.current == this) timeline.savedHistory = null;
     _destination?.finish(false);
     _destination = null;
   }
@@ -654,11 +655,7 @@ class _RenderTimeline extends RenderSliverList {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     timeline.current = this;
-    if (history && timeline.savedHistory != null) {
-      _destination = timeline.savedHistory;
-      timeline.savedHistory = null;
-      markNeedsLayout();
-    }
+    if (history && timeline.savedHistory != null) markNeedsLayout();
   }
 
   _TimelineDestination? _bookmark() {
@@ -685,7 +682,9 @@ class _RenderTimeline extends RenderSliverList {
   @override
   void detach() {
     if (timeline.current == this) {
-      if (history) timeline.savedHistory = _bookmark();
+      if (history) {
+        timeline.savedHistory = (row: _bookmark(), offset: _previousScroll);
+      }
       timeline.current = null;
     }
     release();
@@ -807,6 +806,16 @@ class _RenderTimeline extends RenderSliverList {
 
   @override
   void performLayout() {
+    final saved = timeline.savedHistory;
+    if (history && saved != null) {
+      timeline.savedHistory = null;
+      final row = saved.row;
+      if (row != null && indices.containsKey(row.id)) {
+        _destination = row;
+      } else if (_correct(saved.offset)) {
+        return;
+      }
+    }
     final destination = _destination;
     if (history &&
         destination == null &&
@@ -957,7 +966,14 @@ class _ChatMessageListState extends State<_ChatMessageList>
       initialItemKey: widget.initialItemKey,
       revealItem: history?.revealItem,
       onUserScrollIntent: widget.onUserScrollIntent,
-      onPageScroll: _releaseRowFocus,
+      onPageScroll: (direction) {
+        if (!_scrollController.hasClients) return;
+        final position = _scrollController.position;
+        final available = direction == position.axisDirection
+            ? position.extentAfter
+            : position.extentBefore;
+        if (available > 0) _releaseRowFocus();
+      },
       child: Stack(
         alignment: Alignment.topCenter,
         children: [
