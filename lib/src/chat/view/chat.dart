@@ -126,7 +126,6 @@ import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/storage/models/chat_models.dart' as chat_models;
 import 'package:axichat/src/xmpp/xmpp_service.dart';
-import 'package:animations/animations.dart';
 import 'package:dash_chat_2/dash_chat_2.dart';
 import 'package:axichat/src/common/ui/axi_emoji_picker.dart';
 import 'package:file_picker/file_picker.dart';
@@ -1051,7 +1050,6 @@ class _ChatState extends State<_ChatSession> {
   final _chatPageStorage = PageStorageBucket();
 
   var _chatRoute = ChatRouteIndex.main;
-  var _previousChatRoute = ChatRouteIndex.main;
   LocalHistoryEntry? _chatRouteHistoryEntry;
   bool _chatCalendarCanHandleBack = false;
   bool _pinnedPanelVisible = false;
@@ -9266,7 +9264,6 @@ class _ChatState extends State<_ChatSession> {
     }
     final leavingDetails = _chatRoute.isDetails && !nextRoute.isDetails;
     setState(() {
-      _previousChatRoute = _chatRoute;
       _chatRoute = nextRoute;
       _pinnedPanelVisible = false;
     });

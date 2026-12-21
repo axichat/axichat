@@ -1462,7 +1462,6 @@ class _ChatScaffoldBody extends StatelessWidget {
           chatMainBody: chatMainBody,
           onCloseRoute: owner._returnToMainRoute,
           currentRoute: owner._chatRoute,
-          previousRoute: owner._previousChatRoute,
           chatEntity: chatEntity,
           calendarAvailable: chatCalendarAvailable,
           state: state,

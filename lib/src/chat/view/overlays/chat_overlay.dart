@@ -445,7 +445,6 @@ class _ChatRouteOverlayStack extends StatelessWidget {
     required this.chatMainBody,
     required this.onCloseRoute,
     required this.currentRoute,
-    required this.previousRoute,
     required this.chatEntity,
     required this.calendarAvailable,
     required this.state,
@@ -467,7 +466,6 @@ class _ChatRouteOverlayStack extends StatelessWidget {
   final Widget chatMainBody;
   final VoidCallback onCloseRoute;
   final ChatRouteIndex currentRoute;
-  final ChatRouteIndex previousRoute;
   final chat_models.Chat? chatEntity;
   final bool calendarAvailable;
   final ChatState state;
@@ -489,74 +487,57 @@ class _ChatRouteOverlayStack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final platform = defaultTargetPlatform;
-    final chatRouteKey = ValueKey<ChatRouteIndex>(currentRoute);
-    final overlayDuration = axiMobilePageMotionEnabled(platform: platform)
+    final mobile = axiMobilePageMotionEnabled(platform: platform);
+    final overlayDuration = mobile && !context.reducePlatformMotion
         ? baseAnimationDuration
         : Duration.zero;
+    final timeline = TickerMode(
+      enabled: currentRoute.allowsChatInteraction,
+      child: ExcludeFocus(
+        excluding: !currentRoute.allowsChatInteraction,
+        child: ExcludeSemantics(
+          excluding: !currentRoute.allowsChatInteraction,
+          child: chatMainBody,
+        ),
+      ),
+    );
+    final overlay = _ChatRouteOverlayChild(
+      currentRoute: currentRoute,
+      onCloseRoute: onCloseRoute,
+      chatEntity: chatEntity,
+      state: state,
+      focusedTimelineMessageItem: focusedTimelineMessageItem,
+      blockAddress: blockAddress,
+      loadedEmailImageMessageIds: loadedEmailImageMessageIds,
+      onEmailImagesApproved: onEmailImagesApproved,
+      originalEmailContentKeys: originalEmailContentKeys,
+      onOriginalEmailContentRequested: onOriginalEmailContentRequested,
+      onAddRecipientFromChat: onAddRecipientFromChat,
+      onViewFilterChanged: onViewFilterChanged,
+      onNotificationBehaviorChanged: onNotificationBehaviorChanged,
+      onRenameContact: onRenameContact,
+      onImportantMessageSelected: onImportantMessageSelected,
+    );
     return Stack(
       fit: StackFit.expand,
       children: [
-        TickerMode(
-          enabled: currentRoute.allowsChatInteraction,
-          child: ExcludeFocus(
-            excluding: !currentRoute.allowsChatInteraction,
-            child: ExcludeSemantics(
-              excluding: !currentRoute.allowsChatInteraction,
-              child: chatMainBody,
-            ),
-          ),
-        ),
-        AxiIosEdgeSwipeDismiss(
-          enabled: currentRoute.isDismissibleSubroute,
-          onDismissRequested: () {
-            onCloseRoute();
-            return true;
-          },
-          child: PageTransitionSwitcher(
-            reverse:
-                previousRoute.isDismissibleSubroute &&
-                !currentRoute.isDismissibleSubroute,
-            duration: overlayDuration,
-            layoutBuilder: (entries) =>
-                Stack(fit: StackFit.expand, children: entries),
-            transitionBuilder: (child, animation, secondaryAnimation) {
-              final route = (child.key! as ValueKey<ChatRouteIndex>).value;
-              return AxiPaneSlot(
-                visible: true,
-                active: route == currentRoute,
-                child: route.isDismissibleSubroute
-                    ? AxiPageTransition.horizontal(
-                        platform: platform,
-                        animation: animation,
-                        secondaryAnimation: secondaryAnimation,
-                        child: child,
-                      )
-                    : child,
-              );
+        if (mobile)
+          AxiAdaptiveLayout(
+            allowSplitView: false,
+            invertPriority: true,
+            showSecondary: currentRoute.isDismissibleSubroute,
+            secondaryPaneIdentity: currentRoute,
+            onCompactSecondaryDismiss: () {
+              onCloseRoute();
+              return true;
             },
-            child: KeyedSubtree(
-              key: chatRouteKey,
-              child: _ChatRouteOverlayChild(
-                currentRoute: currentRoute,
-                onCloseRoute: onCloseRoute,
-                chatEntity: chatEntity,
-                state: state,
-                focusedTimelineMessageItem: focusedTimelineMessageItem,
-                blockAddress: blockAddress,
-                loadedEmailImageMessageIds: loadedEmailImageMessageIds,
-                onEmailImagesApproved: onEmailImagesApproved,
-                originalEmailContentKeys: originalEmailContentKeys,
-                onOriginalEmailContentRequested:
-                    onOriginalEmailContentRequested,
-                onAddRecipientFromChat: onAddRecipientFromChat,
-                onViewFilterChanged: onViewFilterChanged,
-                onNotificationBehaviorChanged: onNotificationBehaviorChanged,
-                onRenameContact: onRenameContact,
-                onImportantMessageSelected: onImportantMessageSelected,
-              ),
-            ),
-          ),
-        ),
+            primaryChild: timeline,
+            secondaryChild: overlay,
+          )
+        else ...[
+          timeline,
+          if (currentRoute.isDismissibleSubroute) overlay,
+        ],
         _ChatCalendarOverlayVisibility(
           visible: currentRoute.isCalendar,
           duration: overlayDuration,

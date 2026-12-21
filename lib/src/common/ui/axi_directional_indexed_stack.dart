@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:math' as math;
+
 import 'package:axichat/src/app.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -74,16 +76,24 @@ class _AxiDirectionalIndexedStackState extends State<AxiDirectionalIndexedStack>
     }
     if (nextIndex == _activeIndex) return;
 
-    final previous = _activeIndex;
-    final current = _positions[previous]?.value ?? Offset.zero;
-    final edge = Offset(nextIndex > previous ? 1 : -1, 0);
+    final starts = <int, double>{
+      if (_positions.isEmpty) _activeIndex: 0,
+      for (final entry in _positions.entries)
+        if (entry.value.value.dx.abs() < 1) entry.key: entry.value.value.dx,
+    };
+    final target =
+        starts[nextIndex] ??
+        (nextIndex > _activeIndex
+            ? starts.values.reduce(math.max) + 1
+            : starts.values.reduce(math.min) - 1);
+    starts[nextIndex] = target;
     final progress = _controller.drive(CurveTween(curve: widget.curve));
     _positions = {
-      previous: Tween<Offset>(begin: current, end: -edge).animate(progress),
-      nextIndex: Tween<Offset>(
-        begin: current + edge,
-        end: Offset.zero,
-      ).animate(progress),
+      for (final entry in starts.entries)
+        entry.key: Tween<Offset>(
+          begin: Offset(entry.value, 0),
+          end: Offset(entry.value - target, 0),
+        ).animate(progress),
     };
     _activeIndex = nextIndex;
     _controller.duration = duration;

@@ -107,7 +107,9 @@ Future<void> showCalendarAvailabilityShareSheet({
   final shared = await Navigator.of(modalContext).push<bool>(
     axiVerticalPageRoute<bool>(
       platform: defaultTargetPlatform,
-      duration: baseAnimationDuration,
+      duration: modalContext.reducePlatformMotion
+          ? Duration.zero
+          : baseAnimationDuration,
       opaque: !axiShouldEnableIosEdgeSwipe(defaultTargetPlatform),
       builder: (_) => screen,
     ),
