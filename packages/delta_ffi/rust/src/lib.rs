@@ -324,9 +324,10 @@ pub unsafe extern "C" fn axichat_dc_accounts_prepare_operation(
     let Some(accounts_ref) = accounts.as_ref() else {
         return 0;
     };
-    if !matches!(kind, 3..=6)
+    if !matches!(kind, 3..=6 | 11)
         || (kind == 6 && argument <= 2)
-        || (kind == 5 && u32::try_from(argument).is_err())
+        || (kind == 11 && argument == 0)
+        || (matches!(kind, 5 | 11) && u32::try_from(argument).is_err())
     {
         return 0;
     }
@@ -466,19 +467,26 @@ pub extern "C" fn axichat_dc_run_operation(id: u64) -> *mut c_char {
                 }
                 String::new()
             }
-            (_NativeOperationResource::Accounts(accounts), kind @ (3 | 4)) => {
+            (_NativeOperationResource::Accounts(accounts), kind @ (3 | 4 | 11)) => {
                 let accounts = accounts.write().await;
-                if !cancellation.stopped.load(Ordering::Acquire) && kind == 3 {
-                    if !mail_tls::start_accounts(&accounts).await {
-                        return mail_tls::ERROR.to_string();
-                    }
-                } else {
+                if kind == 4 || cancellation.stopped.load(Ordering::Acquire) {
                     accounts.stop_io().await;
+                    return String::new();
                 }
+                let result = if kind == 11 {
+                    let done = mail_tls::retry_account(&accounts, operation.argument as u32).await;
+                    if done { "1" } else { "0" }.to_string()
+                } else {
+                    match mail_tls::start_accounts(&accounts).await {
+                        Ok(failed) if failed.is_empty() => String::new(),
+                        Ok(failed) => json!(failed).to_string(),
+                        Err(error) => error.to_string(),
+                    }
+                };
                 if cancellation.stopped.load(Ordering::Acquire) {
                     accounts.stop_io().await;
                 }
-                String::new()
+                result
             }
             (_NativeOperationResource::Accounts(accounts), 5) => {
                 let mut accounts = accounts.write().await;
@@ -2657,6 +2665,48 @@ mod tests {
             assert!(!registry.pending.contains_key(&id));
         }
         drop(context);
+        std::fs::remove_dir_all(path.parent().unwrap())?;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn mail_tls_retries_only_failed_open_mailboxes() -> anyhow::Result<()> {
+        let path = unique_db_path("mail-tls-retry");
+        let mut accounts = Accounts::new(path.clone(), true).await?;
+        let failed_id = accounts.add_account().await?;
+        let failed = accounts.get_account(failed_id).unwrap();
+        accounts.add_closed_account().await?;
+        let login = json!({"certificate_checks":"Automatic","imap":[],"smtp":[]}).to_string();
+        let insert = "INSERT INTO transports (addr,entered_param,configured_param)
+                      VALUES ('test@example.org','original',?)";
+        failed.sql().execute(insert, (&login,)).await?;
+        failed.sql().execute(
+            "CREATE TRIGGER fail_upgrade BEFORE UPDATE ON transports
+             BEGIN SELECT RAISE(ABORT, 'transient error'); END",
+            (),
+        ).await?;
+        assert_eq!(mail_tls::start_accounts(&accounts).await, Err(mail_tls::ERROR));
+
+        let healthy_id = accounts.add_account().await?;
+        let healthy = accounts.get_account(healthy_id).unwrap();
+        assert_eq!(mail_tls::start_accounts(&accounts).await, Ok(vec![failed_id]));
+        assert!(!mail_tls::retry_account(&accounts, failed_id).await);
+        failed.sql().execute("DROP TRIGGER fail_upgrade", ()).await?;
+        healthy.sql().execute(insert, (&login,)).await?;
+        assert!(mail_tls::retry_account(&accounts, failed_id).await);
+        for (ctx, expected) in [(&failed, "Strict"), (&healthy, "Automatic")] {
+            let checks: String = ctx.sql().query_row(
+                "SELECT json_extract(configured_param, '$.certificate_checks') FROM transports",
+                (),
+                |row| row.get(0),
+            ).await?;
+            assert_eq!(checks, expected);
+        }
+        drop(failed);
+        accounts.remove_account(failed_id).await?;
+        assert!(mail_tls::retry_account(&accounts, failed_id).await);
+        drop(healthy);
+        drop(accounts);
         std::fs::remove_dir_all(path.parent().unwrap())?;
         Ok(())
     }

@@ -154,7 +154,8 @@ enum _NativeOperation {
   stopIo(4),
   removeAccount(5),
   accountsBackgroundFetch(6),
-  inboxHistory(7);
+  inboxHistory(7),
+  retryAccountIo(11);
 
   const _NativeOperation(this.nativeValue);
 
@@ -3390,7 +3391,7 @@ class DeltaAccountsHandle implements ffi.Finalizable {
   Future<void> _ioOperations = Future<void>.value();
   Future<bool>? _activeRemoval;
   Future<void>? _disposeFuture;
-  bool _ioRunning = false;
+  Set<int>? _pendingIoStarts;
   bool _disposed = false;
 
   Future<int> migrateAccount(String databasePath) async {
@@ -3493,21 +3494,57 @@ class DeltaAccountsHandle implements ffi.Finalizable {
     }
   }
 
-  Future<void> _setIoRunning(bool start) {
+  Future<void> _setIoRunning(bool start, {bool retryOnly = false}) {
     final previous = _ioOperations;
     final operation = () async {
       await previous;
-      if (_ioRunning == start) return;
-      await _runNativeIo(_accounts.address, accounts: true, start: start);
-      _ioRunning = start;
+      final pending = _pendingIoStarts;
+      if (!start) {
+        if (pending == null) return;
+        await _runNativeIo(_accounts.address, accounts: true, start: false);
+        _pendingIoStarts = null;
+        return;
+      }
+      if (_disposed) return;
+      if (pending == null) {
+        if (retryOnly) return;
+        final result = await _runNativeOperation(
+          _accounts.address,
+          _NativeOperation.startIo,
+          accounts: true,
+        );
+        if (result.isEmpty) {
+          _pendingIoStarts = <int>{};
+        } else if (result.startsWith('[')) {
+          _pendingIoStarts = (jsonDecode(result) as List).cast<int>().toSet();
+        } else {
+          throw DeltaOperationException(result);
+        }
+        return;
+      }
+      for (final accountId in pending.toList()) {
+        final done = await _runNativeBooleanOperation(
+          _accounts.address,
+          _NativeOperation.retryAccountIo,
+          accounts: true,
+          argument: accountId,
+        );
+        if (done) pending.remove(accountId);
+      }
     }();
-    _ioOperations = operation.then<void>((_) {},
-        onError: (Object error, StackTrace stackTrace) {});
+    _ioOperations = operation.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {},
+    );
     return operation;
   }
 
   Future<void> maybeNetworkAvailable() async {
+    _ensureState(!_disposed, 'notify accounts network availability');
     _bindings.dc_accounts_maybe_network(_accounts);
+    if (_pendingIoStarts?.isNotEmpty == true) {
+      await _setIoRunning(true, retryOnly: true);
+    }
   }
 
   Future<void> maybeNetworkLost() async {

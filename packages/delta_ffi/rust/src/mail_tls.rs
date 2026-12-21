@@ -101,25 +101,41 @@ pub(super) async fn fetch(ctx: &Context) -> bool {
     ready(ctx).await && ctx.background_fetch().await.is_ok()
 }
 
-pub(super) async fn start_accounts(accounts: &Accounts) -> bool {
+async fn start_account(ctx: &Context) -> bool {
+    if !ready(ctx).await {
+        return false;
+    }
+    ctx.start_io().await;
+    true
+}
+
+pub(super) async fn start_accounts(accounts: &Accounts) -> Result<Vec<u32>, &'static str> {
     let mut started = false;
-    let mut failed = false;
-    for ctx in accounts
-        .get_all()
-        .into_iter()
-        .filter_map(|id| accounts.get_account(id))
-    {
+    let mut failed = Vec::new();
+    for id in accounts.get_all() {
+        let Some(ctx) = accounts.get_account(id) else {
+            continue;
+        };
         if !ctx.is_open().await {
             continue;
         }
-        if ready(&ctx).await {
-            ctx.start_io().await;
+        if start_account(&ctx).await {
             started = true;
         } else {
-            failed = true;
+            failed.push(id);
         }
     }
-    started || !failed
+    if !started && !failed.is_empty() {
+        return Err(ERROR);
+    }
+    Ok(failed)
+}
+
+pub(super) async fn retry_account(accounts: &Accounts, id: u32) -> bool {
+    let Some(ctx) = accounts.get_account(id) else {
+        return true;
+    };
+    ctx.is_open().await && start_account(&ctx).await
 }
 
 pub(super) async fn fetch_accounts(
