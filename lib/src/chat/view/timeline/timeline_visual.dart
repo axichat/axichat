@@ -9,26 +9,32 @@ const _typingIndicatorMaxAvatars = 7;
 class _SizeReportingWidget extends SingleChildRenderObjectWidget {
   const _SizeReportingWidget({
     required this.onSizeChange,
+    this.duringLayout = false,
     required super.child,
   });
 
   final ValueChanged<Size> onSizeChange;
+  final bool duringLayout;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _SizeReportingRenderObject(onSizeChange);
+      _SizeReportingRenderObject(onSizeChange, duringLayout);
 
   @override
   void updateRenderObject(
     BuildContext context,
     covariant _SizeReportingRenderObject renderObject,
   ) {
-    renderObject.onSizeChange = onSizeChange;
+    renderObject
+      ..onSizeChange = onSizeChange
+      ..duringLayout = duringLayout;
   }
 }
 
 class _SizeReportingRenderObject extends RenderProxyBox {
-  _SizeReportingRenderObject(this.onSizeChange);
+  _SizeReportingRenderObject(this.onSizeChange, this.duringLayout);
+
+  bool duringLayout;
 
   ValueChanged<Size> onSizeChange;
   Size? _lastSize;
@@ -41,6 +47,10 @@ class _SizeReportingRenderObject extends RenderProxyBox {
       return;
     }
     _lastSize = newSize;
+    if (duringLayout) {
+      onSizeChange(newSize);
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       onSizeChange(newSize);
     });
