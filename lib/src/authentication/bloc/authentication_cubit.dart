@@ -563,7 +563,14 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           state is AuthenticationInProgress &&
           state is! AuthenticationSessionEnding) {
         _completeActiveLogin(attempt);
-        _emit(AuthenticationNone(config: endpointConfig));
+        if (state case AuthenticationLogInInProgress(
+          retryFailure: final failure?,
+          cancellation: LoginCancellation.requested,
+        )) {
+          _emit(failure);
+        } else {
+          _emit(AuthenticationNone(config: endpointConfig));
+        }
       }
     } finally {
       _completeActiveLogin(attempt);
@@ -2949,6 +2956,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           return;
         }
       }
+      final previousState = state;
       var terminalState = await _performLogin(
         attempt: attempt,
         username: username,
@@ -2962,13 +2970,22 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         endpointConfigOverride: endpointConfigOverride,
       );
       if (!identical(_activeAuthenticationAttempt, attempt)) return;
-      if (terminalState case AuthenticationFailure(
-        message: AuthKeyMessage(
-          key: AuthMessageKey.connectionUnavailable ||
-              AuthMessageKey.emailServerUnreachable,
-        ),
-      ) when username == null && password == null && !attempt.backgroundOnly) {
-        final principal = attempt.principalJid;
+      if (terminalState is AuthenticationFailure && !attempt.backgroundOnly) {
+        final principal = switch (terminalState.message) {
+          AuthKeyMessage(
+            key: AuthMessageKey.connectionUnavailable ||
+                AuthMessageKey.emailServerUnreachable,
+          )
+              when username == null && password == null =>
+            attempt.principalJid,
+          _
+              when username != null &&
+                  rememberMe &&
+                  previousState is AuthenticationFailure &&
+                  previousState.config == terminalState.config =>
+            previousState.retryPrincipal,
+          _ => null,
+        };
         if (principal != null && await rememberedPrincipal() == principal) {
           terminalState = AuthenticationFailure(
             terminalState.message,
@@ -3081,12 +3098,15 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     final previousState = state;
     final wasAuthenticated = previousState is AuthenticationComplete;
     final fromSignup = previousState is AuthenticationSignUpInProgress;
-    final retryPrincipal =
-        usingStoredCredentials && previousState is AuthenticationFailure
-        ? previousState.retryPrincipal
+    final retryFailure =
+        previousState is AuthenticationFailure &&
+            previousState.retryPrincipal != null &&
+            previousState.config == currentConfig &&
+            rememberMe
+        ? previousState
         : null;
     final loginState = AuthenticationLogInInProgress(
-      retryPrincipal: retryPrincipal,
+      retryFailure: retryFailure,
       fromSignup: fromSignup,
       usingStoredCredentials: usingStoredCredentials,
       cancellation: attempt.backgroundOnly
@@ -3112,6 +3132,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         return AuthenticationNone(config: currentConfig);
       }
       storedLogin = await _readStoredLoginCredentials();
+      final retryPrincipal = retryFailure?.retryPrincipal;
       if (retryPrincipal != null &&
           (storedLogin.jid != retryPrincipal ||
               !storedLogin.hasUsableCredentials)) {
