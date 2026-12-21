@@ -440,7 +440,9 @@ bool openComposeDraft(
   final draftId = resolvedSeed.id;
   final route = axiVerticalPageRoute<int>(
     platform: platform,
-    duration: baseAnimationDuration,
+    duration: context.reducePlatformMotion
+        ? Duration.zero
+        : baseAnimationDuration,
     opaque: composeRouteOpaque,
     builder: (_) =>
         ComposeScreen(seed: resolvedSeed, onReturnToSource: onReturnToSource),

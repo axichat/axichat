@@ -16,6 +16,7 @@ import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/xmpp_activity/bloc/xmpp_activity_cubit.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show RenderLeaderLayer;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -1428,6 +1429,8 @@ mixin _OperationGeometryChanges on ChangeNotifier {
 
 class _OperationViewportLink extends LayerLink
     with ChangeNotifier, _OperationGeometryChanges {
+  RenderLeaderLayer? target;
+
   @override
   set leaderSize(Size? size) {
     if (size == super.leaderSize) return;
@@ -1493,12 +1496,25 @@ class MessageOperationOverlayAnchor extends StatelessWidget {
 }
 
 class _OperationOverlayTarget extends CompositedTransformTarget {
-  const _OperationOverlayTarget({required super.link, required super.child});
+  _OperationOverlayTarget({
+    required _OperationViewportLink link,
+    required super.child,
+  }) : super(key: ObjectKey(link), link: link);
+
+  @override
+  RenderLeaderLayer createRenderObject(BuildContext context) {
+    final target = super.createRenderObject(context);
+    (link as _OperationViewportLink).target = target;
+    return target;
+  }
 
   @override
   void didUnmountRenderObject(covariant RenderObject renderObject) {
-    if (link.leader == null) link.leaderSize = null;
     super.didUnmountRenderObject(renderObject);
+    final viewport = link as _OperationViewportLink;
+    if (viewport.target != renderObject) return;
+    viewport.target = null;
+    viewport.leaderSize = null;
   }
 }
 
