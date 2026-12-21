@@ -2992,7 +2992,7 @@ class _ChatState extends State<_ChatSession> {
                 initialContentHeight: _emailWebViewHeightFor(
                   webViewHeightCacheKey,
                 ),
-                onLinkTap: _handleHtmlLinkTap,
+                onLinkTap: _handleLinkTap,
                 onContentHeightChanged: (height) => _updateEmailWebViewHeight(
                   contentKey: webViewHeightCacheKey,
                   messageId: timelineMessageId,
@@ -3012,7 +3012,7 @@ class _ChatState extends State<_ChatSession> {
                 linkColor: linkColor,
                 shouldLoadImages: false,
                 collapseQuotes: collapseQuotes,
-                onLinkTap: _handleHtmlLinkTap,
+                onLinkTap: _handleLinkTap,
               ),
       );
       if (shouldRenderSelectedInlineEmailWebView && footer != null) {
@@ -3546,7 +3546,7 @@ class _ChatState extends State<_ChatSession> {
           onViewFullEmail: hasMeetingCard
               ? () => _selectMessage(messageModel.stanzaID)
               : null,
-          onLinkTap: _handleHtmlLinkTap,
+          onLinkTap: _handleLinkTap,
           linkColor: linkStyle.color,
           textStyle: baseTextStyle,
           footer: showQuoteToggle || messageDetails.isEmpty
@@ -5231,8 +5231,6 @@ class _ChatState extends State<_ChatSession> {
     final jid = chat.peerJid?.trim() ?? _emptyText;
     return jid.isEmpty ? null : jid;
   }
-
-  void _handleHtmlLinkTap(String url) => _handleLinkTap(url, forceDialog: true);
 
   void _handleLinkTap(String url, {bool forceDialog = false}) {
     if (!mounted) return;

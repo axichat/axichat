@@ -1697,10 +1697,10 @@ html, body {
       if (!anchor) {
         return;
       }
-      const href = anchor.href;
+      const href = anchor.getAttribute('href');
       event.preventDefault();
       event.stopPropagation();
-      if (!href) {
+      if (!href || !href.trim()) {
         return;
       }
       routeLink(href);
@@ -1965,6 +1965,7 @@ InAppWebViewSettings buildEmailHtmlWebViewSettings({
     javaScriptEnabled: contentMode.usesWebViewJavaScript(defaultTargetPlatform),
     javaScriptCanOpenWindowsAutomatically: false,
     supportMultipleWindows: false,
+    allowsLinkPreview: false,
     allowContentAccess: false,
     allowFileAccess: false,
     allowFileAccessFromFileURLs: false,

@@ -58,7 +58,7 @@ class _CollapsedEmailPreview extends StatelessWidget {
   final String text;
   final TextStyle textStyle;
   final Color? linkColor;
-  final ValueChanged<String> onLinkTap;
+  final void Function(String url, {bool forceDialog}) onLinkTap;
   final String? quotedTextHtml;
   final VoidCallback? onViewFullEmail;
   final Widget? footer;
@@ -155,7 +155,7 @@ class _MessageTextBody extends StatelessWidget {
         linkColor: linkStyle.color ?? context.colorScheme.primary,
         shouldLoadImages: false,
         collapseQuotes: true,
-        onLinkTap: (url) => onLinkTap(url, forceDialog: true),
+        onLinkTap: onLinkTap,
       );
     }
     return Padding(
@@ -257,7 +257,7 @@ class _MessageHtmlBody extends StatefulWidget {
   final Color textColor;
   final Color linkColor;
   final bool shouldLoadImages;
-  final ValueChanged<String> onLinkTap;
+  final void Function(String url, {bool forceDialog}) onLinkTap;
   final bool collapseQuotes;
   final bool showQuoteControlsOnly;
   final Widget? footer;
@@ -285,7 +285,7 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
   @override
   void initState() {
     super.initState();
-    _content = _EmailHtmlContent(widget, _displayDocument(), _handleLinkTap);
+    _content = _EmailHtmlContent(widget, _displayDocument());
   }
 
   @override
@@ -299,16 +299,14 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
         oldWidget.textStyle != widget.textStyle ||
         oldWidget.textColor != widget.textColor ||
         oldWidget.linkColor != widget.linkColor ||
-        oldWidget.shouldLoadImages != widget.shouldLoadImages) {
+        oldWidget.shouldLoadImages != widget.shouldLoadImages ||
+        oldWidget.onLinkTap != widget.onLinkTap) {
       _content = _EmailHtmlContent(
         widget,
         documentChanged ? _displayDocument() : _content.document,
-        _handleLinkTap,
       );
     }
   }
-
-  void _handleLinkTap(String url) => widget.onLinkTap(url);
 
   html_dom.Document _displayDocument() {
     final document = _documentForHtml(widget.html);
@@ -543,15 +541,16 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
 }
 
 class _EmailHtmlContent extends StatelessWidget {
-  _EmailHtmlContent(_MessageHtmlBody source, this.document, this.onLinkTap)
-    : textStyle = source.textStyle,
+  _EmailHtmlContent(_MessageHtmlBody source, this.document)
+    : onLinkTap = source.onLinkTap,
+      textStyle = source.textStyle,
       textColor = source.textColor,
       linkColor = source.linkColor,
       shouldLoadImages = source.shouldLoadImages,
       collapseQuotes = source.collapseQuotes;
 
   final html_dom.Document document;
-  final ValueChanged<String> onLinkTap;
+  final void Function(String url, {bool forceDialog}) onLinkTap;
   final TextStyle textStyle;
   final Color textColor;
   final Color linkColor;
@@ -590,7 +589,7 @@ class _EmailHtmlContent extends StatelessWidget {
         linkColor: linkColor,
       ),
       onLinkTap: (url, _, _) {
-        if (url != null) onLinkTap(url);
+        if (url != null) onLinkTap(url, forceDialog: true);
       },
     );
   }
@@ -675,7 +674,7 @@ class _MessageHtmlWebViewBody extends StatelessWidget {
   final bool shouldLoadImages;
   final EmailHtmlContentMode contentMode;
   final double? initialContentHeight;
-  final ValueChanged<String> onLinkTap;
+  final void Function(String url, {bool forceDialog}) onLinkTap;
   final ValueChanged<double> onContentHeightChanged;
   final bool paintContent;
 
@@ -709,7 +708,7 @@ class _MessageHtmlWebViewBody extends StatelessWidget {
           onLinkTap: onLinkTap,
         ),
         simplifyLayout: true,
-        onLinkTap: onLinkTap,
+        onLinkTap: (url) => onLinkTap(url, forceDialog: true),
       ),
     );
   }
