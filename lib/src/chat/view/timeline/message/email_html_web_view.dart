@@ -1226,6 +1226,19 @@ String _emailDomHeightMetricsExpression() => r'''(() => {
 String emailDomHeightMetricsExpressionForTesting() =>
     _emailDomHeightMetricsExpression();
 
+String _emailLinkContextMenuScript(String document) =>
+    """
+  $document.addEventListener('contextmenu', (event) => {
+    const anchor = event.target.closest?.('a[href]');
+    if (!anchor || !anchor.getAttribute('href')?.trim()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    window.flutter_inappwebview?.callHandler(
+      '${_EmailHtmlWebViewState._linkHandlerName}', anchor.href, 'actions'
+    );
+  }, true);
+""";
+
 String _emailDocumentHeightObserverExpression() =>
     '''
 (() => {
@@ -1236,6 +1249,7 @@ String _emailDocumentHeightObserverExpression() =>
     return true;
   }
 
+  ${_emailLinkContextMenuScript('document')}
   const measureHeight = () => ${_emailDomHeightMetricsExpression()};
   let lastReportedMetricsKey = '';
 
@@ -1659,6 +1673,7 @@ html, body {
       return;
     }
     doc.__axichatLinkRoutingInstalled = true;
+    ${_emailLinkContextMenuScript('doc')}
     const allowedLinkProtocols = new Set(['http:', 'https:', 'mailto:', 'xmpp:']);
     const findAnchor = (target) => {
       let current = target;
@@ -3942,9 +3957,48 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
     );
   }
 
-  void _handleOriginalEmailLink(String value) {
+  Future<void> _showHeldLink(LongPressStartDetails details) async {
+    final controller = _controller;
+    final size = _platformViewSizeKey.currentContext?.size;
+    if (controller == null || size == null || size.isEmpty) return;
+    final generation = _webViewGenerationForController(controller);
+    final epoch = _loadEpoch;
+    if (!_canUseController(controller, generation)) return;
+    final position = details.localPosition;
+    try {
+      final href = await controller.evaluateJavascript(
+        source:
+            '''(() => {
+  const x = ${position.dx / size.width} * window.innerWidth;
+  const y = ${position.dy / size.height} * window.innerHeight;
+  let target = document.elementFromPoint(x, y);
+  if (target?.id === 'axichat-original-email-frame' && target.contentDocument) {
+    const rect = target.getBoundingClientRect();
+    target = target.contentDocument.elementFromPoint(x - rect.left, y - rect.top);
+  }
+  const anchor = target?.closest('a[href]');
+  return anchor?.getAttribute('href')?.trim() ? anchor.href : null;
+})()''',
+      );
+      if (href is String &&
+          _canUseController(controller, generation) &&
+          epoch == _loadEpoch) {
+        _handleEmailLink(href, showActions: true);
+      }
+    } on PlatformException catch (error) {
+      _traceMeasurement('link-hit-test-exception', details: error.code);
+    }
+  }
+
+  void _handleEmailLink(String value, {required bool showActions}) {
     final safeUrl = _safeEmailLinkUrl(value);
     if (safeUrl == null) {
+      return;
+    }
+    if (showActions) {
+      if (!safeUrl.startsWith(_emailWebViewBaseUrl)) {
+        unawaited(openAxiLink(context, link: value, forceDialog: true));
+      }
       return;
     }
     widget.onLinkTap(safeUrl);
@@ -4270,7 +4324,11 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
                   }
                   final value = arguments.first;
                   if (value is String) {
-                    _handleOriginalEmailLink(value);
+                    _handleEmailLink(
+                      value,
+                      showActions:
+                          arguments.length == 2 && arguments.last == 'actions',
+                    );
                   }
                   return null;
                 },
@@ -4493,7 +4551,11 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
                 maintainState: webViewVisibility.maintainState,
                 maintainAnimation: true,
                 maintainSize: true,
-                child: webView,
+                child: GestureDetector(
+                  excludeFromSemantics: true,
+                  onLongPressStart: _showHeldLink,
+                  child: webView,
+                ),
               ),
             ),
           ),
