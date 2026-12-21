@@ -166,9 +166,9 @@ class _CalendarAvailabilityShareScreenState
   final FocusNode _recipientFocus = FocusNode();
   final TextEditingController _xmppRecipientInput = TextEditingController();
   final FocusNode _xmppRecipientFocus = FocusNode();
-  RecipientDeliveryMode _deliveryMode = RecipientDeliveryMode.xmpp;
+  RecipientDeliveryMode? _deliveryMode;
   Future<void>? _sendRequest;
-  Future<Contact?>? _recipientMove;
+  Future<List<ComposerRecipient>?>? _recipientMove;
   String? _errorMessage;
   bool _showPendingInputError = false;
   bool _hasCustomDraft = false;
@@ -249,7 +249,7 @@ class _CalendarAvailabilityShareScreenState
     );
     final mode = modes.contains(_deliveryMode)
         ? _deliveryMode
-        : modes.firstOrNull;
+        : modes.singleOrNull;
     final isSending =
         _sendRequest != null ||
         context.watch<DraftCubit>().state.isSendingOwner(_sendOwnerId);
@@ -284,7 +284,9 @@ class _CalendarAvailabilityShareScreenState
             isBusy: isSending,
             onRecipientAdded: _handleRecipientAdded,
             onRecipientRemoved: _handleRecipientRemoved,
-            onRecipientMoved: _handleRecipientMoved,
+            onMoveAll: _moveRecipients,
+            onRecipientMoved: (recipient, transport) =>
+                _moveRecipients(transport, single: recipient),
             onBack: _handleBackToEditor,
             onSend: _recipientMove == null ? _handleSendPressed : null,
             tapRegionGroup: _recipientTextInputTapRegionGroup,
@@ -519,23 +521,31 @@ class _CalendarAvailabilityShareScreenState
     return true;
   }
 
-  Future<bool> _handleRecipientMoved(
-    ComposerRecipient recipient,
-    MessageTransport transport,
-  ) async {
+  Future<bool> _moveRecipients(
+    MessageTransport transport, {
+    ComposerRecipient? single,
+  }) async {
     if (_sendRequest != null || _recipientMove != null) return false;
-    final move = resolveRecipientMove(context, recipient, transport);
+    final move = resolveRecipientMoves(
+      context,
+      recipients: () => _recipients,
+      transport: transport,
+      single: single,
+      onLimitExceeded: _showError,
+    );
     setState(() {
       _recipientMove = move;
     });
     try {
-      final target = await move;
-      if (target == null || !mounted) return false;
-      final index = _recipients.indexWhere(
-        (item) => identical(item, recipient),
-      );
-      if (index < 0) return false;
-      setState(() => _recipients[index] = recipient.withTarget(target));
+      final updated = await move;
+      if (!mounted || updated == null) return false;
+      setState(() {
+        _recipients = updated;
+        if (single == null) {
+          _deliveryMode = RecipientDeliveryMode.forTransports({transport});
+        }
+        _errorMessage = null;
+      });
       return true;
     } finally {
       if (mounted) setState(() => _recipientMove = null);
@@ -597,11 +607,14 @@ class _CalendarAvailabilityShareScreenState
     final recipients = _recipients.includedRecipients;
     if (recipients.isEmpty) {
       _showError(context.l10n.calendarAvailabilityShareRecipientsRequired);
-      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
-        _xmppRecipientFocus.context != null
-            ? _xmppRecipientFocus
-            : _recipientFocus,
-      );
+      if (_xmppRecipientFocus.context != null ||
+          _recipientFocus.context != null) {
+        FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+          _xmppRecipientFocus.context != null
+              ? _xmppRecipientFocus
+              : _recipientFocus,
+        );
+      }
       return;
     }
     final lockedChat = _lockedChat;
@@ -1130,6 +1143,7 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
     required this.isBusy,
     required this.onRecipientAdded,
     required this.onRecipientRemoved,
+    required this.onMoveAll,
     required this.onRecipientMoved,
     required this.onBack,
     required this.onSend,
@@ -1153,6 +1167,7 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
   final bool Function(String address, MessageTransport transport)
   onRecipientAdded;
   final ValueChanged<String> onRecipientRemoved;
+  final Future<bool> Function(MessageTransport) onMoveAll;
   final Future<bool> Function(ComposerRecipient, MessageTransport)
   onRecipientMoved;
   final VoidCallback onBack;
@@ -1219,9 +1234,10 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
             deliveryModes: deliveryModes,
             deliveryMode: deliveryMode,
             onDeliveryModeChanged: onDeliveryModeChanged,
+            onMoveAll: onMoveAll,
             onRecipientMoved: onRecipientMoved,
             inputError: inputError,
-            editingEnabled: !isBusy,
+            editingEnabled: !isBusy && onSend != null,
             recipients: recipients,
             availableChats: availableChats,
             rosterItems: rosterItems,

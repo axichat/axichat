@@ -316,7 +316,12 @@ class AppLocalizationsDe extends AppLocalizations {
   String get conversationAccountXmppOnly => 'Nur XMPP';
 
   @override
-  String get recipientTransportsMixed => 'Gemischt';
+  String get recipientTransportsMixed => 'Beide';
+
+  @override
+  String recipientMoveAllPrompt(String transport) {
+    return 'Alle Empfänger zu $transport verschieben?';
+  }
 
   @override
   String get recipientModeConflict =>
@@ -4946,6 +4951,9 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get contactsFolderRoutingDetailLabel => 'Gehört in';
+
+  @override
+  String get contactsChooseAddressType => 'Adresstyp auswählen';
 
   @override
   String get contactsAddressLabel => 'Adresse';

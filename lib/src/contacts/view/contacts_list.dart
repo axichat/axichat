@@ -972,7 +972,8 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
                 ? RecipientDeliveryMode.email
                 : RecipientDeliveryMode.xmpp,
           _ when filter == SearchFilterId.xmpp => RecipientDeliveryMode.xmpp,
-          _ => RecipientDeliveryMode.email,
+          _ when filter == SearchFilterId.email => RecipientDeliveryMode.email,
+          _ => null,
         };
       });
     } on XmppException {
@@ -1182,10 +1183,9 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
       if (endpoint.smtpEnabled) RecipientDeliveryMode.email,
       if (endpoint.xmppEnabled) RecipientDeliveryMode.xmpp,
     };
-    final preferredMode = _selectedDeliveryMode ?? RecipientDeliveryMode.email;
-    final mode = modes.contains(preferredMode)
-        ? preferredMode
-        : modes.firstOrNull;
+    final mode = modes.contains(_selectedDeliveryMode)
+        ? _selectedDeliveryMode
+        : modes.singleOrNull;
     final transport = mode?.transport;
     final rosterAccount = _rosterAccount;
     final busy = _submission != null;
@@ -1213,7 +1213,9 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
       selector: (state) => state.items,
       builder: (context, items) => AxiInputDialog(
         primaryButtonWidth: AxiButtonWidth.fitWithProgress,
-        disabledReason: disabledReason ?? inputError,
+        disabledReason: transport == null && modes.length > 1
+            ? l10n.contactsChooseAddressType
+            : disabledReason ?? inputError,
         title: Text(l10n.rosterAddTitle),
         callbackText: _confirmingSavedName
             ? l10n.commonContinue

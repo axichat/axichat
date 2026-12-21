@@ -81,6 +81,8 @@ class DraftComposerView extends StatelessWidget {
     this.deliveryModes = const {},
     this.deliveryMode,
     this.onDeliveryModeChanged,
+    this.movingRecipients = false,
+    this.onMoveAll,
     this.onRecipientMoved,
     this.recipientInputController,
     this.recipientInputFocusNode,
@@ -130,6 +132,8 @@ class DraftComposerView extends StatelessWidget {
   final Set<RecipientDeliveryMode> deliveryModes;
   final RecipientDeliveryMode? deliveryMode;
   final ValueChanged<RecipientDeliveryMode>? onDeliveryModeChanged;
+  final bool movingRecipients;
+  final Future<bool> Function(MessageTransport)? onMoveAll;
   final Future<bool> Function(ComposerRecipient, MessageTransport)?
   onRecipientMoved;
   final ValueChanged<String> onRecipientRemoved;
@@ -232,6 +236,7 @@ class DraftComposerView extends StatelessWidget {
                   deliveryModes: deliveryModes,
                   deliveryMode: deliveryMode,
                   onDeliveryModeChanged: onDeliveryModeChanged,
+                  onMoveAll: onMoveAll,
                   onRecipientMoved: onRecipientMoved,
                   xmppInputController: xmppRecipientInputController,
                   xmppInputFocusNode: xmppRecipientInputFocusNode,
@@ -258,7 +263,7 @@ class DraftComposerView extends StatelessWidget {
                   showEmailDeliveryInfo: true,
                   emailDeliveryInfoTapRegionGroup: tapRegionGroup,
                   tapRegionGroup: presentation.compact ? tapRegionGroup : null,
-                  editingEnabled: enabled,
+                  editingEnabled: enabled && !movingRecipients,
                 ),
                 if (showValidationMessages && field.hasError)
                   Padding(

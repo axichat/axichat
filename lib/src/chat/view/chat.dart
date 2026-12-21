@@ -1440,53 +1440,58 @@ class _ChatState extends State<_ChatSession> {
     );
   }
 
-  Future<bool> _moveRecipient(
-    ComposerRecipient recipient,
-    MessageTransport transport,
-  ) async {
-    if (_inlineComposerEditingLocked ||
-        recipient.pinned ||
-        !recipient.available) {
-      return false;
-    }
+  Future<bool> _moveRecipients(
+    MessageTransport transport, {
+    ComposerRecipient? single,
+  }) async {
+    if (_inlineComposerEditingLocked) return false;
     final revision = _inlineComposerRevision;
-    final operation = resolveRecipientMove(context, recipient, transport);
+    final mode = transport.isEmail
+        ? RecipientDeliveryMode.email
+        : RecipientDeliveryMode.xmpp;
+    bool canSwitch() {
+      final state = context.read<ChatBloc>().state;
+      final chat = state.chat;
+      return chat != null &&
+          chat.chatId == _chatAtOpen.chatId &&
+          _deliveryModes(
+            chat,
+            state,
+            context.read<SettingsCubit>().state,
+            context.read<ProfileCubit>().state.jid,
+          ).contains(mode);
+    }
+
+    if (single == null && !canSwitch()) return false;
+    final operation = resolveRecipientMoves(
+      context,
+      recipients: () => _recipients,
+      transport: transport,
+      single: single,
+      pinnedTarget:
+          single == null &&
+              _pinnedRecipient.target.configuredTransport != transport
+          ? Contact.chat(chat: _chatAtOpen, transport: transport)
+          : null,
+      onLimitExceeded: _showSnackbar,
+    );
     setState(() {
       _recipientAdmission = operation;
     });
     try {
-      final target = await operation;
-      if (target == null ||
+      final updated = await operation;
+      if (updated == null ||
           !mounted ||
           revision != _inlineComposerRevision ||
-          _inlineSendDispatching) {
-        return false;
-      }
-      final index = _recipients.indexWhere(
-        (current) => identical(current, recipient),
-      );
-      if (index < 0 ||
-          _recipients.any(
-            (other) =>
-                other != recipient && other.matchesComposeAddress(target),
-          )) {
-        return false;
-      }
-      if (exceedsComposeRecipientLimit(
-        recipients: _recipients,
-        target: target,
-        replacing: recipient,
-      )) {
-        _showSnackbar(
-          context.l10n.fanOutErrorTooManyRecipients(composeRecipientLimit),
-        );
+          _inlineSendDispatching ||
+          (single == null && !canSwitch())) {
         return false;
       }
       setState(() {
-        _recipients = List.of(_recipients)
-          ..[index] = recipient.withTarget(target);
+        _recipients = updated;
         _inlineComposerError = null;
       });
+      if (single == null) _changeDeliveryMode(mode);
       return true;
     } finally {
       if (mounted && identical(_recipientAdmission, operation)) {

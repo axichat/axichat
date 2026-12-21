@@ -1100,7 +1100,9 @@ class _ChatScaffoldBody extends StatelessWidget {
                             ),
                       deliveryMode: owner._deliveryMode,
                       onDeliveryModeChanged: owner._changeDeliveryMode,
-                      onRecipientMoved: owner._moveRecipient,
+                      onMoveAll: owner._moveRecipients,
+                      onRecipientMoved: (recipient, transport) =>
+                          owner._moveRecipients(transport, single: recipient),
                       onRecipientRemoved: owner._handleRecipientRemoved,
                       onAddAttachment:
                           attachmentsEnabled && !owner._sendingAttachment
@@ -1207,7 +1209,9 @@ class _ChatScaffoldBody extends StatelessWidget {
                             ),
                       deliveryMode: owner._deliveryMode,
                       onDeliveryModeChanged: owner._changeDeliveryMode,
-                      onRecipientMoved: owner._moveRecipient,
+                      onMoveAll: owner._moveRecipients,
+                      onRecipientMoved: (recipient, transport) =>
+                          owner._moveRecipients(transport, single: recipient),
                       onRecipientRemoved: owner._handleRecipientRemoved,
                       onAttachmentsDropped:
                           attachmentsEnabled && !owner._sendingAttachment

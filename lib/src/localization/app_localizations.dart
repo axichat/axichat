@@ -565,8 +565,14 @@ abstract class AppLocalizations {
   /// No description provided for @recipientTransportsMixed.
   ///
   /// In en, this message translates to:
-  /// **'Mixed'**
+  /// **'Both'**
   String get recipientTransportsMixed;
+
+  /// No description provided for @recipientMoveAllPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Move all recipients to {transport}?'**
+  String recipientMoveAllPrompt(String transport);
 
   /// No description provided for @recipientModeConflict.
   ///
@@ -8490,6 +8496,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Belongs in'**
   String get contactsFolderRoutingDetailLabel;
+
+  /// No description provided for @contactsChooseAddressType.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an address type'**
+  String get contactsChooseAddressType;
 
   /// No description provided for @contactsAddressLabel.
   ///

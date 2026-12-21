@@ -93,6 +93,7 @@ class _InlineExpandedDraftComposerSection extends StatefulWidget {
     this.deliveryModes = const {},
     this.deliveryMode,
     this.onDeliveryModeChanged,
+    this.onMoveAll,
     this.onRecipientMoved,
     this.onAttachmentsDropped,
   });
@@ -123,6 +124,7 @@ class _InlineExpandedDraftComposerSection extends StatefulWidget {
   final Set<RecipientDeliveryMode> deliveryModes;
   final RecipientDeliveryMode? deliveryMode;
   final ValueChanged<RecipientDeliveryMode>? onDeliveryModeChanged;
+  final Future<bool> Function(MessageTransport)? onMoveAll;
   final Future<bool> Function(ComposerRecipient, MessageTransport)?
   onRecipientMoved;
   final ValueChanged<String> onRecipientRemoved;
@@ -293,6 +295,7 @@ class _InlineExpandedDraftComposerSectionState
                   deliveryModes: widget.deliveryModes,
                   deliveryMode: widget.deliveryMode,
                   onDeliveryModeChanged: widget.onDeliveryModeChanged,
+                  onMoveAll: widget.onMoveAll,
                   onRecipientMoved: widget.onRecipientMoved,
                   xmppRecipientInputController:
                       widget.controller.xmppRecipientInputController,
@@ -610,6 +613,7 @@ class _ChatComposerSection extends StatefulWidget {
     this.deliveryModes = const {},
     this.deliveryMode,
     this.onDeliveryModeChanged,
+    this.onMoveAll,
     this.onRecipientMoved,
     this.onAttachmentsDropped,
     this.composerError,
@@ -648,6 +652,7 @@ class _ChatComposerSection extends StatefulWidget {
   final Set<RecipientDeliveryMode> deliveryModes;
   final RecipientDeliveryMode? deliveryMode;
   final ValueChanged<RecipientDeliveryMode>? onDeliveryModeChanged;
+  final Future<bool> Function(MessageTransport)? onMoveAll;
   final Future<bool> Function(ComposerRecipient, MessageTransport)?
   onRecipientMoved;
   final ValueChanged<String> onRecipientRemoved;
@@ -971,6 +976,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
               deliveryModes: widget.deliveryModes,
               deliveryMode: widget.deliveryMode,
               onDeliveryModeChanged: widget.onDeliveryModeChanged,
+              onMoveAll: widget.onMoveAll,
               onRecipientMoved: widget.onRecipientMoved,
               xmppInputController:
                   widget.controller.xmppRecipientInputController,

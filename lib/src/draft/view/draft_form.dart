@@ -156,8 +156,7 @@ class DraftFormState extends State<DraftForm> {
   late List<ComposerRecipient> _recipients;
   late Map<ComposerRecipientKey, DraftRecipientData> _draftRecipientsByKey;
   RecipientDeliveryMode? _selectedDeliveryMode;
-  RecipientDeliveryMode? _rememberedDeliveryMode;
-  Future<Contact?>? _recipientMove;
+  Future<List<ComposerRecipient>?>? _recipientMove;
   late List<PendingAttachment> _pendingAttachments;
   final _loadingForwardIds = <String>{};
   late List<DraftForwardedBlock> _forwardedBlocks;
@@ -328,9 +327,6 @@ class DraftFormState extends State<DraftForm> {
           ? RecipientDeliveryMode.xmpp
           : RecipientDeliveryMode.email;
     }
-    _rememberedDeliveryMode = context
-        .read<SettingsCubit>()
-        .recipientDeliveryMode;
     _autosaveEnabled = widget.autosaveEnabled;
     _lastSavedSignature = _savedSignatureFromSeed();
     for (final block in _forwardedBlocks.where(
@@ -755,25 +751,15 @@ class DraftFormState extends State<DraftForm> {
                           _autosaveEnabled &&
                           _lastAutosaveAt != null &&
                           _matchesSavedDraft;
-                      final deliveryModes = {
-                        if (endpointConfig.smtpEnabled)
-                          RecipientDeliveryMode.email,
-                        if (endpointConfig.xmppEnabled)
-                          RecipientDeliveryMode.xmpp,
-                        if (endpointConfig.smtpEnabled &&
-                            endpointConfig.xmppEnabled)
-                          RecipientDeliveryMode.mixed,
-                      };
+                      final deliveryModes = RecipientDeliveryMode.availableFor(
+                        endpointConfig,
+                      );
                       final selectedMode = _selectedDeliveryMode;
                       final mode =
                           selectedMode != null &&
                               (deliveryModes.contains(selectedMode) ||
                                   _recipients.isNotEmpty)
                           ? selectedMode
-                          : deliveryModes.contains(_rememberedDeliveryMode)
-                          ? _rememberedDeliveryMode
-                          : deliveryModes.contains(RecipientDeliveryMode.email)
-                          ? RecipientDeliveryMode.email
                           : deliveryModes.singleOrNull;
                       return DraftComposerView(
                         presentation: widget.minimumContentHeight == null
@@ -798,8 +784,12 @@ class DraftFormState extends State<DraftForm> {
                         onRecipientAdded: _handleRecipientAdded,
                         deliveryModes: deliveryModes,
                         deliveryMode: mode,
-                        onDeliveryModeChanged: _changeDeliveryMode,
-                        onRecipientMoved: _moveRecipient,
+                        onDeliveryModeChanged: (mode) =>
+                            setState(() => _selectedDeliveryMode = mode),
+                        movingRecipients: _recipientMove != null,
+                        onMoveAll: _moveRecipients,
+                        onRecipientMoved: (recipient, transport) =>
+                            _moveRecipients(transport, single: recipient),
                         xmppRecipientInputController:
                             _xmppRecipientInputController,
                         xmppRecipientInputFocusNode:
@@ -1107,56 +1097,22 @@ class DraftFormState extends State<DraftForm> {
     return _applyRecipient(target);
   }
 
-  void _changeDeliveryMode(RecipientDeliveryMode mode) {
-    setState(() => _selectedDeliveryMode = mode);
-    unawaited(
-      context.read<SettingsCubit>().rememberRecipientDeliveryMode(mode),
-    );
-  }
-
-  Future<bool> _moveRecipient(
-    ComposerRecipient recipient,
-    MessageTransport transport,
-  ) async {
+  Future<bool> _moveRecipients(
+    MessageTransport transport, {
+    ComposerRecipient? single,
+  }) async {
     if (_recipientMove != null ||
         _preparingSend ||
         _savingDraft ||
-        _discardingDraft ||
-        recipient.pinned ||
-        !recipient.available) {
+        _discardingDraft) {
       return false;
     }
-    final operation = resolveRecipientMove(context, recipient, transport);
-    setState(() {
-      _recipientMove = operation;
-    });
-    try {
-      final target = await operation;
-      if (target == null ||
-          !mounted ||
-          _preparingSend ||
-          _savingDraft ||
-          _discardingDraft) {
-        return false;
-      }
-      final index = _recipients.indexWhere(
-        (current) => identical(current, recipient),
-      );
-      if (index < 0 ||
-          _recipients.any(
-            (other) =>
-                other != recipient && other.matchesComposeAddress(target),
-          )) {
-        return false;
-      }
-      if (exceedsComposeRecipientLimit(
-        recipients: _recipients,
-        target: target,
-        replacing: recipient,
-      )) {
-        final message = context.l10n.fanOutErrorTooManyRecipients(
-          composeRecipientLimit,
-        );
+    final operation = resolveRecipientMoves(
+      context,
+      recipients: () => _recipients,
+      transport: transport,
+      single: single,
+      onLimitExceeded: (message) {
         if (widget.minimumContentHeight == null) {
           AxiSnackBar.showMessage(context, message);
         } else {
@@ -1165,11 +1121,32 @@ class DraftFormState extends State<DraftForm> {
             duration: context.motion.shortSnackBarDuration,
           );
         }
+      },
+    );
+    setState(() {
+      _recipientMove = operation;
+    });
+    try {
+      final updated = await operation;
+      if (!mounted ||
+          updated == null ||
+          _preparingSend ||
+          _savingDraft ||
+          _discardingDraft) {
         return false;
       }
       setState(() {
-        _recipients[index] = recipient.withTarget(target);
-        _draftRecipientsByKey.remove(recipient.recipientKey);
+        for (final (index, recipient) in _recipients.indexed) {
+          if (!identical(updated[index], recipient)) {
+            _draftRecipientsByKey.remove(recipient.recipientKey);
+          }
+        }
+        _recipients = updated;
+        if (single == null) {
+          _selectedDeliveryMode = RecipientDeliveryMode.forTransports({
+            transport,
+          });
+        }
         _sendErrorMessage = null;
         _latestEmailRecipientStatuses = const {};
       });

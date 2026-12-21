@@ -270,7 +270,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get conversationAccountXmppOnly => '仅 XMPP';
 
   @override
-  String get recipientTransportsMixed => '混合';
+  String get recipientTransportsMixed => '两者';
+
+  @override
+  String recipientMoveAllPrompt(String transport) {
+    return '将所有收件人移至 $transport？';
+  }
 
   @override
   String get recipientModeConflict => '请先移动或移除另一栏中的收件人。';
@@ -4599,6 +4604,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get contactsFolderRoutingDetailLabel => '属于';
+
+  @override
+  String get contactsChooseAddressType => '选择地址类型';
 
   @override
   String get contactsAddressLabel => '地址';
@@ -10831,7 +10839,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get conversationAccountXmppOnly => '只限 XMPP';
 
   @override
-  String get recipientTransportsMixed => '混合';
+  String get recipientTransportsMixed => '兩者';
+
+  @override
+  String recipientMoveAllPrompt(String transport) {
+    return '將所有收件人移至 $transport？';
+  }
 
   @override
   String get recipientModeConflict => '請先移動或移除另一欄中的收件人。';
@@ -15162,6 +15175,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get contactsFolderRoutingDetailLabel => '屬於';
+
+  @override
+  String get contactsChooseAddressType => '選擇地址類型';
 
   @override
   String get contactsAddressLabel => '地址';

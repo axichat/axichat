@@ -85,19 +85,9 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       'device_appearance_migration_pending';
   static const String _settingsEnvelopeCalendarViewMigrationKey =
       'device_calendar_view_migration_pending';
-  static const _recipientDeliveryModeKey = 'recipient_delivery_mode';
   static const _conversationDeliveryModesKey = 'conversation_delivery_modes';
-  RecipientDeliveryMode? _recipientDeliveryMode;
   final _conversationDeliveryModes =
       <String, Map<String, RecipientDeliveryMode>>{};
-
-  RecipientDeliveryMode? get recipientDeliveryMode => _recipientDeliveryMode;
-
-  Future<void> rememberRecipientDeliveryMode(RecipientDeliveryMode mode) async {
-    if (_recipientDeliveryMode == mode) return;
-    _recipientDeliveryMode = mode;
-    await _persistHydratedEnvelope();
-  }
 
   RecipientDeliveryMode? conversationDeliveryMode(String chatId) {
     final accountKey = _accountKeyForJid(_xmppService?.myJid);
@@ -2397,9 +2387,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   }
 
   SettingsState _fromEnvelopeJson(Map<String, dynamic> json) {
-    _recipientDeliveryMode = RecipientDeliveryMode.values
-        .where((mode) => mode.name == json[_recipientDeliveryModeKey])
-        .singleOrNull;
     final modesByName = RecipientDeliveryMode.values.asNameMap();
     _conversationDeliveryModes.clear();
     for (final account in _mapFromJsonObject(
@@ -2579,8 +2566,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   Map<String, dynamic> _settingsEnvelope({String? hideDonationFor}) {
     return <String, dynamic>{
       _settingsEnvelopeVersionKey: _settingsEnvelopeVersion,
-      if (_recipientDeliveryMode case final mode?)
-        _recipientDeliveryModeKey: mode.name,
       if (_conversationDeliveryModes.isNotEmpty)
         _conversationDeliveryModesKey: {
           for (final account in _conversationDeliveryModes.entries)

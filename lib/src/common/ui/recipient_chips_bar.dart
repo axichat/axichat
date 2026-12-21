@@ -18,6 +18,7 @@ import 'package:axichat/src/common/ui/axi_adaptive_row.dart';
 import 'package:axichat/src/common/ui/axi_adaptive_sheet.dart';
 import 'package:axichat/src/common/ui/axi_animated_size.dart';
 import 'package:axichat/src/common/ui/axi_avatar.dart';
+import 'package:axichat/src/common/ui/axi_confirm.dart';
 import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:axichat/src/common/ui/axi_popover.dart';
 import 'package:axichat/src/common/ui/axi_progress_indicator.dart';
@@ -63,20 +64,83 @@ enum RecipientSuggestionScope {
   };
 }
 
-Future<Contact?> resolveRecipientMove(
-  BuildContext context,
-  ComposerRecipient recipient,
-  MessageTransport transport,
-) async {
-  final target = recipient.targetForTransport(transport);
-  final address = target?.composeAddress;
-  if (target == null || address == null) {
-    context.showDisabledActionFeedback(reason: context.l10n.jidInputInvalid);
+/// Validate the entire change before the owner replaces its recipient list.
+/// Only the chat composer can supply a replacement for its pinned chat.
+Future<List<ComposerRecipient>?> resolveRecipientMoves(
+  BuildContext context, {
+  required List<ComposerRecipient> Function() recipients,
+  required MessageTransport transport,
+  required ComposerRecipient? single,
+  Contact? pinnedTarget,
+  required ValueChanged<String> onLimitExceeded,
+}) async {
+  final original = List.of(recipients());
+  final moving = [
+    for (final (index, recipient) in original.indexed)
+      if (single == null
+          ? recipient.target.configuredTransport != transport
+          : identical(single, recipient))
+        index,
+  ];
+  if (moving.isEmpty) return null;
+  for (final index in moving) {
+    final recipient = original[index];
+    if (!recipient.available ||
+        (recipient.pinned &&
+            (single != null ||
+                pinnedTarget == null ||
+                pinnedTarget.chat == null ||
+                pinnedTarget.chat!.chatId != recipient.target.chat?.chatId ||
+                pinnedTarget.configuredTransport != transport))) {
+      context.showDisabledActionFeedback(
+        reason: context.l10n.recipientModeConflict,
+      );
+      return null;
+    }
+  }
+  final updated = List.of(original);
+  for (final index in moving) {
+    final recipient = original[index];
+    final target = recipient.pinned
+        ? pinnedTarget
+        : recipient.targetForTransport(transport);
+    final address = target?.composeAddress;
+    if (target == null || address == null) {
+      context.showDisabledActionFeedback(reason: context.l10n.jidInputInvalid);
+      return null;
+    }
+    if (updated.any(
+      (other) =>
+          !identical(other, recipient) && other.matchesComposeAddress(target),
+    )) {
+      context.showDisabledActionFeedback(
+        reason: context.l10n.recipientProtocolConflict,
+      );
+      return null;
+    }
+    if (exceedsComposeRecipientLimit(
+      recipients: updated,
+      target: target,
+      replacing: recipient,
+    )) {
+      onLimitExceeded(
+        context.l10n.fanOutErrorTooManyRecipients(composeRecipientLimit),
+      );
+      return null;
+    }
+    if (!recipient.pinned &&
+        !await canAddRecipientAddress(context, address, transport: transport)) {
+      return null;
+    }
+    if (!context.mounted) return null;
+    updated[index] = recipient.withTarget(target);
+  }
+  final current = recipients();
+  if (current.length != original.length ||
+      original.indexed.any((pair) => !identical(current[pair.$1], pair.$2))) {
     return null;
   }
-  return await canAddRecipientAddress(context, address, transport: transport)
-      ? target
-      : null;
+  return updated;
 }
 
 class RecipientChipsBar extends StatefulWidget {
@@ -98,6 +162,7 @@ class RecipientChipsBar extends StatefulWidget {
     this.deliveryModes = const {},
     this.deliveryMode,
     this.onDeliveryModeChanged,
+    this.onMoveAll,
     this.onRecipientMoved,
     this.xmppInputController,
     this.xmppInputFocusNode,
@@ -145,6 +210,7 @@ class RecipientChipsBar extends StatefulWidget {
   final Set<RecipientDeliveryMode> deliveryModes;
   final RecipientDeliveryMode? deliveryMode;
   final ValueChanged<RecipientDeliveryMode>? onDeliveryModeChanged;
+  final Future<bool> Function(MessageTransport)? onMoveAll;
   final Future<bool> Function(ComposerRecipient, MessageTransport)?
   onRecipientMoved;
   final TextEditingController? xmppInputController;
@@ -898,6 +964,19 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                           crossAxisAlignment: .start,
                           spacing: spacing.s,
                           children: [
+                            if (showDeliveryModes && mode == null)
+                              Padding(
+                                padding: EdgeInsetsDirectional.only(
+                                  start: recipientHeaderTextInset(context),
+                                ),
+                                child: Text(
+                                  widget.suggestionScope ==
+                                          RecipientSuggestionScope.contacts
+                                      ? l10n.contactsChooseAddressType
+                                      : l10n.chatTransportChoiceTitle,
+                                  style: context.textTheme.muted,
+                                ),
+                              ),
                             if (showGroups)
                               for (final transport in [
                                 MessageTransport.email,
@@ -988,23 +1067,64 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     final method = mode.transport;
     if (_inputHiddenBy(method) case final otherInput?) {
       final l10n = context.l10n;
-      final error = otherInput.controller.text.trim().isNotEmpty
-          ? l10n.composerPendingRecipientRequired
-          : widget.recipients.any(
-              (recipient) =>
-                  !recipient.pinned &&
-                  recipient.target.configuredTransport != null &&
-                  recipient.target.configuredTransport != method,
-            )
-          ? l10n.recipientModeConflict
-          : null;
-      if (error != null) {
-        context.showDisabledActionFeedback(reason: error);
+      if (otherInput.controller.text.trim().isNotEmpty) {
+        context.showDisabledActionFeedback(
+          reason: l10n.composerPendingRecipientRequired,
+        );
+        return;
+      }
+      if (widget.recipients.any(
+        (recipient) =>
+            !recipient.pinned &&
+            recipient.target.configuredTransport != null &&
+            recipient.target.configuredTransport != method,
+      )) {
+        if (widget.onMoveAll != null && method != null) {
+          unawaited(_confirmMoveAll(method));
+        } else {
+          context.showDisabledActionFeedback(
+            reason: l10n.recipientModeConflict,
+          );
+        }
         return;
       }
       otherInput.focusNode.unfocus();
     }
     widget.onDeliveryModeChanged?.call(mode);
+    if (mode == RecipientDeliveryMode.mixed) {
+      _primaryEntry.focusNode.unfocus();
+      _xmppEntry.focusNode.unfocus();
+    } else if (widget.recipients.isEmpty) {
+      final entry =
+          method == MessageTransport.xmpp &&
+              widget.suggestionScope != RecipientSuggestionScope.contacts
+          ? _xmppEntry
+          : _primaryEntry;
+      entry.focusNode.requestFocus();
+    }
+  }
+
+  Future<void> _confirmMoveAll(MessageTransport transport) async {
+    final original = List.of(widget.recipients);
+    final label = transport.protocolLabel(context.l10n);
+    final approved = await confirm(
+      context,
+      message: context.l10n.recipientMoveAllPrompt(label),
+      confirmLabel: context.l10n.recipientMoveToTransport(label),
+      destructiveConfirm: false,
+    );
+    if (!mounted ||
+        approved != true ||
+        !widget.editingEnabled ||
+        widget.readOnly ||
+        _pendingRecipientSubmission != null ||
+        !widget.deliveryModes.any((mode) => mode.transport == transport) ||
+        !listEquals(original, widget.recipients)) {
+      return;
+    }
+    if (widget.onMoveAll case final move?) {
+      await _trackMove(move(transport));
+    }
   }
 
   bool _canMoveRecipient(
@@ -1040,7 +1160,10 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     MessageTransport transport,
   ) async {
     if (!_canMoveRecipient(recipient, transport)) return;
-    final pending = widget.onRecipientMoved!(recipient, transport);
+    await _trackMove(widget.onRecipientMoved!(recipient, transport));
+  }
+
+  Future<void> _trackMove(Future<bool> pending) async {
     setState(() {
       _pendingRecipientSubmission = pending;
     });
@@ -2098,7 +2221,10 @@ class _RecipientDeliverySelector extends StatelessWidget {
                           ),
                         ),
                         child: Padding(
-                          padding: .all(spacing.xxs),
+                          padding: .symmetric(
+                            horizontal: spacing.xxs,
+                            vertical: context.borderSide.width,
+                          ),
                           child: AnimatedAlign(
                             alignment: AlignmentDirectional(
                               options.length > 1 && selectedIndex >= 0
