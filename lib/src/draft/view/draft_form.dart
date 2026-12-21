@@ -21,7 +21,6 @@ import 'package:axichat/src/common/draft_forwarded_content.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:axichat/src/common/url_safety.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
@@ -41,7 +40,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
 String draftWindowTitle(String subject, Iterable<String> recipients) {
@@ -608,29 +606,6 @@ class DraftFormState extends State<DraftForm> {
     });
   }
 
-  Future<void> _handleForwardPreviewLinkTap(String url) async {
-    if (!mounted) return;
-    final l10n = context.l10n;
-    final report = assessLinkSafety(raw: url, kind: LinkSafetyKind.message);
-    if (report == null || !report.isSafe) {
-      _showToast(l10n.chatInvalidLink(url.trim()));
-      return;
-    }
-    final action = await chooseLinkAction(context, report);
-    if (action == null) return;
-    if (action == LinkAction.copy) {
-      await Clipboard.setData(ClipboardData(text: report.displayUri));
-      return;
-    }
-    final launched = await launchUrl(
-      report.uri,
-      mode: LaunchMode.externalApplication,
-    );
-    if (!launched) {
-      _showToast(l10n.chatUnableToOpenHost(report.displayHost));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -854,8 +829,10 @@ class DraftFormState extends State<DraftForm> {
                                 onUnblockOriginal:
                                     _handleForwardUnblockOriginal,
                                 onConvert: _handleForwardConvert,
-                                onLinkTap: (url) => unawaited(
-                                  _handleForwardPreviewLinkTap(url),
+                                onLinkTap: (url) => openAxiLink(
+                                  context,
+                                  link: url,
+                                  onError: _showToast,
                                 ),
                               ),
                         banner: existingBanner,

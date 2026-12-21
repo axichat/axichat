@@ -97,7 +97,6 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
 import 'package:axichat/src/notifications/view/operation_overlay.dart';
 import 'package:axichat/src/common/unicode_safety.dart';
-import 'package:axichat/src/common/url_safety.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
@@ -154,7 +153,6 @@ import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:intl/intl.dart' as intl;
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 import 'package:shadcn_ui/shadcn_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 import 'package:axichat/src/storage/models.dart' as storage_models;
 
@@ -5237,27 +5235,9 @@ class _ChatState extends State<_ChatSession> {
     return jid.isEmpty ? null : jid;
   }
 
-  Future<void> _handleLinkTap(String url) async {
+  void _handleLinkTap(String url) {
     if (!mounted) return;
-    final l10n = context.l10n;
-    final report = assessLinkSafety(raw: url, kind: LinkSafetyKind.message);
-    if (report == null || !report.isSafe) {
-      _showSnackbar(l10n.chatInvalidLink(url.trim()));
-      return;
-    }
-    final action = await chooseLinkAction(context, report);
-    if (action == null) return;
-    if (action == LinkAction.copy) {
-      await Clipboard.setData(ClipboardData(text: report.displayUri));
-      return;
-    }
-    final launched = await launchUrl(
-      report.uri,
-      mode: LaunchMode.externalApplication,
-    );
-    if (!launched) {
-      _showSnackbar(l10n.chatUnableToOpenHost(report.displayHost));
-    }
+    unawaited(openAxiLink(context, link: url, onError: _showSnackbar));
   }
 
   void _showSnackbar(String message) {

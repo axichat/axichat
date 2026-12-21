@@ -1226,17 +1226,33 @@ String _emailDomHeightMetricsExpression() => r'''(() => {
 String emailDomHeightMetricsExpressionForTesting() =>
     _emailDomHeightMetricsExpression();
 
-String _emailLinkContextMenuScript(String document) =>
+const _emailLinkRoutingScript =
     """
-  $document.addEventListener('contextmenu', (event) => {
-    const anchor = event.target.closest?.('a[href]');
-    if (!anchor || !anchor.getAttribute('href')?.trim()) return;
-    event.preventDefault();
-    event.stopPropagation();
-    window.flutter_inappwebview?.callHandler(
-      '${_EmailHtmlWebViewState._linkHandlerName}', anchor.href, 'actions'
-    );
-  }, true);
+  function installEmailLinks(doc) {
+    if (!doc || doc.__axichatLinkRoutingInstalled) return;
+    doc.__axichatLinkRoutingInstalled = true;
+    const allowedLinkProtocols = new Set(['http:', 'https:', 'mailto:', 'xmpp:']);
+    const routeLink = (event) => {
+      const target = event.target.nodeType === Node.ELEMENT_NODE
+        ? event.target : event.target.parentElement;
+      const anchor = target?.closest('a[href]');
+      if (!anchor) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!anchor.getAttribute('href')?.trim() || !allowedLinkProtocols.has(anchor.protocol)) return;
+      window.flutter_inappwebview?.callHandler(
+        '${_EmailHtmlWebViewState._linkHandlerName}', anchor.href, event.type
+      )?.catch(() => {});
+    };
+    doc.addEventListener('contextmenu', routeLink, true);
+    if (doc !== document) {
+      doc.addEventListener('click', routeLink, true);
+      doc.addEventListener('submit', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      }, true);
+    }
+  }
 """;
 
 String _emailDocumentHeightObserverExpression() =>
@@ -1249,7 +1265,8 @@ String _emailDocumentHeightObserverExpression() =>
     return true;
   }
 
-  ${_emailLinkContextMenuScript('document')}
+  $_emailLinkRoutingScript
+  installEmailLinks(document);
   const measureHeight = () => ${_emailDomHeightMetricsExpression()};
   let lastReportedMetricsKey = '';
 
@@ -1495,7 +1512,6 @@ String _buildOriginalPassiveEmailHtmlShell({
   required bool allowRemoteImages,
   required String themeStyle,
 }) {
-  const linkHandlerName = _EmailHtmlWebViewState._linkHandlerName;
   final iframeHtml = _preSanitizeOriginalPassiveEmailHtml(
     html: html,
     allowRemoteImages: allowRemoteImages,
@@ -1667,65 +1683,7 @@ html, body {
     return true;
   };
 
-  const routeLinksThroughMainFrame = () => {
-    const doc = frame.contentDocument;
-    if (!doc || doc.__axichatLinkRoutingInstalled) {
-      return;
-    }
-    doc.__axichatLinkRoutingInstalled = true;
-    ${_emailLinkContextMenuScript('doc')}
-    const allowedLinkProtocols = new Set(['http:', 'https:', 'mailto:', 'xmpp:']);
-    const findAnchor = (target) => {
-      let current = target;
-      if (!current) {
-        return null;
-      }
-      if (current.nodeType !== Node.ELEMENT_NODE) {
-        current = current.parentElement;
-      }
-      if (!current ||
-          current.nodeType !== Node.ELEMENT_NODE ||
-          typeof current.closest !== 'function') {
-        return null;
-      }
-      return current.closest('a[href]');
-    };
-    const routeLink = (href) => {
-      let url = null;
-      try {
-        url = new URL(href, doc.baseURI || frame.src || window.location.href);
-      } catch (_) {
-        return;
-      }
-      if (!url || !allowedLinkProtocols.has(url.protocol)) {
-        return;
-      }
-      if (window.flutter_inappwebview &&
-          typeof window.flutter_inappwebview.callHandler === 'function') {
-        Promise.resolve(
-          window.flutter_inappwebview.callHandler('$linkHandlerName', url.href),
-        ).catch(() => {});
-      }
-    };
-    doc.addEventListener('click', (event) => {
-      const anchor = findAnchor(event.target);
-      if (!anchor) {
-        return;
-      }
-      const href = anchor.href;
-      event.preventDefault();
-      event.stopPropagation();
-      if (!href) {
-        return;
-      }
-      routeLink(href);
-    }, true);
-    doc.addEventListener('submit', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-    }, true);
-  };
-
+  $_emailLinkRoutingScript
   const installResizeHooks = () => {
     const doc = frame.contentDocument;
     if (!doc || doc.__axichatResizeHooksInstalled) {
@@ -1780,7 +1738,7 @@ html, body {
     if (!normalizeFrameDocument()) {
       return;
     }
-    routeLinksThroughMainFrame();
+    installEmailLinks(frame.contentDocument);
     installResizeHooks();
     scheduleHeight();
     window.setTimeout(scheduleHeight, 80);
@@ -3983,25 +3941,16 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
       if (href is String &&
           _canUseController(controller, generation) &&
           epoch == _loadEpoch) {
-        _handleEmailLink(href, showActions: true);
+        _showLinkActions(href);
       }
     } on PlatformException catch (error) {
       _traceMeasurement('link-hit-test-exception', details: error.code);
     }
   }
 
-  void _handleEmailLink(String value, {required bool showActions}) {
-    final safeUrl = _safeEmailLinkUrl(value);
-    if (safeUrl == null) {
-      return;
-    }
-    if (showActions) {
-      if (!safeUrl.startsWith(_emailWebViewBaseUrl)) {
-        unawaited(openAxiLink(context, link: value, forceDialog: true));
-      }
-      return;
-    }
-    widget.onLinkTap(safeUrl);
+  void _showLinkActions(String href) {
+    if (href.startsWith(_emailWebViewBaseUrl)) return;
+    unawaited(openAxiLink(context, link: href, forceDialog: true));
   }
 
   void _handleEmbeddedWheel(Map<Object?, Object?> value) {
@@ -4319,16 +4268,12 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
                   if (!_canUseController(controller, webViewGeneration)) {
                     return null;
                   }
-                  if (arguments.isEmpty) {
-                    return null;
-                  }
-                  final value = arguments.first;
-                  if (value is String) {
-                    _handleEmailLink(
-                      value,
-                      showActions:
-                          arguments.length == 2 && arguments.last == 'actions',
-                    );
+                  switch (arguments) {
+                    case [final String href, 'click']:
+                      final url = _safeEmailLinkUrl(href);
+                      if (url != null) widget.onLinkTap(url);
+                    case [final String href, 'contextmenu']:
+                      _showLinkActions(href);
                   }
                   return null;
                 },

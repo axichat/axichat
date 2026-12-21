@@ -327,7 +327,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                                       entry.originalContentKey,
                                     ),
                                 onLinkTap: (url) =>
-                                    _handleLinkTap(context, url),
+                                    openAxiLink(context, link: url),
                               )
                             else
                               SelectableText(entry.text, style: textTheme.lead),
@@ -350,7 +350,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                               context,
                               emailContentKey,
                             ),
-                        onLinkTap: (url) => _handleLinkTap(context, url),
+                        onLinkTap: (url) => openAxiLink(context, link: url),
                       )
                     else if (emailFallbackText != null &&
                         emailFallbackText.isNotEmpty)
@@ -624,33 +624,6 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
       }
       return true;
     }).toList();
-  }
-
-  Future<void> _handleLinkTap(BuildContext context, String url) async {
-    if (!context.mounted) return;
-    final l10n = context.l10n;
-    final report = assessLinkSafety(raw: url, kind: LinkSafetyKind.message);
-    if (report == null || !report.isSafe) {
-      AxiSnackBar.showMessage(context, l10n.chatInvalidLink(url.trim()));
-      return;
-    }
-    final action = await chooseLinkAction(context, report);
-    if (!context.mounted) return;
-    if (action == null) return;
-    if (action == LinkAction.copy) {
-      await Clipboard.setData(ClipboardData(text: report.displayUri));
-      return;
-    }
-    final launched = await launchUrl(
-      report.uri,
-      mode: LaunchMode.externalApplication,
-    );
-    if (!launched && context.mounted) {
-      AxiSnackBar.showMessage(
-        context,
-        l10n.chatUnableToOpenHost(report.displayHost),
-      );
-    }
   }
 }
 

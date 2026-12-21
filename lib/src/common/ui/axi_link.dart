@@ -66,48 +66,36 @@ Future<void> openAxiLink(
   required String link,
   bool confirmBeforeOpen = true,
   bool forceDialog = false,
+  ValueChanged<String>? onError,
 }) async {
-  final l10n = context.l10n;
+  if (!context.mounted) return;
+  final showError =
+      onError ?? (String message) => AxiSnackBar.showMessage(context, message);
   final report = assessLinkSafety(raw: link, kind: LinkSafetyKind.message);
   if (report == null || !report.isSafe) {
-    AxiSnackBar.showMessage(context, l10n.chatInvalidLink(link.trim()));
+    showError(context.l10n.chatInvalidLink(link.trim()));
     return;
   }
-  if (!confirmBeforeOpen && !report.needsWarning) {
-    await _openLink(context, report);
-    return;
-  }
-  final action = await chooseLinkAction(
-    context,
-    report,
-    forceDialog: forceDialog,
-  );
-  if (!context.mounted) return;
-  if (action == null) return;
-  if (action == LinkAction.copy) {
-    await Clipboard.setData(ClipboardData(text: report.displayUri));
-    return;
-  }
-  await _openLink(context, report);
-}
-
-Future<void> _openLink(BuildContext context, LinkSafetyReport report) async {
-  final l10n = context.l10n;
-  try {
-    final launched = await launchUrl(
-      report.uri,
-      mode: LaunchMode.externalApplication,
+  if (confirmBeforeOpen || report.needsWarning || forceDialog) {
+    final action = await chooseLinkAction(
+      context,
+      report,
+      forceDialog: forceDialog,
     );
-    if (launched || !context.mounted) return;
+    if (!context.mounted || action == null) return;
+    if (action == LinkAction.copy) {
+      await Clipboard.setData(ClipboardData(text: report.displayUri));
+      return;
+    }
+  }
+  try {
+    if (await launchUrl(report.uri, mode: LaunchMode.externalApplication)) {
+      return;
+    }
   } on PlatformException {
-    if (!context.mounted) return;
   } on MissingPluginException {
-    if (!context.mounted) return;
   }
   if (context.mounted) {
-    AxiSnackBar.showMessage(
-      context,
-      l10n.chatUnableToOpenHost(report.displayHost),
-    );
+    showError(context.l10n.chatUnableToOpenHost(report.displayHost));
   }
 }
