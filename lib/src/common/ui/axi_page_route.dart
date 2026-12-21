@@ -172,6 +172,15 @@ class _AndroidPageRoute<T> extends _AxiMaterialPageRoute<T> {
   });
 
   @override
+  Duration get transitionDuration =>
+      navigator?.context.reduceOrnamentalMotion == true
+      ? Duration.zero
+      : super.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration => transitionDuration;
+
+  @override
   Widget buildTransitions(
     BuildContext context,
     Animation<double> animation,

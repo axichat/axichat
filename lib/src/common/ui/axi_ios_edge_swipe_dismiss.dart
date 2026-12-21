@@ -136,7 +136,8 @@ class _CompactPaneTransitionState extends State<_CompactPaneTransition>
   @override
   Widget build(BuildContext context) {
     final secondaryActive = _targetValue == 1 && !_dismissInProgress;
-    final primaryActive = _targetValue == 0 && !_dismissInProgress;
+    final primaryActive =
+        _targetValue == 0 && !_dismissInProgress && _outgoingSecondary == null;
     final primary = Center(child: widget.primaryChild);
     final secondary = ColoredBox(
       color: context.colorScheme.background,

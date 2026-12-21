@@ -523,16 +523,17 @@ class _ChatRouteOverlayStack extends StatelessWidget {
                 Stack(fit: StackFit.expand, children: entries),
             transitionBuilder: (child, animation, secondaryAnimation) {
               final route = (child.key! as ValueKey<ChatRouteIndex>).value;
-              if (!route.isDismissibleSubroute) return child;
               return AxiPaneSlot(
                 visible: true,
                 active: route == currentRoute,
-                child: AxiPageTransition.horizontal(
-                  platform: platform,
-                  animation: animation,
-                  secondaryAnimation: secondaryAnimation,
-                  child: child,
-                ),
+                child: route.isDismissibleSubroute
+                    ? AxiPageTransition.horizontal(
+                        platform: platform,
+                        animation: animation,
+                        secondaryAnimation: secondaryAnimation,
+                        child: child,
+                      )
+                    : child,
               );
             },
             child: KeyedSubtree(

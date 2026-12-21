@@ -3130,6 +3130,7 @@ class _HomeSplitAdaptiveLayoutState extends State<_HomeSplitAdaptiveLayout> {
       (cubit) => cubit.state.desktopPrimaryPaneFraction,
     );
     return AxiAdaptiveLayout(
+      key: ValueKey(EnvScope.of(context).navPlacement),
       invertPriority: true,
       showPrimary: widget.showPrimary,
       showSecondary: widget.showSecondary,
