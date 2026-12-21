@@ -536,12 +536,13 @@ class _TimelineList extends ListView {
     required super.reverse,
     required super.padding,
     required super.physics,
-    required super.scrollCacheExtent,
     required super.addSemanticIndexes,
     required super.findChildIndexCallback,
     required super.itemCount,
     required super.itemBuilder,
-  }) : super.builder();
+  }) : super.builder(scrollCacheExtent: cache);
+
+  static const cache = ScrollCacheExtent.viewport(3);
 
   final _TimelineLayout layout;
   final List<ChatTimelineItem> items;
@@ -590,8 +591,27 @@ class _TimelineSliver extends SliverList {
 
 class _TimelineLayout {
   _RenderTimeline? current;
-  ({_TimelineDestination? target, Map<String, double> offsets, int? index})?
+  ({
+    _TimelineDestination? target,
+    Map<String, _TimelineRowOffset> offsets,
+    int? index,
+  })?
   savedHistory;
+}
+
+class _TimelineRowOffset {
+  const _TimelineRowOffset(this.fromBottom, this.fromTop);
+
+  final double fromBottom;
+  final double? fromTop;
+
+  double resolve(double height, double viewport) {
+    if (fromTop case final readingOffset?) {
+      return math.max(0.0, height - viewport - readingOffset);
+    }
+    if (fromBottom <= -viewport || fromBottom >= height) return 0;
+    return fromBottom;
+  }
 }
 
 class _TimelineDestination {
@@ -603,7 +623,7 @@ class _TimelineDestination {
     this.offsetInRow,
   });
 
-  final double? offsetInRow;
+  final _TimelineRowOffset? offsetInRow;
 
   final String id;
   final RenderBox? Function()? anchor;
@@ -661,9 +681,9 @@ class _RenderTimeline extends RenderSliverList {
 
   void _saveHistory() {
     final target = _destination;
-    final offsets = <String, double>{
+    final offsets = <String, _TimelineRowOffset>{
       if (_previousScroll > 0)
-        for (final row in _visible) row.id: _previousScroll - row.start,
+        for (final row in _visible) row.id: _rowOffset(row.start, row.height),
     };
     timeline.savedHistory = (
       target: target != null && target.hold && target.result.isCompleted
@@ -697,14 +717,21 @@ class _RenderTimeline extends RenderSliverList {
     return null;
   }
 
-  bool _seed(int index) {
+  double? _seed(int index, {_TimelineDestination? destination}) {
     final box = constraints.asBoxConstraints();
     if (firstChild != null) collectGarbage(childCount, 0);
-    if (!addInitialChild(index: index)) return false;
+    if (!addInitialChild(index: index)) return null;
     firstChild!.layout(box, parentUsesSize: true);
+    final alignment = destination == null
+        ? 0.0
+        : _offsetInRow(firstChild!, destination);
+    final leading = math.max(
+      0.0,
+      constraints.viewportMainAxisExtent * _TimelineList.cache.value -
+          alignment,
+    );
     var before = 0.0;
-    while (indexOf(firstChild!) > 0 &&
-        before < constraints.viewportMainAxisExtent) {
+    while (indexOf(firstChild!) > 0 && before <= leading) {
       final row = insertAndLayoutLeadingChild(box, parentUsesSize: true);
       if (row == null) break;
       before += row.size.height;
@@ -716,27 +743,24 @@ class _RenderTimeline extends RenderSliverList {
           offset;
       offset += row.size.height;
     }
-    return true;
+    return childScrollOffset(lastChild!)! + alignment;
   }
 
-  double _offset(RenderBox row, _TimelineDestination destination) {
-    final start = childScrollOffset(row)!;
+  double _offsetInRow(RenderBox row, _TimelineDestination destination) {
     if (!destination.alignTop) {
-      final offset = destination.offsetInRow;
-      if (offset == null ||
-          offset <= -constraints.viewportMainAxisExtent ||
-          offset >= row.size.height) {
-        return start;
-      }
-      return start + offset;
+      return destination.offsetInRow?.resolve(
+            row.size.height,
+            constraints.viewportMainAxisExtent,
+          ) ??
+          0.0;
     }
     final anchor = destination.anchor?.call();
     final inset = anchor != null && anchor.hasSize
         ? anchor.localToGlobal(Offset.zero, ancestor: row).dy
         : 0.0;
     return constraints.axisDirection == AxisDirection.up
-        ? start + row.size.height - inset - constraints.viewportMainAxisExtent
-        : start + inset;
+        ? row.size.height - inset - constraints.viewportMainAxisExtent
+        : inset;
   }
 
   bool _correct(double offset) {
@@ -748,12 +772,23 @@ class _RenderTimeline extends RenderSliverList {
 
   final _visible = <({String id, double start, double height})>[];
   double _previousScroll = 0;
+  double _previousExtent = 0;
+
+  _TimelineRowOffset _rowOffset(double start, double height) {
+    final fromBottom = _previousScroll - start;
+    final fromTop = height - fromBottom - _previousExtent;
+    return _TimelineRowOffset(
+      fromBottom,
+      fromBottom >= 0 && fromTop >= 0 ? fromTop : null,
+    );
+  }
 
   void _rememberVisibleRows() {
     _visible.clear();
     if (constraints.axisDirection != AxisDirection.up) return;
     _previousScroll = constraints.scrollOffset;
-    final end = _previousScroll + constraints.viewportMainAxisExtent;
+    _previousExtent = constraints.viewportMainAxisExtent;
+    final end = _previousScroll + _previousExtent;
     for (var row = firstChild; row != null; row = childAfter(row)) {
       final start = childScrollOffset(row)!;
       if (start >= end) break;
@@ -802,10 +837,16 @@ class _RenderTimeline extends RenderSliverList {
       if (row == null) return 0;
       if (indexOf(row) != index) continue;
       row.layout(box, parentUsesSize: true);
-      if (row.size.height == previous.height) return start - previous.start;
-      if (_visible.length == 1 && row.size.height >= extent) {
-        return start + row.size.height - previous.start - previous.height;
+      if (_visible.length == 1 &&
+          (row.size.height != previous.height || extent != _previousExtent)) {
+        final offset = _rowOffset(previous.start, previous.height);
+        if (offset.fromTop != null) {
+          return start +
+              offset.resolve(row.size.height, extent) -
+              _previousScroll;
+        }
       }
+      if (row.size.height == previous.height) return start - previous.start;
     }
     return 0;
   }
@@ -831,12 +872,9 @@ class _RenderTimeline extends RenderSliverList {
           break;
         }
         final index = saved.index;
-        if (_destination == null &&
-            index != null &&
-            items.isNotEmpty &&
-            _seed(math.min(index, items.length - 1)) &&
-            _correct(childScrollOffset(lastChild!)!)) {
-          return;
+        if (_destination == null && index != null && items.isNotEmpty) {
+          final offset = _seed(math.min(index, items.length - 1));
+          if (offset != null && _correct(offset)) return;
         }
       }
     }
@@ -853,9 +891,12 @@ class _RenderTimeline extends RenderSliverList {
     final index = destination == null ? null : indices[destination.id];
     if (destination != null && index == null) release();
     if (index != null && destination != null && _row(index) == null) {
-      if (destination.result.isCompleted || !_seed(index)) {
+      final offset = destination.result.isCompleted
+          ? null
+          : _seed(index, destination: destination);
+      if (offset == null) {
         release();
-      } else if (_correct(_offset(lastChild!, destination))) {
+      } else if (_correct(offset)) {
         return;
       }
     }
@@ -877,7 +918,8 @@ class _RenderTimeline extends RenderSliverList {
       return;
     }
     final end = geometry!.scrollExtent - constraints.viewportMainAxisExtent;
-    if (_correct(math.min(end, _offset(row, destination)))) return;
+    final offset = childScrollOffset(row)! + _offsetInRow(row, destination);
+    if (_correct(math.min(end, offset))) return;
     _rememberVisibleRows();
     destination.finish(true);
     if (!destination.hold) release();
@@ -1031,8 +1073,6 @@ class _ChatMessageListState extends State<_ChatMessageList>
                                 if (key is! ValueKey<String>) return null;
                                 return itemIndexById[key.value];
                               },
-                              scrollCacheExtent:
-                                  const ScrollCacheExtent.viewport(3),
                               physics: messageListOptions.scrollPhysics,
                               padding: .zero,
                               controller: _scrollController,
