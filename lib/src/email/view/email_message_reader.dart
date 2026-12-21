@@ -260,7 +260,8 @@ class _StoredEmailReaderBody extends StatelessWidget {
           shouldLoadSafeRemoteImages: false,
           originalContentUnblocked: false,
           baseFontSize: context.textTheme.p.fontSize!,
-          onLinkTap: (url) => openAxiLink(context, link: url),
+          onLinkTap: (url) =>
+              openAxiLink(context, link: url, forceDialog: true),
         )
       else if (view.hasReadableContent && view.body.isNotEmpty)
         SelectableText(view.body, style: context.textTheme.p)
@@ -450,7 +451,8 @@ class _OriginalEmailReaderBodyState extends State<_OriginalEmailReaderBody> {
                   )),
           originalContentUnblocked: false,
           baseFontSize: context.textTheme.p.fontSize!,
-          onLinkTap: (url) => openAxiLink(context, link: url),
+          onLinkTap: (url) =>
+              openAxiLink(context, link: url, forceDialog: true),
           onRemoteImagesApproved: canShow
               ? () => setState(() => _imagesApproved = true)
               : null,

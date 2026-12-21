@@ -832,6 +832,7 @@ class DraftFormState extends State<DraftForm> {
                                 onLinkTap: (url) => openAxiLink(
                                   context,
                                   link: url,
+                                  forceDialog: true,
                                   onError: _showToast,
                                 ),
                               ),

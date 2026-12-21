@@ -8,39 +8,11 @@ class _EmailHtmlAnchor {
     required this.key,
     required this.uri,
     required this.onTap,
-    required this.onShowActions,
   });
 
   final Key key;
   final Uri uri;
   final VoidCallback onTap;
-  final VoidCallback onShowActions;
-}
-
-class _EmailLinkRecognizer extends TapGestureRecognizer {
-  _EmailLinkRecognizer(this.context);
-
-  final BuildContext context;
-  final _hold = LongPressGestureRecognizer();
-
-  void update(_EmailHtmlAnchor anchor) {
-    onTap = anchor.onTap;
-    onSecondaryTap = anchor.onShowActions;
-    _hold.onLongPress = anchor.onShowActions;
-  }
-
-  @override
-  void addAllowedPointer(PointerDownEvent event) {
-    AxiContextMenuRegion.claimSecondaryTap(context, event);
-    super.addAllowedPointer(event);
-    _hold.addPointer(event);
-  }
-
-  @override
-  void dispose() {
-    _hold.dispose();
-    super.dispose();
-  }
 }
 
 class _EmailHtmlAnchorSpan extends TextSpan {
@@ -96,7 +68,7 @@ class _EmailLinkEntry {
   final _EmailHtmlAnchor anchor;
   final TextRange range;
   final String identifier;
-  final _EmailLinkRecognizer recognizer;
+  final TapGestureRecognizer recognizer;
 }
 
 class _EmailLinkParagraph extends StatefulWidget {
@@ -157,8 +129,8 @@ class _EmailLinkParagraphState extends State<_EmailLinkParagraph> {
           identifier: 'email-link-${links.length}',
           recognizer:
               (previousRecognizers.remove((span.anchor.key, span.anchor.uri)) ??
-                    _EmailLinkRecognizer(context))
-                ..update(span.anchor),
+                    TapGestureRecognizer())
+                ..onTap = span.anchor.onTap,
         );
         links.add(link);
       }
@@ -434,8 +406,7 @@ class _EmailRenderParagraph extends RenderParagraph {
           ..isLink = true
           ..linkUrl = link.anchor.uri
           ..isFocused = link.anchor.key == focusedAnchor
-          ..onTap = link.anchor.onTap
-          ..onLongPress = link.anchor.onShowActions,
+          ..onTap = link.anchor.onTap,
       );
       combined.add(child);
       return true;

@@ -326,8 +326,11 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                                       context,
                                       entry.originalContentKey,
                                     ),
-                                onLinkTap: (url) =>
-                                    openAxiLink(context, link: url),
+                                onLinkTap: (url) => openAxiLink(
+                                  context,
+                                  link: url,
+                                  forceDialog: true,
+                                ),
                               )
                             else
                               SelectableText(entry.text, style: textTheme.lead),
@@ -350,7 +353,8 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                               context,
                               emailContentKey,
                             ),
-                        onLinkTap: (url) => openAxiLink(context, link: url),
+                        onLinkTap: (url) =>
+                            openAxiLink(context, link: url, forceDialog: true),
                       )
                     else if (emailFallbackText != null &&
                         emailFallbackText.isNotEmpty)

@@ -2,8 +2,6 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/common/ui/axi_context_menu_region.dart';
-import 'package:axichat/src/common/ui/axi_link.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -160,8 +158,6 @@ class EmailHtmlStructureExtension extends HtmlExtension {
       final anchor = _EmailHtmlAnchor(
         key: ObjectKey(context.node),
         uri: uri,
-        onShowActions: () =>
-            openAxiLink(context.buildContext!, link: href, forceDialog: true),
         onTap: () => context.parser.internalOnAnchorTap?.call(
           href,
           context.attributes,
@@ -185,7 +181,8 @@ class EmailHtmlStructureExtension extends HtmlExtension {
         alignment: PlaceholderAlignment.baseline,
         baseline: TextBaseline.alphabetic,
         child: _EmailHtmlLink(
-          anchor: anchor,
+          uri: uri,
+          onTap: anchor.onTap,
           child: CssBoxWidget.withInlineSpanChildren(
             children: children,
             style: context.style!,
@@ -274,9 +271,14 @@ class EmailHtmlStructureExtension extends HtmlExtension {
 }
 
 class _EmailHtmlLink extends StatefulWidget {
-  const _EmailHtmlLink({required this.anchor, required this.child});
+  const _EmailHtmlLink({
+    required this.uri,
+    required this.onTap,
+    required this.child,
+  });
 
-  final _EmailHtmlAnchor anchor;
+  final Uri uri;
+  final VoidCallback onTap;
   final Widget child;
 
   static const shortcuts = <ShortcutActivator, Intent>{
@@ -302,18 +304,17 @@ class _EmailHtmlLinkState extends State<_EmailHtmlLink> {
   Widget build(BuildContext context) => Semantics(
     container: true,
     link: true,
-    linkUrl: widget.anchor.uri,
+    linkUrl: widget.uri,
     focusable: true,
     focused: _focused,
-    onTap: widget.anchor.onTap,
-    onLongPress: widget.anchor.onShowActions,
+    onTap: widget.onTap,
     child: FocusableActionDetector(
       includeFocusSemantics: false,
       shortcuts: _EmailHtmlLink.shortcuts,
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(
           onInvoke: (_) {
-            widget.anchor.onTap();
+            widget.onTap();
             return null;
           },
         ),
@@ -322,20 +323,12 @@ class _EmailHtmlLinkState extends State<_EmailHtmlLink> {
       mouseCursor: SystemMouseCursors.click,
       child: GestureDetector(
         excludeFromSemantics: true,
-        onTap: widget.anchor.onTap,
-        onLongPress: widget.anchor.onShowActions,
-        onSecondaryTap: widget.anchor.onShowActions,
-        child: Listener(
-          onPointerDown: (event) =>
-              AxiContextMenuRegion.claimSecondaryTap(context, event),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: _focused
-                  ? Border.fromBorderSide(context.borderSide)
-                  : null,
-            ),
-            child: widget.child,
+        onTap: widget.onTap,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: _focused ? Border.fromBorderSide(context.borderSide) : null,
           ),
+          child: widget.child,
         ),
       ),
     ),

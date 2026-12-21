@@ -120,7 +120,7 @@ class _MessageTextBody extends StatelessWidget {
   final TextStyle linkStyle;
   final List<InlineSpan> details;
   final Map<int, double> detailOpticalOffsetFactors;
-  final ValueChanged<String> onLinkTap;
+  final void Function(String url, {bool forceDialog}) onLinkTap;
 
   bool get hasContent =>
       quotedTextHtml != null || text != null || details.isNotEmpty;
@@ -155,7 +155,7 @@ class _MessageTextBody extends StatelessWidget {
         linkColor: linkStyle.color ?? context.colorScheme.primary,
         shouldLoadImages: false,
         collapseQuotes: true,
-        onLinkTap: onLinkTap,
+        onLinkTap: (url) => onLinkTap(url, forceDialog: true),
       );
     }
     return Padding(

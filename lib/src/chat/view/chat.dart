@@ -2991,7 +2991,7 @@ class _ChatState extends State<_ChatSession> {
                 initialContentHeight: _emailWebViewHeightFor(
                   webViewHeightCacheKey,
                 ),
-                onLinkTap: _handleLinkTap,
+                onLinkTap: _handleHtmlLinkTap,
                 onContentHeightChanged: (height) => _updateEmailWebViewHeight(
                   contentKey: webViewHeightCacheKey,
                   messageId: timelineMessageId,
@@ -3011,7 +3011,7 @@ class _ChatState extends State<_ChatSession> {
                 linkColor: linkColor,
                 shouldLoadImages: false,
                 collapseQuotes: collapseQuotes,
-                onLinkTap: _handleLinkTap,
+                onLinkTap: _handleHtmlLinkTap,
               ),
       );
       if (shouldRenderSelectedInlineEmailWebView && footer != null) {
@@ -3545,7 +3545,7 @@ class _ChatState extends State<_ChatSession> {
           onViewFullEmail: hasMeetingCard
               ? () => _selectMessage(messageModel.stanzaID)
               : null,
-          onLinkTap: _handleLinkTap,
+          onLinkTap: _handleHtmlLinkTap,
           linkColor: linkStyle.color,
           textStyle: baseTextStyle,
           footer: showQuoteToggle || messageDetails.isEmpty
@@ -5231,9 +5231,18 @@ class _ChatState extends State<_ChatSession> {
     return jid.isEmpty ? null : jid;
   }
 
-  void _handleLinkTap(String url) {
+  void _handleHtmlLinkTap(String url) => _handleLinkTap(url, forceDialog: true);
+
+  void _handleLinkTap(String url, {bool forceDialog = false}) {
     if (!mounted) return;
-    unawaited(openAxiLink(context, link: url, onError: _showSnackbar));
+    unawaited(
+      openAxiLink(
+        context,
+        link: url,
+        forceDialog: forceDialog,
+        onError: _showSnackbar,
+      ),
+    );
   }
 
   void _showSnackbar(String message) {
