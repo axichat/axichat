@@ -376,6 +376,7 @@ class _MovableRecipientChip extends StatelessWidget {
 class RecipientChipsBarState extends State<RecipientChipsBar>
     with SingleTickerProviderStateMixin {
   static final _addressSeparator = RegExp(r'[,;]');
+  static final _whitespace = RegExp(r'\s');
   static const _maxRecipientSuggestions = 8;
   static const _collapsedVisibleCount = 4;
 
@@ -556,8 +557,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     }
     if (widget.inputError != null &&
         oldWidget.inputError != widget.inputError) {
-      _barCollapsed = false;
-      _animateCollapse(false);
+      _expandForError();
     }
     _syncRenderedRecipients();
     _prunePendingRemoval();
@@ -935,47 +935,45 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
                     if (selector == null) return headerToggle;
                     final inline = choosingDelivery || progress > 0;
                     final position = choosingDelivery ? 1.0 : progress;
-                    return Stack(
-                      alignment: AlignmentDirectional.topStart,
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (inline) headerToggle,
-                        Padding(
-                          padding: EdgeInsets.only(
-                            top: headerMinHeight * position,
+                        if (inline)
+                          Align(
+                            alignment: AlignmentDirectional.topStart,
+                            heightFactor: position,
+                            child: headerToggle,
                           ),
-                          child: Align(
-                            alignment: AlignmentDirectional(
-                              1 - 2 * position,
-                              0,
-                            ),
-                            child: AxiAdaptiveRow(
-                              mainAxisSize: inline ? .min : .max,
-                              spacing: inline
-                                  ? spacing.s + spacing.xs
-                                  : spacing.xxs,
-                              allowLeadingWrap: inline,
-                              wrapWhenBothLong:
-                                  !inline &&
-                                  widget.presentation ==
-                                      RecipientChipsBarPresentation
-                                          .inlineComposer,
-                              leading: inline
-                                  ? Visibility(
-                                      visible: choosingDelivery,
-                                      maintainSize: true,
-                                      maintainAnimation: true,
-                                      maintainState: true,
-                                      child: prompt,
-                                    )
-                                  : headerToggle,
-                              trailing: Padding(
-                                padding: EdgeInsetsDirectional.only(
-                                  end: showEmailDeliveryInfo
-                                      ? spacing.xxs
-                                      : widget.horizontalPadding,
-                                ),
-                                child: selector,
+                        Align(
+                          alignment: AlignmentDirectional(1 - 2 * position, 0),
+                          child: AxiAdaptiveRow(
+                            mainAxisSize: inline ? .min : .max,
+                            spacing: inline
+                                ? spacing.s + spacing.xs
+                                : spacing.xxs,
+                            allowLeadingWrap: inline,
+                            wrapWhenBothLong:
+                                !inline &&
+                                widget.presentation ==
+                                    RecipientChipsBarPresentation
+                                        .inlineComposer,
+                            leading: inline
+                                ? Visibility(
+                                    visible: choosingDelivery,
+                                    maintainSize: true,
+                                    maintainAnimation: true,
+                                    maintainState: true,
+                                    child: prompt,
+                                  )
+                                : headerToggle,
+                            trailing: Padding(
+                              padding: EdgeInsetsDirectional.only(
+                                end: showEmailDeliveryInfo
+                                    ? spacing.xxs
+                                    : widget.horizontalPadding,
                               ),
+                              child: selector,
                             ),
                           ),
                         ),
@@ -1627,16 +1625,31 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       widget.allowAddressTargets && widget.maxRecipients != 1;
 
   List<String> _addressList(String text) {
+    final emailRules =
+        widget.suggestionScope == RecipientSuggestionScope.emailRules;
     if (!_allowAddressList ||
         !text.contains(_addressSeparator) ||
-        (widget.suggestionScope != RecipientSuggestionScope.emailRules &&
-            _acceptsTypedAddress(text))) {
+        (!emailRules && _acceptsTypedAddress(text))) {
       return const [];
     }
-    return [
-      for (final item in text.split(_addressSeparator))
-        if (item.trim().isNotEmpty) item.trim(),
-    ];
+    final addresses = <String>[];
+    var start = 0;
+    for (final separator in _addressSeparator.allMatches(text)) {
+      final candidate = text.substring(start, separator.start).trim();
+      if (!emailRules) {
+        if (candidate.isEmpty ||
+            (!text.startsWith(_whitespace, separator.end) &&
+                !_acceptsTypedAddress(candidate))) {
+          continue;
+        }
+        if (text.startsWith(_addressSeparator, separator.end)) return const [];
+      }
+      if (candidate.isNotEmpty) addresses.add(candidate);
+      start = separator.end;
+    }
+    final last = text.substring(start).trim();
+    if (last.isNotEmpty) addresses.add(last);
+    return addresses;
   }
 
   Future<bool> _submitAddressList(
@@ -1647,30 +1660,33 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     if (limit != null && widget.recipients.length + addresses.length > limit) {
       return false;
     }
-    final revision = entry.revision;
+    var revision = entry.revision;
     final method = _entryTransport(entry);
-    final remaining = <String>[];
-    for (final address in addresses) {
-      if (!mounted || entry.revision != revision) return false;
-      if (!widget.editingEnabled ||
+    final rejected = <String>[];
+    for (final (index, address) in addresses.indexed) {
+      if (!mounted ||
+          entry.revision != revision ||
+          !widget.editingEnabled ||
           widget.readOnly ||
           method != _entryTransport(entry) ||
-          !_hasRecipientCapacity ||
-          (widget.suggestionScope != RecipientSuggestionScope.emailRules &&
+          !_hasRecipientCapacity) {
+        return false;
+      }
+      if ((widget.suggestionScope != RecipientSuggestionScope.emailRules &&
               !_acceptsTypedAddress(address)) ||
           !await _handleManualEntry(entry, address)) {
-        remaining.add(address);
+        rejected.add(address);
+        continue;
       }
+      if (!mounted || entry.revision != revision) return false;
+      final text = [...rejected, ...addresses.skip(index + 1)].join(', ');
+      entry.controller.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+      revision = entry.revision;
     }
-    if (!mounted || entry.revision != revision) return false;
-    if (remaining.isEmpty) return true;
-    if (remaining.length == addresses.length) return false;
-    final text = remaining.join(', ');
-    entry.controller.value = TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
-    return false;
+    return rejected.isEmpty;
   }
 
   void _handleTextChanged(_RecipientEntry entry) {
@@ -2012,6 +2028,20 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       _expanded = expand;
     });
     _syncRenderedRecipients();
+  }
+
+  void _expandForError() {
+    _barCollapsed = false;
+    _animateCollapse(false);
+  }
+
+  void revealInvalidInput(FocusNode node) {
+    if (_barCollapsed) {
+      setState(_expandForError);
+      unawaited(Scrollable.ensureVisible(context));
+    } else {
+      node.revealInvalidInput();
+    }
   }
 
   Future<void> _toggleBarCollapsed() async {

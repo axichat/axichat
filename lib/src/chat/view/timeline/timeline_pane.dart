@@ -160,7 +160,7 @@ class _ChatConversationPane extends StatelessWidget {
                           )
                           .clamp(0.0, constraints.maxHeight),
                     ),
-                    child: SingleChildScrollView(primary: false, child: panel),
+                    child: panel,
                   ),
                 Expanded(
                   child: Stack(

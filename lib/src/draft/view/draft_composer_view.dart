@@ -83,6 +83,7 @@ class DraftComposerView extends StatelessWidget {
     this.movingRecipients = false,
     this.onMoveAll,
     this.onRecipientMoved,
+    this.recipientBarKey,
     this.recipientInputController,
     this.recipientInputFocusNode,
     this.xmppRecipientInputController,
@@ -135,6 +136,7 @@ class DraftComposerView extends StatelessWidget {
   final Future<bool> Function(ComposerRecipient, MessageTransport)?
   onRecipientMoved;
   final ValueChanged<String> onRecipientRemoved;
+  final Key? recipientBarKey;
   final TextEditingController? recipientInputController;
   final FocusNode? recipientInputFocusNode;
   final TextEditingController? xmppRecipientInputController;
@@ -188,7 +190,6 @@ class DraftComposerView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colors = context.colorScheme;
     final textTheme = context.textTheme;
     final spacing = context.spacing;
     final horizontalPadding = EdgeInsets.symmetric(
@@ -208,11 +209,45 @@ class DraftComposerView extends StatelessWidget {
       disabledReason: disabledSendReason,
       onPressed: readyToSend ? onSendPressed : onValidate,
     );
+    final feedback = ListenableBuilder(
+      listenable: Listenable.merge([
+        recipientInputController,
+        xmppRecipientInputController,
+      ]),
+      builder: (context, _) {
+        String? validate() {
+          if (recipientInputController?.text.trim().isNotEmpty == true ||
+              xmppRecipientInputController?.text.trim().isNotEmpty == true) {
+            return l10n.composerPendingRecipientRequired;
+          }
+          return validationMessage;
+        }
+
+        return FormField<void>(
+          key: ValueKey(validate()),
+          validator: (_) => validate(),
+          builder: (field) {
+            final error = field.errorText ?? sendErrorMessage;
+            if (error == null) return const SizedBox.shrink();
+            return Semantics(
+              liveRegion: true,
+              child: Padding(
+                padding: panel
+                    ? fieldPadding.copyWith(top: 0)
+                    : (horizontalPadding + fieldPadding.copyWith(bottom: 0)),
+                child: AxiErrorText(error),
+              ),
+            );
+          },
+        );
+      },
+    );
     final prefix = Column(
       mainAxisSize: .min,
       crossAxisAlignment: .stretch,
       children: [
         RecipientChipsBar(
+          key: recipientBarKey,
           presentation: RecipientChipsBarPresentation.form,
           inputController: recipientInputController,
           inputFocusNode: recipientInputFocusNode,
@@ -242,47 +277,7 @@ class DraftComposerView extends StatelessWidget {
           tapRegionGroup: presentation.compact ? tapRegionGroup : null,
           editingEnabled: enabled && !movingRecipients,
         ),
-        ListenableBuilder(
-          listenable: Listenable.merge([
-            recipientInputController,
-            xmppRecipientInputController,
-          ]),
-          builder: (context, _) {
-            String? validate() {
-              if (recipientInputController?.text.trim().isNotEmpty == true ||
-                  xmppRecipientInputController?.text.trim().isNotEmpty ==
-                      true) {
-                return l10n.composerPendingRecipientRequired;
-              }
-              return validationMessage;
-            }
-
-            return FormField<void>(
-              key: ValueKey(validate()),
-              validator: (_) => validate(),
-              builder: (field) {
-                final error = field.errorText ?? sendErrorMessage;
-                if (error == null) return const SizedBox.shrink();
-                return Semantics(
-                  liveRegion: true,
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal:
-                          horizontalPadding.left +
-                          recipientHeaderTextInset(context),
-                    ).copyWith(top: spacing.s),
-                    child: Text(
-                      error,
-                      style: textTheme.small.copyWith(
-                        color: colors.destructive,
-                      ),
-                    ),
-                  ),
-                );
-              },
-            );
-          },
-        ),
+        if (!panel) feedback,
         if (banner case final Widget banner) banner,
         SizedBox(height: spacing.m),
         Padding(
@@ -424,6 +419,7 @@ class DraftComposerView extends StatelessWidget {
           child: Column(
             crossAxisAlignment: .stretch,
             children: [
+              if (panel) feedback,
               AxiSeparatedActions(
                 leading: [
                   if (onAutosaveChanged != null)

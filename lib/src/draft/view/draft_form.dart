@@ -140,6 +140,7 @@ final class _DraftAttachmentRelease {
 
 class DraftFormState extends State<DraftForm> {
   final _formKey = GlobalKey<FormState>();
+  final _recipientBarKey = GlobalKey<RecipientChipsBarState>();
   String? _sendErrorMessage;
   late final TextEditingController _bodyTextController;
   late final TextEditingController _subjectTextController;
@@ -210,6 +211,11 @@ class DraftFormState extends State<DraftForm> {
   bool _attachmentReleaseClaimed = false;
 
   Future<int?> persistForMinimize() async {
+    if (_pendingRecipientFocus != null) {
+      _validateDraft();
+      return null;
+    }
+    if (_recipientMove != null) return null;
     if (!_recipients.canSaveDraft) {
       _showToast(context.l10n.draftGroupUnsupported);
       return null;
@@ -753,6 +759,7 @@ class DraftFormState extends State<DraftForm> {
                         minimumContentHeight: widget.minimumContentHeight,
                         enabled: enabled,
                         recipients: _recipients,
+                        recipientBarKey: _recipientBarKey,
                         recipientInputController: _recipientInputController,
                         recipientInputFocusNode: _recipientInputFocusNode,
                         availableChats: chats,
@@ -1119,18 +1126,6 @@ class DraftFormState extends State<DraftForm> {
         return false;
       }
       setState(() {
-        for (final (index, recipient) in _recipients.indexed) {
-          final moved = updated[index];
-          if (identical(moved, recipient)) continue;
-          final stored = _draftRecipientsByKey.remove(recipient.recipientKey);
-          if (stored == null) continue;
-          _draftRecipientsByKey[moved.recipientKey] =
-              DraftRecipientData.address(
-                address: moved.target.composeAddress!,
-                role: stored.role,
-                transport: transport,
-              );
-        }
         _recipients = updated;
         if (single == null) {
           _selectedDeliveryMode = RecipientDeliveryMode.forTransports({
@@ -1684,16 +1679,20 @@ class DraftFormState extends State<DraftForm> {
     _scheduleAutosave();
   }
 
+  FocusNode? get _pendingRecipientFocus =>
+      _recipientInputController.text.trim().isNotEmpty
+      ? _recipientInputFocusNode
+      : _xmppRecipientInputController.text.trim().isNotEmpty
+      ? _xmppRecipientInputFocusNode
+      : null;
+
   bool _validateDraft() {
-    final focusNode = _recipientInputController.text.trim().isNotEmpty
-        ? _recipientInputFocusNode
-        : _xmppRecipientInputController.text.trim().isNotEmpty
-        ? _xmppRecipientInputFocusNode
-        : null;
+    final focusNode = _pendingRecipientFocus;
     final invalid = _formKey.currentState?.validateGranularly();
     if (focusNode != null) {
-      focusNode.revealInvalidInput();
-    } else if (invalid?.firstOrNull case final field?) {
+      _recipientBarKey.currentState?.revealInvalidInput(focusNode);
+    }
+    if (invalid?.firstOrNull case final field?) {
       unawaited(Scrollable.ensureVisible(field.context));
     }
     return invalid?.isEmpty == true && focusNode == null;
