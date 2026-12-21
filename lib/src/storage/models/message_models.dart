@@ -867,6 +867,9 @@ abstract class Message with _$Message implements Insertable<Message> {
     return sameBareAddress(senderJid, accountJid);
   }
 
+  bool get hasLocalAnnouncementKey =>
+      stanzaID.startsWith(_localAnnouncementPrefix);
+
   bool isAxiImServerAnnouncementFor(String peerJid) =>
       isAxiImServerAnnouncementJid(senderJid) &&
       isAxiImServerAnnouncementJid(peerJid);
@@ -1887,7 +1890,7 @@ extension MessageReferenceIds on Message {
     if (isGroupChat) {
       return trimmedMucStanzaId;
     }
-    return trimmedStanzaId;
+    return normalizeWireMessageReferenceValue(stanzaID);
   }
 
   String? receiptId({required bool isGroupChat}) {

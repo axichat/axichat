@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/notifications/notification_payload.dart';
+import 'package:crypto/crypto.dart';
 
 enum ForegroundNotificationPreviewSetting {
   show,
@@ -300,6 +301,21 @@ final class ForegroundNotificationSnapshot {
           : const Iterable<String>.empty(),
     );
   }
+}
+
+String? foregroundAnnouncementDedupeKey({
+  required String? principalJid,
+  required String? peerJid,
+  required String? subject,
+  required String? body,
+}) {
+  if (!isAxiImServerAnnouncementJid(peerJid)) return null;
+  final peer = NotificationPayloadCodec.forAccount(
+    principalJid,
+  )?.principalPeerPayload(peerJid);
+  if (peer == null) return null;
+  final content = jsonEncode([subject?.trim() ?? '', body?.trim() ?? '']);
+  return 'announcement:$peer:${sha256.convert(utf8.encode(content))}';
 }
 
 String? foregroundNotificationStanzaDedupeKey(

@@ -1346,6 +1346,16 @@ class XmppService extends XmppBase
       (_, createdAt) =>
           now.difference(createdAt) > _foregroundNotificationDedupeTtl,
     );
+    if (message.hasLocalAnnouncementKey) {
+      final key = foregroundAnnouncementDedupeKey(
+        principalJid: myJid,
+        peerJid: chat.peerJid,
+        subject: message.subject,
+        body: message.body,
+      );
+      return key != null &&
+          _foregroundNotificationDedupeKeys.remove(key) != null;
+    }
     var consumed = false;
     for (final id in message.referenceIds) {
       final key = foregroundNotificationStanzaDedupeKey(

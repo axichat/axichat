@@ -1103,7 +1103,7 @@ final class ForegroundSocketNotificationResolver {
       sanitizedBody: sanitizedBody,
     );
     final dedupeKeys = candidate.dedupeKeys;
-    if (!_reserveDedupeKeys(dedupeKeys)) {
+    if (dedupeKeys.isEmpty || !_reserveDedupeKeys(dedupeKeys)) {
       return null;
     }
     return ForegroundSocketNotificationRequest(
@@ -1541,18 +1541,27 @@ final class ForegroundSocketMessageExtractor {
                 peerJid
           : senderName,
     );
-    final dedupeKeys = <String>{
-      ?foregroundNotificationStanzaDedupeKey(
-        root.getAttribute('id'),
+    final stanzaId = root.getAttribute('id');
+    final String? dedupeKey;
+    if (type == 'headline' && stanzaId == null && preview != null) {
+      final content = ChatSubjectCodec.splitDisplayBody(
+        body: body,
+        subject: subject,
+      );
+      dedupeKey = foregroundAnnouncementDedupeKey(
         principalJid: snapshot.accountJid,
         peerJid: peerJid,
-      ),
-    }.toList(growable: false);
-    if (dedupeKeys.isEmpty &&
-        (type != 'headline' || root.getAttribute('id') != null ||
-            preview == null)) {
-      return null;
+        subject: content.subject,
+        body: content.body,
+      );
+    } else {
+      dedupeKey = foregroundNotificationStanzaDedupeKey(
+        stanzaId,
+        principalJid: snapshot.accountJid,
+        peerJid: peerJid,
+      );
     }
+    if (dedupeKey == null) return null;
     return ForegroundSocketMessageCandidate.chat(
       peerJid: peerJid,
       senderJid: from,
@@ -1560,7 +1569,7 @@ final class ForegroundSocketMessageExtractor {
       conversationTitle: conversationTitle,
       preview: preview,
       isGroupConversation: isGroupConversation,
-      dedupeKeys: dedupeKeys,
+      dedupeKeys: [dedupeKey],
     );
   }
 

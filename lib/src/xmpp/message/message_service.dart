@@ -15423,8 +15423,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     )) {
       return XmppReadMarkerSyncStatus.skipped;
     }
-    final normalizedStanzaId = stanzaId.trim();
-    if (normalizedStanzaId.isEmpty) {
+    final normalizedStanzaId = normalizeWireMessageReferenceValue(stanzaId);
+    if (normalizedStanzaId == null) {
       return XmppReadMarkerSyncStatus.skipped;
     }
     final pending = _PendingReadMarker(
