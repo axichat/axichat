@@ -105,12 +105,21 @@ class _LoginFormState extends State<LoginForm> {
   }
 
   void _notifyTargetChanged() {
-    final config = context.read<AuthenticationCubit>().state.config;
-    final username = _usernameForInput(_jidTextController.text, config);
-    context.read<ServiceAdvisoryCubit>().setAccount(
-      username == null ? null : '$username@${config.domain}',
-    );
-    widget.onTargetChanged?.call(username == null ? null : config);
+    final state = context.read<AuthenticationCubit>().state;
+    if (state is AuthenticationComplete) return;
+    final config = state.config;
+    final String? address;
+    if (state is AuthenticationLogInInProgress &&
+        state.usingStoredCredentials) {
+      final saved = _savedLogin;
+      if (saved == null || saved.config != config) return;
+      address = saved.address;
+    } else {
+      final username = _usernameForInput(_jidTextController.text, config);
+      address = username == null ? null : '$username@${config.domain}';
+    }
+    context.read<ServiceAdvisoryCubit>().setAccount(address);
+    widget.onTargetChanged?.call(address == null ? null : config);
   }
 
   @override
@@ -161,21 +170,19 @@ class _LoginFormState extends State<LoginForm> {
     return BlocConsumer<AuthenticationCubit, AuthenticationState>(
       listener: (_, state) async {
         _notifyTargetChanged();
-        if (state case AuthenticationFailure(
-          message: AuthKeyMessage(
-            key: AuthMessageKey.invalidCredentials ||
-                AuthMessageKey.emailAuthFailed,
-          ),
-        )) {
-          final saved = _savedLogin;
-          if (saved == null) return;
-          final principal = await context
-              .read<AuthenticationCubit>()
-              .rememberedPrincipal();
-          if (mounted && _savedLogin == saved && principal != saved.address) {
-            setState(() => _savedLogin = null);
-          }
+        final saved = _savedLogin;
+        if (saved == null ||
+            (state is! AuthenticationFailure && state is! AuthenticationNone)) {
+          return;
         }
+        final principal = await context
+            .read<AuthenticationCubit>()
+            .rememberedPrincipal();
+        if (!mounted || _savedLogin != saved || principal == saved.address) {
+          return;
+        }
+        setState(() => _savedLogin = null);
+        await _restoreRememberMePreference();
       },
       builder: (context, state) {
         final loading =
@@ -204,18 +211,17 @@ class _LoginFormState extends State<LoginForm> {
             : spacing.l;
         final errorPadding = EdgeInsets.fromLTRB(0, 0, 0, sectionGap);
         final errorMessagePadding = EdgeInsets.only(bottom: spacing.m);
-        final errorText = switch (state) {
-          AuthenticationLogInInProgress() when retrying =>
-            _retryMessage?.resolve(context.l10n),
-          AuthenticationFailure(:final message) => message.resolve(
-            context.l10n,
+        final message = switch (state) {
+          AuthenticationFailure(:final message) => message,
+          AuthenticationComplete(:final foregroundFailure) => foregroundFailure,
+          AuthenticationCredentialStorageUnavailable() => const AuthKeyMessage(
+            AuthMessageKey.credentialStorageUnavailable,
           ),
-          AuthenticationComplete(:final foregroundFailure) =>
-            foregroundFailure?.resolve(context.l10n),
-          AuthenticationCredentialStorageUnavailable() =>
-            context.l10n.authCredentialStorageUnavailable,
           _ => null,
         };
+        final errorText = (retrying ? _retryMessage : message)?.resolve(
+          context.l10n,
+        );
         return Form(
           key: _formKey,
           child: AutofillGroup(
@@ -265,9 +271,7 @@ class _LoginFormState extends State<LoginForm> {
                         loading: retrying,
                         onPressed: formEnabled
                             ? () {
-                                _retryMessage = state is AuthenticationFailure
-                                    ? state.message
-                                    : null;
+                                _retryMessage = message;
                                 FocusScope.of(context).unfocus();
                                 widget.onSubmitStart?.call();
                                 context.read<AuthenticationCubit>().login();
