@@ -71,6 +71,7 @@
   },
   "draftSendingAccountUnselected": "Absenderkonto nicht ausgewählt",
   "senderNotSaved": "Nicht in deinen Kontakten",
+  "senderSaveContact": "Kontakt speichern",
   "senderSaved": "In Kontakten gespeichert",
   "senderInChats": "Im Posteingang",
   "senderActionUnavailable": "Diese Aktion ist für dieses Konto nicht verfügbar.",

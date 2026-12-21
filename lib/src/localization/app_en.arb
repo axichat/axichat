@@ -83,6 +83,7 @@
   },
   "draftSendingAccountUnselected": "Sending account not selected",
   "senderNotSaved": "Not in your contacts",
+  "senderSaveContact": "Save contact",
   "senderSaved": "Saved in Contacts",
   "senderInChats": "In inbox",
   "senderActionUnavailable": "This action is unavailable for this account.",

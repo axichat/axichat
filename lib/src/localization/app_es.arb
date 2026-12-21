@@ -71,6 +71,7 @@
   },
   "draftSendingAccountUnselected": "Cuenta de envío sin seleccionar",
   "senderNotSaved": "No está en tus contactos",
+  "senderSaveContact": "Guardar contacto",
   "senderSaved": "Guardado en Contactos",
   "senderInChats": "En la bandeja de entrada",
   "senderActionUnavailable": "Esta acción no está disponible para esta cuenta.",

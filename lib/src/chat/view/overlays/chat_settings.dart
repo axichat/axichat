@@ -1085,6 +1085,8 @@ class _ChatSenderActions extends StatelessWidget {
                   key: (chat.chatId, 'contact'),
                   label: chat.savedContact
                       ? context.l10n.contactsRemoveContactLabel
+                      : chat.defaultTransport.isEmail
+                      ? context.l10n.senderSaveContact
                       : context.l10n.rosterAddTitle,
                   icon: chat.savedContact
                       ? LucideIcons.userMinus

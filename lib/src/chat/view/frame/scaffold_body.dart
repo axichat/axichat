@@ -164,16 +164,19 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
         if (chat == null ||
             chat.savedContact ||
             (chat.ownedSender && !chat.isMessageRequest) ||
-            (!chat.isMessageRequest && !state.canAddContact) ||
+            (!chat.isMessageRequest &&
+                (!chat.defaultTransport.isXmpp || !state.canAddContact)) ||
             state.contactBannerVisible != true) {
           return const SizedBox.shrink();
         }
         final spacing = context.spacing;
         final sizing = context.sizing;
         final l10n = context.l10n;
-        final textIndent = EdgeInsetsDirectional.only(
-          start: sizing.menuItemIconSize + spacing.s,
-        );
+        final textIndent = !chat.isMessageRequest
+            ? EdgeInsets.zero
+            : EdgeInsetsDirectional.only(
+                start: sizing.menuItemIconSize + spacing.s,
+              );
         final requestOfflineReason = chat.isMessageRequest
             ? context.chatSettingOfflineReason(chat)
             : null;
@@ -238,19 +241,21 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                 children: [
                   Row(
                     children: [
-                      Icon(
-                        LucideIcons.circleQuestionMark,
-                        size: sizing.menuItemIconSize,
-                        color: context.colorScheme.warningIconOnCard,
-                      ),
-                      SizedBox(width: spacing.s),
+                      if (chat.isMessageRequest) ...[
+                        Icon(
+                          LucideIcons.circleQuestionMark,
+                          size: sizing.menuItemIconSize,
+                          color: context.colorScheme.warningIconOnCard,
+                        ),
+                        SizedBox(width: spacing.s),
+                      ],
                       Expanded(
                         child: Semantics(
                           liveRegion: true,
                           child: Text(
                             chat.isMessageRequest
                                 ? context.l10n.unknownSenderTitle
-                                : context.l10n.accessibilityUnknownContact,
+                                : l10n.senderNotSaved,
                             style: context.textTheme.sectionTitle,
                           ),
                         ),

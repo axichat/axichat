@@ -263,6 +263,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get senderNotSaved => 'No está en tus contactos';
 
   @override
+  String get senderSaveContact => 'Guardar contacto';
+
+  @override
   String get senderSaved => 'Guardado en Contactos';
 
   @override

@@ -235,6 +235,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get senderNotSaved => '不在你的联系人中';
 
   @override
+  String get senderSaveContact => '保存联系人';
+
+  @override
   String get senderSaved => '已保存到联系人';
 
   @override
@@ -10802,6 +10805,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get senderNotSaved => '不在你的聯絡人中';
+
+  @override
+  String get senderSaveContact => '儲存聯絡人';
 
   @override
   String get senderSaved => '已儲存至聯絡人';

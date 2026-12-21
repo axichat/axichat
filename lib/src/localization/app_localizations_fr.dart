@@ -264,6 +264,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get senderNotSaved => 'Absent de vos contacts';
 
   @override
+  String get senderSaveContact => 'Enregistrer le contact';
+
+  @override
   String get senderSaved => 'Enregistré dans Contacts';
 
   @override

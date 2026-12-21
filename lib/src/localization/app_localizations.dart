@@ -496,6 +496,8 @@ abstract class AppLocalizations {
   /// **'Not in your contacts'**
   String get senderNotSaved;
 
+  String get senderSaveContact;
+
   /// No description provided for @senderSaved.
   ///
   /// In en, this message translates to:

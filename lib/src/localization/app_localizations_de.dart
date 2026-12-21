@@ -263,6 +263,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get senderNotSaved => 'Nicht in deinen Kontakten';
 
   @override
+  String get senderSaveContact => 'Kontakt speichern';
+
+  @override
   String get senderSaved => 'In Kontakten gespeichert';
 
   @override

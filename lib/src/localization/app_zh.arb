@@ -71,6 +71,7 @@
   },
   "draftSendingAccountUnselected": "未选择发件账号",
   "senderNotSaved": "不在你的联系人中",
+  "senderSaveContact": "保存联系人",
   "senderSaved": "已保存到联系人",
   "senderInChats": "在收件箱中",
   "senderActionUnavailable": "此账户无法使用此操作。",
