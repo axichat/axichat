@@ -142,7 +142,8 @@ import 'package:flutter/rendering.dart'
         RenderBoxContainerDefaultsMixin,
         RenderProxyBox,
         ScrollCacheExtent,
-        SelectedContent;
+        SelectedContent,
+        SliverMultiBoxAdaptorParentData;
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:html/dom.dart' as html_dom;
@@ -7797,6 +7798,11 @@ class _ChatState extends State<_ChatSession> {
 
   Future<bool> _revealHistoryItem(Object key) async {
     if (key is! String) return false;
+    if (_historySeeks.isNotEmpty &&
+        key == _historyFocusController.currentItemKey) {
+      await _historyFocusController.focusCurrent(reveal: false);
+      return false;
+    }
     return _duringHistorySeek(() async {
       final layout = _messageListState;
       if (layout == null ||
@@ -7878,11 +7884,13 @@ class _ChatState extends State<_ChatSession> {
     }
 
     final origin = focusedControl();
+    final fromHistory = _historyFocusController.hasFocus;
     bool isCurrent() =>
         mounted &&
         widget.active &&
         _historyScrollTargetRequest == request &&
-        focusedControl() == origin;
+        (focusedControl() == origin ||
+            fromHistory && _historyFocusController.hasFocus);
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted || !isCurrent()) return;
     final item = _timelineMessageItemForId(requestedMessageId);
@@ -8709,6 +8717,7 @@ class _ChatState extends State<_ChatSession> {
                     onTimelineMetricsChanged: _handleTimelineMetricsChanged,
                     onEnterItem: _enterHistoryItem,
                     isSeeking: () => _historySeeks.isNotEmpty,
+                    duringSeek: _duringHistorySeek,
                     onWriteRequested: readOnly
                         ? null
                         : _inlineComposerController.requestTextFocus,
