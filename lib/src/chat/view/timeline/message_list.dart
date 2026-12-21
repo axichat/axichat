@@ -590,7 +590,8 @@ class _TimelineSliver extends SliverList {
 
 class _TimelineLayout {
   _RenderTimeline? current;
-  ({_TimelineDestination? row, double offset})? savedHistory;
+  ({_TimelineDestination? target, Map<String, double> offsets, int? index})?
+  savedHistory;
 }
 
 class _TimelineDestination {
@@ -658,33 +659,30 @@ class _RenderTimeline extends RenderSliverList {
     if (history && timeline.savedHistory != null) markNeedsLayout();
   }
 
-  _TimelineDestination? _bookmark() {
+  void _saveHistory() {
     final target = _destination;
-    if (target != null && target.hold && target.result.isCompleted) {
-      return _TimelineDestination(
-        target.id,
-        target.anchor,
-        true,
-        target.alignTop,
-      );
-    }
-    if (_previousScroll == 0 || _visible.isEmpty) return null;
-    final row = _visible.first;
-    return _TimelineDestination(
-      row.id,
-      null,
-      false,
-      false,
-      offsetInRow: _previousScroll - row.start,
+    final offsets = <String, double>{
+      if (_previousScroll > 0)
+        for (final row in _visible) row.id: _previousScroll - row.start,
+    };
+    timeline.savedHistory = (
+      target: target != null && target.hold && target.result.isCompleted
+          ? _TimelineDestination(
+              target.id,
+              target.anchor,
+              true,
+              target.alignTop,
+            )
+          : null,
+      offsets: offsets,
+      index: offsets.isEmpty ? null : indices[offsets.keys.first],
     );
   }
 
   @override
   void detach() {
     if (timeline.current == this) {
-      if (history) {
-        timeline.savedHistory = (row: _bookmark(), offset: _previousScroll);
-      }
+      if (history) _saveHistory();
       timeline.current = null;
     }
     release();
@@ -723,7 +721,15 @@ class _RenderTimeline extends RenderSliverList {
 
   double _offset(RenderBox row, _TimelineDestination destination) {
     final start = childScrollOffset(row)!;
-    if (!destination.alignTop) return start + (destination.offsetInRow ?? 0);
+    if (!destination.alignTop) {
+      final offset = destination.offsetInRow;
+      if (offset == null ||
+          offset <= -constraints.viewportMainAxisExtent ||
+          offset >= row.size.height) {
+        return start;
+      }
+      return start + offset;
+    }
     final anchor = destination.anchor?.call();
     final inset = anchor != null && anchor.hasSize
         ? anchor.localToGlobal(Offset.zero, ancestor: row).dy
@@ -756,7 +762,7 @@ class _RenderTimeline extends RenderSliverList {
         continue;
       }
       final item = items[index];
-      if (item is ChatTimelineMessageItem) {
+      if (_isKeyboardHistoryItem(item)) {
         _visible.add((id: item.id, start: start, height: row.size.height));
       }
     }
@@ -809,11 +815,29 @@ class _RenderTimeline extends RenderSliverList {
     final saved = timeline.savedHistory;
     if (history && saved != null) {
       timeline.savedHistory = null;
-      final row = saved.row;
-      if (row != null && indices.containsKey(row.id)) {
-        _destination = row;
-      } else if (_correct(saved.offset)) {
-        return;
+      final target = saved.target;
+      if (target != null && indices.containsKey(target.id)) {
+        _destination = target;
+      } else {
+        for (final row in saved.offsets.entries) {
+          if (!indices.containsKey(row.key)) continue;
+          _destination = _TimelineDestination(
+            row.key,
+            null,
+            false,
+            false,
+            offsetInRow: row.value,
+          );
+          break;
+        }
+        final index = saved.index;
+        if (_destination == null &&
+            index != null &&
+            items.isNotEmpty &&
+            _seed(math.min(index, items.length - 1)) &&
+            _correct(childScrollOffset(lastChild!)!)) {
+          return;
+        }
       }
     }
     final destination = _destination;
