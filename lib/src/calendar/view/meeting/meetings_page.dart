@@ -179,8 +179,7 @@ class _MeetingsViewState extends State<_MeetingsView>
   Widget build(BuildContext context) {
     final split =
         widget.inline && MediaQuery.sizeOf(context).width >= smallScreen;
-    final reading =
-        widget.ready && !split && _selectedKeys.containsKey(_activeTab);
+    final selected = widget.ready && !split ? _selectedKeys[_activeTab] : null;
     final createInHeader =
         widget.inline || EnvScope.maybeOf(context)?.isDesktopPlatform == true;
     final tabs = AxiContentTabBar(
@@ -194,61 +193,71 @@ class _MeetingsViewState extends State<_MeetingsView>
       ],
       badgeCounts: [widget.requests.length],
     );
-    return AxiSurfacePopScope(
-      canPop: !reading,
-      onBlockedPop: _closeMeeting,
-      child: Scaffold(
-        backgroundColor: context.colorScheme.background,
-        floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
-        floatingActionButton:
-            createInHeader ||
-                reading ||
-                MediaQuery.viewInsetsOf(context).bottom > 0
-            ? null
-            : widget.action,
-        body: SafeArea(
-          child: Column(
-            crossAxisAlignment: .stretch,
-            children: [
-              if (!reading) ...[
-                MeetingsHeader(
-                  showBack: widget.showBack,
-                  action: createInHeader ? widget.action : null,
-                  tabs: widget.ready && widget.inline ? tabs : null,
-                ),
-                if (widget.ready && !widget.inline) tabs,
-              ],
-              Expanded(
-                child: !widget.ready
-                    ? Center(
-                        child: AxiProgressIndicator(
-                          semanticsLabel: context.l10n.meetingsTitle,
-                        ),
-                      )
-                    : TabBarView(
-                        controller: _tabController,
-                        physics: reading
-                            ? const NeverScrollableScrollPhysics()
-                            : null,
-                        children: [
-                          for (final tab in _MeetingsTab.values)
-                            _MeetingsTabContent(
-                              key: PageStorageKey(tab),
-                              split: split,
-                              entries: _entriesFor(tab),
-                              emptyLabel: _emptyLabel(context, tab),
-                              selectedMeetingKey: _selectedKeys[tab],
-                              onSelected: (meeting) => setState(
-                                () => _selectedKeys[tab] = meeting.key.value,
-                              ),
-                              onBack: _closeMeeting,
-                            ),
-                        ],
+    final list = Scaffold(
+      backgroundColor: context.colorScheme.background,
+      floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
+      floatingActionButton:
+          createInHeader || MediaQuery.viewInsetsOf(context).bottom > 0
+          ? null
+          : widget.action,
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: .stretch,
+          children: [
+            MeetingsHeader(
+              showBack: widget.showBack,
+              action: createInHeader ? widget.action : null,
+              tabs: widget.ready && widget.inline ? tabs : null,
+            ),
+            if (widget.ready && !widget.inline) tabs,
+            Expanded(
+              child: !widget.ready
+                  ? Center(
+                      child: AxiProgressIndicator(
+                        semanticsLabel: context.l10n.meetingsTitle,
                       ),
-              ),
-            ],
-          ),
+                    )
+                  : TabBarView(
+                      controller: _tabController,
+                      children: [
+                        for (final tab in _MeetingsTab.values)
+                          _MeetingsTabContent(
+                            key: PageStorageKey(tab),
+                            split: split,
+                            entries: _entriesFor(tab),
+                            emptyLabel: _emptyLabel(context, tab),
+                            selectedMeetingKey: _selectedKeys[tab],
+                            onSelected: (meeting) => setState(
+                              () => _selectedKeys[tab] = meeting.key.value,
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+          ],
         ),
+      ),
+    );
+    if (split) return list;
+    return AxiSurfacePopScope(
+      canPop: selected == null,
+      onBlockedPop: _closeMeeting,
+      child: AxiAdaptiveLayout(
+        allowSplitView: false,
+        invertPriority: true,
+        showSecondary: selected != null,
+        onCompactSecondaryDismiss: () {
+          _closeMeeting();
+          return true;
+        },
+        primaryChild: list,
+        secondaryChild: selected == null
+            ? const SizedBox.shrink()
+            : MeetingDetailsPage(
+                key: PageStorageKey<String>(selected),
+                meetingKey: selected,
+                onBack: _closeMeeting,
+              ),
       ),
     );
   }
@@ -393,7 +402,6 @@ class _MeetingsTabContent extends StatelessWidget {
     required this.emptyLabel,
     required this.selectedMeetingKey,
     required this.onSelected,
-    required this.onBack,
   });
 
   final bool split;
@@ -401,7 +409,6 @@ class _MeetingsTabContent extends StatelessWidget {
   final String emptyLabel;
   final String? selectedMeetingKey;
   final ValueChanged<MeetingDetails> onSelected;
-  final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -413,32 +420,30 @@ class _MeetingsTabContent extends StatelessWidget {
         ),
       );
     }
-    final selected = split && selectedMeetingKey == null
+    if (!split) {
+      return _MeetingsList(
+        split: false,
+        entries: entries,
+        selectedMeetingKey: null,
+        onSelected: onSelected,
+      );
+    }
+    final selected = selectedMeetingKey == null
         ? entries.first.key.value
-        : selectedMeetingKey;
+        : selectedMeetingKey!;
     return AxiAdaptiveLayout(
-      allowSplitView: split,
       primaryFraction: calendarSidebarWidthDefaultFraction,
-      showSecondary: selected != null,
-      invertPriority: true,
-      onCompactSecondaryDismiss: () {
-        onBack();
-        return true;
-      },
       primaryChild: _MeetingsList(
-        split: split,
+        split: true,
         entries: entries,
         selectedMeetingKey: selected,
         onSelected: onSelected,
       ),
-      secondaryChild: selected == null
-          ? const SizedBox.shrink()
-          : MeetingDetailsPage(
-              key: PageStorageKey<String>(selected),
-              meetingKey: selected,
-              embedded: true,
-              onBack: split ? null : onBack,
-            ),
+      secondaryChild: MeetingDetailsPage(
+        key: PageStorageKey<String>(selected),
+        meetingKey: selected,
+        embedded: true,
+      ),
     );
   }
 }
@@ -691,7 +696,7 @@ class MeetingDetailsPage extends StatelessWidget {
                 _MeetingDetailsHeader(
                   inset: inset,
                   meeting: selectedMeeting,
-                  onBack: embedded
+                  onBack: embedded || onBack != null
                       ? onBack
                       : () => Navigator.of(context).maybePop(),
                 ),
