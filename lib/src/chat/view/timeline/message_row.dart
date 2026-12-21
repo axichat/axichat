@@ -208,7 +208,9 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
         !hasEmailBody && quotedPreview == null && forwardedPreview == null
         ? bubbleStackWithReply
         : AxiAnimatedSize(
-            duration: context.reduceOrnamentalMotion
+            duration:
+                _ChatHistoryScope.maybeOf(context)?.preparingLayout == true ||
+                    context.reduceOrnamentalMotion
                 ? Duration.zero
                 : baseAnimationDuration,
             curve: _bubbleFocusCurve,
@@ -494,7 +496,9 @@ class _ChatTimelineMessageSelectionExtras extends StatelessWidget {
       ignoring: !isSingleSelection,
       child: TweenAnimationBuilder<double>(
         tween: Tween<double>(end: isSingleSelection ? 1.0 : 0.0),
-        duration: context.reduceOrnamentalMotion
+        duration:
+            _ChatHistoryScope.maybeOf(context)?.preparingLayout == true ||
+                context.reduceOrnamentalMotion
             ? Duration.zero
             : baseAnimationDuration,
         curve: _bubbleFocusCurve,

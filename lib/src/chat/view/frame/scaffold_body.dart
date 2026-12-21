@@ -1400,7 +1400,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                   bubbleRegionRegistry: owner._bubbleRegionRegistry,
                   bubbleTopAnchorRegistry: owner._bubbleTopAnchorRegistry,
                   selectionTapRegionGroup: owner._selectionTapRegionGroup,
-                  unreadDividerKey: owner._unreadDividerKey,
                   onTimelineItemMounted: owner._handleTimelineItemMounted,
                   onTimelineItemUnmounted: owner._handleTimelineItemUnmounted,
                   onUserScrollIntent: owner._handleTimelineUserScrollIntent,

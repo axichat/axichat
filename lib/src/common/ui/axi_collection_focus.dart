@@ -136,7 +136,8 @@ class AxiCollectionFocusController extends ChangeNotifier {
     return owner != null &&
         request != null &&
         request.itemKey == itemKey &&
-        _focusedControl(owner) == request.origin;
+        (_focusedControl(owner) == request.origin ||
+            owner._entryWithoutReveal && owner._entryNode.hasPrimaryFocus);
   }
 
   FocusNode? _focusedControl(_AxiCollectionFocusState owner) {
@@ -146,6 +147,13 @@ class AxiCollectionFocusController extends ChangeNotifier {
   Future<bool> focusItem(Object itemKey, {bool reveal = true}) async {
     final owner = _owner;
     if (owner == null || !_itemIndexes.containsKey(itemKey)) return false;
+    if (reveal &&
+        owner.widget.revealItem != null &&
+        _items[itemKey] == null &&
+        owner._entryNode.hasFocus &&
+        !owner._entryNode.hasPrimaryFocus) {
+      owner._requestEntryFocusWithoutReveal();
+    }
     final origin = _focusedControl(owner);
     final request = (token: Object(), itemKey: itemKey, origin: origin);
     _pendingReveal = request;
@@ -158,7 +166,7 @@ class AxiCollectionFocusController extends ChangeNotifier {
       if (_pendingReveal != request ||
           _owner != owner ||
           !_itemIndexes.containsKey(itemKey) ||
-          _focusedControl(owner) != origin) {
+          !isFocusRequestCurrent(itemKey)) {
         return false;
       }
       final node = _items[itemKey]?.node;
@@ -170,7 +178,7 @@ class AxiCollectionFocusController extends ChangeNotifier {
       }
       if (_pendingReveal != request ||
           _owner != owner ||
-          _focusedControl(owner) != origin) {
+          !isFocusRequestCurrent(itemKey)) {
         return false;
       }
       _setCurrent(itemKey);

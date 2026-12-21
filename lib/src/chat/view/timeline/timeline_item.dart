@@ -6,23 +6,15 @@ part of '../chat.dart';
 final class _ChatTimelineSpecialItemView extends StatelessWidget {
   const _ChatTimelineSpecialItemView({
     required this.item,
-    required this.unreadDividerKey,
     required this.peerDisplayName,
   });
 
   final ChatTimelineSpecialItem item;
-  final GlobalKey unreadDividerKey;
   final String? peerDisplayName;
 
   @override
   Widget build(BuildContext context) => switch (item) {
-    ChatTimelineUnreadDividerItem(:final label) => Column(
-      mainAxisSize: .min,
-      children: [
-        KeyedSubtree(key: unreadDividerKey, child: const SizedBox.shrink()),
-        _UnreadDivider(label: label),
-      ],
-    ),
+    ChatTimelineUnreadDividerItem(:final label) => _UnreadDivider(label: label),
     ChatTimelineSystemStatusItem(:final label) => Padding(
       padding: .symmetric(
         vertical: context.spacing.s,
@@ -339,7 +331,6 @@ class _ChatTimelineItemView extends StatelessWidget {
     required this.bubbleRegionRegistry,
     required this.bubbleTopAnchorRegistry,
     required this.selectionTapRegionGroup,
-    required this.unreadDividerKey,
     required this.bubbleWidthByMessageId,
     required this.takeMessageArrival,
     required this.isPinnedMessage,
@@ -406,7 +397,6 @@ class _ChatTimelineItemView extends StatelessWidget {
   final _BubbleRegionRegistry bubbleRegionRegistry;
   final _BubbleRegionRegistry bubbleTopAnchorRegistry;
   final Object selectionTapRegionGroup;
-  final GlobalKey unreadDividerKey;
   final Map<String, double> bubbleWidthByMessageId;
   final bool Function(String messageId) takeMessageArrival;
   final bool Function(Message message) isPinnedMessage;
@@ -583,7 +573,6 @@ class _ChatTimelineItemView extends StatelessWidget {
     if (currentItem case final ChatTimelineSpecialItem item) {
       return _ChatTimelineSpecialItemView(
         item: item,
-        unreadDividerKey: unreadDividerKey,
         peerDisplayName: resolvedDirectChatDisplayName,
       );
     }

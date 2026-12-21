@@ -217,7 +217,6 @@ class _ChatMainTimelineList extends StatelessWidget {
     required this.bubbleRegionRegistry,
     required this.bubbleTopAnchorRegistry,
     required this.selectionTapRegionGroup,
-    required this.unreadDividerKey,
     required this.onTimelineItemMounted,
     required this.onTimelineItemUnmounted,
     required this.onUserScrollIntent,
@@ -290,7 +289,6 @@ class _ChatMainTimelineList extends StatelessWidget {
   final _BubbleRegionRegistry bubbleRegionRegistry;
   final _BubbleRegionRegistry bubbleTopAnchorRegistry;
   final Object selectionTapRegionGroup;
-  final GlobalKey unreadDividerKey;
   final ValueChanged<String> onTimelineItemMounted;
   final ValueChanged<String> onTimelineItemUnmounted;
   final VoidCallback onUserScrollIntent;
@@ -453,6 +451,7 @@ class _ChatMainTimelineList extends StatelessWidget {
         state: state,
         onLoadEarlier: messageListOptions.onLoadEarlier,
         child: _ChatMessageList(
+          key: _ChatHistoryScope.maybeOf(context)?.timelineKey,
           typingIndicator: typingIndicator,
           items: items,
           itemIndexById: itemIndexById,
@@ -512,7 +511,6 @@ class _ChatMainTimelineList extends StatelessWidget {
                 bubbleRegionRegistry: bubbleRegionRegistry,
                 bubbleTopAnchorRegistry: bubbleTopAnchorRegistry,
                 selectionTapRegionGroup: selectionTapRegionGroup,
-                unreadDividerKey: unreadDividerKey,
                 bubbleWidthByMessageId: bubbleWidthByMessageId,
                 takeMessageArrival: takeMessageArrival,
                 isPinnedMessage: isPinnedMessage,

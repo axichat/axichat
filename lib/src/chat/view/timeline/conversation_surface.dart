@@ -217,7 +217,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.bubbleRegionRegistry,
     required this.bubbleTopAnchorRegistry,
     required this.selectionTapRegionGroup,
-    required this.unreadDividerKey,
     required this.onTimelineItemMounted,
     required this.onTimelineItemUnmounted,
     required this.bubbleWidthByMessageId,
@@ -313,7 +312,6 @@ class _ChatMainConversationSection extends StatelessWidget {
   final _BubbleRegionRegistry bubbleRegionRegistry;
   final _BubbleRegionRegistry bubbleTopAnchorRegistry;
   final Object selectionTapRegionGroup;
-  final GlobalKey unreadDividerKey;
   final ValueChanged<String> onTimelineItemMounted;
   final ValueChanged<String> onTimelineItemUnmounted;
   final Map<String, double> bubbleWidthByMessageId;
@@ -552,7 +550,6 @@ class _ChatMainConversationSection extends StatelessWidget {
             bubbleRegionRegistry: bubbleRegionRegistry,
             bubbleTopAnchorRegistry: bubbleTopAnchorRegistry,
             selectionTapRegionGroup: selectionTapRegionGroup,
-            unreadDividerKey: unreadDividerKey,
             onTimelineItemMounted: onTimelineItemMounted,
             onTimelineItemUnmounted: onTimelineItemUnmounted,
             onUserScrollIntent: onUserScrollIntent,

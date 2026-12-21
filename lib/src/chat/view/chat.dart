@@ -141,9 +141,6 @@ import 'package:flutter/rendering.dart'
         RenderBox,
         RenderBoxContainerDefaultsMixin,
         RenderProxyBox,
-        RenderSliverList,
-        SliverGeometry,
-        SliverMultiBoxAdaptorParentData,
         ScrollCacheExtent,
         SelectedContent;
 import 'package:flutter/services.dart';
@@ -1004,8 +1001,8 @@ class _ChatState extends State<_ChatSession> {
   final _historyFocusController = AxiCollectionFocusController();
   final _historySeeks = <Object>{};
   Object? _historyScrollTargetRequest;
-  final _timeline = _TimelineLayout();
-  _RenderTimeline? get _timelineLayout => _timeline.current;
+  final _timelineKey = GlobalKey<_ChatMessageListState>();
+  _ChatMessageListState? get _messageListState => _timelineKey.currentState;
 
   ({String chatId, String itemKey})? _replySource;
   ({Message message, String itemKey})? _editSource;
@@ -1062,7 +1059,6 @@ class _ChatState extends State<_ChatSession> {
   int? _pendingWebViewCloseFallbackRequestId;
   final _pendingReactionPreviewsByMessageId =
       <String, ({List<ReactionPreview> base, List<ReactionPreview> preview})>{};
-  final _unreadDividerKey = GlobalKey();
   final _mountedTimelineItemIds = <String>{};
   var _activeUnreadDividerScrollRequestId = 0;
   var _completedUnreadDividerScrollRequestId = 0;
@@ -2426,7 +2422,7 @@ class _ChatState extends State<_ChatSession> {
       if (item is! ChatTimelineMessageItem) continue;
       hasMountedMessageItems = true;
       if (!item.isEmailMessage) continue;
-      final row = _globalLayoutRect(_timelineLayout?._row(index));
+      final row = _globalLayoutRect(_messageListState?._row(id));
       if (row != null &&
           (row.overlaps(viewport) ||
               unreadDividerIndex != null && index < unreadDividerIndex) &&
@@ -2611,7 +2607,7 @@ class _ChatState extends State<_ChatSession> {
       _activeUnreadDividerScrollRequestId = 0;
     }
     _resetUnreadDividerScrollRetry();
-    _timelineLayout?.release(only: ChatBloc.unreadDividerScrollTargetMessageId);
+    _messageListState?.cancelNavigation();
     context.read<ChatBloc>().add(ChatUnreadDividerScrollAbandoned(requestId));
   }
 
@@ -6979,7 +6975,7 @@ class _ChatState extends State<_ChatSession> {
     if (messageId.trim().isEmpty) {
       return null;
     }
-    _timelineLayout?.release();
+    _messageListState?.cancelNavigation();
     _previousTappedMessageId = previousMessageId?.trim().isNotEmpty == true
         ? previousMessageId
         : null;
@@ -7643,6 +7639,7 @@ class _ChatState extends State<_ChatSession> {
   }
 
   void _handleTimelineMetricsChanged() {
+    _syncReadThresholdIds();
     if (!widget.active || _pendingWebViewAutoScrollMessageId == null) return;
     final pending = _pendingWebViewAutoScrollMessageId!;
     if (_messageCanRenderSelectedInlineEmailWebView(pending)) {
@@ -7661,7 +7658,7 @@ class _ChatState extends State<_ChatSession> {
 
   void _handleTimelineUserScrollIntent() {
     _finishOpeningMessage();
-    _timelineLayout?.release();
+    _messageListState?.cancelNavigation();
     _cancelLastTappedAutoScroll();
     _historyFocusController.cancelPendingReveal();
     _historyScrollTargetRequest = null;
@@ -7681,7 +7678,7 @@ class _ChatState extends State<_ChatSession> {
         return;
       }
       final itemId = _timelineItemIdForMessageId(messageId);
-      final layout = _timelineLayout;
+      final layout = _messageListState;
       if (itemId == null || layout == null) return;
       final viewport = _messageListViewportRect();
       final anchor = _bubbleTopAnchorRegistry.renderBoxFor(messageId);
@@ -7697,7 +7694,6 @@ class _ChatState extends State<_ChatSession> {
         () => layout.reveal(
           itemId,
           anchor: () => _bubbleTopAnchorRegistry.renderBoxFor(messageId),
-          hold: true,
         ),
       );
     } finally {
@@ -7739,11 +7735,11 @@ class _ChatState extends State<_ChatSession> {
       _duringHistorySeek(() => _scrollUnreadBoundary(requestId: requestId));
 
   Future<void> _scrollUnreadBoundary({required int requestId}) async {
-    final layout = _timelineLayout;
+    final layout = _messageListState;
     const id = ChatBloc.unreadDividerScrollTargetMessageId;
-    final ready = layout != null && await layout.reveal(id, hold: true);
+    final ready = layout != null && await layout.reveal(id);
     if (!_unreadDividerScrollRequestActive(requestId)) return;
-    if (!ready || _unreadDividerKey.currentContext == null) {
+    if (!ready) {
       _activeUnreadDividerScrollRequestId = 0;
       _retryOrAbandonUnreadDividerScrollRequest(requestId);
       return;
@@ -7752,7 +7748,6 @@ class _ChatState extends State<_ChatSession> {
       _activeUnreadDividerScrollRequestId = 0;
       return;
     }
-    layout.release(only: id);
     _completeUnreadDividerScrollRequest(requestId);
   }
 
@@ -7794,7 +7789,7 @@ class _ChatState extends State<_ChatSession> {
   Future<bool> _revealHistoryItem(Object key) async {
     if (key is! String) return false;
     return _duringHistorySeek(() async {
-      final layout = _timelineLayout;
+      final layout = _messageListState;
       if (layout == null ||
           !_historyFocusController.isFocusRequestCurrent(key)) {
         return false;
@@ -7827,9 +7822,15 @@ class _ChatState extends State<_ChatSession> {
   }
 
   Future<void> _handleScrollTargetRequest(String messageId) async {
+    if (_openingMessageRequestId == null &&
+        !_mountedTimelineItemIds.contains(messageId)) {
+      final state = context.read<ChatBloc>().state;
+      setState(() => _openingMessageRequestId = state.scrollTargetRequestId);
+      _syncChatTimelineLoadingOverlayTimeout(state);
+    }
     final opening = _openingMessageRequestId;
     final request = Object();
-    _timelineLayout?.release();
+    _messageListState?.cancelNavigation();
     _cancelLastTappedAutoScroll();
     _historyFocusController.cancelPendingReveal();
     _historyScrollTargetRequest = request;
@@ -7876,7 +7877,7 @@ class _ChatState extends State<_ChatSession> {
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted || !isCurrent()) return;
     final item = _timelineMessageItemForId(requestedMessageId);
-    final layout = _timelineLayout;
+    final layout = _messageListState;
     if (item == null || layout == null) {
       _showSnackbar(context.l10n.chatHistoryTargetUnavailable);
       return;
@@ -7901,7 +7902,6 @@ class _ChatState extends State<_ChatSession> {
         if (card is _RenderMessageBubbleRegion && card.hasArea) return card;
         return _bubbleTopAnchorRegistry.renderBoxFor(messageId);
       },
-      hold: true,
     );
     if (!mounted || !isCurrent() || !positioned) return;
     await _historyFocusController.focusItem(item.id, reveal: false);
@@ -7975,7 +7975,7 @@ class _ChatState extends State<_ChatSession> {
   void didUpdateWidget(covariant _ChatSession oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.isOpen && !widget.isOpen) {
-      _timelineLayout?.release();
+      _messageListState?.cancelNavigation();
       _cancelLastTappedAutoScroll();
       _clearOutsideTapTracking();
       _selectedMessageId = null;
@@ -7989,7 +7989,7 @@ class _ChatState extends State<_ChatSession> {
     }
     if (widget.active != oldWidget.active) _refreshReadVisibility();
     if (oldWidget.active && !widget.active) {
-      _timelineLayout?.release();
+      _messageListState?.cancelNavigation();
       _cancelLastTappedAutoScroll();
       _pendingMessageArrivals.clear();
       if (_openingMessageRequestId != null) {
@@ -8695,7 +8695,8 @@ class _ChatState extends State<_ChatSession> {
                     chatId: chatEntity.chatId,
                     controller: _historyFocusController,
                     revealItem: _revealHistoryItem,
-                    layout: _timeline,
+                    timelineKey: _timelineKey,
+                    preparing: _initialTimelineReadinessPending(state),
                     onTimelineMetricsChanged: _handleTimelineMetricsChanged,
                     onEnterItem: _enterHistoryItem,
                     isSeeking: () => _historySeeks.isNotEmpty,
@@ -9262,6 +9263,7 @@ class _ChatState extends State<_ChatSession> {
     if (_chatRoute.isSearch) {
       return;
     }
+    _messageListState?._saveHistory();
     _setChatRoute(ChatRouteIndex.search);
   }
 
@@ -9311,7 +9313,7 @@ class _ChatState extends State<_ChatSession> {
     _historyScrollTargetRequest = null;
     _activeUnreadDividerScrollRequestId = 0;
     _resetUnreadDividerScrollRetry();
-    _timelineLayout?.release();
+    _messageListState?.cancelNavigation();
     _cancelLastTappedAutoScroll();
     _resetChatTimelineLoadingTimeout(notify: false);
     setState(() => _openingMessageRequestId = requestId);
