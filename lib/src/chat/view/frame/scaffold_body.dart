@@ -176,40 +176,34 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
             ? context.chatSettingOfflineReason(chat)
             : null;
         final contactOfflineReason = context.chatContactOfflineReason(chat);
-        final primaryAction = switch ((
-          chat.isMessageRequest,
-          state.requestAcceptanceStatus.isSuccess,
-        )) {
-          (true, _) => AxiButton.primary(
-            tooltip: l10n.chatMoveToInbox,
-            leading: Icon(LucideIcons.inbox, size: sizing.menuItemIconSize),
-            loading: state.requestAcceptanceStatus.isLoading,
-            disabledReason: requestOfflineReason,
-            onPressed: state.senderActionPending || requestOfflineReason != null
-                ? null
-                : () => context.read<ChatBloc>().add(
-                    ChatRequestAccepted(chatId: chat.chatId),
-                  ),
-            child: Text(l10n.chatMoveToInbox),
-          ),
-          (false, true) => Semantics(
-            liveRegion: true,
-            child: Text(l10n.senderInChats, style: context.textTheme.small),
-          ),
-          (false, false) => AxiButton.secondary(
-            tooltip: l10n.rosterAddTitle,
-            leading: Icon(LucideIcons.userPlus, size: sizing.menuItemIconSize),
-            disabledReason: contactOfflineReason,
-            loading: state.contactAddStatus.isLoading,
-            onPressed:
-                !state.senderActionPending &&
-                    contactOfflineReason == null &&
-                    state.canAddContact
-                ? () => _changeChatContact(context, chat)
-                : null,
-            child: Text(l10n.rosterAddTitle),
-          ),
-        };
+        final primaryAction = chat.isMessageRequest
+            ? AxiButton.primary(
+                tooltip: l10n.chatMoveToInbox,
+                leading: Icon(LucideIcons.inbox, size: sizing.menuItemIconSize),
+                loading: state.requestAcceptanceStatus.isLoading,
+                disabledReason: requestOfflineReason,
+                onPressed:
+                    state.senderActionPending || requestOfflineReason != null
+                    ? null
+                    : () => context.read<ChatBloc>().add(
+                        ChatRequestAccepted(chatId: chat.chatId),
+                      ),
+                child: Text(l10n.chatMoveToInbox),
+              )
+            : AxiButton.secondary(
+                tooltip: l10n.rosterAddTitle,
+                leading: Icon(
+                  LucideIcons.userPlus,
+                  size: sizing.menuItemIconSize,
+                ),
+                disabledReason: contactOfflineReason,
+                loading: state.contactAddStatus.isLoading,
+                onPressed:
+                    !state.senderActionPending && contactOfflineReason == null
+                    ? () => _changeChatContact(context, chat)
+                    : null,
+                child: Text(l10n.rosterAddTitle),
+              );
         final dismiss = AxiIconButton.ghost(
           iconData: LucideIcons.x,
           tooltip: l10n.commonDismiss,
@@ -232,7 +226,10 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                     BlocProvider.value(value: locate<ChatsCubit>()),
                     BlocProvider.value(value: locate<BlocklistCubit>()),
                   ],
-                  child: _ChatSenderActions(onSelected: _actions.hide),
+                  child: _ChatSenderActions(
+                    onContactChanged: (chat) =>
+                        _changeChatContact(context, chat),
+                  ),
                 ),
                 child: AxiIconButton.ghost(
                   iconData: LucideIcons.ellipsisVertical,

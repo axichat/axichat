@@ -67,7 +67,11 @@ class _ChatSettingsButtons extends StatelessWidget {
         label: l10n.accessibilityConversationLabel,
         showDivider: false,
         children: [
-          if (showSenderControls) const _ChatSenderActions(inSettings: true),
+          if (showSenderControls)
+            _ChatSenderActions(
+              inSettings: true,
+              onContactChanged: (chat) => _changeChatContact(context, chat),
+            ),
           if (chat.type == ChatType.chat &&
               !chat.isDetachedArchive &&
               !chat.isAxichatWelcomeThread &&
@@ -1020,9 +1024,8 @@ _ChatSettingStatusKind? _chatSettingStatusKind(
 
 Future<void> _changeChatContact(
   BuildContext context,
-  chat_models.Chat chat, {
-  VoidCallback? onSelected,
-}) async {
+  chat_models.Chat chat,
+) async {
   if (!chat.savedContact && chat.defaultTransport.isXmpp) {
     final principal = normalizedBareAddressValue(
       context.read<BlocklistCubit>().principalJid,
@@ -1053,13 +1056,15 @@ Future<void> _changeChatContact(
       failureMessage: context.l10n.senderContactUpdateFailed,
     ),
   );
-  onSelected?.call();
 }
 
 class _ChatSenderActions extends StatelessWidget {
-  const _ChatSenderActions({this.onSelected, this.inSettings = false});
+  const _ChatSenderActions({
+    required this.onContactChanged,
+    this.inSettings = false,
+  });
 
-  final VoidCallback? onSelected;
+  final ValueChanged<chat_models.Chat> onContactChanged;
   final bool inSettings;
 
   @override
@@ -1078,6 +1083,14 @@ class _ChatSenderActions extends StatelessWidget {
               context.watch<BlocklistCubit>().principalJid,
               context.l10n,
             );
+            final placementRestriction =
+                chat.savedContact && !chat.isMessageRequest
+                ? context.l10n.senderContactRequired
+                : !state.sessionMode.allowsRemoteActivity
+                ? context.l10n.senderActionUnavailable
+                : null;
+            final placementReason =
+                context.chatSettingOfflineReason(chat) ?? placementRestriction;
             final contactOfflineReason = context.chatContactOfflineReason(chat);
             final actions = <AxiMenuAction>[
               AxiMenuAction(
@@ -1087,25 +1100,10 @@ class _ChatSenderActions extends StatelessWidget {
                     : context.l10n.messageRequestMoveToRequests,
                 icon: LucideIcons.inbox,
                 loading: state.requestAcceptanceStatus.isLoading,
-                enabled:
-                    context.canEditSynced &&
-                    state.sessionMode.allowsRemoteActivity &&
-                    !state.senderActionPending &&
-                    (chat.isMessageRequest || !chat.savedContact),
-                disabledReason: !context.canEditSynced
-                    ? context.settingOfflineReason
-                    : chat.savedContact
-                    ? context.l10n.senderContactRequired
-                    : !state.sessionMode.allowsRemoteActivity
-                    ? context.l10n.senderActionUnavailable
-                    : null,
-                description: chat.savedContact
-                    ? context.l10n.senderContactRequired
-                    : !state.sessionMode.allowsRemoteActivity
-                    ? context.l10n.senderActionUnavailable
-                    : null,
+                enabled: placementReason == null && !state.senderActionPending,
+                disabledReason: placementReason,
+                description: placementRestriction,
                 onPressed: () {
-                  onSelected?.call();
                   context.read<ChatBloc>().add(
                     ChatRequestAccepted(
                       chatId: chat.chatId,
@@ -1116,9 +1114,10 @@ class _ChatSenderActions extends StatelessWidget {
                   );
                 },
               ),
-              if (chat.savedContact
-                  ? state.canRemoveContact
-                  : state.canAddContact)
+              if ((inSettings || chat.isMessageRequest) &&
+                  (chat.savedContact
+                      ? state.canRemoveContact
+                      : state.canAddContact))
                 AxiMenuAction(
                   key: (chat.chatId, 'contact'),
                   label: chat.savedContact
@@ -1134,8 +1133,7 @@ class _ChatSenderActions extends StatelessWidget {
                       contactOfflineReason == null &&
                       !state.senderActionPending,
                   disabledReason: contactOfflineReason,
-                  onPressed: () =>
-                      _changeChatContact(context, chat, onSelected: onSelected),
+                  onPressed: () => onContactChanged(chat),
                 ),
               if (!inSettings)
                 AxiMenuAction(
@@ -1162,7 +1160,6 @@ class _ChatSenderActions extends StatelessWidget {
                           ? context.l10n.senderActionUnavailable
                           : scope),
                   onPressed: () async {
-                    onSelected?.call();
                     await context.read<BlocklistCubit>().setConversationBlocked(
                       chatId: chat.chatId,
                       blocked: blockEntry == null,
