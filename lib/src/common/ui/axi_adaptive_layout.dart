@@ -5,7 +5,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/common/ui/axi_ios_edge_swipe_dismiss.dart';
 import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:axichat/src/common/ui/axi_page_route.dart';
 import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
@@ -18,9 +17,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+part 'axi_ios_edge_swipe_dismiss.dart';
+
 class AxiAdaptiveLayout extends StatelessWidget {
   static const _defaultPrimaryFraction = 0.4;
-  static const Curve _compactSlideCurve = Curves.easeIn;
 
   const AxiAdaptiveLayout({
     super.key,
@@ -38,7 +38,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
     this.onPrimaryFractionChangeEnd,
     this.onCompactSecondaryDismiss,
     this.secondaryPaneIdentity,
-    this.retainCompactSecondaryOnClose = false,
+    this.retainCompactSecondaryOnClose = true,
     this.allowSplitView = true,
     EdgeInsets? primaryPadding,
     EdgeInsets? secondaryPadding,
@@ -86,7 +86,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
             showPrimary: showPrimary,
             showSecondary: showSecondary,
             invertPriority: invertPriority,
-            duration: context.reducePlatformMotion
+            duration: context.reduceOrnamentalMotion
                 ? Duration.zero
                 : baseAnimationDuration,
             onCompactSecondaryDismiss: onCompactSecondaryDismiss,
@@ -401,297 +401,6 @@ class _AxiAdaptivePaneResizerState extends State<AxiAdaptivePaneResizer> {
         },
       ),
     );
-  }
-}
-
-class _CompactPaneTransition extends StatefulWidget {
-  const _CompactPaneTransition({
-    required this.primaryChild,
-    required this.secondaryChild,
-    required this.showPrimary,
-    required this.showSecondary,
-    required this.invertPriority,
-    required this.duration,
-    required this.onCompactSecondaryDismiss,
-    required this.secondaryPaneIdentity,
-    required this.retainSecondaryOnClose,
-  });
-
-  final Widget primaryChild;
-  final Widget secondaryChild;
-  final bool showPrimary;
-  final bool showSecondary;
-  final bool invertPriority;
-  final Duration duration;
-  final FutureOr<bool> Function()? onCompactSecondaryDismiss;
-  final Object? secondaryPaneIdentity;
-  final bool retainSecondaryOnClose;
-
-  @override
-  State<_CompactPaneTransition> createState() => _CompactPaneTransitionState();
-}
-
-class _CompactPaneTransitionState extends State<_CompactPaneTransition>
-    with SingleTickerProviderStateMixin {
-  static const double _dismissProgressThreshold = 0.40;
-  static const double _dismissVelocityThreshold = 500;
-
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    value: _targetValue,
-  );
-  bool _dragging = false;
-  bool _dismissInProgress = false;
-  Widget? _outgoingSecondary;
-
-  double get _targetValue => _targetValueFor(
-    showPrimary: widget.showPrimary,
-    showSecondary: widget.showSecondary,
-    invertPriority: widget.invertPriority,
-  );
-
-  bool get _gestureEnabled =>
-      !_dismissInProgress &&
-      widget.onCompactSecondaryDismiss != null &&
-      widget.showPrimary &&
-      widget.showSecondary &&
-      widget.invertPriority &&
-      axiShouldEnableIosEdgeSwipe(defaultTargetPlatform);
-
-  @override
-  void didUpdateWidget(covariant _CompactPaneTransition oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final oldTargetValue = _targetValueFor(
-      showPrimary: oldWidget.showPrimary,
-      showSecondary: oldWidget.showSecondary,
-      invertPriority: oldWidget.invertPriority,
-    );
-    if (_targetValue == 1 || widget.duration == Duration.zero) {
-      _outgoingSecondary = null;
-    } else if (widget.retainSecondaryOnClose &&
-        oldTargetValue == 1 &&
-        _controller.value > 0) {
-      _outgoingSecondary = oldWidget.secondaryChild;
-    }
-    if (_dismissInProgress) return;
-    if (widget.duration == Duration.zero) {
-      _dragging = false;
-      _controller.value = _targetValue;
-      return;
-    }
-    if (oldTargetValue != _targetValue) {
-      _dragging = false;
-      unawaited(_animateToTarget());
-    } else if (!_dragging &&
-        !_controller.isAnimating &&
-        _controller.value != _targetValue) {
-      _controller.value = _targetValue;
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final secondaryActive = _targetValue == 1 && !_dismissInProgress;
-    final primaryActive = _targetValue == 0 && !_dismissInProgress;
-    final primary = Center(child: widget.primaryChild);
-    final secondary = ColoredBox(
-      color: context.colorScheme.background,
-      child: Center(child: _outgoingSecondary ?? widget.secondaryChild),
-    );
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        final progress = _controller.value;
-        final background = AxiPaneSlot(
-          visible: widget.showPrimary && progress < 1,
-          active: primaryActive,
-          child: primary,
-        );
-        final foreground = AxiPaneSlot(
-          visible: progress > 0 || _dismissInProgress,
-          active: secondaryActive,
-          child: secondary,
-        );
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-              ClipRect(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    background,
-                    AxiPageTransition.horizontal(
-                      platform: defaultTargetPlatform,
-                      animation: _controller,
-                      secondaryAnimation: const AlwaysStoppedAnimation<double>(
-                        0,
-                      ),
-                      child: foreground,
-                    ),
-                  ],
-                ),
-              )
-            else
-              AxiSwipeBackTransition(
-                value: progress,
-                background: background,
-                foreground: foreground,
-                cupertinoStyle: axiShouldEnableIosEdgeSwipe(
-                  defaultTargetPlatform,
-                ),
-              ),
-            if (_gestureEnabled)
-              PositionedDirectional(
-                start: 0,
-                top: 0,
-                bottom: 0,
-                width: context.sizing.compactPaneEdgeSwipeWidth,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onHorizontalDragStart: _handleHorizontalDragStart,
-                  onHorizontalDragUpdate: _handleHorizontalDragUpdate,
-                  onHorizontalDragEnd: _handleHorizontalDragEnd,
-                  onHorizontalDragCancel: _handleHorizontalDragCancel,
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-
-  static double _targetValueFor({
-    required bool showPrimary,
-    required bool showSecondary,
-    required bool invertPriority,
-  }) {
-    if (showPrimary && showSecondary) {
-      return invertPriority ? 1 : 0;
-    }
-    return showSecondary ? 1 : 0;
-  }
-
-  void _handleHorizontalDragStart(DragStartDetails details) {
-    if (!_gestureEnabled) {
-      return;
-    }
-    _controller.stop();
-    FocusManager.instance.primaryFocus?.unfocus();
-    setState(() {
-      _dragging = true;
-    });
-  }
-
-  void _handleHorizontalDragUpdate(DragUpdateDetails details) {
-    if (!_dragging || _dismissInProgress) {
-      return;
-    }
-    final width = context.size?.width ?? 0;
-    if (width <= 0) {
-      return;
-    }
-    final delta = details.primaryDelta ?? details.delta.dx;
-    _controller.value = (_controller.value - (delta / width)).clamp(0.0, 1.0);
-  }
-
-  void _handleHorizontalDragEnd(DragEndDetails details) {
-    if (!_dragging || _dismissInProgress) {
-      return;
-    }
-    final velocity =
-        details.primaryVelocity ?? details.velocity.pixelsPerSecond.dx;
-    final draggedProgress = 1 - _controller.value;
-    if (draggedProgress >= _dismissProgressThreshold ||
-        velocity >= _dismissVelocityThreshold) {
-      unawaited(_completeDismiss());
-      return;
-    }
-    setState(() {
-      _dragging = false;
-    });
-    unawaited(_animateTo(1, useMinimumBaseDuration: true));
-  }
-
-  void _handleHorizontalDragCancel() {
-    if (!_dragging || _dismissInProgress) {
-      return;
-    }
-    setState(() {
-      _dragging = false;
-    });
-    unawaited(_animateTo(1, useMinimumBaseDuration: true));
-  }
-
-  Future<void> _completeDismiss() async {
-    final secondaryIdentity = widget.secondaryPaneIdentity;
-    setState(() {
-      _dismissInProgress = true;
-      _dragging = false;
-    });
-    var dismissed = false;
-    try {
-      final reachedHome = await _animateTo(0, useMinimumBaseDuration: true);
-      if (mounted &&
-          reachedHome &&
-          _targetValue == 1 &&
-          secondaryIdentity == widget.secondaryPaneIdentity) {
-        dismissed = await widget.onCompactSecondaryDismiss?.call() ?? false;
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _dismissInProgress = false;
-          _outgoingSecondary = null;
-        });
-        if (!dismissed || secondaryIdentity != widget.secondaryPaneIdentity) {
-          await _animateTo(_targetValue, useMinimumBaseDuration: true);
-        }
-      }
-    }
-  }
-
-  Future<void> _animateToTarget() async {
-    final reachedTarget = await _animateTo(_targetValue);
-    if (mounted &&
-        reachedTarget &&
-        _targetValue == 0 &&
-        _outgoingSecondary != null) {
-      setState(() => _outgoingSecondary = null);
-    }
-  }
-
-  Future<bool> _animateTo(
-    double value, {
-    bool useMinimumBaseDuration = false,
-  }) async {
-    final duration = context.reducePlatformMotion
-        ? Duration.zero
-        : useMinimumBaseDuration
-        ? axiAtLeastBaseAnimationDuration(widget.duration)
-        : widget.duration;
-    if (duration == Duration.zero) {
-      _controller.value = value;
-      return true;
-    }
-    try {
-      await _controller
-          .animateTo(
-            value,
-            duration: duration,
-            curve: AxiAdaptiveLayout._compactSlideCurve,
-          )
-          .orCancel;
-      return true;
-    } on TickerCanceled {
-      return false;
-    }
   }
 }
 

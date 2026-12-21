@@ -293,7 +293,7 @@ void showMeetingEditorPage(
     locate: locate,
     child: MeetingEditorPage(seed: seed, onSent: onSent),
   );
-  final route = axiDetailPageRoute<void>(
+  final route = axiHorizontalPageRoute<void>(
     platform: defaultTargetPlatform,
     builder: (_) => editor,
   );

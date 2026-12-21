@@ -635,7 +635,7 @@ void showMeetingDetailsPage(
   unawaited(
     HomeShell.pushMeetingDetails(
       context,
-      axiDetailPageRoute<void>(
+      axiHorizontalPageRoute<void>(
         platform: defaultTargetPlatform,
         builder: (_) => content,
       ),

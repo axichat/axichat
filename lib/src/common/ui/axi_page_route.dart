@@ -131,6 +131,7 @@ class _AxiPageTransitionState extends State<AxiPageTransition> {
         ? context.motion.pageHorizontalSlideOffset
         : context.motion.pageVerticalSlideOffset;
     return SlideTransition(
+      textDirection: Directionality.of(context),
       position: Tween<Offset>(
         begin: begin,
         end: Offset.zero,
@@ -149,6 +150,13 @@ PageRoute<T> axiHorizontalPageRoute<T>({
   if (!kIsWeb && platform == TargetPlatform.iOS) {
     return CupertinoPageRoute<T>(builder: builder, settings: settings);
   }
+  if (!kIsWeb && platform == TargetPlatform.android) {
+    return _AndroidPageRoute<T>(
+      builder: builder,
+      settings: settings,
+      duration: duration ?? baseAnimationDuration,
+    );
+  }
   return _AxiMaterialPageRoute<T>(
     builder: builder,
     duration: duration,
@@ -156,32 +164,27 @@ PageRoute<T> axiHorizontalPageRoute<T>({
   );
 }
 
-PageRoute<T> axiDetailPageRoute<T>({
-  required TargetPlatform platform,
-  required WidgetBuilder builder,
-}) {
-  if (kIsWeb || platform != TargetPlatform.android) {
-    return axiHorizontalPageRoute<T>(platform: platform, builder: builder);
-  }
-  return _AndroidDetailRoute<T>(builder);
-}
+class _AndroidPageRoute<T> extends _AxiMaterialPageRoute<T> {
+  _AndroidPageRoute({
+    required super.builder,
+    required super.settings,
+    required super.duration,
+  });
 
-class _AndroidDetailRoute<T> extends PageRouteBuilder<T> {
-  _AndroidDetailRoute(WidgetBuilder builder)
-    : super(
-        transitionDuration: baseAnimationDuration,
-        reverseTransitionDuration: baseAnimationDuration,
-        pageBuilder: (context, _, _) => builder(context),
-        transitionsBuilder: (_, animation, secondaryAnimation, child) =>
-            AxiPageTransition.horizontal(
-              platform: TargetPlatform.android,
-              animation: animation,
-              secondaryAnimation: secondaryAnimation,
-              child: child,
-            ),
-      );
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => AxiPageTransition.horizontal(
+    platform: TargetPlatform.android,
+    animation: animation,
+    secondaryAnimation: secondaryAnimation,
+    child: child,
+  );
 
-  late final _gesture = _DetailBackGesture(this);
+  late final _gesture = _AndroidBackGesture(this);
 
   @override
   void install() {
@@ -196,8 +199,8 @@ class _AndroidDetailRoute<T> extends PageRouteBuilder<T> {
   }
 }
 
-class _DetailBackGesture with WidgetsBindingObserver {
-  _DetailBackGesture(this.route);
+class _AndroidBackGesture with WidgetsBindingObserver {
+  _AndroidBackGesture(this.route);
   final PageRoute<dynamic> route;
 
   @override

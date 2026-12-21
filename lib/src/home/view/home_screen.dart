@@ -2581,7 +2581,7 @@ class _HomeContent extends StatefulWidget {
 }
 
 class _HomeContentState extends State<_HomeContent> {
-  final _detailNavigator = GlobalKey<NavigatorState>();
+  var _detailNavigator = GlobalKey<NavigatorState>();
   Route<dynamic>? _detail;
 
   void _selectDetailChat(HomeTab? tab, String? chatId) {
@@ -2596,7 +2596,7 @@ class _HomeContentState extends State<_HomeContent> {
     final route = PageRouteBuilder<T>(
       settings: RouteSettings(arguments: itemKey),
       transitionDuration: Duration.zero,
-      reverseTransitionDuration: Duration.zero,
+      reverseTransitionDuration: baseAnimationDuration,
       pageBuilder: (_, _, _) => content,
     );
     final previous = _detail;
@@ -2606,7 +2606,10 @@ class _HomeContentState extends State<_HomeContent> {
       return await navigator.push<T>(route);
     } finally {
       if (mounted && identical(_detail, route)) {
-        setState(() => _detail = null);
+        setState(() {
+          _detail = null;
+          _detailNavigator = GlobalKey<NavigatorState>();
+        });
       }
     }
   }
@@ -2956,6 +2959,7 @@ class _HomeChatLayout extends StatelessWidget {
           child: _HomeSplitAdaptiveLayout(
             primaryMinWidth: primaryMinWidth,
             showSecondary: pane.hasChatPane || hasDetail,
+            retainDetailOnClose: hasDetail && !pane.hasChatPane,
             showPrimary: !showChatCalendar,
             onCompactSecondaryDismiss: detail != null && !pane.hasChatPane
                 ? owner._dismissDetail
@@ -3088,6 +3092,7 @@ class _HomeSplitAdaptiveLayout extends StatefulWidget {
     required this.showPrimary,
     required this.onCompactSecondaryDismiss,
     required this.secondaryPaneIdentity,
+    required this.retainDetailOnClose,
   });
 
   final Widget primaryChild;
@@ -3097,6 +3102,7 @@ class _HomeSplitAdaptiveLayout extends StatefulWidget {
   final double? primaryMinWidth;
   final FutureOr<bool> Function()? onCompactSecondaryDismiss;
   final Object? secondaryPaneIdentity;
+  final bool retainDetailOnClose;
 
   @override
   State<_HomeSplitAdaptiveLayout> createState() =>
@@ -3127,6 +3133,7 @@ class _HomeSplitAdaptiveLayoutState extends State<_HomeSplitAdaptiveLayout> {
       invertPriority: true,
       showPrimary: widget.showPrimary,
       showSecondary: widget.showSecondary,
+      retainCompactSecondaryOnClose: widget.retainDetailOnClose,
       centerSecondary: false,
       centerPrimary: false,
       primaryMinWidth: widget.primaryMinWidth,

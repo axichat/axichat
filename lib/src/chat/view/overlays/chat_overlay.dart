@@ -5,10 +5,6 @@ part of '../chat.dart';
 
 const String _chatCalendarPanelKeyPrefix = 'chat-calendar-';
 const String _chatPanelKeyFallback = '';
-const Curve _chatOverlayFadeCurve = Curves.easeOutCubic;
-const Offset _chatCalendarSlideOffset = Offset(0.0, 0.04);
-const double _chatCalendarTransitionVisibleValue = 1.0;
-const double _chatCalendarTransitionHiddenValue = 0.0;
 
 class _RoomMembersDrawerContent extends StatelessWidget {
   const _RoomMembersDrawerContent({
@@ -385,15 +381,11 @@ class _ChatCalendarOverlayVisibility extends StatefulWidget {
   const _ChatCalendarOverlayVisibility({
     required this.visible,
     required this.duration,
-    required this.curve,
-    required this.useDesktopFade,
     required this.child,
   });
 
   final bool visible;
   final Duration duration;
-  final Curve curve;
-  final bool useDesktopFade;
   final Widget child;
 
   @override
@@ -404,87 +396,48 @@ class _ChatCalendarOverlayVisibility extends StatefulWidget {
 class _ChatCalendarOverlayVisibilityState
     extends State<_ChatCalendarOverlayVisibility>
     with SingleTickerProviderStateMixin {
-  late final AnimationController controller0 = AnimationController(
+  late final _controller = AnimationController(
     vsync: this,
     duration: widget.duration,
-    value: widget.visible
-        ? _chatCalendarTransitionVisibleValue
-        : _chatCalendarTransitionHiddenValue,
+    value: widget.visible ? 1 : 0,
   );
-
-  late CurvedAnimation curve0 = CurvedAnimation(
-    parent: controller0,
-    curve: widget.curve,
-    reverseCurve: widget.curve,
-  );
-
-  late Animation<double> opacity = curve0;
-  late Animation<Offset> slide = Tween<Offset>(
-    begin: _chatCalendarSlideOffset,
-    end: Offset.zero,
-  ).animate(curve0);
 
   @override
   void didUpdateWidget(_ChatCalendarOverlayVisibility oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.duration != widget.duration) {
-      controller0.duration = widget.duration;
-      syncVisibility();
-    }
-    if (oldWidget.curve != widget.curve) {
-      curve0 = CurvedAnimation(
-        parent: controller0,
-        curve: widget.curve,
-        reverseCurve: widget.curve,
-      );
-      opacity = curve0;
-      slide = Tween<Offset>(
-        begin: _chatCalendarSlideOffset,
-        end: Offset.zero,
-      ).animate(curve0);
-    }
-    if (oldWidget.visible != widget.visible) {
-      syncVisibility();
-    }
-  }
-
-  void syncVisibility() {
-    final target = widget.visible
-        ? _chatCalendarTransitionVisibleValue
-        : _chatCalendarTransitionHiddenValue;
-    if (widget.duration == Duration.zero) {
-      controller0
-        ..stop()
-        ..value = target;
+    if (oldWidget.visible == widget.visible &&
+        oldWidget.duration == widget.duration) {
       return;
     }
-    controller0.animateTo(
-      target,
-      duration: widget.duration,
-      curve: Curves.linear,
-    );
+    _controller.duration = widget.duration;
+    if (widget.visible) {
+      _controller.forward();
+    } else {
+      _controller.reverse();
+    }
   }
 
   @override
   void dispose() {
-    controller0.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final visible = widget.visible;
-    final transitionChild = widget.useDesktopFade
-        ? FadeTransition(opacity: opacity, child: widget.child)
-        : SlideTransition(
-            position: slide,
-            child: FadeScaleTransition(animation: opacity, child: widget.child),
-          );
-    return IgnorePointer(
-      ignoring: !visible,
-      child: ExcludeSemantics(excluding: !visible, child: transitionChild),
-    );
-  }
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    child: AxiPageTransition.vertical(
+      platform: defaultTargetPlatform,
+      animation: _controller,
+      secondaryAnimation: const AlwaysStoppedAnimation(0.0),
+      child: widget.child,
+    ),
+    builder: (_, child) => AxiPaneSlot(
+      visible: !_controller.isDismissed,
+      active: widget.visible,
+      child: child!,
+    ),
+  );
 }
 
 class _ChatRouteOverlayStack extends StatelessWidget {
@@ -535,14 +488,11 @@ class _ChatRouteOverlayStack extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDesktopPlatform =
-        EnvScope.maybeOf(context)?.isDesktopPlatform ?? false;
     final platform = defaultTargetPlatform;
-    final isLeavingToMain = currentRoute.isMain && !previousRoute.isMain;
-    final isOverlaySwap = !currentRoute.isMain && !previousRoute.isMain;
-    final isCalendarEnter = currentRoute.isCalendar;
     final chatRouteKey = ValueKey<ChatRouteIndex>(currentRoute);
-    final overlayDuration = axiMobilePageMotionEnabled(platform: platform)
+    final overlayDuration =
+        axiMobilePageMotionEnabled(platform: platform) &&
+            !context.reduceOrnamentalMotion
         ? baseAnimationDuration
         : Duration.zero;
     return Stack(
@@ -564,14 +514,27 @@ class _ChatRouteOverlayStack extends StatelessWidget {
             onCloseRoute();
             return true;
           },
-          child: _ChatRouteOverlaySwitcher(
-            currentRoute: currentRoute,
-            isLeavingToMain: isLeavingToMain,
-            isOverlaySwap: isOverlaySwap,
-            isCalendarEnter: isCalendarEnter,
-            isDesktopPlatform: isDesktopPlatform,
-            platform: platform,
-            overlayDuration: overlayDuration,
+          child: PageTransitionSwitcher(
+            reverse:
+                previousRoute.isDismissibleSubroute &&
+                !currentRoute.isDismissibleSubroute,
+            duration: overlayDuration,
+            layoutBuilder: (entries) =>
+                Stack(fit: StackFit.expand, children: entries),
+            transitionBuilder: (child, animation, secondaryAnimation) {
+              final route = (child.key! as ValueKey<ChatRouteIndex>).value;
+              if (!route.isDismissibleSubroute) return child;
+              return AxiPaneSlot(
+                visible: true,
+                active: route == currentRoute,
+                child: AxiPageTransition.horizontal(
+                  platform: platform,
+                  animation: animation,
+                  secondaryAnimation: secondaryAnimation,
+                  child: child,
+                ),
+              );
+            },
             child: KeyedSubtree(
               key: chatRouteKey,
               child: _ChatRouteOverlayChild(
@@ -598,8 +561,6 @@ class _ChatRouteOverlayStack extends StatelessWidget {
         _ChatCalendarOverlayVisibility(
           visible: currentRoute.isCalendar,
           duration: overlayDuration,
-          curve: _chatOverlayFadeCurve,
-          useDesktopFade: isDesktopPlatform,
           child: _ChatCalendarOverlay(
             key: ValueKey(
               '$_chatCalendarPanelKeyPrefix${chatEntity?.chatId ?? _chatPanelKeyFallback}',
@@ -683,140 +644,5 @@ class _ChatRouteOverlayChild extends StatelessWidget {
       ),
       ChatRouteIndex.calendar => const SizedBox.expand(),
     };
-  }
-}
-
-class _ChatRouteOverlaySwitcher extends StatelessWidget {
-  const _ChatRouteOverlaySwitcher({
-    required this.currentRoute,
-    required this.child,
-    required this.isLeavingToMain,
-    required this.isOverlaySwap,
-    required this.isCalendarEnter,
-    required this.isDesktopPlatform,
-    required this.platform,
-    required this.overlayDuration,
-  });
-
-  final ChatRouteIndex currentRoute;
-  final Widget child;
-  final bool isLeavingToMain;
-  final bool isOverlaySwap;
-  final bool isCalendarEnter;
-  final bool isDesktopPlatform;
-  final TargetPlatform platform;
-  final Duration overlayDuration;
-
-  @override
-  Widget build(BuildContext context) {
-    return PageTransitionSwitcher(
-      reverse: isLeavingToMain,
-      duration: overlayDuration,
-      layoutBuilder: (entries) =>
-          Stack(fit: StackFit.expand, children: entries),
-      transitionBuilder: (child, primaryAnimation, secondaryAnimation) {
-        final childRouteKey = child.key! as ValueKey<ChatRouteIndex>;
-        return _ChatRouteOverlayTransition(
-          primaryAnimation: primaryAnimation,
-          secondaryAnimation: secondaryAnimation,
-          isLeavingToMain: isLeavingToMain,
-          isOverlaySwap: isOverlaySwap,
-          isCalendarEnter: isCalendarEnter,
-          isDesktopPlatform: isDesktopPlatform,
-          currentRoute: currentRoute,
-          childRoute: childRouteKey.value,
-          platform: platform,
-          child: child,
-        );
-      },
-      child: child,
-    );
-  }
-}
-
-class _ChatRouteOverlayTransition extends StatelessWidget {
-  const _ChatRouteOverlayTransition({
-    required this.child,
-    required this.primaryAnimation,
-    required this.secondaryAnimation,
-    required this.isLeavingToMain,
-    required this.isOverlaySwap,
-    required this.isCalendarEnter,
-    required this.isDesktopPlatform,
-    required this.currentRoute,
-    required this.childRoute,
-    required this.platform,
-  });
-
-  final Widget child;
-  final Animation<double> primaryAnimation;
-  final Animation<double> secondaryAnimation;
-  final bool isLeavingToMain;
-  final bool isOverlaySwap;
-  final bool isCalendarEnter;
-  final bool isDesktopPlatform;
-  final ChatRouteIndex currentRoute;
-  final ChatRouteIndex childRoute;
-  final TargetPlatform platform;
-
-  @override
-  Widget build(BuildContext context) {
-    final isExiting = childRoute != currentRoute;
-    final enterAnimation = CurvedAnimation(
-      parent: primaryAnimation,
-      curve: _chatOverlayFadeCurve,
-      reverseCurve: Curves.easeInCubic,
-    );
-    final exitAnimation = CurvedAnimation(
-      parent: isLeavingToMain ? primaryAnimation : secondaryAnimation,
-      curve: _chatOverlayFadeCurve,
-      reverseCurve: Curves.easeInCubic,
-    );
-    if (_usesPlatformPageTransition()) {
-      final transitioned = AxiPageTransition.horizontal(
-        platform: platform,
-        animation: primaryAnimation,
-        secondaryAnimation: secondaryAnimation,
-        child: child,
-      );
-      return IgnorePointer(
-        ignoring: isExiting,
-        child: ExcludeSemantics(excluding: isExiting, child: transitioned),
-      );
-    }
-    if (isExiting) {
-      final exiting = isOverlaySwap
-          ? child
-          : FadeTransition(opacity: exitAnimation, child: child);
-      return IgnorePointer(
-        ignoring: true,
-        child: ExcludeSemantics(excluding: true, child: exiting),
-      );
-    }
-    final entering = isCalendarEnter
-        ? (isDesktopPlatform
-              ? FadeTransition(opacity: enterAnimation, child: child)
-              : SlideTransition(
-                  position: Tween<Offset>(
-                    begin: _chatCalendarSlideOffset,
-                    end: Offset.zero,
-                  ).animate(enterAnimation),
-                  child: FadeScaleTransition(
-                    animation: enterAnimation,
-                    child: child,
-                  ),
-                ))
-        : FadeTransition(opacity: enterAnimation, child: child);
-    return IgnorePointer(
-      ignoring: false,
-      child: ExcludeSemantics(excluding: false, child: entering),
-    );
-  }
-
-  bool _usesPlatformPageTransition() {
-    if (isCalendarEnter) {
-      return false;
-    }
-    return childRoute.isDismissibleSubroute;
   }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/app.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AxiDirectionalIndexedStack extends StatefulWidget {
@@ -92,6 +93,9 @@ class _AxiDirectionalIndexedStackState
     }
 
     final direction = Directionality.of(context);
+    final duration = widget.animationEnabled && !context.reduceOrnamentalMotion
+        ? widget.duration
+        : Duration.zero;
     return Stack(
       fit: StackFit.expand,
       alignment: widget.alignment,
@@ -99,9 +103,11 @@ class _AxiDirectionalIndexedStackState
         for (var i = 0; i < widget.children.length; i++)
           _AxiDirectionalIndexedStackChild(
             active: i == _activeIndex,
-            visible: i == _activeIndex || i == _outgoingIndex,
+            visible:
+                i == _activeIndex ||
+                (duration != Duration.zero && i == _outgoingIndex),
             offset: _offsetFor(i, direction),
-            duration: widget.duration,
+            duration: duration,
             curve: widget.curve,
             onEnd: i == _activeIndex ? _handleTransitionEnd : null,
             child: widget.children[i],

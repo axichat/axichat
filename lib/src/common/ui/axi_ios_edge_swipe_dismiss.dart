@@ -1,69 +1,129 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026-present Eliot Lew, Axichat Developers
 
-import 'dart:async';
-
-import 'package:axichat/src/app.dart';
-import 'package:axichat/src/common/ui/axi_motion.dart';
-import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
-
-Duration axiAtLeastBaseAnimationDuration(Duration duration) =>
-    duration.compareTo(baseAnimationDuration) < 0
-    ? baseAnimationDuration
-    : duration;
+part of 'axi_adaptive_layout.dart';
 
 bool axiShouldEnableIosEdgeSwipe(TargetPlatform platform) =>
     !kIsWeb && platform == TargetPlatform.iOS;
 
-class AxiIosEdgeSwipeDismiss extends StatefulWidget {
-  static const double _dismissProgressThreshold = 0.40;
-  static const double _dismissVelocityThreshold = 500;
-
+class AxiIosEdgeSwipeDismiss extends StatelessWidget {
   const AxiIosEdgeSwipeDismiss({
     super.key,
     required this.child,
     required this.onDismissRequested,
     this.enabled = true,
-    this.duration = baseAnimationDuration,
   });
 
   final Widget child;
   final FutureOr<bool> Function() onDismissRequested;
   final bool enabled;
-  final Duration duration;
 
   @override
-  State<AxiIosEdgeSwipeDismiss> createState() => _AxiIosEdgeSwipeDismissState();
+  Widget build(BuildContext context) {
+    if (!axiShouldEnableIosEdgeSwipe(defaultTargetPlatform)) return child;
+    return _CompactPaneTransition(
+      primaryChild: null,
+      secondaryChild: child,
+      showPrimary: true,
+      showSecondary: true,
+      invertPriority: true,
+      duration: context.reduceOrnamentalMotion
+          ? Duration.zero
+          : baseAnimationDuration,
+      onCompactSecondaryDismiss: enabled ? onDismissRequested : null,
+      secondaryPaneIdentity: child.key,
+      retainSecondaryOnClose: false,
+    );
+  }
 }
 
-class _AxiIosEdgeSwipeDismissState extends State<AxiIosEdgeSwipeDismiss>
+class _CompactPaneTransition extends StatefulWidget {
+  const _CompactPaneTransition({
+    required this.primaryChild,
+    required this.secondaryChild,
+    required this.showPrimary,
+    required this.showSecondary,
+    required this.invertPriority,
+    required this.duration,
+    required this.onCompactSecondaryDismiss,
+    required this.secondaryPaneIdentity,
+    required this.retainSecondaryOnClose,
+  });
+
+  final Widget? primaryChild;
+  final Widget secondaryChild;
+  final bool showPrimary;
+  final bool showSecondary;
+  final bool invertPriority;
+  final Duration duration;
+  final FutureOr<bool> Function()? onCompactSecondaryDismiss;
+  final Object? secondaryPaneIdentity;
+  final bool retainSecondaryOnClose;
+
+  @override
+  State<_CompactPaneTransition> createState() => _CompactPaneTransitionState();
+}
+
+class _CompactPaneTransitionState extends State<_CompactPaneTransition>
     with SingleTickerProviderStateMixin {
-  static const double _shownValue = 1.0;
-  static const double _dismissedValue = 0.0;
+  static const double _dismissProgressThreshold = 0.40;
+  static const double _dismissVelocityThreshold = 500;
 
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    value: _shownValue,
+    value: _targetValue,
   );
   bool _dragging = false;
   bool _dismissInProgress = false;
+  Widget? _outgoingSecondary;
+
+  double get _targetValue => _targetValueFor(
+    showPrimary: widget.showPrimary,
+    showSecondary: widget.showSecondary,
+    invertPriority: widget.invertPriority,
+  );
 
   bool get _gestureEnabled =>
-      widget.enabled && axiShouldEnableIosEdgeSwipe(defaultTargetPlatform);
-
-  Duration get _duration => axiAtLeastBaseAnimationDuration(widget.duration);
+      !_dismissInProgress &&
+      widget.onCompactSecondaryDismiss != null &&
+      widget.showPrimary &&
+      widget.showSecondary &&
+      widget.invertPriority &&
+      axiShouldEnableIosEdgeSwipe(defaultTargetPlatform);
 
   @override
-  void didUpdateWidget(covariant AxiIosEdgeSwipeDismiss oldWidget) {
+  void didUpdateWidget(covariant _CompactPaneTransition oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_dragging || _dismissInProgress || _controller.value == _shownValue) {
+    final oldTargetValue = _targetValueFor(
+      showPrimary: oldWidget.showPrimary,
+      showSecondary: oldWidget.showSecondary,
+      invertPriority: oldWidget.invertPriority,
+    );
+    if (_targetValue == 1 || widget.duration == Duration.zero) {
+      _outgoingSecondary = null;
+    } else if (oldWidget.retainSecondaryOnClose &&
+        oldTargetValue == 1 &&
+        _controller.value > 0) {
+      _outgoingSecondary = oldWidget.secondaryChild;
+    }
+    if (_dismissInProgress) return;
+    if (widget.primaryChild == null &&
+        widget.onCompactSecondaryDismiss == null &&
+        _controller.isDismissed) {
       return;
     }
-    if (!widget.enabled ||
-        !oldWidget.enabled ||
-        widget.child != oldWidget.child) {
-      _controller.value = _shownValue;
+    if (widget.duration == Duration.zero) {
+      _dragging = false;
+      _controller.value = _targetValue;
+      return;
+    }
+    if (oldTargetValue != _targetValue) {
+      _dragging = false;
+      unawaited(_animateToTarget());
+    } else if (!_dragging &&
+        !_controller.isAnimating &&
+        _controller.value != _targetValue) {
+      _controller.value = _targetValue;
     }
   }
 
@@ -75,47 +135,98 @@ class _AxiIosEdgeSwipeDismissState extends State<AxiIosEdgeSwipeDismiss>
 
   @override
   Widget build(BuildContext context) {
-    final moving =
-        _dragging ||
-        _dismissInProgress ||
-        _controller.isAnimating ||
-        _controller.value != _shownValue;
-    final content = moving
-        ? AnimatedBuilder(
-            animation: _controller,
-            builder: (_, _) => AxiSwipeBackTransition(
-              value: _controller.value,
-              foreground: widget.child,
-              cupertinoStyle: true,
-            ),
-          )
-        : widget.child;
-    if (!_gestureEnabled) {
-      return content;
-    }
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Positioned.fill(child: content),
-        PositionedDirectional(
-          start: 0,
-          top: 0,
-          bottom: 0,
-          width: context.sizing.compactPaneEdgeSwipeWidth,
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onHorizontalDragStart: _handleHorizontalDragStart,
-            onHorizontalDragUpdate: _handleHorizontalDragUpdate,
-            onHorizontalDragEnd: _handleHorizontalDragEnd,
-            onHorizontalDragCancel: _handleHorizontalDragCancel,
-          ),
-        ),
-      ],
+    final secondaryActive = _targetValue == 1 && !_dismissInProgress;
+    final primaryActive = _targetValue == 0 && !_dismissInProgress;
+    final primary = Center(child: widget.primaryChild);
+    final secondary = ColoredBox(
+      color: context.colorScheme.background,
+      child: Center(child: _outgoingSecondary ?? widget.secondaryChild),
+    );
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final progress = _controller.value;
+        final background = AxiPaneSlot(
+          visible: widget.showPrimary && progress < 1,
+          active: primaryActive,
+          child: primary,
+        );
+        final foreground = AxiPaneSlot(
+          visible: progress > 0 || _dismissInProgress,
+          active: secondaryActive,
+          child: secondary,
+        );
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (widget.primaryChild == null)
+              AxiSwipeBackTransition(
+                value: progress,
+                foreground: IgnorePointer(
+                  ignoring: _dismissInProgress,
+                  child: widget.secondaryChild,
+                ),
+                cupertinoStyle: true,
+              )
+            else if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+              ClipRect(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    background,
+                    AxiPageTransition.horizontal(
+                      platform: defaultTargetPlatform,
+                      animation: _controller,
+                      secondaryAnimation: const AlwaysStoppedAnimation<double>(
+                        0,
+                      ),
+                      child: foreground,
+                    ),
+                  ],
+                ),
+              )
+            else
+              AxiSwipeBackTransition(
+                value: progress,
+                background: background,
+                foreground: foreground,
+                cupertinoStyle: axiShouldEnableIosEdgeSwipe(
+                  defaultTargetPlatform,
+                ),
+              ),
+            if (_gestureEnabled)
+              PositionedDirectional(
+                start: 0,
+                top: 0,
+                bottom: 0,
+                width: context.sizing.compactPaneEdgeSwipeWidth,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onHorizontalDragStart: _handleHorizontalDragStart,
+                  onHorizontalDragUpdate: _handleHorizontalDragUpdate,
+                  onHorizontalDragEnd: _handleHorizontalDragEnd,
+                  onHorizontalDragCancel: _handleHorizontalDragCancel,
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 
+  static double _targetValueFor({
+    required bool showPrimary,
+    required bool showSecondary,
+    required bool invertPriority,
+  }) {
+    if (showPrimary && showSecondary) {
+      return invertPriority ? 1 : 0;
+    }
+    return showSecondary ? 1 : 0;
+  }
+
   void _handleHorizontalDragStart(DragStartDetails details) {
-    if (!_gestureEnabled || _dismissInProgress) {
+    if (!_gestureEnabled) {
       return;
     }
     _controller.stop();
@@ -133,11 +244,10 @@ class _AxiIosEdgeSwipeDismissState extends State<AxiIosEdgeSwipeDismiss>
     if (width <= 0) {
       return;
     }
-    final delta = details.primaryDelta ?? details.delta.dx;
-    _controller.value = (_controller.value - (delta / width)).clamp(
-      _dismissedValue,
-      _shownValue,
-    );
+    final delta =
+        details.delta.dx *
+        (Directionality.of(context) == TextDirection.rtl ? -1 : 1);
+    _controller.value = (_controller.value - (delta / width)).clamp(0.0, 1.0);
   }
 
   void _handleHorizontalDragEnd(DragEndDetails details) {
@@ -145,17 +255,15 @@ class _AxiIosEdgeSwipeDismissState extends State<AxiIosEdgeSwipeDismiss>
       return;
     }
     final velocity =
-        details.primaryVelocity ?? details.velocity.pixelsPerSecond.dx;
-    final draggedProgress = _shownValue - _controller.value;
-    if (draggedProgress >= AxiIosEdgeSwipeDismiss._dismissProgressThreshold ||
-        velocity >= AxiIosEdgeSwipeDismiss._dismissVelocityThreshold) {
+        details.velocity.pixelsPerSecond.dx *
+        (Directionality.of(context) == TextDirection.rtl ? -1 : 1);
+    final draggedProgress = 1 - _controller.value;
+    if (draggedProgress >= _dismissProgressThreshold ||
+        velocity >= _dismissVelocityThreshold) {
       unawaited(_completeDismiss());
       return;
     }
-    setState(() {
-      _dragging = false;
-    });
-    unawaited(_animateTo(_shownValue));
+    _handleHorizontalDragCancel();
   }
 
   void _handleHorizontalDragCancel() {
@@ -165,38 +273,65 @@ class _AxiIosEdgeSwipeDismissState extends State<AxiIosEdgeSwipeDismiss>
     setState(() {
       _dragging = false;
     });
-    unawaited(_animateTo(_shownValue));
+    unawaited(_animateTo(1));
   }
 
   Future<void> _completeDismiss() async {
+    final secondaryIdentity = widget.secondaryPaneIdentity;
     setState(() {
       _dismissInProgress = true;
       _dragging = false;
     });
     var dismissed = false;
     try {
-      final reachedEnd = await _animateTo(_dismissedValue);
-      if (mounted && widget.enabled && reachedEnd) {
-        dismissed = await widget.onDismissRequested();
+      final reachedHome = await _animateTo(0);
+      if (mounted &&
+          reachedHome &&
+          _targetValue == 1 &&
+          secondaryIdentity == widget.secondaryPaneIdentity) {
+        dismissed = await widget.onCompactSecondaryDismiss?.call() ?? false;
       }
     } finally {
       if (mounted) {
         setState(() {
           _dismissInProgress = false;
+          _outgoingSecondary = null;
         });
-        if (!dismissed) await _animateTo(_shownValue);
+        if (!dismissed || secondaryIdentity != widget.secondaryPaneIdentity) {
+          await _animateTo(_targetValue);
+        }
       }
+    }
+  }
+
+  Future<void> _animateToTarget() async {
+    final reachedTarget = await _animateTo(_targetValue);
+    if (mounted &&
+        reachedTarget &&
+        _targetValue == 0 &&
+        _outgoingSecondary != null) {
+      setState(() => _outgoingSecondary = null);
     }
   }
 
   Future<bool> _animateTo(double value) async {
     if (_controller.value == value) {
+      _controller.stop();
+      return true;
+    }
+    final duration = widget.duration;
+    if (duration == Duration.zero) {
+      _controller.value = value;
       return true;
     }
     try {
-      await _controller
-          .animateTo(value, duration: _duration, curve: Curves.easeIn)
-          .orCancel;
+      final curve = !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+          ? Curves.linear
+          : Curves.easeInOutCubic;
+      final motion = value == 0
+          ? _controller.animateBack(value, duration: duration, curve: curve)
+          : _controller.animateTo(value, duration: duration, curve: curve);
+      await motion.orCancel;
       return true;
     } on TickerCanceled {
       return false;
@@ -232,7 +367,9 @@ class AxiSwipeBackTransition extends StatelessWidget {
     return ClipRect(
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final width = constraints.maxWidth;
+          final width =
+              constraints.maxWidth *
+              (Directionality.of(context) == TextDirection.rtl ? -1 : 1);
           final background = this.background;
           return Stack(
             fit: StackFit.expand,
@@ -248,7 +385,7 @@ class AxiSwipeBackTransition extends StatelessWidget {
                   ),
                   child: background,
                 ),
-              if (scrimAlpha > 0)
+              if (scrimAlpha > 0 && background != null)
                 IgnorePointer(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
