@@ -2379,6 +2379,17 @@ class AppLocalizationsDe extends AppLocalizations {
   String get authLogin => 'Anmelden';
 
   @override
+  String get authRetryLogin => 'Erneut anmelden';
+
+  @override
+  String get authLoginManually => 'Manuell anmelden';
+
+  @override
+  String authSavedLoginFor(String address) {
+    return 'Deine Anmeldung für $address ist gespeichert.';
+  }
+
+  @override
   String get authRememberMeLabel => 'Auf diesem Gerät angemeldet bleiben';
 
   @override

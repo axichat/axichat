@@ -117,12 +117,14 @@ final class AuthenticationLogInInProgress extends AuthenticationInProgress {
   const AuthenticationLogInInProgress({
     this.fromSignup = false,
     this.usingStoredCredentials = false,
+    this.retryPrincipal,
     this.cancellation = LoginCancellation.available,
     super.config,
   });
 
   final bool fromSignup;
   final bool usingStoredCredentials;
+  final String? retryPrincipal;
   final LoginCancellation cancellation;
 
   bool get canCancel =>
@@ -133,6 +135,7 @@ final class AuthenticationLogInInProgress extends AuthenticationInProgress {
   ) => AuthenticationLogInInProgress(
     fromSignup: fromSignup,
     usingStoredCredentials: usingStoredCredentials,
+    retryPrincipal: retryPrincipal,
     cancellation: cancellation,
     config: config,
   );
@@ -142,6 +145,7 @@ final class AuthenticationLogInInProgress extends AuthenticationInProgress {
       AuthenticationLogInInProgress(
         fromSignup: fromSignup,
         usingStoredCredentials: usingStoredCredentials,
+        retryPrincipal: retryPrincipal,
         cancellation: cancellation,
         config: config,
       );
@@ -151,6 +155,7 @@ final class AuthenticationLogInInProgress extends AuthenticationInProgress {
     config,
     fromSignup,
     usingStoredCredentials,
+    retryPrincipal,
     cancellation,
   ];
 }
@@ -567,16 +572,26 @@ final class AuthenticationUnregisterFailure extends AuthenticationComplete {
 }
 
 final class AuthenticationFailure extends AuthenticationState {
-  const AuthenticationFailure(this.message, {super.config});
+  const AuthenticationFailure(
+    this.message, {
+    super.config,
+    this.retryPrincipal,
+  });
+
+  final String? retryPrincipal;
 
   final AuthMessage message;
 
   @override
   AuthenticationFailure copyWithConfig(EndpointConfig config) =>
-      AuthenticationFailure(message, config: config);
+      AuthenticationFailure(
+        message,
+        config: config,
+        retryPrincipal: config == this.config ? retryPrincipal : null,
+      );
 
   @override
-  List<Object?> get props => [config, message];
+  List<Object?> get props => [config, message, retryPrincipal];
 }
 
 final class AuthenticationSessionFailure extends AuthenticationFailure {

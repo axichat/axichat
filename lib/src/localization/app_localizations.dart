@@ -496,6 +496,10 @@ abstract class AppLocalizations {
   /// **'Not in your contacts'**
   String get senderNotSaved;
 
+  /// No description provided for @senderSaveContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Save contact'**
   String get senderSaveContact;
 
   /// No description provided for @senderSaved.
@@ -4077,6 +4081,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Log in'**
   String get authLogin;
+
+  /// No description provided for @authRetryLogin.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry login'**
+  String get authRetryLogin;
+
+  /// No description provided for @authLoginManually.
+  ///
+  /// In en, this message translates to:
+  /// **'Log in manually'**
+  String get authLoginManually;
+
+  /// No description provided for @authSavedLoginFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Your login is saved for {address}.'**
+  String authSavedLoginFor(String address);
 
   /// No description provided for @authRememberMeLabel.
   ///
