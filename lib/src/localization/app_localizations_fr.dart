@@ -1630,6 +1630,22 @@ class AppLocalizationsFr extends AppLocalizations {
   String get emailSendConfirmEmptyBody => '(Aucun contenu)';
 
   @override
+  String get settingsSectionConfirmations => 'Confirmations';
+
+  @override
+  String get settingsConfirmOriginalEmail => 'Afficher l’e-mail d’origine';
+
+  @override
+  String get settingsConfirmOpenLink =>
+      'Ouvrir les liens sans alerte de sécurité';
+
+  @override
+  String get settingsConfirmSaveAttachment => 'Enregistrer les pièces jointes';
+
+  @override
+  String get settingsConfirmShareAttachment => 'Partager les pièces jointes';
+
+  @override
   String get emailSendConfirmDontShowAgain => 'Ne plus afficher';
 
   @override

@@ -278,6 +278,10 @@ class _ProfileBodyState extends State<_ProfileBody>
                   ),
                   (_settingsAnchors.security, l10n.settingsSectionSecurity),
                   (_settingsAnchors.chatPreferences, l10n.settingsSectionChats),
+                  (
+                    _settingsAnchors.confirmations,
+                    l10n.settingsSectionConfirmations,
+                  ),
                   if (emailEnabled)
                     (
                       _settingsAnchors.emailPreferences,

@@ -143,7 +143,7 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
     final l10n = context.l10n;
     final showToast = ShadToaster.maybeOf(context)?.show;
     final chatsCubit = context.read<ChatsCubit>();
-    final confirmed = await _confirmChatExport();
+    final confirmed = await confirmChatExport(context);
     if (!mounted || !confirmed) return;
     File? exportFile;
     try {
@@ -278,18 +278,5 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
       completion.complete();
       if (mounted) setState(() => _deleteOperation = null);
     }
-  }
-
-  Future<bool> _confirmChatExport() async {
-    final l10n = context.l10n;
-    final confirmed = await confirm(
-      context,
-      title: l10n.chatExportWarningTitle,
-      message: l10n.chatExportWarningMessage,
-      confirmLabel: l10n.commonExport,
-      cancelLabel: l10n.commonCancel,
-      destructiveConfirm: false,
-    );
-    return confirmed == true;
   }
 }

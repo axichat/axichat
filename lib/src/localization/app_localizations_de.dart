@@ -1626,6 +1626,21 @@ class AppLocalizationsDe extends AppLocalizations {
   String get emailSendConfirmEmptyBody => '(Kein Inhalt)';
 
   @override
+  String get settingsSectionConfirmations => 'Bestätigungen';
+
+  @override
+  String get settingsConfirmOriginalEmail => 'Original-E-Mail anzeigen';
+
+  @override
+  String get settingsConfirmOpenLink => 'Links ohne Sicherheitswarnung öffnen';
+
+  @override
+  String get settingsConfirmSaveAttachment => 'Anhänge speichern';
+
+  @override
+  String get settingsConfirmShareAttachment => 'Anhänge teilen';
+
+  @override
   String get emailSendConfirmDontShowAgain => 'Nicht erneut anzeigen';
 
   @override

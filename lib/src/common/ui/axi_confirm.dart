@@ -10,8 +10,48 @@ import 'package:axichat/src/common/ui/axi_selection_area.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button.dart';
 import 'package:axichat/src/common/ui/fade_scale_dialog.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/settings/bloc/settings_cubit.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+
+Future<bool> confirmChatExport(BuildContext context) => confirmRoutineAction(
+  context,
+  prompt: ConfirmationPrompt.exportChat,
+  title: context.l10n.chatExportWarningTitle,
+  message: context.l10n.chatExportWarningMessage,
+  confirmLabel: context.l10n.commonExport,
+);
+
+Future<bool> confirmRoutineAction(
+  BuildContext context, {
+  required ConfirmationPrompt prompt,
+  required String title,
+  required String message,
+  required String confirmLabel,
+  String cancelLabel = '',
+}) async {
+  final state = context.read<SettingsCubit?>()?.state;
+  if (state != null && state.skippedConfirmations.contains(prompt)) return true;
+  var skip = false;
+  final approved = await confirm(
+    context,
+    title: title,
+    message: message,
+    confirmLabel: confirmLabel,
+    cancelLabel: cancelLabel,
+    destructiveConfirm: false,
+    checkboxLabel: state == null
+        ? null
+        : context.l10n.emailSendConfirmDontShowAgain,
+    onCheckboxChanged: (value) => skip = value,
+  );
+  if (approved != true || !context.mounted) return false;
+  if (skip) {
+    await context.read<SettingsCubit>().setConfirmationEnabled(prompt, false);
+  }
+  return context.mounted;
+}
 
 Future<bool?> confirm(
   BuildContext context, {

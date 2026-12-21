@@ -11,21 +11,19 @@ import 'package:axichat/src/common/ui/axi_confirm.dart';
 import 'package:axichat/src/common/ui/axi_progress_indicator.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_html/flutter_html.dart' as html_widget;
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-Future<bool> confirmOriginalEmailContent(BuildContext context) async {
-  final l10n = context.l10n;
-  return await confirm(
-        context,
-        title: l10n.chatEmailOriginalContentConfirmTitle,
-        message: l10n.chatEmailOriginalContentConfirmMessage,
-        confirmLabel: l10n.chatEmailViewOriginalButton,
-        destructiveConfirm: false,
-      ) ==
-      true;
-}
+Future<bool> confirmOriginalEmailContent(BuildContext context) =>
+    confirmRoutineAction(
+      context,
+      prompt: ConfirmationPrompt.originalEmail,
+      title: context.l10n.chatEmailOriginalContentConfirmTitle,
+      message: context.l10n.chatEmailOriginalContentConfirmMessage,
+      confirmLabel: context.l10n.chatEmailViewOriginalButton,
+    );
 
 class AxiEmailHtmlPreview extends StatefulWidget {
   const AxiEmailHtmlPreview({

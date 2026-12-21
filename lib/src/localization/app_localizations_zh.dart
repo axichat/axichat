@@ -1478,6 +1478,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailSendConfirmEmptyBody => '（无正文）';
 
   @override
+  String get settingsSectionConfirmations => '操作确认';
+
+  @override
+  String get settingsConfirmOriginalEmail => '查看原始邮件';
+
+  @override
+  String get settingsConfirmOpenLink => '打开未触发安全警告的链接';
+
+  @override
+  String get settingsConfirmSaveAttachment => '保存附件';
+
+  @override
+  String get settingsConfirmShareAttachment => '分享附件';
+
+  @override
   String get emailSendConfirmDontShowAgain => '不再显示';
 
   @override
@@ -12022,6 +12037,21 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get emailSendConfirmEmptyBody => '（沒有內文）';
+
+  @override
+  String get settingsSectionConfirmations => '操作確認';
+
+  @override
+  String get settingsConfirmOriginalEmail => '查看原始電郵';
+
+  @override
+  String get settingsConfirmOpenLink => '開啟未觸發安全警告的連結';
+
+  @override
+  String get settingsConfirmSaveAttachment => '儲存附件';
+
+  @override
+  String get settingsConfirmShareAttachment => '分享附件';
 
   @override
   String get emailSendConfirmDontShowAgain => '不要再顯示';

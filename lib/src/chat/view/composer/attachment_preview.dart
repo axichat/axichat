@@ -30,6 +30,7 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart'
     show XmppFileTooBigException, XmppUnknownException;
 import 'package:flutter/foundation.dart';
+import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -4671,18 +4672,14 @@ class _AttachmentError extends StatelessWidget {
   }
 }
 
-Future<bool> _confirmAttachmentShare(BuildContext context) async {
-  final l10n = context.l10n;
-  final approved = await confirm(
-    context,
-    title: l10n.chatActionShare,
-    message: l10n.chatAttachmentExportMessage,
-    confirmLabel: l10n.chatActionShare,
-    cancelLabel: l10n.commonCancel,
-    destructiveConfirm: false,
-  );
-  return approved == true;
-}
+Future<bool> _confirmAttachmentShare(BuildContext context) =>
+    confirmRoutineAction(
+      context,
+      prompt: ConfirmationPrompt.shareAttachment,
+      title: context.l10n.chatActionShare,
+      message: context.l10n.chatAttachmentExportMessage,
+      confirmLabel: context.l10n.chatActionShare,
+    );
 
 Future<void> shareAttachmentFromFile(
   BuildContext context, {
@@ -4749,13 +4746,13 @@ Future<void> saveAttachmentToDevice(
 }) async {
   final l10n = context.l10n;
   if (!skipConfirm) {
-    final approved = await confirm(
+    final approved = await confirmRoutineAction(
       context,
+      prompt: ConfirmationPrompt.saveAttachment,
       title: l10n.chatAttachmentExportTitle,
       message: l10n.chatAttachmentExportMessage,
       confirmLabel: l10n.chatAttachmentExportConfirm,
       cancelLabel: l10n.chatAttachmentExportCancel,
-      destructiveConfirm: false,
     );
     if (approved != true) {
       return;

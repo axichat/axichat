@@ -229,7 +229,8 @@ class _ParsedMessageBodyState extends State<_ParsedMessageBody> {
         detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
         links: _parsed.links,
         onLinkTap: widget.onLinkTap,
-        onLinkLongPress: widget.onLinkTap,
+        onLinkLongPress: (url) =>
+            openAxiLink(context, link: url, forceDialog: true),
       ),
     );
   }

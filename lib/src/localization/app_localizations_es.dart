@@ -1619,6 +1619,22 @@ class AppLocalizationsEs extends AppLocalizations {
   String get emailSendConfirmEmptyBody => '(Sin cuerpo)';
 
   @override
+  String get settingsSectionConfirmations => 'Confirmaciones';
+
+  @override
+  String get settingsConfirmOriginalEmail => 'Ver el correo original';
+
+  @override
+  String get settingsConfirmOpenLink =>
+      'Abrir enlaces sin alertas de seguridad';
+
+  @override
+  String get settingsConfirmSaveAttachment => 'Guardar archivos adjuntos';
+
+  @override
+  String get settingsConfirmShareAttachment => 'Compartir archivos adjuntos';
+
+  @override
   String get emailSendConfirmDontShowAgain => 'No volver a mostrar';
 
   @override

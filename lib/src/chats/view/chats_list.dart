@@ -1890,7 +1890,7 @@ class _ChatListTileState extends State<ChatListTile>
     final l10n = context.l10n;
     File? exportFile;
     try {
-      final confirmed = await _confirmChatExport(context);
+      final confirmed = await confirmChatExport(context);
       if (!mounted || !confirmed) return;
       MessageExportResult? result;
       final export = context.read<ChatsCubit>().exportChats;
@@ -2185,19 +2185,6 @@ class _ChatListTileState extends State<ChatListTile>
       ),
     ];
   }
-}
-
-Future<bool> _confirmChatExport(BuildContext context) async {
-  final l10n = context.l10n;
-  final confirmed = await confirm(
-    context,
-    title: l10n.chatExportWarningTitle,
-    message: l10n.chatExportWarningMessage,
-    confirmLabel: l10n.commonExport,
-    cancelLabel: l10n.commonCancel,
-    destructiveConfirm: false,
-  );
-  return confirmed == true;
 }
 
 ContactDirectoryEntry? _editableContactForChat({

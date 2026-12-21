@@ -854,6 +854,22 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     );
   }
 
+  Future<void> setConfirmationEnabled(
+    ConfirmationPrompt prompt,
+    bool enabled,
+  ) async {
+    final skipped = state.skippedConfirmations.toSet();
+    if (enabled) {
+      skipped.remove(prompt);
+    } else {
+      skipped.add(prompt);
+    }
+    await _emitLocalSettingsState(
+      state.copyWith(skippedConfirmations: skipped),
+      changedSettingIds: const {GlobalSettingId.confirmationPrompts},
+    );
+  }
+
   Future<void> markEmailForwardingGuideSeen() async {
     if (state.emailForwardingGuideSeen) {
       return;

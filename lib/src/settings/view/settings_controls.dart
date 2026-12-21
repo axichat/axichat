@@ -64,6 +64,9 @@ class SettingsSectionAnchors {
   );
   final FocusNode security = FocusNode(debugLabel: 'Settings: security');
   final FocusNode chatPreferences = FocusNode(debugLabel: 'Settings: chats');
+  final FocusNode confirmations = FocusNode(
+    debugLabel: 'Settings: confirmations',
+  );
   final FocusNode emailPreferences = FocusNode(debugLabel: 'Settings: email');
   final FocusNode about = FocusNode(debugLabel: 'Settings: about');
 
@@ -76,6 +79,7 @@ class SettingsSectionAnchors {
       notifications,
       security,
       chatPreferences,
+      confirmations,
       emailPreferences,
       about,
     ]) {
@@ -815,6 +819,23 @@ class _SettingsControlsState extends State<SettingsControls> {
               ],
             ),
             _SettingsSection(
+              focusNode: widget.anchors?.confirmations,
+              label: context.l10n.settingsSectionConfirmations,
+              children: [
+                for (final prompt in ConfirmationPrompt.values)
+                  _SettingsSwitchRow(
+                    title: prompt.label(context.l10n),
+                    state: state,
+                    settingId: GlobalSettingId.confirmationPrompts,
+                    value: !state.skippedConfirmations.contains(prompt),
+                    chats: chatItems,
+                    onChanged: (enabled) => context
+                        .read<SettingsCubit>()
+                        .setConfirmationEnabled(prompt, enabled),
+                  ),
+              ],
+            ),
+            _SettingsSection(
               focusNode: widget.anchors?.emailPreferences,
               label: context.l10n.settingsSectionEmail,
               children: [
@@ -1142,17 +1163,14 @@ class _SettingsControlsState extends State<SettingsControls> {
     );
   }
 
-  Future<bool> _confirmMessageExport(BuildContext context) async {
-    final confirmed = await confirm(
-      context,
-      title: context.l10n.profileMessageExportWarningTitle,
-      message: context.l10n.profileMessageExportWarningMessage,
-      confirmLabel: context.l10n.commonExport,
-      cancelLabel: context.l10n.commonCancel,
-      destructiveConfirm: false,
-    );
-    return confirmed == true;
-  }
+  Future<bool> _confirmMessageExport(BuildContext context) =>
+      confirmRoutineAction(
+        context,
+        prompt: ConfirmationPrompt.exportMessages,
+        title: context.l10n.profileMessageExportWarningTitle,
+        message: context.l10n.profileMessageExportWarningMessage,
+        confirmLabel: context.l10n.commonExport,
+      );
 
   void _setExportFeedback(ProfileExportKind kind, _ProfileExportStatus status) {
     if (mounted) {
@@ -2226,6 +2244,7 @@ class _SettingsSwitchRow extends StatelessWidget {
     GlobalSettingId.attachmentAutoDownloadVideos,
     GlobalSettingId.attachmentAutoDownloadDocuments,
     GlobalSettingId.attachmentAutoDownloadArchives,
+    GlobalSettingId.confirmationPrompts,
     GlobalSettingId.emailSendConfirmation,
     GlobalSettingId.emailSendOnEnter,
     GlobalSettingId.emailReadReceipts,

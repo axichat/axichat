@@ -65,6 +65,7 @@ Future<void> openAxiLink(
   BuildContext context, {
   required String link,
   bool confirmBeforeOpen = true,
+  bool forceDialog = false,
 }) async {
   final l10n = context.l10n;
   final report = assessLinkSafety(raw: link, kind: LinkSafetyKind.message);
@@ -72,22 +73,14 @@ Future<void> openAxiLink(
     AxiSnackBar.showMessage(context, l10n.chatInvalidLink(link.trim()));
     return;
   }
-  if (!confirmBeforeOpen) {
+  if (!confirmBeforeOpen && !report.needsWarning) {
     await _openLink(context, report);
     return;
   }
-  final hostLabel = formatLinkSchemeHostLabel(report);
-  final baseMessage = report.needsWarning
-      ? l10n.chatOpenLinkWarningMessage(report.displayUri, hostLabel)
-      : l10n.chatOpenLinkMessage(report.displayUri, hostLabel);
-  final warningBlock = formatLinkWarningText(report.warnings);
-  final action = await showLinkActionDialog(
+  final action = await chooseLinkAction(
     context,
-    title: l10n.chatOpenLinkTitle,
-    message: '$baseMessage$warningBlock',
-    openLabel: l10n.chatOpenLinkConfirm,
-    copyLabel: l10n.chatActionCopy,
-    cancelLabel: l10n.commonCancel,
+    report,
+    forceDialog: forceDialog,
   );
   if (!context.mounted) return;
   if (action == null) return;

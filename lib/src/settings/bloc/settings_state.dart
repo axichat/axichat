@@ -78,6 +78,24 @@ enum ReconnectOverlayVisibility {
   };
 }
 
+enum ConfirmationPrompt {
+  originalEmail,
+  openLink,
+  saveAttachment,
+  shareAttachment,
+  exportChat,
+  exportMessages;
+
+  String label(AppLocalizations l10n) => switch (this) {
+    originalEmail => l10n.settingsConfirmOriginalEmail,
+    openLink => l10n.settingsConfirmOpenLink,
+    saveAttachment => l10n.settingsConfirmSaveAttachment,
+    shareAttachment => l10n.settingsConfirmShareAttachment,
+    exportChat => l10n.chatExportWarningTitle,
+    exportMessages => l10n.profileMessageExportWarningTitle,
+  };
+}
+
 enum GlobalSettingId {
   language,
   themeMode,
@@ -101,6 +119,7 @@ enum GlobalSettingId {
   lowMotion,
   reconnectOverlayVisibility,
   colorfulAvatars,
+  confirmationPrompts,
   emailForwardingGuideSeen,
   feedbackPromptTracking,
   hideCompletedScheduled,
@@ -158,6 +177,7 @@ enum GlobalSettingId {
     chatNotificationsMuted,
     emailNotificationsMuted,
     notificationPreviews,
+    confirmationPrompts,
     emailForwardingGuideSeen,
     emailEncryptionBeta,
     donationPromptTracking,
@@ -249,6 +269,8 @@ abstract class SettingsState with _$SettingsState {
     @Default(ReconnectOverlayVisibility.all)
     ReconnectOverlayVisibility reconnectOverlayVisibility,
     @Default(true) bool colorfulAvatars,
+    @Default(<ConfirmationPrompt>{})
+    Set<ConfirmationPrompt> skippedConfirmations,
     @Default(false) bool emailForwardingGuideSeen,
     @Default(false) bool hideCompletedScheduled,
     @Default(false) bool hideCompletedUnscheduled,

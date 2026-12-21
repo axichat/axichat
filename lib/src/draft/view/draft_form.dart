@@ -473,14 +473,7 @@ class DraftFormState extends State<DraftForm> {
       setState(() => _forwardPreviewUnblockedOriginal.remove(blockId));
       return;
     }
-    final l10n = context.l10n;
-    final confirmed = await confirm(
-      context,
-      title: l10n.chatEmailOriginalContentConfirmTitle,
-      message: l10n.chatEmailOriginalContentConfirmMessage,
-      confirmLabel: l10n.chatEmailViewOriginalButton,
-      destructiveConfirm: false,
-    );
+    final confirmed = await confirmOriginalEmailContent(context);
     if (!mounted || confirmed != true || _savingDraft || _discardingDraft) {
       return;
     }
@@ -623,19 +616,7 @@ class DraftFormState extends State<DraftForm> {
       _showToast(l10n.chatInvalidLink(url.trim()));
       return;
     }
-    final hostLabel = formatLinkSchemeHostLabel(report);
-    final baseMessage = report.needsWarning
-        ? l10n.chatOpenLinkWarningMessage(report.displayUri, hostLabel)
-        : l10n.chatOpenLinkMessage(report.displayUri, hostLabel);
-    final warningBlock = formatLinkWarningText(report.warnings);
-    final action = await showLinkActionDialog(
-      context,
-      title: l10n.chatOpenLinkTitle,
-      message: '$baseMessage$warningBlock',
-      openLabel: l10n.chatOpenLinkConfirm,
-      copyLabel: l10n.chatActionCopy,
-      cancelLabel: l10n.commonCancel,
-    );
+    final action = await chooseLinkAction(context, report);
     if (action == null) return;
     if (action == LinkAction.copy) {
       await Clipboard.setData(ClipboardData(text: report.displayUri));

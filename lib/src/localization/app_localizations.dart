@@ -2788,6 +2788,36 @@ abstract class AppLocalizations {
   /// **'(No body)'**
   String get emailSendConfirmEmptyBody;
 
+  /// No description provided for @settingsSectionConfirmations.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmations'**
+  String get settingsSectionConfirmations;
+
+  /// No description provided for @settingsConfirmOriginalEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'View original email'**
+  String get settingsConfirmOriginalEmail;
+
+  /// No description provided for @settingsConfirmOpenLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Open links without safety warnings'**
+  String get settingsConfirmOpenLink;
+
+  /// No description provided for @settingsConfirmSaveAttachment.
+  ///
+  /// In en, this message translates to:
+  /// **'Save attachments'**
+  String get settingsConfirmSaveAttachment;
+
+  /// No description provided for @settingsConfirmShareAttachment.
+  ///
+  /// In en, this message translates to:
+  /// **'Share attachments'**
+  String get settingsConfirmShareAttachment;
+
   /// No description provided for @emailSendConfirmDontShowAgain.
   ///
   /// In en, this message translates to:
