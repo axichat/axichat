@@ -1171,6 +1171,15 @@ class DeltaContextHandle implements ffi.Finalizable {
 
   int? get accountId => _accountId;
 
+  int get nativeContextId {
+    _ensureState(_opened && !_closed, 'read context ID');
+    final id = _bindings.dc_get_id(_context).toUnsigned(32);
+    if (id == 0 || (_accountsOwner != null && id != _accountId)) {
+      throw const DeltaStateException('Invalid native context ID');
+    }
+    return id;
+  }
+
   String get blobDirectoryPath {
     _ensureState(_opened && !_closed, 'read the blob directory');
     final path = _takeString(
@@ -3230,7 +3239,16 @@ class DeltaContextHandle implements ffi.Finalizable {
     if (mode == DeltaImexMode.exportSelfKeys) {
       throw const DeltaOperationException('Unprotected private key export is disabled.');
     }
-    _ensureState(_opened, 'start import/export');
+    final trimmedPassphrase = passphrase?.trim();
+    if (mode == DeltaImexMode.exportBackup &&
+        (trimmedPassphrase == null ||
+            trimmedPassphrase.isEmpty ||
+            trimmedPassphrase.contains('\u0000'))) {
+      throw const DeltaOperationException(
+        'Database backup requires a valid passphrase.',
+      );
+    }
+    _ensureState(_opened && !_closed, 'start import/export');
     final trimmedPath = path.trim();
     if (trimmedPath.isEmpty) {
       throw const DeltaOperationException(
@@ -3239,12 +3257,11 @@ class DeltaContextHandle implements ffi.Finalizable {
     }
     try {
       _withCString(trimmedPath, (pathPtr) {
-        final trimmedPassphrase = passphrase?.trim();
         if (trimmedPassphrase == null || trimmedPassphrase.isEmpty) {
           _bindings.dc_imex(_context, mode, pathPtr, ffi.nullptr);
           return;
         }
-        _withCString(trimmedPassphrase, (passphrasePtr) {
+        _withSecret(trimmedPassphrase, (passphrasePtr) {
           _bindings.dc_imex(_context, mode, pathPtr, passphrasePtr);
         });
       });

@@ -2985,7 +2985,7 @@ dependencies = [
  "cc",
  "openssl-sys",
  "pkg-config",
- "sqlcipher-src",
+ "sqlcipher-src 420.0.0+axichat.sqlcipher-4.21.0",
  "vcpkg",
 ]
 
@@ -5270,9 +5270,16 @@ dependencies = [
 
 [[package]]
 name = "sqlcipher-src"
-version = "420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2"
+version = "420.0.0+axichat.sqlcipher-4.21.0"
+dependencies = [
+ "sqlcipher-src 421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2",
+]
+
+[[package]]
+name = "sqlcipher-src"
+version = "421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd6b5280ed2593d07b2816ec531821c15c306903bcca224716f1fbcc2bbfedfe"
+checksum = "dbcf02307df45f68565e0dcba007c21db0973d911f1fd5956b24a2cea3f3f899"
 
 [[package]]
 name = "sqlite-wasm-rs"
@@ -5282,7 +5289,7 @@ checksum = "a6cd504cecbfe7eef649988840f9a6cb768d11085efec138f8e99f160632d867"
 dependencies = [
  "cc",
  "rsqlite-vfs",
- "sqlcipher-src",
+ "sqlcipher-src 420.0.0+axichat.sqlcipher-4.21.0",
 ]
 
 [[package]]

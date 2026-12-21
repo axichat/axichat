@@ -216,6 +216,7 @@ void dc_context_unref(dc_context_t* ctx);
 int32_t dc_context_open(dc_context_t* ctx, const char* passphrase);
 int32_t dc_context_change_passphrase(dc_context_t* ctx, const char* passphrase);
 int32_t dc_context_is_open(dc_context_t* ctx);
+int32_t dc_get_id(dc_context_t* ctx);
 char* dc_get_blobdir(dc_context_t* ctx);
 int32_t dc_is_configured(dc_context_t* ctx);
 void dc_configure(dc_context_t* ctx);

@@ -9,6 +9,7 @@ import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/email_validation.dart';
+import 'package:axichat/src/common/generate_random.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/email/models/email_attachment.dart';
@@ -1955,10 +1956,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return null;
   }
 
-  bool _imexEventBelongsToAccount(DeltaCoreEvent event, int accountId) {
-    return event.accountId == accountId;
-  }
-
   Future<void> _handleAccountsEvent(DeltaCoreEvent event) async {
     if (_isGlobalAccountsEvent(event)) {
       await _handleEvent(event: event, consumer: null);
@@ -2175,11 +2172,13 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       exportDirectory = await _createLegacyMigrationExportDirectory(
         databaseFile,
       );
+      final backupPassphrase = generateRandomString();
       final exportResult = await _runImexForContext(
         context: sourceContext,
         accountId: selected.accountId,
         mode: DeltaImexMode.exportBackup,
         path: exportDirectory.path,
+        passphrase: backupPassphrase,
         timeout: const Duration(minutes: 5),
       );
       final backupPath = await _legacyMigrationBackupPath(
@@ -2198,6 +2197,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         accountId: DeltaAccountDefaults.singleContextId,
         mode: DeltaImexMode.importBackup,
         path: backupPath,
+        passphrase: backupPassphrase,
         timeout: const Duration(minutes: 5),
       );
       migrated = true;
@@ -2382,12 +2382,19 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     required int mode,
     required String path,
     required Duration timeout,
+    String? passphrase,
   }) async {
+    final nativeContextId = context.nativeContextId;
+    if (context.accountId == null
+        ? accountId != DeltaAccountDefaults.singleContextId
+        : accountId != context.accountId) {
+      throw const EmailDeltaImexException('Unexpected import/export account.');
+    }
     final exportedPaths = <String>[];
     final completer = Completer<EmailDeltaImexResult>();
     final subscription = context.events().listen(
       (event) {
-        if (!_imexEventBelongsToAccount(event, accountId)) {
+        if (event.accountId != nativeContextId) {
           return;
         }
         final eventType = DeltaEventType.fromCode(event.type);
@@ -2432,7 +2439,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       },
     );
     try {
-      await context.startImex(mode: mode, path: path);
+      await context.startImex(mode: mode, path: path, passphrase: passphrase);
       return await completer.future.timeout(timeout);
     } on TimeoutException {
       await context.stopOngoingProcess();

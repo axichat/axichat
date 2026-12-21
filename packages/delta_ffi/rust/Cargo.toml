@@ -29,6 +29,7 @@ debug = 0
 strip = "debuginfo"
 
 [patch.crates-io]
+sqlcipher-src = { path = "src/sqlcipher-src" }
 hickory-proto = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9" }
 hickory-resolver = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9" }
 iroh-quinn-proto = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9" }

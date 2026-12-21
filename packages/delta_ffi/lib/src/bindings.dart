@@ -471,6 +471,17 @@ class DeltaChatBindings {
   late final _dc_context_is_open = _dc_context_is_openPtr
       .asFunction<int Function(ffi.Pointer<dc_context_t>)>();
 
+  int dc_get_id(ffi.Pointer<dc_context_t> ctx) {
+    return _dc_get_id(ctx);
+  }
+
+  late final _dc_get_idPtr =
+      _lookup<
+        ffi.NativeFunction<ffi.Int32 Function(ffi.Pointer<dc_context_t>)>
+      >('dc_get_id');
+  late final _dc_get_id = _dc_get_idPtr
+      .asFunction<int Function(ffi.Pointer<dc_context_t>)>();
+
   ffi.Pointer<ffi.Char> dc_get_blobdir(ffi.Pointer<dc_context_t> ctx) {
     return _dc_get_blobdir(ctx);
   }

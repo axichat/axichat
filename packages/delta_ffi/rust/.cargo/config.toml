@@ -1,2 +1,5 @@
+[env]
+LIBSQLITE3_FLAGS = "SQLITE_EXTRA_INIT_MUTEXED=sqlcipher_extra_init"
+
 [target.x86_64-unknown-linux-gnu]
 linker = "cc"

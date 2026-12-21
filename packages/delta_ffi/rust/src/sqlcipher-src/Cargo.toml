@@ -1,0 +1,11 @@
+[package]
+name = "sqlcipher-src"
+version = "420.0.0+axichat.sqlcipher-4.21.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+upstream = { package = "sqlcipher-src", version = "=421.0.0" }

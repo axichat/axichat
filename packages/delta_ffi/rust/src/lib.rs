@@ -2557,6 +2557,30 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn bundled_sqlcipher_has_keyed_connection_shutdown_guard() -> anyhow::Result<()> {
+        let path = unique_db_path("sqlcipher-shutdown");
+        let ctx = ContextBuilder::new(path.clone())
+            .with_password("fixture-passphrase".into())
+            .open()
+            .await?;
+        let version = ctx
+            .sql()
+            .query_get_value::<String>("PRAGMA cipher_version", ())
+            .await?
+            .expect("SQLCipher must be enabled");
+        drop(ctx);
+        std::fs::remove_dir_all(path.parent().unwrap())?;
+        let mut parts = version.split('.');
+        let major = parts.next().unwrap().parse::<u32>()?;
+        let minor = parts.next().unwrap().parse::<u32>()?;
+        assert!(
+            (major, minor) >= (4, 21),
+            "SQLCipher {version} predates the keyed connection shutdown guard"
+        );
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn restored_mail_tls_preserves_accounts_and_upgrades_every_candidate(
     ) -> anyhow::Result<()> {
         let path = unique_db_path("mail-tls");
