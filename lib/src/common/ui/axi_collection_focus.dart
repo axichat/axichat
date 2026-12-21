@@ -130,6 +130,8 @@ class AxiCollectionFocusController extends ChangeNotifier {
 
   BuildContext? itemContext(Object itemKey) => _items[itemKey]?.node.context;
 
+  bool get hasPendingReveal => _pendingReveal != null;
+
   bool isFocusRequestCurrent(Object itemKey) {
     final owner = _owner;
     final request = _pendingReveal;

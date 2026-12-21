@@ -266,7 +266,6 @@ class _ChatHistoryFocusScope extends InheritedWidget {
 
 class _ChatHistoryRow extends StatefulWidget {
   const _ChatHistoryRow({
-    super.key,
     required this.item,
     required this.visualOrder,
     required this.child,
@@ -599,7 +598,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
     final viewportDelta =
         previous.viewportDimension - current.viewportDimension;
     if (_resizes.isEmpty && viewportDelta == 0) return 0;
-    final split = widget.itemIndexById[_destination];
+    final split = _split;
     var adjustment = 0.0;
     for (final MapEntry(key: id, value: row) in _bounds.entries) {
       final height = _resizes[id] ?? row.height;
@@ -607,7 +606,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
       final depth =
           row.start + row.height - current.pixels - previous.viewportDimension;
       final index = widget.itemIndexById[id];
-      if (split != null && index != null && index <= split) {
+      if (index != null && index < split) {
         if (depth >= row.height) {
           adjustment -= delta;
         } else if (depth > 0 && row.start <= current.pixels) {
@@ -618,7 +617,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
           );
         }
       } else if (row.start <= current.pixels) {
-        final change = split == null && depth >= 0
+        final change = _destination == null && depth >= 0
             ? delta + viewportDelta
             : delta;
         adjustment += row.start + row.height <= current.pixels
@@ -635,7 +634,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
     _bounds.clear();
     _resizes.clear();
     if (metrics.extentBefore == 0) {
-      if (_destination != null) setState(() => _destination = null);
+      if (_destination != null || _newestBeforeArrival != null) _latest();
       return;
     }
     final viewport = context.findRenderObject();
@@ -667,6 +666,14 @@ class _ChatMessageListState extends State<_ChatMessageList>
   }
 
   String? _destination;
+  String? _newestBeforeArrival;
+
+  int get _split {
+    final target = widget.itemIndexById[_destination];
+    if (target != null) return widget.showSearchResults ? target : target + 1;
+    return widget.itemIndexById[_newestBeforeArrival] ?? 0;
+  }
+
   Key? _listKey;
   Object? _navigation;
   final _historyRows = <String, double>{};
@@ -677,37 +684,6 @@ class _ChatMessageListState extends State<_ChatMessageList>
     if (owner == null || !owner.mounted) return null;
     final row = owner.findRenderObject();
     return row is RenderBox && row.attached && row.hasSize ? row : null;
-  }
-
-  bool _needsHistoryRestore(_ChatMessageList previous) {
-    if (widget.showSearchResults || previous.showSearchResults) return false;
-    final split = widget.itemIndexById[_destination];
-    if (_destination != null && split == null) return true;
-    if (_bounds.isEmpty ||
-        _navigation != null ||
-        identical(previous.itemIndexById, widget.itemIndexById) ||
-        !_scrollController.hasClients) {
-      return false;
-    }
-    final position = _scrollController.position;
-    if (position.extentBefore == 0 || position.isScrollingNotifier.value) {
-      return false;
-    }
-    final oldSplit = previous.itemIndexById[_destination];
-    for (final MapEntry(key: id, value: row) in _bounds.entries) {
-      if (row.start >= position.pixels + position.viewportDimension ||
-          row.start + row.height <= position.pixels) {
-        continue;
-      }
-      final before = previous.itemIndexById[id];
-      final after = widget.itemIndexById[id];
-      if (before != null &&
-          after != null &&
-          before - (oldSplit ?? 0) != after - (split ?? 0)) {
-        return true;
-      }
-    }
-    return false;
   }
 
   void _saveHistory([_ChatMessageList? previous]) {
@@ -767,13 +743,16 @@ class _ChatMessageListState extends State<_ChatMessageList>
     if (index == null) return false;
     final row = _row(id);
     if (index == 0 && !widget.showSearchResults) {
-      if (_destination != null || row == null) _latest();
+      if (_destination != null || _newestBeforeArrival != null || row == null) {
+        _latest();
+      }
     } else if (row == null ||
         _navigation != null ||
         _destination != id &&
             (anchor != null ||
                 widget.items[index] is ChatTimelineUnreadDividerItem)) {
       setState(() {
+        _newestBeforeArrival = null;
         _destination = id;
         _listKey = PageStorageKey(Object());
       });
@@ -827,9 +806,12 @@ class _ChatMessageListState extends State<_ChatMessageList>
   void cancelNavigation() => _navigation = null;
 
   void _latest() {
-    _navigation = null;
-    if (_destination != null) {
-      setState(() => _destination = null);
+    if (_destination != null || _newestBeforeArrival != null) {
+      setState(() {
+        _destination = null;
+        _newestBeforeArrival = null;
+        _listKey = UniqueKey();
+      });
     } else if (_scrollController.hasClients) {
       _scrollController.jumpTo(_scrollController.position.minScrollExtent);
       if (widget.items.isNotEmpty &&
@@ -846,7 +828,6 @@ class _ChatMessageListState extends State<_ChatMessageList>
   bool _renderedMessagesNotificationForced = false;
   bool _leftAfterFailure = false;
   late final ScrollController _scrollController;
-  final _historyKeys = <String, GlobalKey>{};
   final _mountedRows =
       <String, ({BuildContext owner, ChatTimelineItem item})>{};
   List<String> _lastHydrationSignatures = const <String>[];
@@ -880,6 +861,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
     if (oldWidget.showSearchResults != widget.showSearchResults) {
       _navigation = null;
       _scrollToBottomVisible = false;
+      _newestBeforeArrival = null;
       _destination = null;
       if (!widget.showSearchResults) _restoreHistory();
     } else if (oldWidget.isLoadingEarlier || widget.isLoadingEarlier) {
@@ -888,10 +870,26 @@ class _ChatMessageListState extends State<_ChatMessageList>
         widget.items.map((item) => item.id),
       );
     }
-    if (_needsHistoryRestore(oldWidget)) {
-      _saveHistory(oldWidget);
-      _destination = null;
-      _restoreHistory();
+    if (!oldWidget.showSearchResults && !widget.showSearchResults) {
+      if (_destination != null &&
+          !widget.itemIndexById.containsKey(_destination)) {
+        _saveHistory(oldWidget);
+        _destination = null;
+        _restoreHistory();
+      } else if (_destination == null && oldWidget.items.isNotEmpty) {
+        if (_newestBeforeArrival != null &&
+            !widget.itemIndexById.containsKey(_newestBeforeArrival)) {
+          _newestBeforeArrival = null;
+        }
+        final first = oldWidget.items.first.id;
+        if (_newestBeforeArrival == null &&
+            (widget.itemIndexById[first] ?? 0) > 0 &&
+            _scrollController.hasClients &&
+            _scrollController.position.hasContentDimensions &&
+            _scrollController.position.extentBefore > 0) {
+          _newestBeforeArrival = first;
+        }
+      }
     }
     if (oldWidget.renderedMessagesHydrationKey !=
         widget.renderedMessagesHydrationKey) {
@@ -933,6 +931,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
                   tooltip: context.l10n.chatHistoryLatest,
                   onPressed: () {
                     widget.onUserScrollIntent();
+                    cancelNavigation();
                     _releaseRowFocus();
                     _latest();
                   },
@@ -942,12 +941,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
     final showHistoryFooter =
         widget.isLoadingEarlier || failed || widget.exhausted;
     final destination = _destination;
-    final index = itemIndexById[destination];
-    final split = index == null
-        ? 0
-        : widget.showSearchResults
-        ? index
-        : index + 1;
+    final split = _split;
     const historyKey = ValueKey('older-history');
     int? indexOf(Key key) =>
         key is ValueKey<String> ? itemIndexById[key.value] : null;
@@ -1017,7 +1011,6 @@ class _ChatMessageListState extends State<_ChatMessageList>
             : null,
         child: _isKeyboardHistoryItem(items[index])
             ? _ChatHistoryRow(
-                key: _historyKeys.putIfAbsent(items[index].id, GlobalKey.new),
                 item: items[index],
                 visualOrder: visualOrder,
                 child: row,
@@ -1038,49 +1031,37 @@ class _ChatMessageListState extends State<_ChatMessageList>
     );
     const cache = ScrollCacheExtent.viewport(3);
     final count = items.length + (showHistoryFooter ? 1 : 0);
-    final timeline = split == 0
-        ? ListView.builder(
-            key: listKey,
-            controller: _scrollController,
-            reverse: !widget.showSearchResults,
-            padding: EdgeInsets.zero,
-            physics: physics,
-            scrollCacheExtent: cache,
+    final timeline = CustomScrollView(
+      key: listKey,
+      controller: _scrollController,
+      reverse: !widget.showSearchResults,
+      physics: physics,
+      scrollCacheExtent: cache,
+      center: historyKey,
+      anchor: destination == null || widget.showSearchResults ? 0 : 1,
+      slivers: [
+        if (split > 0)
+          SliverList.builder(
             addSemanticIndexes: false,
-            findChildIndexCallback: indexOf,
-            itemCount: count,
-            itemBuilder: rowBuilder,
-          )
-        : CustomScrollView(
-            key: listKey,
-            controller: _scrollController,
-            reverse: !widget.showSearchResults,
-            physics: physics,
-            scrollCacheExtent: cache,
-            center: historyKey,
-            anchor: widget.showSearchResults ? 0 : 1,
-            slivers: [
-              SliverList.builder(
-                addSemanticIndexes: false,
-                itemCount: split,
-                itemBuilder: (context, i) => rowBuilder(context, split - 1 - i),
-                findChildIndexCallback: (key) {
-                  final i = indexOf(key);
-                  return i != null && i < split ? split - 1 - i : null;
-                },
-              ),
-              SliverList.builder(
-                key: historyKey,
-                addSemanticIndexes: false,
-                itemCount: count - split,
-                itemBuilder: (context, i) => rowBuilder(context, split + i),
-                findChildIndexCallback: (key) {
-                  final i = indexOf(key);
-                  return i != null && i >= split ? i - split : null;
-                },
-              ),
-            ],
-          );
+            itemCount: split,
+            itemBuilder: (context, i) => rowBuilder(context, split - 1 - i),
+            findChildIndexCallback: (key) {
+              final i = indexOf(key);
+              return i != null && i < split ? split - 1 - i : null;
+            },
+          ),
+        SliverList.builder(
+          key: historyKey,
+          addSemanticIndexes: false,
+          itemCount: count - split,
+          itemBuilder: (context, i) => rowBuilder(context, split + i),
+          findChildIndexCallback: (key) {
+            final i = indexOf(key);
+            return i != null && i >= split ? i - split : null;
+          },
+        ),
+      ],
+    );
     final rows = AxiCollectionFocus(
       controller: history?.controller,
       itemKeys: [
@@ -1194,8 +1175,8 @@ class _ChatMessageListState extends State<_ChatMessageList>
   }
 
   void _releaseOffscreenFocus() {
-    if (_navigation != null) return;
     final history = _ChatHistoryScope.maybeOf(context)?.controller;
+    if (history?.hasPendingReveal == true) return;
     final id = history?.currentItemKey;
     if (id is! String || history?.itemFocusNode(id)?.hasFocus != true) {
       return;
@@ -1286,7 +1267,6 @@ class _ChatMessageListState extends State<_ChatMessageList>
       return;
     }
     _mountedRows.remove(id);
-    _historyKeys.remove(id);
     widget.onTimelineItemUnmounted(id);
     if (row.item is ChatTimelineMessageItem) _scheduleRenderedMessagesChanged();
   }
@@ -1306,6 +1286,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
       if (!mounted) {
         return;
       }
+      _releaseOffscreenFocus();
       final renderedEntries =
           _mountedRows.values
               .map((row) => row.item)
