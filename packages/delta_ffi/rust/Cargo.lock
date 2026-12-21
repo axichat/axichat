@@ -1110,7 +1110,7 @@ dependencies = [
 [[package]]
 name = "deltachat"
 version = "2.22.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9#6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=7ba063dde36c400fdc7635bb6362c143afe92d8e#7ba063dde36c400fdc7635bb6362c143afe92d8e"
 dependencies = [
  "anyhow",
  "astral-tokio-tar",
@@ -1194,7 +1194,7 @@ dependencies = [
 [[package]]
 name = "deltachat-contact-tools"
 version = "0.0.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9#6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=7ba063dde36c400fdc7635bb6362c143afe92d8e#7ba063dde36c400fdc7635bb6362c143afe92d8e"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1205,7 +1205,7 @@ dependencies = [
 [[package]]
 name = "deltachat-jsonrpc"
 version = "2.22.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9#6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=7ba063dde36c400fdc7635bb6362c143afe92d8e#7ba063dde36c400fdc7635bb6362c143afe92d8e"
 dependencies = [
  "anyhow",
  "async-channel 2.5.0",
@@ -1226,12 +1226,12 @@ dependencies = [
 [[package]]
 name = "deltachat-time"
 version = "1.0.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9#6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=7ba063dde36c400fdc7635bb6362c143afe92d8e#7ba063dde36c400fdc7635bb6362c143afe92d8e"
 
 [[package]]
 name = "deltachat_derive"
 version = "2.0.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9#6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=7ba063dde36c400fdc7635bb6362c143afe92d8e#7ba063dde36c400fdc7635bb6362c143afe92d8e"
 dependencies = [
  "quote",
  "syn 2.0.108",
@@ -1240,7 +1240,7 @@ dependencies = [
 [[package]]
 name = "deltachat_ffi"
 version = "2.22.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9#6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=7ba063dde36c400fdc7635bb6362c143afe92d8e#7ba063dde36c400fdc7635bb6362c143afe92d8e"
 dependencies = [
  "anyhow",
  "deltachat",
@@ -1833,7 +1833,7 @@ dependencies = [
 [[package]]
 name = "format-flowed"
 version = "1.0.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9#6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=7ba063dde36c400fdc7635bb6362c143afe92d8e#7ba063dde36c400fdc7635bb6362c143afe92d8e"
 
 [[package]]
 name = "funty"
@@ -2172,7 +2172,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 [[package]]
 name = "hickory-proto"
 version = "0.25.2"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9#6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=7ba063dde36c400fdc7635bb6362c143afe92d8e#7ba063dde36c400fdc7635bb6362c143afe92d8e"
 dependencies = [
  "async-trait",
  "cfg-if",
@@ -2196,7 +2196,7 @@ dependencies = [
 [[package]]
 name = "hickory-resolver"
 version = "0.25.2"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9#6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=7ba063dde36c400fdc7635bb6362c143afe92d8e#7ba063dde36c400fdc7635bb6362c143afe92d8e"
 dependencies = [
  "cfg-if",
  "futures-util",
@@ -2814,7 +2814,7 @@ dependencies = [
 [[package]]
 name = "iroh-quinn-proto"
 version = "0.13.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9#6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=7ba063dde36c400fdc7635bb6362c143afe92d8e#7ba063dde36c400fdc7635bb6362c143afe92d8e"
 dependencies = [
  "bytes",
  "getrandom 0.2.16",
@@ -4437,7 +4437,7 @@ dependencies = [
 [[package]]
 name = "ratelimit"
 version = "1.0.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9#6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=7ba063dde36c400fdc7635bb6362c143afe92d8e#7ba063dde36c400fdc7635bb6362c143afe92d8e"
 
 [[package]]
 name = "rcgen"
@@ -4717,7 +4717,7 @@ dependencies = [
 [[package]]
 name = "rustls-webpki"
 version = "0.102.8"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9#6ad2fcd4ecef517fdaf4c999dcc7bf145ab51ba9"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=7ba063dde36c400fdc7635bb6362c143afe92d8e#7ba063dde36c400fdc7635bb6362c143afe92d8e"
 dependencies = [
  "ring",
  "rustls-pki-types",
