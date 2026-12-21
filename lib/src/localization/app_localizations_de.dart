@@ -6080,6 +6080,12 @@ class AppLocalizationsDe extends AppLocalizations {
       'Privaten Schlüssel exportieren';
 
   @override
+  String get emailEncryptionBetaPassphrase => 'Passphrase';
+
+  @override
+  String get emailEncryptionBetaConfirmPassphrase => 'Passphrase bestätigen';
+
+  @override
   String get emailEncryptionBetaProtectHelp =>
       'Wähle ein eigenes Passwort mit mindestens 12 Zeichen. Bewahre es getrennt von der Sicherung auf. Axichat kann es nicht wiederherstellen.';
 

@@ -2202,6 +2202,8 @@
   "emailEncryptionBetaExistingKeyWarningBody": "Cet appareil possède déjà une clé e-mail OpenPGP pour ce compte. L’activation utilisera cette clé existante ; Axichat ne proposera pas d’importation ni de remplacement ici. Vous pouvez désactiver la bêta plus tard pour les futurs envois, mais cela ne supprimera ni ne modifiera la clé. Ce réglage ne concerne que les envois d’e-mails. Les envois normaux chat/XMPP n’utilisent pas ce chiffrement OpenPGP des e-mails, sauf si vous envoyez comme e-mail depuis le menu d’appui long du bouton d’envoi ou si vous activez l’envoi par e-mail dans les paramètres de ce chat.",
   "emailEncryptionBetaChooseActionBody": "Importez votre clé privée OpenPGP ou créez-en une et enregistrez une sauvegarde protégée. Après la création, vous ne pourrez plus importer de clé ici, même si vous annulez l’enregistrement.",
   "emailEncryptionBetaExportAction": "Exporter la clé privée",
+  "emailEncryptionBetaPassphrase": "Phrase secrète",
+  "emailEncryptionBetaConfirmPassphrase": "Confirmer la phrase secrète",
   "emailEncryptionBetaProtectHelp": "Choisissez un mot de passe unique d’au moins 12 caractères. Conservez-le séparément de la sauvegarde. Axichat ne peut pas le récupérer.",
   "emailEncryptionBetaUnlockTitle": "Déverrouiller la clé privée",
   "emailEncryptionBetaUnlockFailed": "Impossible de déverrouiller la clé. Vérifiez le mot de passe et réessayez.",

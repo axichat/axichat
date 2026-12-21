@@ -6096,6 +6096,13 @@ class AppLocalizationsFr extends AppLocalizations {
   String get emailEncryptionBetaExportAction => 'Exporter la clé privée';
 
   @override
+  String get emailEncryptionBetaPassphrase => 'Phrase secrète';
+
+  @override
+  String get emailEncryptionBetaConfirmPassphrase =>
+      'Confirmer la phrase secrète';
+
+  @override
   String get emailEncryptionBetaProtectHelp =>
       'Choisissez un mot de passe unique d’au moins 12 caractères. Conservez-le séparément de la sauvegarde. Axichat ne peut pas le récupérer.';
 

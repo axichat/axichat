@@ -2777,6 +2777,20 @@ mod tests {
             .all(|s| s.key.secret_params().is_encrypted()));
         let fp = locked.dc_fingerprint().hex();
         let import = Some((armored, fp.as_str()));
+        let mut incomplete = locked.clone();
+        let public_only = incomplete.secret_subkeys.remove(0).signed_public_key();
+        incomplete.public_subkeys.push(public_only);
+        let incomplete_armor = incomplete.to_asc(None);
+        assert_eq!(
+            run(
+                &target,
+                ADDRESS,
+                PASSWORD,
+                Some((&incomplete_armor, &fp)),
+                false
+            )["reason"],
+            "invalid_key"
+        );
         assert_eq!(
             run(&target, ADDRESS, PASSWORD, Some((armored, "bad")), false)["reason"],
             "invalid_key"

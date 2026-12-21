@@ -2202,6 +2202,8 @@
   "emailEncryptionBetaExistingKeyWarningBody": "Este dispositivo ya tiene una clave OpenPGP de correo para esta cuenta. Al activar esto se usará esa clave existente; Axichat no ofrecerá importar ni reemplazarla aquí. Puedes desactivar la beta más tarde para envíos futuros, pero eso no borrará ni cambiará la clave. Este ajuste solo afecta a los envíos por correo. Los envíos normales de chat/XMPP no usan este cifrado OpenPGP de correo a menos que envíes como correo desde el menú de pulsación larga del botón de envío o actives el envío por correo en los ajustes de ese chat.",
   "emailEncryptionBetaChooseActionBody": "Importa tu clave privada OpenPGP o crea una nueva y guarda una copia protegida. Una vez creada, ya no podrás importar otra aquí, aunque canceles el guardado.",
   "emailEncryptionBetaExportAction": "Exportar clave privada",
+  "emailEncryptionBetaPassphrase": "Frase de contraseña",
+  "emailEncryptionBetaConfirmPassphrase": "Confirmar frase de contraseña",
   "emailEncryptionBetaProtectHelp": "Elige una contraseña única de al menos 12 caracteres. Guárdala por separado de la copia. Axichat no puede recuperarla.",
   "emailEncryptionBetaUnlockTitle": "Desbloquear clave privada",
   "emailEncryptionBetaUnlockFailed": "No se pudo desbloquear la clave. Comprueba la contraseña e inténtalo de nuevo.",

@@ -9,7 +9,8 @@ import 'package:axichat/src/common/export_file_saver.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, listEquals;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, listEquals;
 import 'package:flutter/services.dart'
     show PlatformException, MissingPluginException;
 
@@ -51,13 +52,25 @@ class EmailEncryptionCubit extends Cubit<EmailEncryptionState> {
     await _run(_idle);
   }
 
+  Future<void> _runImport(
+    Future<EmailEncryptionState> Function() action,
+  ) async {
+    emit(const EmailEncryptionImportRunning());
+    await _run(action);
+    if (state case EmailEncryptionFailure(
+      reason: EmailEncryptionFailureReason.importFailed ||
+          EmailEncryptionFailureReason.noActiveAccount,
+    )) {
+      await refreshActiveAccount();
+    }
+  }
+
   Future<void> importPrivateKey(
     File file,
     EmailEncryptionAccountInfo account,
   ) async {
     if (_operation != null) return;
-    emit(const EmailEncryptionImportRunning());
-    await _run(() async {
+    await _runImport(() async {
       final metadata = await _emailService.inspectEmailEncryptionPrivateKey(
         file,
         expectedAccount: account,
@@ -77,8 +90,7 @@ class EmailEncryptionCubit extends Cubit<EmailEncryptionState> {
     if (_operation != null) return;
     final pending = state;
     if (pending is! EmailEncryptionPendingImport) return;
-    emit(const EmailEncryptionImportRunning());
-    await _run(
+    await _runImport(
       () => _import(
         pending.path,
         pending.metadata,
@@ -191,17 +203,44 @@ class EmailEncryptionCubit extends Cubit<EmailEncryptionState> {
     String path,
     Uint8List bytes, {
     required Future<bool> Function(String path) confirmOverwrite,
-  }) => writeStagedExport(
-    path,
-    platform: defaultTargetPlatform,
-    confirmOverwrite: confirmOverwrite,
-    write: (file) async {
-      await file.writeAsBytes(bytes, flush: true);
-      if (!listEquals(bytes, await file.readAsBytes())) {
+  }) async {
+    Future<void> verify(File file) async {
+      if (await file.length() != bytes.length ||
+          !listEquals(bytes, await file.readAsBytes())) {
         throw const FileSystemException('Incomplete key backup');
       }
-    },
-  );
+    }
+
+    Future<void> write(File file) async {
+      await file.writeAsBytes(bytes, flush: true);
+      await verify(file);
+    }
+
+    if (defaultTargetPlatform == TargetPlatform.macOS) {
+      final destination = await ExportDestination.select(
+        filename: File(path).uri.pathSegments.last,
+        platform: TargetPlatform.macOS,
+        pickExportPath: (_) async => path,
+      );
+      if (destination == null) throw const ExportCancelledException();
+      final directory = await Directory.systemTemp.createTemp('axichat-key-');
+      try {
+        final source = File.fromUri(directory.uri.resolve('backup.asc'));
+        await write(source);
+        final saved = await destination.write(source);
+        await verify(File(saved.location));
+      } finally {
+        await directory.delete(recursive: true);
+      }
+      return;
+    }
+    await writeStagedExport(
+      path,
+      platform: defaultTargetPlatform,
+      confirmOverwrite: confirmOverwrite,
+      write: write,
+    );
+  }
 
   void disable(String normalizedAddress) {
     emit(EmailEncryptionDisableReady(normalizedAddress));

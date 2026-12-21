@@ -5964,6 +5964,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emailEncryptionBetaExportAction => 'Export private key';
 
   @override
+  String get emailEncryptionBetaPassphrase => 'Passphrase';
+
+  @override
+  String get emailEncryptionBetaConfirmPassphrase => 'Confirm passphrase';
+
+  @override
   String get emailEncryptionBetaProtectHelp =>
       'Choose a unique passphrase of at least 12 characters. Keep it separate from the backup. Axichat cannot recover it.';
 

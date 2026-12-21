@@ -1794,7 +1794,11 @@ class EmailService {
         throw const EmailEncryptionExportFailedException();
       }
       await _keyAccount(expectedAccount);
-      return utf8.encode(armored);
+      final bytes = utf8.encode(armored);
+      if (bytes.length > _privateKeySizeLimit) {
+        throw const EmailEncryptionExportFailedException();
+      }
+      return bytes;
     } on DeltaSafeException {
       throw const EmailEncryptionExportFailedException();
     } on EmailDeltaWorkerRuntimeException {

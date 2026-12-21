@@ -5678,6 +5678,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailEncryptionBetaExportAction => '导出私钥';
 
   @override
+  String get emailEncryptionBetaPassphrase => '备份密码';
+
+  @override
+  String get emailEncryptionBetaConfirmPassphrase => '确认备份密码';
+
+  @override
   String get emailEncryptionBetaProtectHelp =>
       '请设置一个至少包含 12 个字符且未在其他地方使用的密码。请将密码与备份分开保管。Axichat 无法找回密码。';
 
@@ -16218,6 +16224,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get emailEncryptionBetaExportAction => '匯出私密金鑰';
+
+  @override
+  String get emailEncryptionBetaPassphrase => '備份密碼';
+
+  @override
+  String get emailEncryptionBetaConfirmPassphrase => '確認備份密碼';
 
   @override
   String get emailEncryptionBetaProtectHelp =>

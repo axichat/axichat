@@ -10447,6 +10447,18 @@ abstract class AppLocalizations {
   /// **'Export private key'**
   String get emailEncryptionBetaExportAction;
 
+  /// No description provided for @emailEncryptionBetaPassphrase.
+  ///
+  /// In en, this message translates to:
+  /// **'Passphrase'**
+  String get emailEncryptionBetaPassphrase;
+
+  /// No description provided for @emailEncryptionBetaConfirmPassphrase.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm passphrase'**
+  String get emailEncryptionBetaConfirmPassphrase;
+
   /// No description provided for @emailEncryptionBetaProtectHelp.
   ///
   /// In en, this message translates to:

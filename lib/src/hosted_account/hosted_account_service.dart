@@ -238,22 +238,21 @@ class HostedAccountService {
 
   String _denialKey(RegisteredCredentialKey key) => '${key.value}.denied';
 
-  Future<void> _clearSavedDenial(
+  Future<bool> _clearSavedDenial(
     String principal,
     RegisteredCredentialKey key,
     HostedEntitlement? coveredDecision,
   ) => _denialWrites.run(() async {
-    if (!identical(_latestDecisions[principal], coveredDecision)) return;
+    if (!identical(_latestDecisions[principal], coveredDecision)) return false;
     try {
       await _denialStorage.delete(_denialKey(key));
-      if (identical(_latestDecisions[principal], coveredDecision)) {
-        _latestDecisions.remove(principal);
-      }
+      return true;
     } on IOException {
       _log.warning('Could not clear the local sending denial.');
     } on HiveError {
       _log.warning('Could not clear the local sending denial.');
     }
+    return false;
   });
 
   Future<HostedEntitlement?> _readDecision(String principal) async {
@@ -286,10 +285,12 @@ class HostedAccountService {
     final key = _grantKey(principal);
     final decision = entitlement.toJson();
     _latestDecisions[principal] = entitlement;
-    Future<bool>? localDenial;
-    if (!entitlement.externalSending) {
+    final Future<bool> localUpdate;
+    if (entitlement.externalSending) {
+      localUpdate = _clearSavedDenial(principal, key, entitlement);
+    } else {
       final denialKey = _denialKey(key);
-      localDenial = _denialWrites.run(() async {
+      localUpdate = _denialWrites.run(() async {
         try {
           await _denialStorage.write(denialKey, decision);
           return _denialStorage.read(denialKey) != null;
@@ -306,13 +307,19 @@ class HostedAccountService {
         key: key,
         value: jsonEncode(decision),
       );
-      if (written || entitlement.externalSending) return written;
-      return _credentialStore.delete(key: key);
+      if (!written && !await _credentialStore.delete(key: key)) {
+        _log.warning('Could not retire the previous sending decision.');
+      }
+      return written;
     });
-    if (saved && entitlement.externalSending) {
-      await _clearSavedDenial(principal, key, entitlement);
-    }
-    if (localDenial != null && !await localDenial && !saved) {
+    final localSaved = await localUpdate;
+    if (entitlement.externalSending) {
+      if (saved &&
+          localSaved &&
+          identical(_latestDecisions[principal], entitlement)) {
+        _latestDecisions.remove(principal);
+      }
+    } else if (!localSaved && !saved) {
       _log.warning(
         'The confirmed sending denial could only be kept in memory.',
       );
@@ -427,8 +434,10 @@ class HostedAccountService {
       await _grantStorage
           .run(() => _credentialStore.delete(key: key))
           .then((deleted) async {
-            if (deleted) {
-              await _clearSavedDenial(principal, key, earlierDecision);
+            if (deleted &&
+                await _clearSavedDenial(principal, key, earlierDecision) &&
+                identical(_latestDecisions[principal], earlierDecision)) {
+              _latestDecisions.remove(principal);
             }
           })
           .timeout(const Duration(seconds: 5));

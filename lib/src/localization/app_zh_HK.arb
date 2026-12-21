@@ -2199,6 +2199,8 @@
   "emailEncryptionBetaExistingKeyWarningBody": "此裝置已為此帳戶擁有 OpenPGP 電郵金鑰。開啟後將使用這個現有金鑰；Axichat 不會在這裡提供匯入或替換。你稍後可以為未來傳送關閉測試版，但這不會刪除或更改金鑰。此設定只影響電郵傳送。一般聊天/XMPP 傳送不會使用此 OpenPGP 電郵加密，除非你從傳送按鈕的長按選單中選擇以電郵傳送，或在該聊天的設定中開啟電郵傳送。",
   "emailEncryptionBetaChooseActionBody": "匯入現有的 OpenPGP 私密金鑰，或建立新金鑰並儲存受密碼保護的備份。建立後，即使取消儲存，亦無法再在此處匯入其他金鑰。",
   "emailEncryptionBetaExportAction": "匯出私密金鑰",
+  "emailEncryptionBetaPassphrase": "備份密碼",
+  "emailEncryptionBetaConfirmPassphrase": "確認備份密碼",
   "emailEncryptionBetaProtectHelp": "請設定一個最少有 12 個字元且未在其他地方使用的密碼。請將密碼與備份分開保管。Axichat 無法協助找回密碼。",
   "emailEncryptionBetaUnlockTitle": "解鎖私密金鑰",
   "emailEncryptionBetaUnlockFailed": "無法解鎖私密金鑰。請檢查密碼後再試。",

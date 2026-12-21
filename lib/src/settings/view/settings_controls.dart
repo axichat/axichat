@@ -1507,6 +1507,7 @@ class _KeyPassphraseDialogState extends State<_KeyPassphraseDialog> {
                 controller: _secret,
                 autofocus: true,
                 maxLength: null,
+                semanticsLabel: l10n.emailEncryptionBetaPassphrase,
                 confirmValidator: (_) => null,
                 textInputAction: widget.exporting
                     ? TextInputAction.next
@@ -1518,7 +1519,7 @@ class _KeyPassphraseDialogState extends State<_KeyPassphraseDialog> {
                 PasswordInput(
                   controller: _confirmation,
                   maxLength: null,
-                  semanticsLabel: l10n.authPasswordConfirm,
+                  semanticsLabel: l10n.emailEncryptionBetaConfirmPassphrase,
                   confirmValidator: (_) => null,
                   onSubmitted: (_) => submit(),
                 ),

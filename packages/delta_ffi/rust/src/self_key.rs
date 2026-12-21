@@ -8,7 +8,11 @@ use deltachat_core::{
     context::Context,
     key::{self, DcKey, SignedSecretKey},
 };
-use pgp::types::Password;
+use pgp::{
+    composed::{Message, MessageBuilder},
+    crypto::sym::SymmetricKeyAlgorithm,
+    types::{KeyDetails, Password},
+};
 use serde_json::json;
 use std::{os::raw::c_char, sync::atomic::Ordering};
 use zeroize::Zeroizing;
@@ -108,6 +112,29 @@ fn protect(mut key: SignedSecretKey, password: &Password) -> Result<String, &'st
     Ok(armored)
 }
 
+fn verify_decryption(key: &SignedSecretKey) -> anyhow::Result<()> {
+    let public = key.to_public_key();
+    let recipient = public
+        .public_subkeys
+        .iter()
+        .find(|subkey| subkey.algorithm().can_encrypt())
+        .ok_or_else(|| anyhow::anyhow!("missing encryption subkey"))?;
+    let fingerprint = recipient.fingerprint();
+    anyhow::ensure!(key
+        .secret_subkeys
+        .iter()
+        .any(|s| s.fingerprint() == fingerprint));
+
+    let mut rng = rand::rngs::OsRng;
+    let mut probe =
+        MessageBuilder::from_bytes("", "restore").seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES128);
+    probe.encrypt_to_key_anonymous(&mut rng, recipient)?;
+    let message = Message::from_bytes(std::io::Cursor::new(probe.to_vec(&mut rng)?))?;
+    let mut clear = message.decrypt(&Password::empty(), key)?;
+    anyhow::ensure!(clear.as_data_vec()? == b"restore");
+    Ok(())
+}
+
 fn unlock(
     armored: &str,
     fingerprint: &str,
@@ -119,9 +146,7 @@ fn unlock(
         return Err("invalid_key");
     }
     let mut key = SignedSecretKey::from_asc(armored).map_err(|_| "invalid_key")?;
-    if key.dc_fingerprint().hex() != fingerprint
-        || !super::_has_encryption_capability(&key.to_public_key())
-    {
+    if key.dc_fingerprint().hex() != fingerprint {
         return Err("invalid_key");
     }
     key.verify_bindings().map_err(|_| "invalid_key")?;
@@ -137,6 +162,7 @@ fn unlock(
             .remove_password(password)
             .map_err(|_| "unlock_failed")?;
     }
+    verify_decryption(&key).map_err(|_| "invalid_key")?;
     Ok(key)
 }
 

@@ -2479,6 +2479,8 @@
   "emailEncryptionBetaExistingKeyWarningBody": "This device already has an OpenPGP email key for this account. Turning this on will use that existing key; Axichat will not offer import or replacement here. You can turn beta off later for future sends, but that will not delete or change the key. This setting only affects email sends. Regular chat/XMPP sends do not use this OpenPGP email encryption unless you send as email from the send button long-press menu or turn on email sending in that chat's settings.",
   "emailEncryptionBetaChooseActionBody": "Import your existing OpenPGP private key or create a new one and save a protected backup. Creating a key prevents later import here, even if you cancel the save.",
   "emailEncryptionBetaExportAction": "Export private key",
+  "emailEncryptionBetaPassphrase": "Passphrase",
+  "emailEncryptionBetaConfirmPassphrase": "Confirm passphrase",
   "emailEncryptionBetaProtectHelp": "Choose a unique passphrase of at least 12 characters. Keep it separate from the backup. Axichat cannot recover it.",
   "emailEncryptionBetaUnlockTitle": "Unlock private key",
   "emailEncryptionBetaUnlockFailed": "Could not unlock the key. Check the passphrase and try again.",
