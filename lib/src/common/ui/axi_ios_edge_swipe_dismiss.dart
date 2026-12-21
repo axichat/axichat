@@ -27,7 +27,7 @@ class AxiIosEdgeSwipeDismiss extends StatelessWidget {
       showPrimary: true,
       showSecondary: true,
       invertPriority: true,
-      duration: context.reduceOrnamentalMotion
+      duration: context.reducePlatformMotion
           ? Duration.zero
           : baseAnimationDuration,
       onCompactSecondaryDismiss: enabled ? onDismissRequested : null,

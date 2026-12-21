@@ -143,7 +143,7 @@ class _MeetingsViewState extends State<_MeetingsView>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final duration = context.reduceOrnamentalMotion
+    final duration = context.reducePlatformMotion
         ? Duration.zero
         : baseAnimationDuration;
     if (_tabController?.animationDuration == duration) return;
@@ -251,12 +251,16 @@ class _MeetingsViewState extends State<_MeetingsView>
           return true;
         },
         primaryChild: list,
+        secondaryPaneIdentity: selected,
         secondaryChild: selected == null
             ? const SizedBox.shrink()
-            : MeetingDetailsPage(
-                key: PageStorageKey<String>(selected),
-                meetingKey: selected,
-                onBack: _closeMeeting,
+            : KeyedSubtree(
+                key: PageStorageKey(_activeTab),
+                child: MeetingDetailsPage(
+                  key: PageStorageKey<String>(selected),
+                  meetingKey: selected,
+                  onBack: _closeMeeting,
+                ),
               ),
       ),
     );

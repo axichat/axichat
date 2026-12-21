@@ -584,9 +584,7 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
     await Navigator.of(context, rootNavigator: true).push<void>(
       axiHorizontalPageRoute<void>(
         platform: defaultTargetPlatform,
-        duration: context.reduceOrnamentalMotion
-            ? Duration.zero
-            : baseAnimationDuration,
+        duration: baseAnimationDuration,
         builder: (_) => page,
       ),
     );

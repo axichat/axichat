@@ -438,12 +438,9 @@ bool openComposeDraft(
   final navigator = Navigator.of(host);
   final composeRouteOpaque = !axiShouldEnableIosEdgeSwipe(platform);
   final draftId = resolvedSeed.id;
-  final animationDuration = context.reduceOrnamentalMotion
-      ? Duration.zero
-      : baseAnimationDuration;
   final route = axiVerticalPageRoute<int>(
     platform: platform,
-    duration: animationDuration,
+    duration: baseAnimationDuration,
     opaque: composeRouteOpaque,
     builder: (_) =>
         ComposeScreen(seed: resolvedSeed, onReturnToSource: onReturnToSource),

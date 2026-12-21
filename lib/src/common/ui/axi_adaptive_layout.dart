@@ -86,7 +86,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
             showPrimary: showPrimary,
             showSecondary: showSecondary,
             invertPriority: invertPriority,
-            duration: context.reduceOrnamentalMotion
+            duration: context.reducePlatformMotion
                 ? Duration.zero
                 : baseAnimationDuration,
             onCompactSecondaryDismiss: onCompactSecondaryDismiss,

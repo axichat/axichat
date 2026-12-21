@@ -103,30 +103,20 @@ class _AxiPageTransitionState extends State<AxiPageTransition> {
     if (platform == TargetPlatform.iOS) {
       if (widget._axis == Axis.vertical) {
         return CupertinoFullscreenDialogTransition(
-          primaryRouteAnimation: context.reduceOrnamentalMotion
-              ? const AlwaysStoppedAnimation<double>(1)
-              : widget.animation,
-          secondaryRouteAnimation: context.reduceOrnamentalMotion
-              ? const AlwaysStoppedAnimation<double>(0)
-              : widget.secondaryAnimation,
+          primaryRouteAnimation: widget.animation,
+          secondaryRouteAnimation: widget.secondaryAnimation,
           linearTransition: false,
           child: widget.child,
         );
       }
       return CupertinoPageTransition(
-        primaryRouteAnimation: context.reduceOrnamentalMotion
-            ? const AlwaysStoppedAnimation<double>(1)
-            : widget.animation,
-        secondaryRouteAnimation: context.reduceOrnamentalMotion
-            ? const AlwaysStoppedAnimation<double>(0)
-            : widget.secondaryAnimation,
+        primaryRouteAnimation: widget.animation,
+        secondaryRouteAnimation: widget.secondaryAnimation,
         linearTransition: false,
         child: widget.child,
       );
     }
-    final curvedAnimation = context.reduceOrnamentalMotion
-        ? const AlwaysStoppedAnimation<double>(1)
-        : _androidAnimation!;
+    final curvedAnimation = _androidAnimation!;
     final begin = widget._axis == Axis.horizontal
         ? context.motion.pageHorizontalSlideOffset
         : context.motion.pageVerticalSlideOffset;
@@ -173,12 +163,22 @@ class _AndroidPageRoute<T> extends _AxiMaterialPageRoute<T> {
 
   @override
   Duration get transitionDuration =>
-      navigator?.context.reduceOrnamentalMotion == true
+      navigator?.context.reducePlatformMotion == true
       ? Duration.zero
       : super.transitionDuration;
 
   @override
   Duration get reverseTransitionDuration => transitionDuration;
+
+  @override
+  void handleCommitBackGesture() {
+    if (isCurrent) navigator!.pop();
+    if (isCurrent) {
+      super.handleCancelBackGesture();
+      return;
+    }
+    super.handleCommitBackGesture();
+  }
 
   @override
   Widget buildTransitions(

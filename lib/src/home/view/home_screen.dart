@@ -2431,7 +2431,7 @@ class _HomeTabIndexSyncState extends State<_HomeTabIndexSync> {
       return;
     }
     if (EnvScope.of(context).navPlacement == NavPlacement.rail ||
-        context.reduceOrnamentalMotion) {
+        context.reducePlatformMotion) {
       controller.index = index;
     } else {
       controller.animateTo(index);

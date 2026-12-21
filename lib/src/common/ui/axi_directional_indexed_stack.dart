@@ -27,39 +27,72 @@ class AxiDirectionalIndexedStack extends StatefulWidget {
       _AxiDirectionalIndexedStackState();
 }
 
-class _AxiDirectionalIndexedStackState
-    extends State<AxiDirectionalIndexedStack> {
+class _AxiDirectionalIndexedStackState extends State<AxiDirectionalIndexedStack>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  Map<int, Animation<Offset>> _positions = const {};
   late int _activeIndex = _resolveIndex(widget.index);
-  int? _outgoingIndex;
+
+  Duration get _duration =>
+      widget.animationEnabled && !context.reducePlatformMotion
+      ? widget.duration
+      : Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(vsync: this)
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed) setState(_finishTransition);
+      });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_duration == Duration.zero) _finishTransition();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant AxiDirectionalIndexedStack oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.children.isEmpty) {
-      _activeIndex = 0;
-      _outgoingIndex = null;
-      return;
-    }
-
     final nextIndex = _resolveIndex(widget.index);
-    if (nextIndex == _activeIndex) {
-      if (widget.duration == Duration.zero || !widget.animationEnabled) {
-        _outgoingIndex = null;
-      }
-      return;
-    }
-
-    if (widget.duration == Duration.zero ||
+    final duration = _duration;
+    if (duration == Duration.zero ||
+        _activeIndex >= widget.children.length ||
         oldWidget.children.isEmpty ||
-        !oldWidget.animationEnabled ||
-        !widget.animationEnabled) {
+        !oldWidget.animationEnabled) {
       _activeIndex = nextIndex;
-      _outgoingIndex = null;
+      _finishTransition();
       return;
     }
+    if (nextIndex == _activeIndex) return;
 
-    _outgoingIndex = _activeIndex;
+    final previous = _activeIndex;
+    final current = _positions[previous]?.value ?? Offset.zero;
+    final edge = Offset(nextIndex > previous ? 1 : -1, 0);
+    final progress = _controller.drive(CurveTween(curve: widget.curve));
+    _positions = {
+      previous: Tween<Offset>(begin: current, end: -edge).animate(progress),
+      nextIndex: Tween<Offset>(
+        begin: current + edge,
+        end: Offset.zero,
+      ).animate(progress),
+    };
     _activeIndex = nextIndex;
+    _controller.duration = duration;
+    _controller.forward(from: 0);
+  }
+
+  void _finishTransition() {
+    _controller.stop();
+    _positions = const {};
   }
 
   int _resolveIndex(int index) {
@@ -69,33 +102,12 @@ class _AxiDirectionalIndexedStackState
     return index.clamp(0, widget.children.length - 1).toInt();
   }
 
-  Offset _offsetFor(int childIndex, TextDirection direction) {
-    if (childIndex == _activeIndex) {
-      return Offset.zero;
-    }
-    final trailing = direction == TextDirection.ltr ? 1.0 : -1.0;
-    return Offset(childIndex < _activeIndex ? -trailing : trailing, 0);
-  }
-
-  void _handleTransitionEnd() {
-    if (!mounted || _outgoingIndex == null) {
-      return;
-    }
-    setState(() {
-      _outgoingIndex = null;
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     if (widget.children.isEmpty) {
       return const SizedBox.shrink();
     }
 
-    final direction = Directionality.of(context);
-    final duration = widget.animationEnabled && !context.reduceOrnamentalMotion
-        ? widget.duration
-        : Duration.zero;
     return Stack(
       fit: StackFit.expand,
       alignment: widget.alignment,
@@ -103,13 +115,7 @@ class _AxiDirectionalIndexedStackState
         for (var i = 0; i < widget.children.length; i++)
           _AxiDirectionalIndexedStackChild(
             active: i == _activeIndex,
-            visible:
-                i == _activeIndex ||
-                (duration != Duration.zero && i == _outgoingIndex),
-            offset: _offsetFor(i, direction),
-            duration: duration,
-            curve: widget.curve,
-            onEnd: i == _activeIndex ? _handleTransitionEnd : null,
+            position: _positions[i],
             child: widget.children[i],
           ),
       ],
@@ -120,24 +126,17 @@ class _AxiDirectionalIndexedStackState
 class _AxiDirectionalIndexedStackChild extends StatelessWidget {
   const _AxiDirectionalIndexedStackChild({
     required this.active,
-    required this.visible,
-    required this.offset,
-    required this.duration,
-    required this.curve,
-    required this.onEnd,
+    required this.position,
     required this.child,
   });
 
   final bool active;
-  final bool visible;
-  final Offset offset;
-  final Duration duration;
-  final Curve curve;
-  final VoidCallback? onEnd;
+  final Animation<Offset>? position;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
+    final visible = active || position != null;
     return Offstage(
       offstage: !visible,
       child: IgnorePointer(
@@ -146,11 +145,9 @@ class _AxiDirectionalIndexedStackChild extends StatelessWidget {
           excluding: !active,
           child: ExcludeSemantics(
             excluding: !active,
-            child: AnimatedSlide(
-              offset: offset,
-              duration: duration,
-              curve: curve,
-              onEnd: onEnd,
+            child: SlideTransition(
+              position: position ?? const AlwaysStoppedAnimation(Offset.zero),
+              textDirection: Directionality.of(context),
               child: TickerMode(
                 enabled: visible,
                 child: TooltipVisibility(

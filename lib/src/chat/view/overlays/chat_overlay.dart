@@ -490,9 +490,7 @@ class _ChatRouteOverlayStack extends StatelessWidget {
   Widget build(BuildContext context) {
     final platform = defaultTargetPlatform;
     final chatRouteKey = ValueKey<ChatRouteIndex>(currentRoute);
-    final overlayDuration =
-        axiMobilePageMotionEnabled(platform: platform) &&
-            !context.reduceOrnamentalMotion
+    final overlayDuration = axiMobilePageMotionEnabled(platform: platform)
         ? baseAnimationDuration
         : Duration.zero;
     return Stack(
