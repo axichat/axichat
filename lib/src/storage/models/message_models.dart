@@ -583,9 +583,14 @@ abstract class Message with _$Message implements Insertable<Message> {
     required String accountJid,
     String? senderRealJid,
   }) {
+    final String storageKey;
     final stanzaId = event.id;
-    if (stanzaId == null ||
-        normalizeWireMessageReferenceValue(stanzaId) == null) {
+    if (event.isLocalServerAnnouncement(accountJid)) {
+      storageKey = '$_localAnnouncementPrefix${uuid.v4()}';
+    } else if (stanzaId != null &&
+        normalizeWireMessageReferenceValue(stanzaId) != null) {
+      storageKey = stanzaId;
+    } else {
       throw const FormatException(
         'Inbound XMPP message has no valid stanza ID.',
       );
@@ -679,7 +684,7 @@ abstract class Message with _$Message implements Insertable<Message> {
     final legacyOmemoFingerprint = legacyOmemoData?.fingerprint.trim();
     final replyId = get<mox.ReplyData>()?.id;
     return Message(
-      stanzaID: stanzaId,
+      stanzaID: storageKey,
       senderJid: senderJid,
       senderRealJid:
           normalizedSenderRealJid == null || normalizedSenderRealJid.isEmpty
@@ -1667,13 +1672,16 @@ extension MessageContent on Message {
   return (valid: true, id: id);
 }
 
+const _localAnnouncementPrefix = 'local:axi.im:announcement:';
+
 String? normalizeWireMessageReferenceValue(String? raw) {
   const maxBytes = 1024;
   final trimmed = raw?.trim();
   if (trimmed == null || trimmed.isEmpty) {
     return null;
   }
-  if (!isWithinUtf8ByteLimit(trimmed, maxBytes: maxBytes)) {
+  if (trimmed.startsWith(_localAnnouncementPrefix) ||
+      !isWithinUtf8ByteLimit(trimmed, maxBytes: maxBytes)) {
     return null;
   }
   return trimmed;

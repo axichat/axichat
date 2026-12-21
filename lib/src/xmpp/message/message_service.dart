@@ -696,6 +696,19 @@ final class _OutboundReactionMutation {
 }
 
 extension MessageEvent on mox.MessageEvent {
+  bool isLocalServerAnnouncement(String accountJid) =>
+      id == null &&
+      type == 'headline' &&
+      encryptionError == null &&
+      get<mox.LastMessageCorrectionData>() == null &&
+      (get<mox.MessageBodyData>()?.body?.trim().isNotEmpty == true ||
+          get<MessageSubjectData>()?.subject.trim().isNotEmpty == true) &&
+      isAxiImServerAnnouncementAddressedToAccount(
+        from: from.toString(),
+        to: to.toString(),
+        accountJid: accountJid,
+      );
+
   String get text {
     final reply = get<mox.ReplyData>();
     final replyBody = reply?.body;
@@ -812,17 +825,12 @@ bool _hasInvalidAxiImServerAnnouncementOrigin(
   if (!isAxiImServerAnnouncementJid(event.from.toBare().toString())) {
     return false;
   }
-  if (event.type == _messageTypeGroupchat) {
-    return true;
-  }
-  if (event.from.resource.trim().isNotEmpty) {
-    return true;
-  }
-  if (addressDomainPart(accountJid)?.toLowerCase() !=
-      EndpointConfig.axiImDomain) {
-    return true;
-  }
-  return !sameBareAddress(event.to.toBare().toString(), accountJid);
+  return event.type == _messageTypeGroupchat ||
+      !isAxiImServerAnnouncementAddressedToAccount(
+        from: event.from.toString(),
+        to: event.to.toString(),
+        accountJid: accountJid,
+      );
 }
 
 bool _isArchivedOrOfflineMessage(mox.MessageEvent event) {
@@ -7086,7 +7094,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       };
     }
 
-    if (normalizeWireMessageReferenceValue(event.id) == null) {
+    final isServerThread =
+        isPrincipalAccount && chat.isAxiImServerAnnouncementThread;
+    if (normalizeWireMessageReferenceValue(event.id) == null &&
+        !(isServerThread && event.isLocalServerAnnouncement(accountJid))) {
       final outcome = await _handleInboundConversationControls(
         event,
         accountJid: accountJid,
@@ -7146,8 +7157,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     message = message.copyWith(
       timestamp: message.timestamp ?? DateTime.timestamp(),
     );
-    final isServerThread =
-        isPrincipalAccount && chat.isAxiImServerAnnouncementThread;
     if (isServerThread) {
       message = _normalizeDefaultDomainSystemMessage(message);
     } else if (!isPrincipalAccount) {

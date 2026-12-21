@@ -1103,7 +1103,7 @@ final class ForegroundSocketNotificationResolver {
       sanitizedBody: sanitizedBody,
     );
     final dedupeKeys = candidate.dedupeKeys;
-    if (dedupeKeys.isEmpty || !_reserveDedupeKeys(dedupeKeys)) {
+    if (!_reserveDedupeKeys(dedupeKeys)) {
       return null;
     }
     return ForegroundSocketNotificationRequest(
@@ -1463,7 +1463,14 @@ final class ForegroundSocketMessageExtractor {
     if (mailPushHint != null) {
       return mailPushHint;
     }
-    if (_suppressedMessageType(root)) {
+    final type = root.getAttribute('type')?.trim();
+    if (type == 'error' ||
+        (type == 'headline' &&
+            !isAxiImServerAnnouncementAddressedToAccount(
+              from: root.getAttribute('from'),
+              to: to,
+              accountJid: snapshot.accountJid,
+            ))) {
       return null;
     }
     if (_hasSuppressedWrapper(root) || _hasSuppressedMutation(root)) {
@@ -1476,7 +1483,6 @@ final class ForegroundSocketMessageExtractor {
     }
     final body = _directChildText(root, 'body');
     final subject = _directChildText(root, 'subject');
-    final type = root.getAttribute('type')?.trim();
     final isGroupConversation = type == 'groupchat';
     final peerJid = bareAddress(from)?.trim();
     if (peerJid == null || peerJid.isEmpty) {
@@ -1542,6 +1548,11 @@ final class ForegroundSocketMessageExtractor {
         peerJid: peerJid,
       ),
     }.toList(growable: false);
+    if (dedupeKeys.isEmpty &&
+        (type != 'headline' || root.getAttribute('id') != null ||
+            preview == null)) {
+      return null;
+    }
     return ForegroundSocketMessageCandidate.chat(
       peerJid: peerJid,
       senderJid: from,
@@ -1591,11 +1602,6 @@ final class ForegroundSocketMessageExtractor {
     return ForegroundSocketMessageCandidate.mailPushHint(
       dedupeKeys: dedupeKeys,
     );
-  }
-
-  bool _suppressedMessageType(xml.XmlElement root) {
-    final type = root.getAttribute('type')?.trim();
-    return type == 'error' || type == 'headline';
   }
 
   bool _hasSuppressedWrapper(xml.XmlElement root) {

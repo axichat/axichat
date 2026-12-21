@@ -179,6 +179,16 @@ bool isAxiImServerAnnouncementJid(String? jid) {
   return normalizedAddressValue(jid) == EndpointConfig.axiImDomain;
 }
 
+bool isAxiImServerAnnouncementAddressedToAccount({
+  required String? from,
+  required String? to,
+  required String? accountJid,
+}) =>
+    isAxiImServerAnnouncementJid(from) &&
+    addressDomainPart(accountJid)?.toLowerCase() ==
+        EndpointConfig.axiImDomain &&
+    sameBareAddress(to, accountJid);
+
 String? validatedBareAddress(String? raw, {int? maxBytes}) {
   final normalized = normalizeAddress(raw);
   if (normalized == null) return null;
