@@ -545,6 +545,7 @@ class EditableText extends StatefulWidget {
     this.onTapOutside,
     this.onTapUpOutside,
     List<TextInputFormatter>? inputFormatters,
+    TextInputFormatter? lineBreakFormatter,
     this.mouseCursor,
     this.rendererIgnoresPointer = false,
     this.cursorWidth = 2.0,
@@ -614,6 +615,7 @@ class EditableText extends StatefulWidget {
            _inferKeyboardType(autofillHints: autofillHints, maxLines: maxLines),
        inputFormatters = maxLines == 1
            ? <TextInputFormatter>[
+               ?lineBreakFormatter,
                FilteringTextInputFormatter.singleLineFormatter,
                ...inputFormatters ?? const Iterable<TextInputFormatter>.empty(),
              ]

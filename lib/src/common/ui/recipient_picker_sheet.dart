@@ -99,20 +99,23 @@ class RecipientPickerSheet extends StatefulWidget {
 }
 
 class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
-  late List<ComposerRecipient> _localRecipients;
+  late List<ComposerRecipient> _recipients;
   final TextEditingController _inputController = TextEditingController();
   final FocusNode _inputFocus = FocusNode(debugLabel: 'Recipient picker input');
   bool _showPendingInputError = false;
   final Object _recipientTextInputTapRegionGroup = Object();
 
-  List<ComposerRecipient> get _recipients =>
-      widget.recipients ?? _localRecipients;
-
   @override
   void initState() {
     super.initState();
-    _localRecipients = List<ComposerRecipient>.from(widget.initialRecipients);
+    _recipients = widget.recipients ?? widget.initialRecipients;
     _inputController.addListener(_handleInputChanged);
+  }
+
+  @override
+  void didUpdateWidget(RecipientPickerSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.recipients case final recipients?) _recipients = recipients;
   }
 
   @override
@@ -147,9 +150,7 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
   }
 
   void _updateRecipients(List<ComposerRecipient> recipients) {
-    if (widget.recipients == null) {
-      setState(() => _localRecipients = recipients);
-    }
+    setState(() => _recipients = recipients);
     widget.onRecipientsChanged?.call(
       List<ComposerRecipient>.unmodifiable(recipients),
     );
@@ -244,6 +245,7 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
                       : null,
                   editingEnabled: !widget.loading && widget.editingEnabled,
                   allowNewXmppAddresses: true,
+                  maxRecipients: widget.maxRecipients,
                   recipients: _recipients,
                   availableChats: availableChats,
                   rosterItems: rosterItems,

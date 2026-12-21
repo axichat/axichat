@@ -1120,9 +1120,16 @@ class DraftFormState extends State<DraftForm> {
       }
       setState(() {
         for (final (index, recipient) in _recipients.indexed) {
-          if (!identical(updated[index], recipient)) {
-            _draftRecipientsByKey.remove(recipient.recipientKey);
-          }
+          final moved = updated[index];
+          if (identical(moved, recipient)) continue;
+          final stored = _draftRecipientsByKey.remove(recipient.recipientKey);
+          if (stored == null) continue;
+          _draftRecipientsByKey[moved.recipientKey] =
+              DraftRecipientData.address(
+                address: moved.target.composeAddress!,
+                role: stored.role,
+                transport: transport,
+              );
         }
         _recipients = updated;
         if (single == null) {
@@ -1683,9 +1690,13 @@ class DraftFormState extends State<DraftForm> {
         : _xmppRecipientInputController.text.trim().isNotEmpty
         ? _xmppRecipientInputFocusNode
         : null;
-    final valid = _formKey.currentState?.validate() == true;
-    focusNode?.revealInvalidInput();
-    return valid && focusNode == null;
+    final invalid = _formKey.currentState?.validateGranularly();
+    if (focusNode != null) {
+      focusNode.revealInvalidInput();
+    } else if (invalid?.firstOrNull case final field?) {
+      unawaited(Scrollable.ensureVisible(field.context));
+    }
+    return invalid?.isEmpty == true && focusNode == null;
   }
 
   void _showLocalSaveFailure(String message) {

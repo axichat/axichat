@@ -106,6 +106,7 @@ class AxiTextField extends StatefulWidget {
     this.onSubmitted,
     this.onAppPrivateCommand,
     this.inputFormatters,
+    this.lineBreakFormatter,
     this.enabled,
     this.ignorePointers,
     this.cursorWidth = 2.0,
@@ -252,6 +253,7 @@ class AxiTextField extends StatefulWidget {
   final AppPrivateCommandCallback? onAppPrivateCommand;
 
   final List<TextInputFormatter>? inputFormatters;
+  final TextInputFormatter? lineBreakFormatter;
 
   final bool? enabled;
 
@@ -1453,6 +1455,7 @@ class _AxiTextFieldState extends State<AxiTextField>
           onTapOutside: widget.onTapOutside,
           onTapUpOutside: widget.onTapUpOutside,
           inputFormatters: formatters,
+          lineBreakFormatter: widget.lineBreakFormatter,
           rendererIgnoresPointer: true,
           mouseCursor: MouseCursor.defer, // TextField will handle the cursor
           cursorWidth: widget.cursorWidth,
