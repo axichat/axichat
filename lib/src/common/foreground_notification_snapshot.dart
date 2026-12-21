@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/notifications/notification_payload.dart';
 import 'package:crypto/crypto.dart';
 
@@ -314,7 +315,11 @@ String? foregroundAnnouncementDedupeKey({
     principalJid,
   )?.principalPeerPayload(peerJid);
   if (peer == null) return null;
-  final content = jsonEncode([subject?.trim() ?? '', body?.trim() ?? '']);
+  final split = ChatSubjectCodec.splitDisplayBody(
+    body: body?.trim(),
+    subject: subject,
+  );
+  final content = jsonEncode([split.subject?.trim() ?? '', split.body.trim()]);
   return 'announcement:$peer:${sha256.convert(utf8.encode(content))}';
 }
 

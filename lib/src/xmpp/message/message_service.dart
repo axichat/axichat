@@ -7187,6 +7187,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       accountJid: accountJid,
       chatType: chatType,
     );
+    final announcementKey = message.hasLocalAnnouncementKey && !event.isFromMAM
+        ? foregroundAnnouncementDedupeKey(
+            principalJid: accountJid,
+            peerJid: peerJid,
+            subject: event.get<MessageSubjectData>()?.subject,
+            body: event.get<mox.MessageBodyData>()?.body,
+          )
+        : null;
     if (resolvedMetadata != null) {
       message = message.copyWith(
         fileMetadataID: resolvedMetadata.id,
@@ -7414,7 +7422,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 !event.isCarbon &&
                 storedMessage?.displayed == false &&
                 !message.isFromAccount(accountJid)))) {
-      _messageStream.add(message);
+      _messageStream.add((message: message, announcementKey: announcementKey));
     }
     if (isPrincipalAccount) {
       await _acknowledgeMessage(event, chatId: chat.chatId);
@@ -8139,6 +8147,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     if (event.id != null) {
       return 'mid:${event.id}-$sender';
+    }
+    if (event.isFromMAM && isAxiImServerAnnouncementJid(sender.toString())) {
+      final mam = event.get<mox.MAMContextData>();
+      final uid = mam?.mamId;
+      if (mam?.isFromMAM == true && uid != null && uid.trim().isNotEmpty) {
+        return 'mam:$sender:$uid';
+      }
     }
     return null;
   }
@@ -10134,8 +10149,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   final _log = Logger('MessageService');
-  StreamController<Message> _messageStream =
-      StreamController<Message>.broadcast();
+  StreamController<({Message message, String? announcementKey})>
+  _messageStream = StreamController.broadcast();
   StreamController<CalendarSyncDispatch> _calendarSyncDispatchController =
       StreamController<CalendarSyncDispatch>.broadcast();
   StreamController<CalendarSyncWarning> _calendarSyncWarningController =
@@ -12617,6 +12632,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String chatId,
   ) async {
     final chat = await _requireWritableXmppChat(chatId);
+    if (chat.isAxiImServerAnnouncementThread) throw XmppMessageException();
     final accountJid = _validatedNormalizedBareJid(chat.accountJid);
     final peerJid = _validatedNormalizedBareJid(chat.peerJid);
     if (accountJid == null ||
@@ -15382,7 +15398,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String accountJid,
     required ChatType chatType,
   }) async {
-    if (isInternalArchiveStorageJid(to)) return false;
+    if (isInternalArchiveStorageJid(to) || isAxiImServerAnnouncementJid(to)) {
+      return false;
+    }
     if (chatType == ChatType.groupChat) return false;
     if (sameNormalizedAddressValue(to, accountJid)) return false;
     return true;
@@ -17263,7 +17281,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
 
     final peerBare = event.from.toBare().toString();
-    if (sameNormalizedAddressValue(peerBare, accountJid)) {
+    if (isAxiImServerAnnouncementJid(peerBare) ||
+        sameNormalizedAddressValue(peerBare, accountJid)) {
       return (acked: false, received: false);
     }
     if (!_connectionBelongsToAccount(connection, accountJid)) {
@@ -17569,7 +17588,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<void> _resetMessageStreams() async {
     if (_messageStream.isClosed) {
-      _messageStream = StreamController<Message>.broadcast();
+      _messageStream = StreamController.broadcast();
     }
     if (_calendarSyncDispatchController.isClosed) {
       _calendarSyncDispatchController =

@@ -1340,21 +1340,18 @@ class XmppService extends XmppBase
     }
   }
 
-  bool _consumeForegroundNotificationForMessage(Message message, Chat chat) {
+  bool _consumeForegroundNotificationForMessage(
+    Message message,
+    Chat chat,
+    String? announcementKey,
+  ) {
     final now = DateTime.timestamp();
     _foregroundNotificationDedupeKeys.removeWhere(
       (_, createdAt) =>
           now.difference(createdAt) > _foregroundNotificationDedupeTtl,
     );
-    if (message.hasLocalAnnouncementKey) {
-      final key = foregroundAnnouncementDedupeKey(
-        principalJid: myJid,
-        peerJid: chat.peerJid,
-        subject: message.subject,
-        body: message.body,
-      );
-      return key != null &&
-          _foregroundNotificationDedupeKeys.remove(key) != null;
+    if (announcementKey != null) {
+      return _foregroundNotificationDedupeKeys.remove(announcementKey) != null;
     }
     var consumed = false;
     for (final id in message.referenceIds) {
@@ -1781,7 +1778,8 @@ class XmppService extends XmppBase
       _synchronousConnection.isCompleted;
 
   StreamSubscription<mox.XmppEvent>? _eventSubscription;
-  StreamSubscription<Message>? _messageSubscription;
+  StreamSubscription<({Message message, String? announcementKey})>?
+  _messageSubscription;
   Set<Future<void>> _messageNotificationJobs = <Future<void>>{};
 
   @override
@@ -2948,9 +2946,13 @@ class XmppService extends XmppBase
         identical(jobs, _messageNotificationJobs) &&
         identical(connection, _connection);
     if (!isCurrent()) return;
-    _messageSubscription = _messageStream.stream.listen((message) {
+    _messageSubscription = _messageStream.stream.listen((event) {
       if (!isCurrent()) return;
-      final job = _sendMessageNotification(message, isCurrent: isCurrent);
+      final job = _sendMessageNotification(
+        event.message,
+        announcementKey: event.announcementKey,
+        isCurrent: isCurrent,
+      );
       jobs.add(job);
       unawaited(_finishMessageNotification(job, jobs));
     });
@@ -2977,6 +2979,7 @@ class XmppService extends XmppBase
 
   Future<void> _sendMessageNotification(
     Message message, {
+    required String? announcementKey,
     required bool Function() isCurrent,
   }) async {
     if (!isCurrent()) return;
@@ -3000,7 +3003,11 @@ class XmppService extends XmppBase
       return;
     }
     if (chat.ownsXmppAccount(principal) &&
-        _consumeForegroundNotificationForMessage(message, chat)) {
+        _consumeForegroundNotificationForMessage(
+          message,
+          chat,
+          announcementKey,
+        )) {
       return;
     }
     final notificationBehavior = chat.effectiveNotificationBehavior;

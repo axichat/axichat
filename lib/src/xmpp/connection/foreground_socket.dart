@@ -1544,15 +1544,11 @@ final class ForegroundSocketMessageExtractor {
     final stanzaId = root.getAttribute('id');
     final String? dedupeKey;
     if (type == 'headline' && stanzaId == null && preview != null) {
-      final content = ChatSubjectCodec.splitDisplayBody(
-        body: body,
-        subject: subject,
-      );
       dedupeKey = foregroundAnnouncementDedupeKey(
         principalJid: snapshot.accountJid,
         peerJid: peerJid,
-        subject: content.subject,
-        body: content.body,
+        subject: subject,
+        body: body,
       );
     } else {
       dedupeKey = foregroundNotificationStanzaDedupeKey(

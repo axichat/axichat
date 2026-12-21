@@ -1063,7 +1063,10 @@ class MessageStanzaManager extends mox.XmppManagerBase {
     mox.StanzaHandlerData state,
   ) async {
     final hasFrom = stanza.from != null && stanza.from!.isNotEmpty;
-    if (!hasFrom) {
+    if (!hasFrom ||
+        (stanza.type == 'headline' &&
+            isAxiImServerAnnouncementJid(stanza.from) &&
+            validatedBareAddress(stanza.to) == null)) {
       _log.warning('Dropping malformed message stanza missing required fields');
       return rejectIncomingMessage(state);
     }

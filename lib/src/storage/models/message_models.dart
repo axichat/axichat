@@ -1566,7 +1566,9 @@ extension MessageContent on Message {
   }
 
   bool canSendXmppReaction({required MessageTransport chatDefaultTransport}) =>
-      chatDefaultTransport.isXmpp && !isEmailBacked;
+      chatDefaultTransport.isXmpp &&
+      !isEmailBacked &&
+      !isAxiImServerAnnouncementJid(senderJid);
 
   bool isStaleUnackedXmppSendAgainCandidate({
     required bool isSelf,
@@ -1915,7 +1917,7 @@ extension MessageReferenceIds on Message {
   }
 
   String? reactionId({required bool isGroupChat}) {
-    if (isEmailBacked) {
+    if (isEmailBacked || isAxiImServerAnnouncementJid(senderJid)) {
       return null;
     }
     if (isGroupChat) {
@@ -1923,9 +1925,9 @@ extension MessageReferenceIds on Message {
     }
     final originId = trimmedOriginId;
     if (originId != null) {
-      return originId;
+      return normalizeWireMessageReferenceValue(originId);
     }
-    return trimmedStanzaId;
+    return normalizeWireMessageReferenceValue(stanzaID);
   }
 
   String? pinId({required bool isGroupChat}) {
