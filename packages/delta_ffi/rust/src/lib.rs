@@ -416,6 +416,12 @@ pub extern "C" fn axichat_dc_run_operation(id: u64) -> *mut c_char {
     if matches!(operation.kind, 7 | 8) {
         return _string_to_c(run_history_on_worker(operation));
     }
+    if let (_NativeOperationResource::Context(context), 2) = (&operation.resource, operation.kind) {
+        return _string_to_c(configure_on_worker(
+            context.clone(),
+            Some(operation.cancellation),
+        ));
+    }
     let cancellation = &operation.cancellation;
     let result = _block_on(Box::pin(async {
         if cancellation.stopped.load(Ordering::Acquire) {
@@ -443,24 +449,6 @@ pub extern "C" fn axichat_dc_run_operation(id: u64) -> *mut c_char {
                     _ = tokio::time::sleep(Duration::from_secs(operation.argument)) => false,
                 };
                 if fetched { "1" } else { "0" }.to_string()
-            }
-            (_NativeOperationResource::Context(context), 2) => {
-                let configure = mail_tls::configure(context);
-                tokio::pin!(configure);
-                let result = loop {
-                    if cancellation.stopped.load(Ordering::Acquire) {
-                        context.stop_ongoing().await;
-                    }
-                    tokio::select! {
-                        result = &mut configure => break result,
-                        _ = cancellation.signal.notified() => {},
-                        _ = tokio::time::sleep(Duration::from_millis(10)), if cancellation.stopped.load(Ordering::Acquire) => {},
-                    }
-                };
-                match result {
-                    Ok(()) => String::new(),
-                    Err(error) => deltachat_core::authentication::encode_error(&error),
-                }
             }
             (_NativeOperationResource::Context(context), kind @ (3 | 4)) => {
                 if kind == 3 && !cancellation.stopped.load(Ordering::Acquire) {
@@ -665,17 +653,49 @@ unsafe fn mailbox_delete_operation(
     }
 }
 
+fn configure_on_worker(
+    context: Context,
+    cancellation: Option<Arc<_NativeOperationCancellation>>,
+) -> String {
+    let worker = std::thread::Builder::new()
+        .name("axi-mail-configure".into())
+        .stack_size(16 * 1024 * 1024)
+        .spawn(move || {
+            _block_on(async {
+                let Some(cancellation) = cancellation else {
+                    return mail_tls::configure(&context).await;
+                };
+                anyhow::ensure!(!cancellation.stopped.load(Ordering::Acquire), "Canceled");
+                let configure = mail_tls::configure(&context);
+                tokio::pin!(configure);
+                loop {
+                    if cancellation.stopped.load(Ordering::Acquire) {
+                        context.stop_ongoing().await;
+                    }
+                    tokio::select! {
+                        result = &mut configure => return result,
+                        _ = cancellation.signal.notified() => {},
+                        _ = tokio::time::sleep(Duration::from_millis(10)), if cancellation.stopped.load(Ordering::Acquire) => {},
+                    }
+                }
+            })
+        });
+    let result = match worker {
+        Ok(worker) => worker.join().expect("mail configuration worker panicked"),
+        Err(error) => Err(error.into()),
+    };
+    match result {
+        Ok(()) => String::new(),
+        Err(error) => deltachat_core::authentication::encode_error(&error),
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn axichat_dc_configure_wait(context: *mut dc_context_t) -> *mut c_char {
     let Some(context) = context.as_ref() else {
         return _string_to_c("Missing configuration context".to_string());
     };
-    let context = context.clone();
-    let result = _block_on(mail_tls::configure(&context));
-    _string_to_c(match result {
-        Ok(()) => String::new(),
-        Err(error) => deltachat_core::authentication::encode_error(&error),
-    })
+    _string_to_c(configure_on_worker(context.clone(), None))
 }
 
 #[allow(non_camel_case_types)]
@@ -2587,6 +2607,32 @@ mod tests {
         let ctx = ContextBuilder::new(path.clone()).open().await?;
         assert!(mail_tls::ready(&ctx).await);
         drop(ctx);
+        std::fs::remove_dir_all(path.parent().unwrap())?;
+        Ok(())
+    }
+
+    #[test]
+    fn mail_configuration_returns_errors_and_releases_canceled_operations() -> anyhow::Result<()> {
+        let path = unique_db_path("mail-configure-worker");
+        let mut context = _block_on(ContextBuilder::new(path.clone()).open())?;
+        _block_on(context.set_config(deltachat_core::config::Config::MailSecurity, Some("3")))?;
+        for canceled in [true, false] {
+            let id = unsafe { axichat_dc_context_prepare_operation(&mut context, 2, 0) };
+            assert_ne!(id, 0);
+            if canceled {
+                _NATIVE_OPERATIONS.lock().unwrap().active[&id]
+                    .stopped
+                    .store(true, Ordering::Release);
+            }
+            let reply = axichat_dc_run_operation(id);
+            let message = unsafe { _c_string_arg(reply) }.unwrap();
+            unsafe { dc_str_unref(reply) };
+            assert_eq!(message, if canceled { "Canceled" } else { mail_tls::ERROR });
+            let registry = _NATIVE_OPERATIONS.lock().unwrap();
+            assert!(!registry.active.contains_key(&id));
+            assert!(!registry.pending.contains_key(&id));
+        }
+        drop(context);
         std::fs::remove_dir_all(path.parent().unwrap())?;
         Ok(())
     }
