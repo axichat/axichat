@@ -285,10 +285,8 @@ class DynamicInlineTextRenderObject extends RenderBox
         _cancelDetailTap();
       }
     }
-    if (_links.isEmpty || _textPainter.text == null) return;
-    if (event is PointerDownEvent) {
+    if (event is PointerDownEvent && _links.isNotEmpty) {
       _startLinkGestures(entry.localPosition, event);
-      return;
     }
   }
 

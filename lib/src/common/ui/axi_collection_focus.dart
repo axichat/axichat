@@ -455,6 +455,7 @@ class _AxiCollectionFocusState extends State<AxiCollectionFocus> {
         ? LogicalKeyboardKey.arrowLeft
         : LogicalKeyboardKey.arrowRight;
     if (_entryWithoutReveal &&
+        !_controller.hasPendingReveal &&
         (event.logicalKey == forwardKey || event.logicalKey == backwardKey)) {
       final key = _controller._visibleEntryItem(
         forward: event.logicalKey == forwardKey,

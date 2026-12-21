@@ -703,7 +703,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
         ? widget.items[math.min(index, widget.items.length - 1)].id
         : visible.first;
     final seek = _ChatHistoryScope.maybeOf(context)?.duringSeek;
-    Future<bool> restore() => reveal(id, inset: _historyRows[id] ?? 0);
+    Future<bool> restore() => reveal(id, restoreInset: _historyRows[id] ?? 0);
     unawaited(seek == null ? restore() : seek(restore));
   }
 
@@ -711,13 +711,15 @@ class _ChatMessageListState extends State<_ChatMessageList>
     String id, {
     RenderBox? Function()? anchor,
     bool alignTop = true,
-    double inset = 0,
+    double? restoreInset,
   }) async {
     if (!widget.itemIndexById.containsKey(id)) return false;
     final request = Object();
     _navigation = request;
     _alignedRow = null;
-    if (_row(id) == null) {
+    if (restoreInset != null) {
+      _loadingHistory = true;
+    } else if (_row(id) == null) {
       if (widget.items.first.id == id && !widget.showSearchResults) {
         _latest();
       } else {
@@ -752,7 +754,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
           continue;
         }
         final before = position.pixels;
-        if (inset == 0) {
+        if (restoreInset == null || restoreInset == 0) {
           await position.ensureVisible(
             anchor?.call() ?? row,
             alignment: alignTop && !widget.showSearchResults ? 1 : 0,
@@ -761,9 +763,9 @@ class _ChatMessageListState extends State<_ChatMessageList>
           final top = row
               .localToGlobal(Offset.zero, ancestor: context.findRenderObject())
               .dy;
-          final y = inset <= -row.size.height
+          final y = restoreInset <= -row.size.height
               ? math.min(0.0, position.viewportDimension - row.size.height)
-              : inset;
+              : restoreInset;
           position.jumpTo(
             (before + y - top).clamp(
               position.minScrollExtent,
