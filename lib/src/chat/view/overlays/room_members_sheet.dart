@@ -24,7 +24,6 @@ import 'package:axichat/src/xmpp/muc/room_state.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/storage/models/chat_models.dart' as chat_models;
 import 'package:axichat/src/xmpp/xmpp_service.dart';
-import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -1372,6 +1371,7 @@ class _InviteChipsSheetState extends State<_InviteChipsSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final domain = _mucInviteAccountDomain(context.watch<ChatsCubit>().selfJid);
     return PopScope(
       canPop: _submission == null,
       child: RecipientPickerSheet(
@@ -1396,31 +1396,13 @@ class _InviteChipsSheetState extends State<_InviteChipsSheet> {
           }
           return ComposerRecipientKey(invitee);
         },
-        chatFilter: (chat, selfJid) {
-          return _isMucInviteEligibleChat(
-            chat,
-            domain: _mucInviteAccountDomain(selfJid),
-          );
-        },
-        databaseSuggestionFilter: (address, selfJid) {
-          return _isMucInviteEligibleAddress(
-            address,
-            domain: _mucInviteAccountDomain(selfJid),
-          );
-        },
-        resolveRecipient: (context, target, selfJid) async {
-          if (!_isMucInviteEligibleTarget(
-            target,
-            domain: _mucInviteAccountDomain(selfJid),
-          )) {
-            FeedbackSystem.showInfo(
-              context,
-              context.l10n.mucInviteEligibleRecipientsOnly,
-            );
-            return null;
-          }
-          return target.bareRemoteAddress == null ? null : target;
-        },
+        chatFilter: (chat, _) => _isMucInviteEligibleChat(chat, domain: domain),
+        databaseSuggestionFilter: (address, _) =>
+            _isMucInviteEligibleAddress(address, domain: domain),
+        recipientAddError: (target) =>
+            _isMucInviteEligibleTarget(target, domain: domain)
+            ? null
+            : l10n.mucInviteEligibleRecipientsOnly,
         onSubmit: _submit,
       ),
     );

@@ -23,12 +23,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 typedef RecipientPickerChatFilter = bool Function(Chat chat, String? selfJid);
 typedef RecipientPickerAddressFilter =
     bool Function(String address, String? selfJid);
-typedef RecipientPickerResolver =
-    FutureOr<Contact?> Function(
-      BuildContext context,
-      Contact target,
-      String? selfJid,
-    );
 typedef RecipientPickerSubmit =
     FutureOr<void> Function(
       BuildContext context,
@@ -60,7 +54,6 @@ class RecipientPickerSheet extends StatefulWidget {
     this.databaseSuggestionAddresses,
     this.chatFilter,
     this.databaseSuggestionFilter,
-    this.resolveRecipient,
     this.recipientKeyBuilder,
     this.recipientAddError,
     this.canSubmit,
@@ -89,7 +82,6 @@ class RecipientPickerSheet extends StatefulWidget {
   final List<String>? databaseSuggestionAddresses;
   final RecipientPickerChatFilter? chatFilter;
   final RecipientPickerAddressFilter? databaseSuggestionFilter;
-  final RecipientPickerResolver? resolveRecipient;
   final ComposerRecipientKey Function(Contact target)? recipientKeyBuilder;
   final String? Function(Contact target)? recipientAddError;
   final bool Function(List<ComposerRecipient> recipients)? canSubmit;
@@ -279,25 +271,9 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
     );
   }
 
-  Future<bool> _handleRecipientAdded(String address) async {
-    final target = Contact.address(address: address);
+  bool _handleRecipientAdded(String address) {
     if (widget.loading || !widget.editingEnabled) return false;
-    Contact? resolved = target;
-    final resolveRecipient = widget.resolveRecipient;
-    if (resolveRecipient != null) {
-      resolved = await resolveRecipient(
-        context,
-        target,
-        context.read<ChatsCubit>().selfJid,
-      );
-    }
-    if (!mounted ||
-        widget.loading ||
-        !widget.editingEnabled ||
-        resolved == null) {
-      return false;
-    }
-    final recipientTarget = resolved;
+    final recipientTarget = Contact.address(address: address);
     final candidate = ComposerRecipient(
       target: recipientTarget,
       recipientKey: widget.recipientKeyBuilder?.call(recipientTarget),

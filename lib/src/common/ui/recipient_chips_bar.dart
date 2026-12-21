@@ -376,7 +376,7 @@ class _MovableRecipientChip extends StatelessWidget {
 class RecipientChipsBarState extends State<RecipientChipsBar>
     with SingleTickerProviderStateMixin {
   static final _addressSeparator = RegExp(r'[,;]');
-  static final _whitespace = RegExp(r'\s');
+  static final _domainWithSeparator = RegExp(r'@[^@,;]*[,;]');
   static const _maxRecipientSuggestions = 8;
   static const _collapsedVisibleCount = 4;
 
@@ -1537,19 +1537,18 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     return KeyEventResult.ignored;
   }
 
+  bool _allowsManualAddress(String address) =>
+      !_isRoomNick(address) &&
+      !_isOwnAddress(address) &&
+      !_isWelcomeThreadAddress(address);
+
   Future<bool> _handleManualEntry(_RecipientEntry entry, String value) async {
     final trimmed = value.trim();
     if (widget.suggestionScope == RecipientSuggestionScope.emailRules) {
       return widget.onRecipientAdded!(trimmed);
     }
     if (widget.allowAddressTargets && _acceptsTypedAddress(trimmed)) {
-      if (_isRoomNick(trimmed)) return false;
-      if (_isOwnAddress(trimmed)) {
-        return false;
-      }
-      if (_isWelcomeThreadAddress(trimmed)) {
-        return false;
-      }
+      if (!_allowsManualAddress(trimmed)) return false;
       return _handleRecipientAdded(entry, Contact.address(address: trimmed));
     }
     final transport = _entryTransport(entry);
@@ -1625,30 +1624,17 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       widget.allowAddressTargets && widget.maxRecipients != 1;
 
   List<String> _addressList(String text) {
-    final emailRules =
-        widget.suggestionScope == RecipientSuggestionScope.emailRules;
-    if (!_allowAddressList ||
-        !text.contains(_addressSeparator) ||
-        (!emailRules && _acceptsTypedAddress(text))) {
+    if (!_allowAddressList || !text.contains(_addressSeparator)) {
       return const [];
     }
     final addresses = <String>[];
     var start = 0;
-    for (final separator in _addressSeparator.allMatches(text)) {
-      final candidate = text.substring(start, separator.start).trim();
-      if (!emailRules) {
-        if (candidate.isEmpty ||
-            (!text.startsWith(_whitespace, separator.end) &&
-                !_acceptsTypedAddress(candidate))) {
-          continue;
-        }
-        if (text.startsWith(_addressSeparator, separator.end)) return const [];
-      }
-      if (candidate.isNotEmpty) addresses.add(candidate);
-      start = separator.end;
+    for (final match in _domainWithSeparator.allMatches(text)) {
+      addresses.add(text.substring(start, match.end - 1).trim());
+      start = match.end;
     }
-    final last = text.substring(start).trim();
-    if (last.isNotEmpty) addresses.add(last);
+    if (addresses.isEmpty) return const [];
+    addresses.add(text.substring(start).trim());
     return addresses;
   }
 
@@ -1660,33 +1646,63 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     if (limit != null && widget.recipients.length + addresses.length > limit) {
       return false;
     }
-    var revision = entry.revision;
+    final revision = entry.revision;
     final method = _entryTransport(entry);
-    final rejected = <String>[];
+    final transport = method ?? widget.deliveryMode?.transport;
+    final emailRecipients =
+        method == MessageTransport.email && widget.recipientAddError != null
+        ? List.of(widget.recipients)
+        : null;
     for (final (index, address) in addresses.indexed) {
+      if (index > 0 && address.startsWith(_addressSeparator)) return false;
+      if (widget.suggestionScope == RecipientSuggestionScope.emailRules) {
+        if (RecipientRuleConditions.address(address) == null) return false;
+        continue;
+      }
+      if (!(transport?.acceptsRecipientAddress(address) ??
+          _acceptsTypedAddress(address))) {
+        return false;
+      }
+      if (emailRecipients == null) continue;
+      final target = Contact.address(address: address, transport: method);
+      if (emailRecipients.any(
+        (recipient) => recipient.matchesComposeAddress(target),
+      )) {
+        continue;
+      }
+      if (exceedsComposeRecipientLimit(
+        recipients: emailRecipients,
+        target: target,
+      )) {
+        context.showDisabledActionFeedback(
+          reason: context.l10n.fanOutErrorTooManyRecipients(
+            composeRecipientLimit,
+          ),
+        );
+        return false;
+      }
+      emailRecipients.add(ComposerRecipient(target: target));
+    }
+    if (widget.suggestionScope != RecipientSuggestionScope.emailRules) {
+      for (final address in addresses) {
+        if (!_allowsManualAddress(address) ||
+            !await _canAddRecipient(entry, Contact.address(address: address))) {
+          return false;
+        }
+      }
+    }
+    for (final address in addresses) {
       if (!mounted ||
           entry.revision != revision ||
           !widget.editingEnabled ||
           widget.readOnly ||
           method != _entryTransport(entry) ||
-          !_hasRecipientCapacity) {
+          !_hasRecipientCapacity ||
+          !await _addAddress(address, method)) {
         return false;
       }
-      if ((widget.suggestionScope != RecipientSuggestionScope.emailRules &&
-              !_acceptsTypedAddress(address)) ||
-          !await _handleManualEntry(entry, address)) {
-        rejected.add(address);
-        continue;
-      }
-      if (!mounted || entry.revision != revision) return false;
-      final text = [...rejected, ...addresses.skip(index + 1)].join(', ');
-      entry.controller.value = TextEditingValue(
-        text: text,
-        selection: TextSelection.collapsed(offset: text.length),
-      );
-      revision = entry.revision;
     }
-    return rejected.isEmpty;
+    return true;
   }
 
   void _handleTextChanged(_RecipientEntry entry) {
@@ -1933,6 +1949,21 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     _RecipientEntry entry,
     Contact target,
   ) async {
+    final address = target.composeAddress;
+    final method = _entryTransport(entry);
+    if (address == null || !await _canAddRecipient(entry, target) || !mounted) {
+      return false;
+    }
+    return _addAddress(address, method);
+  }
+
+  FutureOr<bool> _addAddress(String address, MessageTransport? method) {
+    final add = widget.onAddressWithTransportAdded;
+    if (add == null) return widget.onRecipientAdded!(address);
+    return method != null ? add(address, method) : false;
+  }
+
+  Future<bool> _canAddRecipient(_RecipientEntry entry, Contact target) async {
     final revision = entry.revision;
     bool isCurrent() =>
         mounted &&
@@ -1984,8 +2015,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
     }
     if (!isCurrent()) return false;
     if (add == null) {
-      return _validateRecipient(target) &&
-          await widget.onRecipientAdded!(address);
+      return _validateRecipient(target);
     }
     if (method == null ||
         method != _entryTransport(entry) ||
@@ -1993,9 +2023,8 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
       return false;
     }
     return _validateRecipient(
-          Contact.address(address: address, transport: method),
-        ) &&
-        await add(address, method);
+      Contact.address(address: address, transport: method),
+    );
   }
 
   bool _validateRecipient(Contact target) {
@@ -3472,9 +3501,11 @@ final class _RecipientAutocompleteOverlayState
                     maxLines: 1,
                     keyboardType: TextInputType.emailAddress,
                     lineBreakFormatter: widget.allowAddressList
-                        ? FilteringTextInputFormatter.deny(
-                            RegExp(r'(?<=\S)\s*[\r\n]\s*(?=\S)'),
-                            replacementString: ', ',
+                        ? TextInputFormatter.withFunction(
+                            (previous, next) =>
+                                next.text.contains(RegExp(r'[\r\n]'))
+                                ? previous
+                                : next,
                           )
                         : null,
 
