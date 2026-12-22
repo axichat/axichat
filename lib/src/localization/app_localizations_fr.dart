@@ -197,7 +197,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String emailBlockRuleRemoved(String address, String scope) {
-    return 'Le blocage de $address ($scope) a été levé.';
+    return 'Le blocage de $address ($scope) a été levé';
   }
 
   @override
@@ -206,7 +206,7 @@ class AppLocalizationsFr extends AppLocalizations {
     String scope,
     String remaining,
   ) {
-    return 'Le blocage de $address ($scope) a été levé. Le blocage reste actif sur $remaining.';
+    return 'Le blocage de $address ($scope) a été levé. Le blocage reste actif sur $remaining';
   }
 
   @override
@@ -232,7 +232,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get blocklistSaveFailed =>
-      'Le serveur a appliqué la modification. La liste de blocage n’a pas pu être enregistrée sur cet appareil.';
+      'Le serveur a appliqué la modification. La liste de blocage n’a pas pu être enregistrée sur cet appareil';
 
   @override
   String get emailBlockAllAccountsDescription =>
@@ -244,7 +244,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get emailBlockProjectionPending =>
-      'Enregistré dans Axichat. Les modifications des boîtes mail sont en attente de synchronisation.';
+      'Enregistré dans Axichat. Les modifications des boîtes mail sont en attente de synchronisation';
 
   @override
   String get spamSourceProviderShort => 'Spam du fournisseur';
@@ -286,11 +286,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get providerSpamMovedToInbox =>
-      'Déplacé vers la boîte de réception du compte.';
+      'Déplacé vers la boîte de réception du compte';
 
   @override
   String get providerSpamMovedToSpam =>
-      'Déplacé vers le dossier indésirables du compte.';
+      'Déplacé vers le dossier indésirables du compte';
 
   @override
   String get spamProviderStillFiltered =>
@@ -429,10 +429,10 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get calendarCompletedTasksHidden => 'Tâches terminées masquées.';
+  String get calendarCompletedTasksHidden => 'Tâches terminées masquées';
 
   @override
-  String get calendarCompletedTasksShown => 'Tâches terminées affichées.';
+  String get calendarCompletedTasksShown => 'Tâches terminées affichées';
 
   @override
   String get calendarNothingToUndo => 'Aucune modification à annuler.';
@@ -463,11 +463,11 @@ class AppLocalizationsFr extends AppLocalizations {
       'Supprimer cet e-mail de cet appareil et de votre boîte mail ? Les copies téléchargées sur d’autres appareils peuvent rester.';
 
   @override
-  String get chatDeletionSuccess => 'Message supprimé.';
+  String get chatDeletionSuccess => 'Message supprimé';
 
   @override
   String get chatDeletionFailed =>
-      'Impossible de supprimer le message. Réessayez.';
+      'Impossible de supprimer le message. Réessayez';
 
   @override
   String get notificationChannelTransfers => 'Transferts';
@@ -536,7 +536,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get meetingReminderSaveFailed =>
-      'Impossible d’enregistrer vos rappels. Réessayez.';
+      'Impossible d’enregistrer vos rappels. Réessayez';
 
   @override
   String get meetingEndedReadOnly =>
@@ -548,7 +548,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get meetingReviewOutdated =>
-      'La réunion a changé pendant la vérification. Vérifiez-la à nouveau avant l’envoi.';
+      'La réunion a changé pendant la vérification. Vérifiez-la à nouveau avant l’envoi';
 
   @override
   String get meetingPreviousSendCompleted =>
@@ -629,7 +629,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get folderPickerUpdateFailed =>
-      'Impossible de mettre à jour ce dossier.';
+      'Impossible de mettre à jour ce dossier';
 
   @override
   String get folderPickerRuleDerived => 'Appliqué par une règle de contact';
@@ -681,7 +681,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get folderRemoveMessageFailed =>
-      'Impossible de retirer ce message du dossier.';
+      'Impossible de retirer ce message du dossier';
 
   @override
   String get contactFolderRuleAction => 'Classer les éléments entrants dans...';
@@ -719,7 +719,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get contactFolderRuleFailed =>
-      'Impossible de mettre à jour la règle de dossier de ce contact.';
+      'Impossible de mettre à jour la règle de dossier de ce contact';
 
   @override
   String get homeNoModules => 'Aucun module disponible';
@@ -904,20 +904,20 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String spamMoveToastMessage(Object chatTitle) {
-    return 'Axichat ne marque plus $chatTitle comme indésirable.';
+    return 'Axichat ne marque plus $chatTitle comme indésirable';
   }
 
   @override
-  String get chatSpamUpdateFailed => 'Échec de la mise à jour du statut spam.';
+  String get chatSpamUpdateFailed => 'Échec de la mise à jour du statut spam';
 
   @override
   String chatSpamSent(Object chatTitle) {
-    return '$chatTitle envoyé en indésirable.';
+    return '$chatTitle envoyé en indésirable';
   }
 
   @override
   String chatSpamRestored(Object chatTitle) {
-    return 'Filtre de l’expéditeur supprimé pour $chatTitle.';
+    return 'Filtre de l’expéditeur supprimé pour $chatTitle';
   }
 
   @override
@@ -1061,18 +1061,18 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatDraftUnavailable =>
-      'Les brouillons ne sont pas disponibles pour le moment.';
+      'Les brouillons ne sont pas disponibles pour le moment';
 
   @override
   String get chatDraftMissingContent =>
       'Ajoute un message, un objet ou une pièce jointe avant d\'enregistrer.';
 
   @override
-  String get chatDraftSaved => 'Enregistré dans Brouillons.';
+  String get chatDraftSaved => 'Enregistré dans Brouillons';
 
   @override
   String get chatDraftSaveFailed =>
-      'Échec de l\'enregistrement du brouillon. Réessaie.';
+      'Échec de l\'enregistrement du brouillon. Réessaie';
 
   @override
   String get chatInvitePermissionDenied =>
@@ -1086,82 +1086,81 @@ class AppLocalizationsFr extends AppLocalizations {
   String get chatInviteAlreadyMember => 'L’utilisateur est déjà membre.';
 
   @override
-  String get chatInviteSent => 'Invitation envoyée.';
+  String get chatInviteSent => 'Invitation envoyée';
 
   @override
-  String get chatInviteSendFailed => 'Échec de l’envoi de l’invitation.';
+  String get chatInviteSendFailed => 'Échec de l’envoi de l’invitation';
 
   @override
   String get chatInviteRevoked => 'Invitation révoquée';
 
   @override
-  String get chatInviteRevokeFailed =>
-      'Échec de la révocation de l’invitation.';
+  String get chatInviteRevokeFailed => 'Échec de la révocation de l’invitation';
 
   @override
-  String get chatInviteJoinSuccess => 'Salon rejoint.';
+  String get chatInviteJoinSuccess => 'Salon rejoint';
 
   @override
-  String get chatInviteJoinFailed => 'Impossible de rejoindre le salon.';
+  String get chatInviteJoinFailed => 'Impossible de rejoindre le salon';
 
   @override
-  String get chatNicknameUpdated => 'Pseudo mis à jour.';
+  String get chatNicknameUpdated => 'Pseudo mis à jour';
 
   @override
-  String get chatNicknameUpdateFailed => 'Impossible de modifier le pseudo.';
+  String get chatNicknameUpdateFailed => 'Impossible de modifier le pseudo';
 
   @override
-  String get chatLeaveRoomFailed => 'Impossible de quitter le salon.';
+  String get chatLeaveRoomFailed => 'Impossible de quitter le salon';
 
   @override
-  String get chatDestroyRoomFailed => 'Impossible de supprimer le salon.';
+  String get chatDestroyRoomFailed => 'Impossible de supprimer le salon';
 
   @override
   String get chatRoomAvatarPermissionDenied =>
       'Vous n’avez pas la permission de mettre à jour l’avatar du salon.';
 
   @override
-  String get chatRoomAvatarUpdated => 'Avatar du salon mis à jour.';
+  String get chatRoomAvatarUpdated => 'Avatar du salon mis à jour';
 
   @override
   String get chatRoomAvatarUpdateFailed =>
-      'Impossible de mettre à jour l’avatar du salon.';
+      'Impossible de mettre à jour l’avatar du salon';
 
   @override
   String get chatPinPermissionDenied =>
-      'Vous n’avez pas la permission d’épingler des messages dans ce salon.';
+      'Vous n’avez pas la permission d’épingler des messages dans ce salon';
 
   @override
-  String get chatMessageSentAgain => 'Message renvoyé.';
+  String get chatMessageSentAgain => 'Message renvoyé';
 
   @override
-  String get chatMessageForwarded => 'Message transféré.';
+  String get chatMessageForwarded => 'Message transféré';
 
   @override
-  String get chatMessageForwardFailed => 'Impossible de transférer le message.';
+  String get chatMessageForwardFailed => 'Impossible de transférer le message';
 
   @override
-  String get chatMessageAddedToFolder => 'Message ajouté au dossier.';
+  String get chatMessageAddedToFolder => 'Message ajouté au dossier';
 
   @override
   String get chatMessageAddToFolderFailed =>
-      'Impossible d’ajouter le message au dossier.';
+      'Impossible d’ajouter le message au dossier';
 
   @override
   String chatModerationRequested(Object action, Object nickname) {
-    return '$action demandé pour $nickname.';
+    return '$action demandé pour $nickname';
   }
 
   @override
   String get chatModerationFailed =>
-      'Impossible d’effectuer cette action. Vérifiez les permissions ou la connexion.';
+      'Impossible d’effectuer cette action. Vérifiez les permissions ou la connexion';
 
   @override
   String get chatAttachmentInaccessible =>
-      'Le fichier sélectionné est inaccessible.';
+      'Le fichier sélectionné est inaccessible';
 
   @override
-  String get chatAttachmentFailed => 'Impossible de joindre le fichier.';
+  String get chatAttachmentFailed => 'Impossible de joindre le fichier';
 
   @override
   String get chatAttachmentView => 'Voir';
@@ -1270,11 +1269,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatComposerDraftRecipientsUnavailable =>
-      'Impossible de déterminer les destinataires de ce brouillon.';
+      'Impossible de déterminer les destinataires de ce brouillon';
 
   @override
   String get chatComposerSendFailed =>
-      'Impossible d\'envoyer le message. Veuillez réessayer.';
+      'Impossible d\'envoyer le message. Veuillez réessayer';
 
   @override
   String composerSendFailedTo(String names) {
@@ -1293,7 +1292,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatComposerPartialSendWarning =>
-      'Une partie du contenu a peut-être déjà été envoyée. Renvoyer ce brouillon peut créer des doublons.';
+      'Une partie du contenu a peut-être déjà été envoyée. Renvoyer ce brouillon peut créer des doublons';
 
   @override
   String get chatComposerAttachmentBundleFailed =>
@@ -1301,7 +1300,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatEmailOfflineRetryMessage =>
-      'L\'e-mail est hors ligne. Réessayez une fois la synchronisation rétablie.';
+      'L\'e-mail est hors ligne. Réessayez une fois la synchronisation rétablie';
 
   @override
   String get chatEmailOfflineDraftsFallback =>
@@ -1313,7 +1312,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatEmailSyncFailed =>
-      'La synchronisation des e-mails a échoué. Veuillez réessayer.';
+      'La synchronisation des e-mails a échoué. Veuillez réessayer';
 
   @override
   String get chatReadOnly => 'Lecture seule';
@@ -1472,13 +1471,13 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatCalendarTaskCopyUnavailableMessage =>
-      'Le calendrier n\'est pas disponible.';
+      'Le calendrier n\'est pas disponible';
 
   @override
-  String get chatCalendarTaskCopyAlreadyAddedMessage => 'Tâche déjà ajoutée.';
+  String get chatCalendarTaskCopyAlreadyAddedMessage => 'Tâche déjà ajoutée';
 
   @override
-  String get chatCalendarTaskCopySuccessMessage => 'Tâche copiée.';
+  String get chatCalendarTaskCopySuccessMessage => 'Tâche copiée';
 
   @override
   String get chatActionDetails => 'Détails';
@@ -1691,40 +1690,40 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get draftGroupUnsupported =>
-      'L’enregistrement de brouillons n’est pas disponible pour les discussions de groupe.';
+      'L’enregistrement de brouillons n’est pas disponible pour les discussions de groupe';
 
   @override
   String get draftDuplicate => 'Dupliquer le brouillon';
 
   @override
-  String get draftDuplicated => 'Brouillon dupliqué.';
+  String get draftDuplicated => 'Brouillon dupliqué';
 
   @override
-  String get draftDuplicateFailed => 'Impossible de dupliquer le brouillon.';
+  String get draftDuplicateFailed => 'Impossible de dupliquer le brouillon';
 
   @override
   String get draftUnsavedChangesTitle => 'Modifications non enregistrées';
 
   @override
   String get draftAttachmentInaccessible =>
-      'Le fichier sélectionné n’est pas accessible.';
+      'Le fichier sélectionné n’est pas accessible';
 
   @override
-  String get draftAttachmentFailed => 'Impossible de joindre le fichier.';
+  String get draftAttachmentFailed => 'Impossible de joindre le fichier';
 
   @override
-  String get draftDiscarded => 'Brouillon supprimé.';
+  String get draftDiscarded => 'Brouillon supprimé';
 
   @override
   String get draftDiscardFailed =>
-      'Impossible de supprimer le brouillon. Réessaie.';
+      'Impossible de supprimer le brouillon. Réessaie';
 
   @override
-  String get draftSendFailed => 'Échec de l’envoi du brouillon.';
+  String get draftSendFailed => 'Échec de l’envoi du brouillon';
 
   @override
   String get draftSendInProgress =>
-      'Ce brouillon est toujours en cours d’envoi. Attendez la fin de l’envoi avant de le rouvrir ou de le modifier.';
+      'Ce brouillon est toujours en cours d’envoi. Attendez la fin de l’envoi avant de le rouvrir ou de le modifier';
 
   @override
   String get draftConflictTitle => 'Choisir le brouillon à conserver';
@@ -1744,7 +1743,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get draftConflictChanged =>
-      'Le conflit a changé. Vérifie les dernières versions.';
+      'Le conflit a changé. Vérifie les dernières versions';
 
   @override
   String get draftConflictUnavailable =>
@@ -1752,7 +1751,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get draftConflictSendBlocked =>
-      'Rouvre ce brouillon et vérifie-le avant de l’envoyer.';
+      'Rouvre ce brouillon et vérifie-le avant de l’envoyer';
 
   @override
   String get draftSyncPayloadTooLarge =>
@@ -1771,7 +1770,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get messageReactionLimitReached =>
-      'Vous avez atteint la limite de réactions pour ce message. Retirez une de vos réactions avant d’en ajouter une autre.';
+      'Vous avez atteint la limite de réactions pour ce message. Retirez une de vos réactions avant d’en ajouter une autre';
 
   @override
   String get draftSyncFailed => 'Impossible de synchroniser';
@@ -1783,11 +1782,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get draftSyncCloseBeforeRetry =>
-      'Fermez ce brouillon, puis réessayez de le synchroniser.';
+      'Fermez ce brouillon, puis réessayez de le synchroniser';
 
   @override
   String get draftSyncRetryFailed =>
-      'La synchronisation du brouillon n’a pas pu être relancée.';
+      'La synchronisation du brouillon n’a pas pu être relancée';
 
   @override
   String get draftSearchOlder => 'Rechercher dans les anciens brouillons';
@@ -1823,21 +1822,21 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get emailSubmissionLocalRecordFailed =>
-      'L’e-mail a été accepté pour envoi, mais Axichat n’a pas pu enregistrer son état sur cet appareil.';
+      'L’e-mail a été accepté pour envoi, mais Axichat n’a pas pu enregistrer son état sur cet appareil';
 
   @override
   String get draftOpen => 'Ouvrir le brouillon';
 
   @override
   String get draftPartialSendNotice =>
-      'Une partie du contenu a peut-être déjà été envoyée. Renvoyer ce brouillon peut créer des doublons.';
+      'Une partie du contenu a peut-être déjà été envoyée. Renvoyer ce brouillon peut créer des doublons';
 
   @override
   String get draftSent => 'Envoyé';
 
   @override
   String get draftSentClearFailed =>
-      'Le message a été envoyé, mais le brouillon enregistré n’a pas pu être supprimé. Supprime-le avant de continuer à écrire.';
+      'Le message a été envoyé, mais le brouillon enregistré n’a pas pu être supprimé. Supprime-le avant de continuer à écrire';
 
   @override
   String get draftValidationNoContent =>
@@ -1890,11 +1889,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get chatInviteAlreadyInRoom => 'Déjà dans cette discussion.';
 
   @override
-  String get chatInviteWrongAccount =>
-      'L’invitation ne concerne pas ce compte.';
+  String get chatInviteWrongAccount => 'L’invitation ne concerne pas ce compte';
 
   @override
-  String get chatShareNoText => 'Le message n’a pas de texte à partager.';
+  String get chatShareNoText => 'Le message n’a pas de texte à partager';
 
   @override
   String get chatShareFallbackSubject => 'Message Axichat';
@@ -1906,11 +1904,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatCalendarNoText =>
-      'Le message n’a pas de texte à ajouter au calendrier.';
+      'Le message n’a pas de texte à ajouter au calendrier';
 
   @override
   String get chatCalendarUnavailable =>
-      'Le calendrier n’est pas disponible pour le moment.';
+      'Le calendrier n’est pas disponible pour le moment';
 
   @override
   String get chatCopyNoText =>
@@ -1925,7 +1923,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatForwardInviteForbidden =>
-      'Les invitations ne peuvent pas être transférées.';
+      'Les invitations ne peuvent pas être transférées';
 
   @override
   String get chatForwardedMessageHeader => 'Message transféré';
@@ -2010,16 +2008,16 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatPinMessageUnavailable =>
-      'Ce message ne peut pas encore être épinglé.';
+      'Ce message ne peut pas encore être épinglé';
 
   @override
-  String get chatMessageAlreadyPinned => 'Déjà épinglé.';
+  String get chatMessageAlreadyPinned => 'Déjà épinglé';
 
   @override
-  String get chatMessagePinned => 'Message épinglé.';
+  String get chatMessagePinned => 'Message épinglé';
 
   @override
-  String get chatMessageUnpinned => 'Message désépinglé.';
+  String get chatMessageUnpinned => 'Message désépinglé';
 
   @override
   String get chatPinnedEmptyState => 'Aucun message épinglé pour le moment.';
@@ -2029,7 +2027,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible de charger les messages épinglés.';
 
   @override
-  String get chatPinnedMissingMessage => 'Le message épinglé est indisponible.';
+  String get chatPinnedMissingMessage => 'Le message épinglé est indisponible';
 
   @override
   String get chatPinnedNoticeBanner => 'Nouveau message épinglé';
@@ -2253,7 +2251,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get calendarSelectionNone =>
-      'Sélectionnez d’abord des tâches à exporter.';
+      'Sélectionnez d’abord des tâches à exporter';
 
   @override
   String get calendarSelectionChangesApplied =>
@@ -2771,11 +2769,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get calendarTaskCopiedPasteInstructionPointer =>
-      'Tâche copiée. Faites un clic droit sur une cellule du calendrier pour la coller.';
+      'Tâche copiée. Faites un clic droit sur une cellule du calendrier pour la coller';
 
   @override
   String get calendarTaskCopiedPasteInstructionTouch =>
-      'Tâche copiée. Appuyez longuement sur une cellule du calendrier pour la coller.';
+      'Tâche copiée. Appuyez longuement sur une cellule du calendrier pour la coller';
 
   @override
   String get calendarTaskCopiedClipboard =>
@@ -2815,11 +2813,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get calendarTaskOrderSaveFailed =>
-      'Impossible d’enregistrer l’ordre des tâches.';
+      'Impossible d’enregistrer l’ordre des tâches';
 
   @override
   String get calendarReminderOrderSaveFailed =>
-      'Impossible d’enregistrer l’ordre des rappels.';
+      'Impossible d’enregistrer l’ordre des rappels';
 
   @override
   String get calendarTaskSortDateAdded => 'Date d\'ajout';
@@ -3227,7 +3225,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get settingsDonationHidden =>
-      'Vous pouvez toujours faire un don sur le site d’Axichat ou dans Paramètres → À propos → Faire un don.';
+      'Vous pouvez toujours faire un don sur le site d’Axichat ou dans Paramètres → À propos → Faire un don';
 
   @override
   String get profileFeedbackPromptTitle => 'Aidez-nous à améliorer Axichat';
@@ -3457,12 +3455,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String profileExportEmptyMessage(Object label) {
-    return 'Aucun $label à exporter.';
+    return 'Aucun $label à exporter';
   }
 
   @override
   String profileExportFailedMessage(Object label) {
-    return 'Impossible d’exporter $label.';
+    return 'Impossible d’exporter $label';
   }
 
   @override
@@ -3472,7 +3470,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String profileExportIncompleteMessage(Object label) {
-    return 'Export $label enregistré avec des avertissements. Certains contenus e-mail ou pièces jointes n\'ont pas été inclus; consultez warnings.txt dans le ZIP.';
+    return 'Export $label enregistré avec des avertissements. Certains contenus e-mail ou pièces jointes n\'ont pas été inclus; consultez warnings.txt dans le ZIP';
   }
 
   @override
@@ -3492,7 +3490,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get profileExportPathCopiedMessage =>
-      'Chemin d’export copié dans le presse-papiers.';
+      'Chemin d’export copié dans le presse-papiers';
 
   @override
   String get profileExportFormatTitle => 'Choisir le format d’export';
@@ -3603,7 +3601,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get settingsSyncFailureMessage =>
-      'Réglage enregistré localement, mais la synchronisation a échoué.';
+      'Réglage enregistré localement, mais la synchronisation a échoué';
 
   @override
   String get settingsLanguage => 'Langue';
@@ -3634,7 +3632,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get settingsAppIconChangeFailure =>
-      'Impossible de modifier l’icône de l’application.';
+      'Impossible de modifier l’icône de l’application';
 
   @override
   String get settingsMessageAlignment => 'Alignement des messages';
@@ -4058,8 +4056,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get chatAttachmentUnavailable => 'Pièce jointe indisponible';
 
   @override
-  String get chatAttachmentSendFailed =>
-      'Impossible d’envoyer la pièce jointe.';
+  String get chatAttachmentSendFailed => 'Impossible d’envoyer la pièce jointe';
 
   @override
   String get chatAttachmentRetryUpload => 'Relancer l’envoi';
@@ -4514,37 +4511,37 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String blocklistBlockFailed(Object address) {
-    return 'Échec du blocage de $address. Réessayez plus tard.';
+    return 'Échec du blocage de $address. Réessayez plus tard';
   }
 
   @override
   String blocklistBlockMultipleFailed(Object count) {
-    return 'Échec du blocage de $count adresses. Réessayez plus tard.';
+    return 'Échec du blocage de $count adresses. Réessayez plus tard';
   }
 
   @override
   String blocklistUnblockFailed(Object address) {
-    return 'Échec du déblocage de $address. Réessayez plus tard.';
+    return 'Échec du déblocage de $address. Réessayez plus tard';
   }
 
   @override
   String blocklistBlocked(Object address) {
-    return '$address bloqué.';
+    return '$address bloqué';
   }
 
   @override
   String blocklistBlockedMultiple(Object count) {
-    return '$count adresses bloquées.';
+    return '$count adresses bloquées';
   }
 
   @override
   String blocklistUnblocked(Object address) {
-    return '$address débloqué.';
+    return '$address débloqué';
   }
 
   @override
   String get blocklistChangeUnconfirmed =>
-      'La modification n’a pas pu être confirmée. Vérifiez la liste de blocage une fois ce compte reconnecté.';
+      'La modification n’a pas pu être confirmée. Vérifiez la liste de blocage une fois ce compte reconnecté';
 
   @override
   String get blocklistBlockingUnsupported =>
@@ -4556,10 +4553,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get blocklistUnblockAllFailed =>
-      'Impossible de débloquer les utilisateurs. Réessayez plus tard.';
+      'Impossible de débloquer les utilisateurs. Réessayez plus tard';
 
   @override
-  String get blocklistUnblockAllSuccess => 'Tout a été débloqué.';
+  String get blocklistUnblockAllSuccess => 'Tout a été débloqué';
 
   @override
   String get mucChangeNickname => 'Changer de pseudo';
@@ -4700,7 +4697,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get chatsDeleteMessagesOption => 'Supprimer aussi les messages';
 
   @override
-  String get chatsDeleteSuccess => 'Discussion supprimée.';
+  String get chatsDeleteSuccess => 'Discussion supprimée';
 
   @override
   String get chatsExportNoContent => 'Aucun texte à exporter';
@@ -4722,7 +4719,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatsExportIncompleteMessage =>
-      'Certains contenus e-mail ou pièces jointes n\'ont pas été inclus; consultez warnings.txt dans le ZIP.';
+      'Certains contenus e-mail ou pièces jointes n\'ont pas été inclus; consultez warnings.txt dans le ZIP';
 
   @override
   String get chatsExportFailure => 'Impossible d’exporter le chat';
@@ -4838,18 +4835,18 @@ class AppLocalizationsFr extends AppLocalizations {
   String get chatsCreateGroupChatTooltip => 'Créer un chat de groupe';
 
   @override
-  String get chatsCreateGroupSuccess => 'Discussion de groupe créée.';
+  String get chatsCreateGroupSuccess => 'Discussion de groupe créée';
 
   @override
   String get chatsCreateGroupFailure =>
-      'Impossible de créer la discussion de groupe.';
+      'Impossible de créer la discussion de groupe';
 
   @override
   String get chatsCreateGroupAlreadyExists =>
       'Une discussion de groupe avec ce nom existe déjà.';
 
   @override
-  String get chatsRefreshFailed => 'Synchronisation échouée.';
+  String get chatsRefreshFailed => 'Synchronisation échouée';
 
   @override
   String get chatsRoomLabel => 'Salle';
@@ -5326,14 +5323,14 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get calendarCriticalPathShareFailed =>
-      'Échec du partage du chemin critique.';
+      'Échec du partage du chemin critique';
 
   @override
   String get calendarCriticalPathShareRequiresTwoTasks =>
       'Un chemin critique doit contenir au moins deux tâches disponibles pour être partagé.';
 
   @override
-  String get calendarCriticalPathShareSuccess => 'Chemin critique partagé.';
+  String get calendarCriticalPathShareSuccess => 'Chemin critique partagé';
 
   @override
   String calendarCriticalPathProgressSummary(int completed, int total) {
@@ -5388,7 +5385,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get calendarCriticalPathAddAfterSaveFailed =>
-      'La tâche a été enregistrée, mais n\'a pas pu être ajoutée à un chemin critique.';
+      'La tâche a été enregistrée, mais n\'a pas pu être ajoutée à un chemin critique';
 
   @override
   String calendarCriticalPathAddSuccess(int count, Object name) {
@@ -5436,7 +5433,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get calendarCriticalPathCreateFailed =>
-      'Impossible de créer un chemin critique.';
+      'Impossible de créer un chemin critique';
 
   @override
   String get calendarTaskSearchTitle => 'Rechercher des tâches';
@@ -6164,7 +6161,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get emailEncryptionBetaExportFailed =>
-      'Échec de l’exportation de la clé.';
+      'Échec de l’exportation de la clé';
 
   @override
   String get emailEncryptionBetaExportFilename =>
@@ -6195,11 +6192,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get emailEncryptionBetaActivationSuccess =>
-      'La bêta de chiffrement des e-mails est activée sur cet appareil.';
+      'La bêta de chiffrement des e-mails est activée sur cet appareil';
 
   @override
   String get emailEncryptionBetaDisableSuccess =>
-      'La bêta de chiffrement des e-mails est désactivée pour les futurs nouveaux envois.';
+      'La bêta de chiffrement des e-mails est désactivée pour les futurs nouveaux envois';
 
   @override
   String get emailEncryptionKeyIdentityWarningTitle =>
@@ -6269,11 +6266,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get contactEmailEncryptionImportSuccess =>
-      'Clé publique du contact enregistrée.';
+      'Clé publique du contact enregistrée';
 
   @override
   String get contactEmailEncryptionRemoveSuccess =>
-      'Clé publique du contact supprimée.';
+      'Clé publique du contact supprimée';
 
   @override
   String get contactEmailEncryptionUnsupportedFormat =>
@@ -6281,11 +6278,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get contactEmailEncryptionImportFailed =>
-      'Échec de l’importation de la clé publique du contact.';
+      'Échec de l’importation de la clé publique du contact';
 
   @override
   String get contactEmailEncryptionRemoveFailed =>
-      'Échec de la suppression de la clé publique du contact.';
+      'Échec de la suppression de la clé publique du contact';
 
   @override
   String get emailContactsImportTitle => 'Importer des contacts';
@@ -6299,7 +6296,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'La boîte de réception est vérifiée par lots. Les e-mails envoyés sont vérifiés pour la même période.';
 
   @override
-  String get historyImportPaused => 'Importation en pause.';
+  String get historyImportPaused => 'Importation en pause';
 
   @override
   String get historyChooseSentFolder =>
@@ -6384,7 +6381,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get historyImportFailed =>
-      'Importation interrompue. Vous pouvez reprendre depuis la dernière page enregistrée.';
+      'Importation interrompue. Vous pouvez reprendre depuis la dernière page enregistrée';
 
   @override
   String historyImportCounts(int checked, int limit, int added) {
@@ -6472,7 +6469,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get emailContactsImportNoValidContacts =>
-      'Aucun contact valide trouvé.';
+      'Aucun contact valide trouvé';
 
   @override
   String get emailContactsImportAccountRequired =>
@@ -6510,7 +6507,7 @@ class AppLocalizationsFr extends AppLocalizations {
     Object invalid,
     Object failed,
   ) {
-    return 'Contacts importés : $imported. $duplicates doublons, $invalid invalides, $failed échecs.';
+    return 'Contacts importés : $imported. $duplicates doublons, $invalid invalides, $failed échecs';
   }
 
   @override
@@ -6926,10 +6923,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get calendarGuestImportFailed =>
-      'L\'importation n\'a pas pu appliquer les modifications.';
+      'L\'importation n\'a pas pu appliquer les modifications';
 
   @override
-  String get calendarGuestImportSuccess => 'Données de calendrier importées.';
+  String get calendarGuestImportSuccess => 'Données de calendrier importées';
 
   @override
   String get calendarGuestImportNoTasks =>
@@ -6943,7 +6940,7 @@ class AppLocalizationsFr extends AppLocalizations {
       other: '# tâches',
       one: '# tâche',
     );
-    return 'Importé $_temp0.';
+    return 'Importé $_temp0';
   }
 
   @override
@@ -7115,7 +7112,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get transferOpenFailed =>
-      'Impossible d’ouvrir le fichier enregistré ou le dossier.';
+      'Impossible d’ouvrir le fichier enregistré ou le dossier';
 
   @override
   String transferOpenInFiles(String filename) {
@@ -7139,7 +7136,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get calendarTransferNoDataExport =>
-      'Aucune donnée de calendrier disponible pour l’exportation.';
+      'Aucune donnée de calendrier disponible pour l’exportation';
 
   @override
   String get calendarTransferExportSubject =>
@@ -7167,23 +7164,22 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get calendarTransferFileAccessFailed =>
-      'Impossible d’accéder au fichier sélectionné.';
+      'Impossible d’accéder au fichier sélectionné';
 
   @override
   String get calendarTransferNoDataImport =>
-      'Aucune donnée de calendrier détectée dans le fichier sélectionné.';
+      'Aucune donnée de calendrier détectée dans le fichier sélectionné';
 
   @override
   String get calendarTransferImportFailed =>
-      'Impossible d’appliquer les changements de l’importation.';
+      'Impossible d’appliquer les changements de l’importation';
 
   @override
-  String get calendarTransferImportSuccess =>
-      'Données de calendrier importées.';
+  String get calendarTransferImportSuccess => 'Données de calendrier importées';
 
   @override
   String get calendarTransferNoTasksDetected =>
-      'Aucune tâche détectée dans le fichier sélectionné.';
+      'Aucune tâche détectée dans le fichier sélectionné';
 
   @override
   String calendarTransferImportTasksSuccess(int count) {
@@ -7193,7 +7189,7 @@ class AppLocalizationsFr extends AppLocalizations {
       other: 's',
       one: '',
     );
-    return 'Importé $count tâche$_temp0.';
+    return 'Importé $count tâche$_temp0';
   }
 
   @override
@@ -7257,17 +7253,17 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get calendarTaskShareMissingRecipient =>
-      'Sélectionnez un chat avec lequel partager.';
+      'Sélectionnez un chat avec lequel partager';
 
   @override
   String get calendarTaskShareServiceUnavailable =>
       'Le partage de calendrier n’est pas disponible.';
 
   @override
-  String get calendarTaskShareSendFailed => 'Échec du partage de la tâche.';
+  String get calendarTaskShareSendFailed => 'Échec du partage de la tâche';
 
   @override
-  String get calendarTaskShareSuccess => 'Tâche partagée.';
+  String get calendarTaskShareSuccess => 'Tâche partagée';
 
   @override
   String get commonTimeJustNow => 'À l’instant';
@@ -7404,11 +7400,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get calendarAvailabilitySharePresetNameMissing =>
-      'Saisissez un nom pour enregistrer cette feuille.';
+      'Saisissez un nom pour enregistrer cette feuille';
 
   @override
   String get calendarAvailabilityShareInvalidRange =>
-      'Sélectionnez une plage valide à partager.';
+      'Sélectionnez une plage valide à partager';
 
   @override
   String get calendarAvailabilityShareMissingJid =>
@@ -7423,14 +7419,14 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get calendarAvailabilityShareLockedChatUnavailable =>
-      'La disponibilité ne peut pas être envoyée aux notes.';
+      'La disponibilité ne peut pas être envoyée aux notes';
 
   @override
-  String get calendarAvailabilityShareSuccess => 'Disponibilité partagée.';
+  String get calendarAvailabilityShareSuccess => 'Disponibilité partagée';
 
   @override
   String get calendarAvailabilityShareFailed =>
-      'Échec du partage de la disponibilité.';
+      'Échec du partage de la disponibilité';
 
   @override
   String get calendarAvailabilityShareUnresolvedTimeZone =>
@@ -7442,7 +7438,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get calendarAvailabilitySharePartialFailure =>
-      'Certaines partages n’ont pas pu être envoyés.';
+      'Certaines partages n’ont pas pu être envoyés';
 
   @override
   String get calendarAvailabilitySharePresetLabel => 'Feuilles récentes';
@@ -8084,7 +8080,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatTaskCopyMissingSelectionMessage =>
-      'Selectionnez au moins un calendrier.';
+      'Selectionnez au moins un calendrier';
 
   @override
   String get chatCriticalPathCopyTitle => 'Copier le chemin critique';
@@ -8111,14 +8107,14 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatCriticalPathCopyMissingSelectionMessage =>
-      'Selectionnez au moins un calendrier.';
+      'Selectionnez au moins un calendrier';
 
   @override
   String get chatCriticalPathCopyUnavailableMessage =>
-      'Le calendrier est indisponible.';
+      'Le calendrier est indisponible';
 
   @override
-  String get chatCriticalPathCopySuccessMessage => 'Chemin critique copie.';
+  String get chatCriticalPathCopySuccessMessage => 'Chemin critique copie';
 
   @override
   String commonBulletLabel(String text) {
@@ -8535,7 +8531,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le destinataire possède un appareil marqué comme compromis.';
 
   @override
-  String get chatEmailResendFailedDetails => 'Impossible de renvoyer l email.';
+  String get chatEmailResendFailedDetails => 'Impossible de renvoyer l email';
 
   @override
   String get authEnableXmppOrSmtp => 'Activez XMPP ou SMTP pour continuer.';
@@ -9438,7 +9434,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get meetingScheduleAgainInvalid =>
-      'Cette heure est indisponible à cette date. Choisissez une autre date.';
+      'Cette heure est indisponible à cette date. Choisissez une autre date';
 
   @override
   String get meetingEditAction => 'Modifier la réunion';
@@ -9538,7 +9534,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get meetingSendFailed =>
-      'Certains e-mails de réunion n’ont pas pu être envoyés. Vérifiez les destinataires et réessayez.';
+      'Certains e-mails de réunion n’ont pas pu être envoyés. Vérifiez les destinataires et réessayez';
 
   @override
   String meetingSubjectTooLong(int max, String unit) {
@@ -9568,7 +9564,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get meetingSourceUnavailable =>
-      'Le message d’origine de la réunion n’est pas disponible.';
+      'Le message d’origine de la réunion n’est pas disponible';
 
   @override
   String get meetingEmailAwaitingSend =>
@@ -9601,7 +9597,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get meetingRemovedRecipientsLabel => 'Participants supprimés';
 
   @override
-  String get meetingRequestSent => 'E-mail de réunion transmis pour envoi.';
+  String get meetingRequestSent => 'E-mail de réunion transmis pour envoi';
 
   @override
   String get meetingDetailsTitle => 'Détails de la réunion';
@@ -10234,7 +10230,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatLinkedContinueFailed =>
-      'Impossible d’ouvrir la discussion du compte principal. Votre message a été conservé ici. Réessayez.';
+      'Impossible d’ouvrir la discussion du compte principal. Votre message a été conservé ici. Réessayez';
 
   @override
   String chatLinkedContinueAs(String address) {
@@ -10329,8 +10325,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get chatHistoryReturnToMessage => 'Revenir au message';
 
   @override
-  String get chatHistoryTargetUnavailable =>
-      'Ce message n’est plus disponible.';
+  String get chatHistoryTargetUnavailable => 'Ce message n’est plus disponible';
 
   @override
   String contactsRequestsAction(int count) {
@@ -11135,7 +11130,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get messageRequestUpdateFailed =>
-      'Impossible de mettre à jour cette demande de message.';
+      'Impossible de mettre à jour cette demande de message';
 
   @override
   String get settingsUnknownSendersChats =>
@@ -11162,11 +11157,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get providerSpamMoveQueued =>
-      'Déplacement en attente de la synchronisation de la boîte mail.';
+      'Déplacement en attente de la synchronisation de la boîte mail';
 
   @override
   String get providerSpamMoveFailed =>
-      'Le déplacement n’a pas pu aboutir pendant la synchronisation. Il reste en attente.';
+      'Le déplacement n’a pas pu aboutir pendant la synchronisation. Il reste en attente';
 
   @override
   String get providerSpamMoveUnavailable =>
@@ -11191,27 +11186,27 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get hostedAccessCredentialsRequired =>
-      'Saisissez le mot de passe de votre compte axi.im pour vérifier le droit d’envoi. Les mots de passe des fournisseurs e-mail externes ne sont pas nécessaires.';
+      'Saisissez le mot de passe de votre compte axi.im pour vérifier le droit d’envoi. Les mots de passe des fournisseurs e-mail externes ne sont pas nécessaires';
 
   @override
   String get hostedAccessAuthenticationFailed =>
-      'Le mot de passe du compte a été refusé. Votre session de chat reste ouverte.';
+      'Le mot de passe du compte a été refusé. Votre session de chat reste ouverte';
 
   @override
   String get hostedAccessInvalidResponse =>
-      'La réponse du serveur est invalide. Actualisez pour vérifier à nouveau le droit d’envoi.';
+      'La réponse du serveur est invalide. Actualisez pour vérifier à nouveau le droit d’envoi';
 
   @override
   String get hostedAccessBillingUnavailable =>
-      'Le serveur Axichat ne peut pas vérifier le droit d’envoi pour le moment.';
+      'Le serveur Axichat ne peut pas vérifier le droit d’envoi pour le moment';
 
   @override
   String get hostedAccessRateLimited =>
-      'Trop de vérifications des droits. Patientez avant d’actualiser à nouveau.';
+      'Trop de vérifications des droits. Patientez avant d’actualiser à nouveau';
 
   @override
   String get hostedAccessTemporaryFailure =>
-      'Le droit d’envoi n’a pas pu être vérifié. Réessayez lorsque vous serez connecté à Axichat.';
+      'Le droit d’envoi n’a pas pu être vérifié. Réessayez lorsque vous serez connecté à Axichat';
 
   @override
   String get hostedAccessMailPassword => 'Mot de passe e-mail axi.im';
@@ -11225,7 +11220,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatReplyAllUnavailable =>
-      'Les destinataires de la réponse n’ont pas pu être lus. Réessayez lorsque l’e-mail d’origine sera disponible.';
+      'Les destinataires de la réponse n’ont pas pu être lus. Réessayez lorsque l’e-mail d’origine sera disponible';
 
   @override
   String get unknownSendersViewAll => 'Tout voir';
@@ -11274,7 +11269,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Filtre cet expéditeur pour votre compte principal dans Axichat. Les dossiers du fournisseur restent inchangés.';
 
   @override
-  String get commonActionInProgress => 'Attendez la fin de l’action en cours.';
+  String get commonActionInProgress => 'Attendez la fin de l’action en cours';
 
   @override
   String get commonActionUnavailable =>
@@ -11282,7 +11277,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatNavigationFailed =>
-      'Impossible de changer de conversation. Réessayez.';
+      'Impossible de changer de conversation. Réessayez';
 
   @override
   String get emailAddressedTo => 'Adressé à';

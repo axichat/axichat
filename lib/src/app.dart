@@ -1351,7 +1351,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                               notice.resolve(context.l10n),
                             if (notice.emailProjectionPending)
                               context.l10n.emailBlockProjectionPending,
-                          ].join(' '),
+                          ].join(context.l10n.commonSentenceSeparator),
                           actionLabel:
                               notice.emailProjectionPending && operation != null
                               ? context.l10n.commonRetry

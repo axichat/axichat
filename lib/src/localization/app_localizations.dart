@@ -393,13 +393,13 @@ abstract class AppLocalizations {
   /// No description provided for @emailBlockRuleRemoved.
   ///
   /// In en, this message translates to:
-  /// **'Removed the block for {address} ({scope}).'**
+  /// **'Removed the block for {address} ({scope})'**
   String emailBlockRuleRemoved(String address, String scope);
 
   /// No description provided for @emailBlockRuleRemovedStillBlocked.
   ///
   /// In en, this message translates to:
-  /// **'Removed the block for {address} ({scope}). Still blocked on {remaining}.'**
+  /// **'Removed the block for {address} ({scope}). Still blocked on {remaining}'**
   String emailBlockRuleRemovedStillBlocked(
     String address,
     String scope,
@@ -445,7 +445,7 @@ abstract class AppLocalizations {
   /// No description provided for @blocklistSaveFailed.
   ///
   /// In en, this message translates to:
-  /// **'The server applied the change. The blocklist could not be saved on this device.'**
+  /// **'The server applied the change. The blocklist could not be saved on this device'**
   String get blocklistSaveFailed;
 
   /// No description provided for @emailBlockAllAccountsDescription.
@@ -463,7 +463,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailBlockProjectionPending.
   ///
   /// In en, this message translates to:
-  /// **'Saved in Axichat. Mailbox changes are waiting to sync.'**
+  /// **'Saved in Axichat. Mailbox changes are waiting to sync'**
   String get emailBlockProjectionPending;
 
   /// No description provided for @spamSourceProviderShort.
@@ -535,13 +535,13 @@ abstract class AppLocalizations {
   /// No description provided for @providerSpamMovedToInbox.
   ///
   /// In en, this message translates to:
-  /// **'Moved to the mailbox’s Inbox.'**
+  /// **'Moved to the mailbox’s Inbox'**
   String get providerSpamMovedToInbox;
 
   /// No description provided for @providerSpamMovedToSpam.
   ///
   /// In en, this message translates to:
-  /// **'Moved to the mailbox’s Spam/Junk folder.'**
+  /// **'Moved to the mailbox’s Spam/Junk folder'**
   String get providerSpamMovedToSpam;
 
   /// No description provided for @spamProviderStillFiltered.
@@ -721,13 +721,13 @@ abstract class AppLocalizations {
   /// No description provided for @calendarCompletedTasksHidden.
   ///
   /// In en, this message translates to:
-  /// **'Completed tasks hidden.'**
+  /// **'Completed tasks hidden'**
   String get calendarCompletedTasksHidden;
 
   /// No description provided for @calendarCompletedTasksShown.
   ///
   /// In en, this message translates to:
-  /// **'Completed tasks shown.'**
+  /// **'Completed tasks shown'**
   String get calendarCompletedTasksShown;
 
   /// No description provided for @calendarNothingToUndo.
@@ -781,13 +781,13 @@ abstract class AppLocalizations {
   /// No description provided for @chatDeletionSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Message deleted.'**
+  /// **'Message deleted'**
   String get chatDeletionSuccess;
 
   /// No description provided for @chatDeletionFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not delete the message. Try again.'**
+  /// **'Could not delete the message. Try again'**
   String get chatDeletionFailed;
 
   /// No description provided for @notificationChannelTransfers.
@@ -907,7 +907,7 @@ abstract class AppLocalizations {
   /// No description provided for @meetingReminderSaveFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not save your reminder preferences. Try again.'**
+  /// **'Could not save your reminder preferences. Try again'**
   String get meetingReminderSaveFailed;
 
   /// No description provided for @meetingEndedReadOnly.
@@ -925,7 +925,7 @@ abstract class AppLocalizations {
   /// No description provided for @meetingReviewOutdated.
   ///
   /// In en, this message translates to:
-  /// **'The meeting changed while you were reviewing it. Review it again before sending.'**
+  /// **'The meeting changed while you were reviewing it. Review it again before sending'**
   String get meetingReviewOutdated;
 
   /// No description provided for @meetingPreviousSendCompleted.
@@ -1075,7 +1075,7 @@ abstract class AppLocalizations {
   /// No description provided for @folderPickerUpdateFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not update this folder.'**
+  /// **'Could not update this folder'**
   String get folderPickerUpdateFailed;
 
   /// No description provided for @folderPickerRuleDerived.
@@ -1171,7 +1171,7 @@ abstract class AppLocalizations {
   /// No description provided for @folderRemoveMessageFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not remove this message from the folder.'**
+  /// **'Could not remove this message from the folder'**
   String get folderRemoveMessageFailed;
 
   /// No description provided for @contactFolderRuleAction.
@@ -1231,7 +1231,7 @@ abstract class AppLocalizations {
   /// No description provided for @contactFolderRuleFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not update this contact folder rule.'**
+  /// **'Could not update this contact folder rule'**
   String get contactFolderRuleFailed;
 
   /// No description provided for @homeNoModules.
@@ -1549,25 +1549,25 @@ abstract class AppLocalizations {
   /// No description provided for @spamMoveToastMessage.
   ///
   /// In en, this message translates to:
-  /// **'Axichat no longer marks {chatTitle} as spam.'**
+  /// **'Axichat no longer marks {chatTitle} as spam'**
   String spamMoveToastMessage(Object chatTitle);
 
   /// No description provided for @chatSpamUpdateFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to update spam status.'**
+  /// **'Failed to update spam status'**
   String get chatSpamUpdateFailed;
 
   /// No description provided for @chatSpamSent.
   ///
   /// In en, this message translates to:
-  /// **'Sent {chatTitle} to spam.'**
+  /// **'Sent {chatTitle} to spam'**
   String chatSpamSent(Object chatTitle);
 
   /// No description provided for @chatSpamRestored.
   ///
   /// In en, this message translates to:
-  /// **'Removed the sender filter for {chatTitle}.'**
+  /// **'Removed the sender filter for {chatTitle}'**
   String chatSpamRestored(Object chatTitle);
 
   /// No description provided for @chatSpamReportedTitle.
@@ -1807,7 +1807,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatDraftUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Drafts are unavailable right now.'**
+  /// **'Drafts are unavailable right now'**
   String get chatDraftUnavailable;
 
   /// No description provided for @chatDraftMissingContent.
@@ -1819,13 +1819,13 @@ abstract class AppLocalizations {
   /// No description provided for @chatDraftSaved.
   ///
   /// In en, this message translates to:
-  /// **'Saved to Drafts.'**
+  /// **'Saved to Drafts'**
   String get chatDraftSaved;
 
   /// No description provided for @chatDraftSaveFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to save draft. Try again.'**
+  /// **'Failed to save draft. Try again'**
   String get chatDraftSaveFailed;
 
   /// No description provided for @chatInvitePermissionDenied.
@@ -1849,13 +1849,13 @@ abstract class AppLocalizations {
   /// No description provided for @chatInviteSent.
   ///
   /// In en, this message translates to:
-  /// **'Invite sent.'**
+  /// **'Invite sent'**
   String get chatInviteSent;
 
   /// No description provided for @chatInviteSendFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to send invite.'**
+  /// **'Failed to send invite'**
   String get chatInviteSendFailed;
 
   /// No description provided for @chatInviteRevoked.
@@ -1867,43 +1867,43 @@ abstract class AppLocalizations {
   /// No description provided for @chatInviteRevokeFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to revoke invite.'**
+  /// **'Failed to revoke invite'**
   String get chatInviteRevokeFailed;
 
   /// No description provided for @chatInviteJoinSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Joined room.'**
+  /// **'Joined room'**
   String get chatInviteJoinSuccess;
 
   /// No description provided for @chatInviteJoinFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not join room.'**
+  /// **'Could not join room'**
   String get chatInviteJoinFailed;
 
   /// No description provided for @chatNicknameUpdated.
   ///
   /// In en, this message translates to:
-  /// **'Nickname updated.'**
+  /// **'Nickname updated'**
   String get chatNicknameUpdated;
 
   /// No description provided for @chatNicknameUpdateFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not change nickname.'**
+  /// **'Could not change nickname'**
   String get chatNicknameUpdateFailed;
 
   /// No description provided for @chatLeaveRoomFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not leave room.'**
+  /// **'Could not leave room'**
   String get chatLeaveRoomFailed;
 
   /// No description provided for @chatDestroyRoomFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not destroy room.'**
+  /// **'Could not destroy room'**
   String get chatDestroyRoomFailed;
 
   /// No description provided for @chatRoomAvatarPermissionDenied.
@@ -1915,73 +1915,73 @@ abstract class AppLocalizations {
   /// No description provided for @chatRoomAvatarUpdated.
   ///
   /// In en, this message translates to:
-  /// **'Room avatar updated.'**
+  /// **'Room avatar updated'**
   String get chatRoomAvatarUpdated;
 
   /// No description provided for @chatRoomAvatarUpdateFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not update room avatar.'**
+  /// **'Could not update room avatar'**
   String get chatRoomAvatarUpdateFailed;
 
   /// No description provided for @chatPinPermissionDenied.
   ///
   /// In en, this message translates to:
-  /// **'You do not have permission to pin messages in this room.'**
+  /// **'You do not have permission to pin messages in this room'**
   String get chatPinPermissionDenied;
 
   /// No description provided for @chatMessageSentAgain.
   ///
   /// In en, this message translates to:
-  /// **'Message sent again.'**
+  /// **'Message sent again'**
   String get chatMessageSentAgain;
 
   /// No description provided for @chatMessageForwarded.
   ///
   /// In en, this message translates to:
-  /// **'Message forwarded.'**
+  /// **'Message forwarded'**
   String get chatMessageForwarded;
 
   /// No description provided for @chatMessageForwardFailed.
   ///
   /// In en, this message translates to:
-  /// **'Unable to forward message.'**
+  /// **'Unable to forward message'**
   String get chatMessageForwardFailed;
 
   /// No description provided for @chatMessageAddedToFolder.
   ///
   /// In en, this message translates to:
-  /// **'Message added to folder.'**
+  /// **'Message added to folder'**
   String get chatMessageAddedToFolder;
 
   /// No description provided for @chatMessageAddToFolderFailed.
   ///
   /// In en, this message translates to:
-  /// **'Unable to add message to folder.'**
+  /// **'Unable to add message to folder'**
   String get chatMessageAddToFolderFailed;
 
   /// No description provided for @chatModerationRequested.
   ///
   /// In en, this message translates to:
-  /// **'Requested {action} for {nickname}.'**
+  /// **'Requested {action} for {nickname}'**
   String chatModerationRequested(Object action, Object nickname);
 
   /// No description provided for @chatModerationFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not complete that action. Check permissions or connectivity.'**
+  /// **'Could not complete that action. Check permissions or connectivity'**
   String get chatModerationFailed;
 
   /// No description provided for @chatAttachmentInaccessible.
   ///
   /// In en, this message translates to:
-  /// **'Selected file is not accessible.'**
+  /// **'Selected file is not accessible'**
   String get chatAttachmentInaccessible;
 
   /// No description provided for @chatAttachmentFailed.
   ///
   /// In en, this message translates to:
-  /// **'Unable to attach file.'**
+  /// **'Unable to attach file'**
   String get chatAttachmentFailed;
 
   /// No description provided for @chatAttachmentView.
@@ -2173,13 +2173,13 @@ abstract class AppLocalizations {
   /// No description provided for @chatComposerDraftRecipientsUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Unable to resolve recipients for this draft.'**
+  /// **'Unable to resolve recipients for this draft'**
   String get chatComposerDraftRecipientsUnavailable;
 
   /// No description provided for @chatComposerSendFailed.
   ///
   /// In en, this message translates to:
-  /// **'Unable to send message. Please try again.'**
+  /// **'Unable to send message. Please try again'**
   String get chatComposerSendFailed;
 
   /// No description provided for @composerSendFailedTo.
@@ -2203,7 +2203,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatComposerPartialSendWarning.
   ///
   /// In en, this message translates to:
-  /// **'Some content may already have been sent. Sending this draft again may create duplicates.'**
+  /// **'Some content may already have been sent. Sending this draft again may create duplicates'**
   String get chatComposerPartialSendWarning;
 
   /// No description provided for @chatComposerAttachmentBundleFailed.
@@ -2215,7 +2215,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatEmailOfflineRetryMessage.
   ///
   /// In en, this message translates to:
-  /// **'Email is offline. Retry once sync recovers.'**
+  /// **'Email is offline. Retry once sync recovers'**
   String get chatEmailOfflineRetryMessage;
 
   /// No description provided for @chatEmailOfflineDraftsFallback.
@@ -2233,7 +2233,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatEmailSyncFailed.
   ///
   /// In en, this message translates to:
-  /// **'Email sync failed. Please try again.'**
+  /// **'Email sync failed. Please try again'**
   String get chatEmailSyncFailed;
 
   /// No description provided for @chatReadOnly.
@@ -2539,19 +2539,19 @@ abstract class AppLocalizations {
   /// No description provided for @chatCalendarTaskCopyUnavailableMessage.
   ///
   /// In en, this message translates to:
-  /// **'Calendar is unavailable.'**
+  /// **'Calendar is unavailable'**
   String get chatCalendarTaskCopyUnavailableMessage;
 
   /// No description provided for @chatCalendarTaskCopyAlreadyAddedMessage.
   ///
   /// In en, this message translates to:
-  /// **'Task already added.'**
+  /// **'Task already added'**
   String get chatCalendarTaskCopyAlreadyAddedMessage;
 
   /// No description provided for @chatCalendarTaskCopySuccessMessage.
   ///
   /// In en, this message translates to:
-  /// **'Task copied.'**
+  /// **'Task copied'**
   String get chatCalendarTaskCopySuccessMessage;
 
   /// No description provided for @chatActionDetails.
@@ -2899,7 +2899,7 @@ abstract class AppLocalizations {
   /// No description provided for @draftGroupUnsupported.
   ///
   /// In en, this message translates to:
-  /// **'Saving drafts isn’t available for group chats.'**
+  /// **'Saving drafts isn’t available for group chats'**
   String get draftGroupUnsupported;
 
   /// No description provided for @draftDuplicate.
@@ -2911,13 +2911,13 @@ abstract class AppLocalizations {
   /// No description provided for @draftDuplicated.
   ///
   /// In en, this message translates to:
-  /// **'Draft duplicated.'**
+  /// **'Draft duplicated'**
   String get draftDuplicated;
 
   /// No description provided for @draftDuplicateFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to duplicate draft.'**
+  /// **'Failed to duplicate draft'**
   String get draftDuplicateFailed;
 
   /// No description provided for @draftUnsavedChangesTitle.
@@ -2929,37 +2929,37 @@ abstract class AppLocalizations {
   /// No description provided for @draftAttachmentInaccessible.
   ///
   /// In en, this message translates to:
-  /// **'Selected file is not accessible.'**
+  /// **'Selected file is not accessible'**
   String get draftAttachmentInaccessible;
 
   /// No description provided for @draftAttachmentFailed.
   ///
   /// In en, this message translates to:
-  /// **'Unable to attach file.'**
+  /// **'Unable to attach file'**
   String get draftAttachmentFailed;
 
   /// No description provided for @draftDiscarded.
   ///
   /// In en, this message translates to:
-  /// **'Draft discarded.'**
+  /// **'Draft discarded'**
   String get draftDiscarded;
 
   /// No description provided for @draftDiscardFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to discard draft. Try again.'**
+  /// **'Failed to discard draft. Try again'**
   String get draftDiscardFailed;
 
   /// No description provided for @draftSendFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to send draft.'**
+  /// **'Failed to send draft'**
   String get draftSendFailed;
 
   /// No description provided for @draftSendInProgress.
   ///
   /// In en, this message translates to:
-  /// **'This draft is still sending. Wait for the current send to finish before reopening or changing it.'**
+  /// **'This draft is still sending. Wait for the current send to finish before reopening or changing it'**
   String get draftSendInProgress;
 
   /// No description provided for @draftConflictTitle.
@@ -2995,7 +2995,7 @@ abstract class AppLocalizations {
   /// No description provided for @draftConflictChanged.
   ///
   /// In en, this message translates to:
-  /// **'The conflict changed. Review the latest versions.'**
+  /// **'The conflict changed. Review the latest versions'**
   String get draftConflictChanged;
 
   /// No description provided for @draftConflictUnavailable.
@@ -3007,7 +3007,7 @@ abstract class AppLocalizations {
   /// No description provided for @draftConflictSendBlocked.
   ///
   /// In en, this message translates to:
-  /// **'Reopen this draft to review it before sending.'**
+  /// **'Reopen this draft to review it before sending'**
   String get draftConflictSendBlocked;
 
   /// No description provided for @draftSyncPayloadTooLarge.
@@ -3037,7 +3037,7 @@ abstract class AppLocalizations {
   /// No description provided for @messageReactionLimitReached.
   ///
   /// In en, this message translates to:
-  /// **'You have reached this message’s reaction limit. Remove one of your reactions before adding another.'**
+  /// **'You have reached this message’s reaction limit. Remove one of your reactions before adding another'**
   String get messageReactionLimitReached;
 
   /// No description provided for @draftSyncFailed.
@@ -3055,13 +3055,13 @@ abstract class AppLocalizations {
   /// No description provided for @draftSyncCloseBeforeRetry.
   ///
   /// In en, this message translates to:
-  /// **'Close this draft, then retry sync.'**
+  /// **'Close this draft, then retry sync'**
   String get draftSyncCloseBeforeRetry;
 
   /// No description provided for @draftSyncRetryFailed.
   ///
   /// In en, this message translates to:
-  /// **'Draft sync could not be retried.'**
+  /// **'Draft sync could not be retried'**
   String get draftSyncRetryFailed;
 
   /// No description provided for @draftSearchOlder.
@@ -3121,7 +3121,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailSubmissionLocalRecordFailed.
   ///
   /// In en, this message translates to:
-  /// **'The email was accepted for sending, but Axichat couldn’t save its status on this device.'**
+  /// **'The email was accepted for sending, but Axichat couldn’t save its status on this device'**
   String get emailSubmissionLocalRecordFailed;
 
   /// No description provided for @draftOpen.
@@ -3133,7 +3133,7 @@ abstract class AppLocalizations {
   /// No description provided for @draftPartialSendNotice.
   ///
   /// In en, this message translates to:
-  /// **'Some content may already have been sent. Sending this draft again may create duplicates.'**
+  /// **'Some content may already have been sent. Sending this draft again may create duplicates'**
   String get draftPartialSendNotice;
 
   /// No description provided for @draftSent.
@@ -3145,7 +3145,7 @@ abstract class AppLocalizations {
   /// No description provided for @draftSentClearFailed.
   ///
   /// In en, this message translates to:
-  /// **'Sent, but the saved draft could not be cleared. Discard it before composing again.'**
+  /// **'Sent, but the saved draft could not be cleared. Discard it before composing again'**
   String get draftSentClearFailed;
 
   /// No description provided for @draftValidationNoContent.
@@ -3241,7 +3241,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatInviteWrongAccount.
   ///
   /// In en, this message translates to:
-  /// **'Invite is not for this account.'**
+  /// **'Invite is not for this account'**
   String get chatInviteWrongAccount;
 
   /// No description provided for @chatShareNoText.
@@ -3295,7 +3295,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatForwardInviteForbidden.
   ///
   /// In en, this message translates to:
-  /// **'Invites cannot be forwarded.'**
+  /// **'Invites cannot be forwarded'**
   String get chatForwardInviteForbidden;
 
   /// No description provided for @chatForwardedMessageHeader.
@@ -3431,25 +3431,25 @@ abstract class AppLocalizations {
   /// No description provided for @chatPinMessageUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'This message cannot be pinned yet.'**
+  /// **'This message cannot be pinned yet'**
   String get chatPinMessageUnavailable;
 
   /// No description provided for @chatMessageAlreadyPinned.
   ///
   /// In en, this message translates to:
-  /// **'Already pinned.'**
+  /// **'Already pinned'**
   String get chatMessageAlreadyPinned;
 
   /// No description provided for @chatMessagePinned.
   ///
   /// In en, this message translates to:
-  /// **'Message pinned.'**
+  /// **'Message pinned'**
   String get chatMessagePinned;
 
   /// No description provided for @chatMessageUnpinned.
   ///
   /// In en, this message translates to:
-  /// **'Message unpinned.'**
+  /// **'Message unpinned'**
   String get chatMessageUnpinned;
 
   /// No description provided for @chatPinnedEmptyState.
@@ -3467,7 +3467,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatPinnedMissingMessage.
   ///
   /// In en, this message translates to:
-  /// **'Pinned message is unavailable.'**
+  /// **'Pinned message is unavailable'**
   String get chatPinnedMissingMessage;
 
   /// No description provided for @chatPinnedNoticeBanner.
@@ -3845,7 +3845,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarSelectionNone.
   ///
   /// In en, this message translates to:
-  /// **'Select tasks to export first.'**
+  /// **'Select tasks to export first'**
   String get calendarSelectionNone;
 
   /// No description provided for @calendarSelectionChangesApplied.
@@ -4756,13 +4756,13 @@ abstract class AppLocalizations {
   /// No description provided for @calendarTaskCopiedPasteInstructionPointer.
   ///
   /// In en, this message translates to:
-  /// **'Task copied. Right-click a calendar cell to paste.'**
+  /// **'Task copied. Right-click a calendar cell to paste'**
   String get calendarTaskCopiedPasteInstructionPointer;
 
   /// No description provided for @calendarTaskCopiedPasteInstructionTouch.
   ///
   /// In en, this message translates to:
-  /// **'Task copied. Long-press a calendar cell to paste.'**
+  /// **'Task copied. Long-press a calendar cell to paste'**
   String get calendarTaskCopiedPasteInstructionTouch;
 
   /// No description provided for @calendarTaskCopiedClipboard.
@@ -4834,13 +4834,13 @@ abstract class AppLocalizations {
   /// No description provided for @calendarTaskOrderSaveFailed.
   ///
   /// In en, this message translates to:
-  /// **'Couldn’t save task order.'**
+  /// **'Couldn’t save task order'**
   String get calendarTaskOrderSaveFailed;
 
   /// No description provided for @calendarReminderOrderSaveFailed.
   ///
   /// In en, this message translates to:
-  /// **'Couldn’t save reminder order.'**
+  /// **'Couldn’t save reminder order'**
   String get calendarReminderOrderSaveFailed;
 
   /// No description provided for @calendarTaskSortDateAdded.
@@ -5524,7 +5524,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsDonationHidden.
   ///
   /// In en, this message translates to:
-  /// **'You can still donate on the Axichat website or in Settings → About → Donate.'**
+  /// **'You can still donate on the Axichat website or in Settings → About → Donate'**
   String get settingsDonationHidden;
 
   /// No description provided for @profileFeedbackPromptTitle.
@@ -5890,13 +5890,13 @@ abstract class AppLocalizations {
   /// No description provided for @profileExportEmptyMessage.
   ///
   /// In en, this message translates to:
-  /// **'No {label} to export.'**
+  /// **'No {label} to export'**
   String profileExportEmptyMessage(Object label);
 
   /// No description provided for @profileExportFailedMessage.
   ///
   /// In en, this message translates to:
-  /// **'Unable to export {label}.'**
+  /// **'Unable to export {label}'**
   String profileExportFailedMessage(Object label);
 
   /// No description provided for @profileExportTooLargeForDeviceMessage.
@@ -5908,7 +5908,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileExportIncompleteMessage.
   ///
   /// In en, this message translates to:
-  /// **'{label} export saved with warnings. Some email content or attachments were not included; see warnings.txt in the ZIP.'**
+  /// **'{label} export saved with warnings. Some email content or attachments were not included; see warnings.txt in the ZIP'**
   String profileExportIncompleteMessage(Object label);
 
   /// No description provided for @profileMessageExportWarningTitle.
@@ -5938,7 +5938,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileExportPathCopiedMessage.
   ///
   /// In en, this message translates to:
-  /// **'Export path copied to clipboard.'**
+  /// **'Export path copied to clipboard'**
   String get profileExportPathCopiedMessage;
 
   /// No description provided for @profileExportFormatTitle.
@@ -6148,7 +6148,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsSyncFailureMessage.
   ///
   /// In en, this message translates to:
-  /// **'Setting saved locally, but sync failed.'**
+  /// **'Setting saved locally, but sync failed'**
   String get settingsSyncFailureMessage;
 
   /// No description provided for @settingsLanguage.
@@ -6208,7 +6208,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAppIconChangeFailure.
   ///
   /// In en, this message translates to:
-  /// **'Couldn’t change the app icon.'**
+  /// **'Couldn’t change the app icon'**
   String get settingsAppIconChangeFailure;
 
   /// No description provided for @settingsMessageAlignment.
@@ -6934,7 +6934,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatAttachmentSendFailed.
   ///
   /// In en, this message translates to:
-  /// **'Unable to send attachment.'**
+  /// **'Unable to send attachment'**
   String get chatAttachmentSendFailed;
 
   /// No description provided for @chatAttachmentRetryUpload.
@@ -7756,43 +7756,43 @@ abstract class AppLocalizations {
   /// No description provided for @blocklistBlockFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to block {address}. Try again later.'**
+  /// **'Failed to block {address}. Try again later'**
   String blocklistBlockFailed(Object address);
 
   /// No description provided for @blocklistBlockMultipleFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to block {count} addresses. Try again later.'**
+  /// **'Failed to block {count} addresses. Try again later'**
   String blocklistBlockMultipleFailed(Object count);
 
   /// No description provided for @blocklistUnblockFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to unblock {address}. Try again later.'**
+  /// **'Failed to unblock {address}. Try again later'**
   String blocklistUnblockFailed(Object address);
 
   /// No description provided for @blocklistBlocked.
   ///
   /// In en, this message translates to:
-  /// **'Blocked {address}.'**
+  /// **'Blocked {address}'**
   String blocklistBlocked(Object address);
 
   /// No description provided for @blocklistBlockedMultiple.
   ///
   /// In en, this message translates to:
-  /// **'Blocked {count} addresses.'**
+  /// **'Blocked {count} addresses'**
   String blocklistBlockedMultiple(Object count);
 
   /// No description provided for @blocklistUnblocked.
   ///
   /// In en, this message translates to:
-  /// **'Unblocked {address}.'**
+  /// **'Unblocked {address}'**
   String blocklistUnblocked(Object address);
 
   /// No description provided for @blocklistChangeUnconfirmed.
   ///
   /// In en, this message translates to:
-  /// **'Couldn’t confirm the change. Check the blocklist when this account reconnects.'**
+  /// **'Couldn’t confirm the change. Check the blocklist when this account reconnects'**
   String get blocklistChangeUnconfirmed;
 
   /// No description provided for @blocklistBlockingUnsupported.
@@ -7810,13 +7810,13 @@ abstract class AppLocalizations {
   /// No description provided for @blocklistUnblockAllFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to unblock users. Try again later.'**
+  /// **'Failed to unblock users. Try again later'**
   String get blocklistUnblockAllFailed;
 
   /// No description provided for @blocklistUnblockAllSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Unblocked all.'**
+  /// **'Unblocked all'**
   String get blocklistUnblockAllSuccess;
 
   /// No description provided for @mucChangeNickname.
@@ -8080,7 +8080,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatsDeleteSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Chat deleted.'**
+  /// **'Chat deleted'**
   String get chatsDeleteSuccess;
 
   /// No description provided for @chatsExportNoContent.
@@ -8116,7 +8116,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatsExportIncompleteMessage.
   ///
   /// In en, this message translates to:
-  /// **'Some email content or attachments were not included; see warnings.txt in the ZIP.'**
+  /// **'Some email content or attachments were not included; see warnings.txt in the ZIP'**
   String get chatsExportIncompleteMessage;
 
   /// No description provided for @chatsExportFailure.
@@ -8284,13 +8284,13 @@ abstract class AppLocalizations {
   /// No description provided for @chatsCreateGroupSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Group chat created.'**
+  /// **'Group chat created'**
   String get chatsCreateGroupSuccess;
 
   /// No description provided for @chatsCreateGroupFailure.
   ///
   /// In en, this message translates to:
-  /// **'Could not create group chat.'**
+  /// **'Could not create group chat'**
   String get chatsCreateGroupFailure;
 
   /// No description provided for @chatsCreateGroupAlreadyExists.
@@ -8302,7 +8302,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatsRefreshFailed.
   ///
   /// In en, this message translates to:
-  /// **'Sync failed.'**
+  /// **'Sync failed'**
   String get chatsRefreshFailed;
 
   /// No description provided for @chatsRoomLabel.
@@ -9166,7 +9166,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarCriticalPathShareFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to share critical path.'**
+  /// **'Failed to share critical path'**
   String get calendarCriticalPathShareFailed;
 
   /// No description provided for @calendarCriticalPathShareRequiresTwoTasks.
@@ -9178,7 +9178,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarCriticalPathShareSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Critical path shared.'**
+  /// **'Critical path shared'**
   String get calendarCriticalPathShareSuccess;
 
   /// Summary of completed tasks in a critical path.
@@ -9250,7 +9250,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarCriticalPathAddAfterSaveFailed.
   ///
   /// In en, this message translates to:
-  /// **'Task saved but could not be added to a critical path.'**
+  /// **'Task saved but could not be added to a critical path'**
   String get calendarCriticalPathAddAfterSaveFailed;
 
   /// Success message after adding tasks to a critical path.
@@ -9280,7 +9280,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarCriticalPathCreateFailed.
   ///
   /// In en, this message translates to:
-  /// **'Unable to create a critical path.'**
+  /// **'Unable to create a critical path'**
   String get calendarCriticalPathCreateFailed;
 
   /// No description provided for @calendarTaskSearchTitle.
@@ -10564,7 +10564,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailEncryptionBetaExportFailed.
   ///
   /// In en, this message translates to:
-  /// **'Key export failed.'**
+  /// **'Key export failed'**
   String get emailEncryptionBetaExportFailed;
 
   /// No description provided for @emailEncryptionBetaExportFilename.
@@ -10612,13 +10612,13 @@ abstract class AppLocalizations {
   /// No description provided for @emailEncryptionBetaActivationSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Email encryption beta is on for this device.'**
+  /// **'Email encryption beta is on for this device'**
   String get emailEncryptionBetaActivationSuccess;
 
   /// No description provided for @emailEncryptionBetaDisableSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Email encryption beta is off for future new sends.'**
+  /// **'Email encryption beta is off for future new sends'**
   String get emailEncryptionBetaDisableSuccess;
 
   /// No description provided for @emailEncryptionKeyIdentityWarningTitle.
@@ -10721,13 +10721,13 @@ abstract class AppLocalizations {
   /// No description provided for @contactEmailEncryptionImportSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Contact public key saved.'**
+  /// **'Contact public key saved'**
   String get contactEmailEncryptionImportSuccess;
 
   /// No description provided for @contactEmailEncryptionRemoveSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Contact public key removed.'**
+  /// **'Contact public key removed'**
   String get contactEmailEncryptionRemoveSuccess;
 
   /// No description provided for @contactEmailEncryptionUnsupportedFormat.
@@ -10739,13 +10739,13 @@ abstract class AppLocalizations {
   /// No description provided for @contactEmailEncryptionImportFailed.
   ///
   /// In en, this message translates to:
-  /// **'Contact public key import failed.'**
+  /// **'Contact public key import failed'**
   String get contactEmailEncryptionImportFailed;
 
   /// No description provided for @contactEmailEncryptionRemoveFailed.
   ///
   /// In en, this message translates to:
-  /// **'Contact public key removal failed.'**
+  /// **'Contact public key removal failed'**
   String get contactEmailEncryptionRemoveFailed;
 
   /// No description provided for @emailContactsImportTitle.
@@ -10769,7 +10769,7 @@ abstract class AppLocalizations {
   /// No description provided for @historyImportPaused.
   ///
   /// In en, this message translates to:
-  /// **'Import paused.'**
+  /// **'Import paused'**
   String get historyImportPaused;
 
   /// No description provided for @historyChooseSentFolder.
@@ -10889,7 +10889,7 @@ abstract class AppLocalizations {
   /// No description provided for @historyImportFailed.
   ///
   /// In en, this message translates to:
-  /// **'Import interrupted. You can retry from the last saved page.'**
+  /// **'Import interrupted. You can retry from the last saved page'**
   String get historyImportFailed;
 
   /// No description provided for @historyImportCounts.
@@ -11039,7 +11039,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailContactsImportNoValidContacts.
   ///
   /// In en, this message translates to:
-  /// **'No valid contacts found.'**
+  /// **'No valid contacts found'**
   String get emailContactsImportNoValidContacts;
 
   /// No description provided for @emailContactsImportAccountRequired.
@@ -11093,7 +11093,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailContactsImportSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Imported {imported} contacts. {duplicates} duplicates, {invalid} invalid, {failed} failed.'**
+  /// **'Imported {imported} contacts. {duplicates} duplicates, {invalid} invalid, {failed} failed'**
   String emailContactsImportSuccess(
     Object imported,
     Object duplicates,
@@ -11746,13 +11746,13 @@ abstract class AppLocalizations {
   /// No description provided for @calendarGuestImportFailed.
   ///
   /// In en, this message translates to:
-  /// **'Import failed to apply changes.'**
+  /// **'Import failed to apply changes'**
   String get calendarGuestImportFailed;
 
   /// No description provided for @calendarGuestImportSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Imported calendar data.'**
+  /// **'Imported calendar data'**
   String get calendarGuestImportSuccess;
 
   /// No description provided for @calendarGuestImportNoTasks.
@@ -11764,7 +11764,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarGuestImportTasksSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Imported {count, plural, one {# task} other {# tasks}}.'**
+  /// **'Imported {count, plural, one {# task} other {# tasks}}'**
   String calendarGuestImportTasksSuccess(num count);
 
   /// No description provided for @calendarGuestImportError.
@@ -12076,7 +12076,7 @@ abstract class AppLocalizations {
   /// No description provided for @transferOpenFailed.
   ///
   /// In en, this message translates to:
-  /// **'Couldn’t open the saved file or folder.'**
+  /// **'Couldn’t open the saved file or folder'**
   String get transferOpenFailed;
 
   /// No description provided for @transferOpenInFiles.
@@ -12112,7 +12112,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarTransferNoDataExport.
   ///
   /// In en, this message translates to:
-  /// **'No calendar data available to export.'**
+  /// **'No calendar data available to export'**
   String get calendarTransferNoDataExport;
 
   /// No description provided for @calendarTransferExportSubject.
@@ -12154,37 +12154,37 @@ abstract class AppLocalizations {
   /// No description provided for @calendarTransferFileAccessFailed.
   ///
   /// In en, this message translates to:
-  /// **'Unable to access the selected file.'**
+  /// **'Unable to access the selected file'**
   String get calendarTransferFileAccessFailed;
 
   /// No description provided for @calendarTransferNoDataImport.
   ///
   /// In en, this message translates to:
-  /// **'No calendar data detected in the selected file.'**
+  /// **'No calendar data detected in the selected file'**
   String get calendarTransferNoDataImport;
 
   /// No description provided for @calendarTransferImportFailed.
   ///
   /// In en, this message translates to:
-  /// **'Import failed to apply changes.'**
+  /// **'Import failed to apply changes'**
   String get calendarTransferImportFailed;
 
   /// No description provided for @calendarTransferImportSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Imported calendar data.'**
+  /// **'Imported calendar data'**
   String get calendarTransferImportSuccess;
 
   /// No description provided for @calendarTransferNoTasksDetected.
   ///
   /// In en, this message translates to:
-  /// **'No tasks detected in the selected file.'**
+  /// **'No tasks detected in the selected file'**
   String get calendarTransferNoTasksDetected;
 
   /// No description provided for @calendarTransferImportTasksSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Imported {count} task{count, plural, one{} other{s}}.'**
+  /// **'Imported {count} task{count, plural, one{} other{s}}'**
   String calendarTransferImportTasksSuccess(int count);
 
   /// No description provided for @calendarTransferImportFailedWithError.
@@ -12298,7 +12298,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarTaskShareMissingRecipient.
   ///
   /// In en, this message translates to:
-  /// **'Select a chat to share with.'**
+  /// **'Select a chat to share with'**
   String get calendarTaskShareMissingRecipient;
 
   /// No description provided for @calendarTaskShareServiceUnavailable.
@@ -12310,13 +12310,13 @@ abstract class AppLocalizations {
   /// No description provided for @calendarTaskShareSendFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to share task.'**
+  /// **'Failed to share task'**
   String get calendarTaskShareSendFailed;
 
   /// No description provided for @calendarTaskShareSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Task shared.'**
+  /// **'Task shared'**
   String get calendarTaskShareSuccess;
 
   /// No description provided for @commonTimeJustNow.
@@ -12490,13 +12490,13 @@ abstract class AppLocalizations {
   /// No description provided for @calendarAvailabilitySharePresetNameMissing.
   ///
   /// In en, this message translates to:
-  /// **'Enter a name to save this sheet.'**
+  /// **'Enter a name to save this sheet'**
   String get calendarAvailabilitySharePresetNameMissing;
 
   /// No description provided for @calendarAvailabilityShareInvalidRange.
   ///
   /// In en, this message translates to:
-  /// **'Select a valid range to share.'**
+  /// **'Select a valid range to share'**
   String get calendarAvailabilityShareInvalidRange;
 
   /// No description provided for @calendarAvailabilityShareMissingJid.
@@ -12520,19 +12520,19 @@ abstract class AppLocalizations {
   /// No description provided for @calendarAvailabilityShareLockedChatUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Availability cannot be sent to Notes.'**
+  /// **'Availability cannot be sent to Notes'**
   String get calendarAvailabilityShareLockedChatUnavailable;
 
   /// No description provided for @calendarAvailabilityShareSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Availability shared.'**
+  /// **'Availability shared'**
   String get calendarAvailabilityShareSuccess;
 
   /// No description provided for @calendarAvailabilityShareFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to share availability.'**
+  /// **'Failed to share availability'**
   String get calendarAvailabilityShareFailed;
 
   /// No description provided for @calendarAvailabilityShareUnresolvedTimeZone.
@@ -12550,7 +12550,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarAvailabilitySharePartialFailure.
   ///
   /// In en, this message translates to:
-  /// **'Some shares failed to send.'**
+  /// **'Some shares failed to send'**
   String get calendarAvailabilitySharePartialFailure;
 
   /// No description provided for @calendarAvailabilitySharePresetLabel.
@@ -13524,7 +13524,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatTaskCopyMissingSelectionMessage.
   ///
   /// In en, this message translates to:
-  /// **'Select at least one calendar.'**
+  /// **'Select at least one calendar'**
   String get chatTaskCopyMissingSelectionMessage;
 
   /// No description provided for @chatCriticalPathCopyTitle.
@@ -13572,19 +13572,19 @@ abstract class AppLocalizations {
   /// No description provided for @chatCriticalPathCopyMissingSelectionMessage.
   ///
   /// In en, this message translates to:
-  /// **'Select at least one calendar.'**
+  /// **'Select at least one calendar'**
   String get chatCriticalPathCopyMissingSelectionMessage;
 
   /// No description provided for @chatCriticalPathCopyUnavailableMessage.
   ///
   /// In en, this message translates to:
-  /// **'Calendar is unavailable.'**
+  /// **'Calendar is unavailable'**
   String get chatCriticalPathCopyUnavailableMessage;
 
   /// No description provided for @chatCriticalPathCopySuccessMessage.
   ///
   /// In en, this message translates to:
-  /// **'Critical path copied.'**
+  /// **'Critical path copied'**
   String get chatCriticalPathCopySuccessMessage;
 
   /// No description provided for @commonBulletLabel.
@@ -14304,7 +14304,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatEmailResendFailedDetails.
   ///
   /// In en, this message translates to:
-  /// **'Unable to resend the email.'**
+  /// **'Unable to resend the email'**
   String get chatEmailResendFailedDetails;
 
   /// No description provided for @authEnableXmppOrSmtp.
@@ -15816,7 +15816,7 @@ abstract class AppLocalizations {
   /// No description provided for @meetingScheduleAgainInvalid.
   ///
   /// In en, this message translates to:
-  /// **'That time is unavailable on this date. Choose another date.'**
+  /// **'That time is unavailable on this date. Choose another date'**
   String get meetingScheduleAgainInvalid;
 
   /// No description provided for @meetingEditAction.
@@ -15972,7 +15972,7 @@ abstract class AppLocalizations {
   /// No description provided for @meetingSendFailed.
   ///
   /// In en, this message translates to:
-  /// **'Some meeting emails could not be sent. Check the recipients and try again.'**
+  /// **'Some meeting emails could not be sent. Check the recipients and try again'**
   String get meetingSendFailed;
 
   /// No description provided for @meetingSubjectTooLong.
@@ -16020,7 +16020,7 @@ abstract class AppLocalizations {
   /// No description provided for @meetingSourceUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'The original meeting message is unavailable.'**
+  /// **'The original meeting message is unavailable'**
   String get meetingSourceUnavailable;
 
   /// No description provided for @meetingEmailAwaitingSend.
@@ -16074,7 +16074,7 @@ abstract class AppLocalizations {
   /// No description provided for @meetingRequestSent.
   ///
   /// In en, this message translates to:
-  /// **'Meeting email submitted for sending.'**
+  /// **'Meeting email submitted for sending'**
   String get meetingRequestSent;
 
   /// No description provided for @meetingDetailsTitle.
@@ -17142,7 +17142,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatLinkedContinueFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not open the chat for your main account. Your message has been kept here. Try again.'**
+  /// **'Could not open the chat for your main account. Your message has been kept here. Try again'**
   String get chatLinkedContinueFailed;
 
   /// No description provided for @chatLinkedContinueAs.
@@ -17296,7 +17296,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatHistoryTargetUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'This message is no longer available.'**
+  /// **'This message is no longer available'**
   String get chatHistoryTargetUnavailable;
 
   /// No description provided for @contactsRequestsAction.
@@ -18643,7 +18643,7 @@ abstract class AppLocalizations {
   /// No description provided for @messageRequestUpdateFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to update this message request.'**
+  /// **'Failed to update this message request'**
   String get messageRequestUpdateFailed;
 
   /// No description provided for @settingsUnknownSendersChats.
@@ -18685,13 +18685,13 @@ abstract class AppLocalizations {
   /// No description provided for @providerSpamMoveQueued.
   ///
   /// In en, this message translates to:
-  /// **'Move queued. Waiting for mailbox sync.'**
+  /// **'Move queued. Waiting for mailbox sync'**
   String get providerSpamMoveQueued;
 
   /// No description provided for @providerSpamMoveFailed.
   ///
   /// In en, this message translates to:
-  /// **'The move could not finish during mailbox sync. It is still queued.'**
+  /// **'The move could not finish during mailbox sync. It is still queued'**
   String get providerSpamMoveFailed;
 
   /// No description provided for @providerSpamMoveUnavailable.
@@ -18733,37 +18733,37 @@ abstract class AppLocalizations {
   /// No description provided for @hostedAccessCredentialsRequired.
   ///
   /// In en, this message translates to:
-  /// **'Enter your axi.im account password to check sending access. External email provider passwords are not needed.'**
+  /// **'Enter your axi.im account password to check sending access. External email provider passwords are not needed'**
   String get hostedAccessCredentialsRequired;
 
   /// No description provided for @hostedAccessAuthenticationFailed.
   ///
   /// In en, this message translates to:
-  /// **'The account password was not accepted. Your chat session remains signed in.'**
+  /// **'The account password was not accepted. Your chat session remains signed in'**
   String get hostedAccessAuthenticationFailed;
 
   /// No description provided for @hostedAccessInvalidResponse.
   ///
   /// In en, this message translates to:
-  /// **'The server returned an invalid response. Refresh to check sending access again.'**
+  /// **'The server returned an invalid response. Refresh to check sending access again'**
   String get hostedAccessInvalidResponse;
 
   /// No description provided for @hostedAccessBillingUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'The Axichat server can’t check sending access right now.'**
+  /// **'The Axichat server can’t check sending access right now'**
   String get hostedAccessBillingUnavailable;
 
   /// No description provided for @hostedAccessRateLimited.
   ///
   /// In en, this message translates to:
-  /// **'Too many access checks. Wait before refreshing again.'**
+  /// **'Too many access checks. Wait before refreshing again'**
   String get hostedAccessRateLimited;
 
   /// No description provided for @hostedAccessTemporaryFailure.
   ///
   /// In en, this message translates to:
-  /// **'Sending access could not be checked. Try again when connected to Axichat.'**
+  /// **'Sending access could not be checked. Try again when connected to Axichat'**
   String get hostedAccessTemporaryFailure;
 
   /// No description provided for @hostedAccessMailPassword.
@@ -18787,7 +18787,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatReplyAllUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Reply recipients could not be read. Try again when the original email is available.'**
+  /// **'Reply recipients could not be read. Try again when the original email is available'**
   String get chatReplyAllUnavailable;
 
   /// No description provided for @unknownSendersViewAll.
@@ -18871,7 +18871,7 @@ abstract class AppLocalizations {
   /// No description provided for @commonActionInProgress.
   ///
   /// In en, this message translates to:
-  /// **'Please wait for the current action to finish.'**
+  /// **'Please wait for the current action to finish'**
   String get commonActionInProgress;
 
   /// No description provided for @commonActionUnavailable.
@@ -18883,7 +18883,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatNavigationFailed.
   ///
   /// In en, this message translates to:
-  /// **'Couldn’t change chats. Try again.'**
+  /// **'Couldn’t change chats. Try again'**
   String get chatNavigationFailed;
 
   /// No description provided for @emailAddressedTo.

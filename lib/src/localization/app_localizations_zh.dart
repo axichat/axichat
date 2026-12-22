@@ -173,7 +173,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String emailBlockRuleRemoved(String address, String scope) {
-    return '已移除对 $address 的屏蔽（$scope）。';
+    return '已移除对 $address 的屏蔽（$scope）';
   }
 
   @override
@@ -182,7 +182,7 @@ class AppLocalizationsZh extends AppLocalizations {
     String scope,
     String remaining,
   ) {
-    return '已移除对 $address 的屏蔽（$scope）。仍在以下账户中屏蔽此发件人：$remaining。';
+    return '已移除对 $address 的屏蔽（$scope）。仍在以下账户中屏蔽此发件人：$remaining';
   }
 
   @override
@@ -206,7 +206,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get blocklistChooseTarget => '选择要在哪个账户屏蔽';
 
   @override
-  String get blocklistSaveFailed => '服务器已应用更改，但无法在此设备上保存屏蔽列表。';
+  String get blocklistSaveFailed => '服务器已应用更改，但无法在此设备上保存屏蔽列表';
 
   @override
   String get emailBlockAllAccountsDescription => '适用于 Axichat 中所有邮箱账户的此发件人。';
@@ -215,7 +215,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailBlockRuleChanged => '已保存的屏蔽设置已更改。';
 
   @override
-  String get emailBlockProjectionPending => '已在 Axichat 中保存。邮箱更改正在等待同步。';
+  String get emailBlockProjectionPending => '已在 Axichat 中保存。邮箱更改正在等待同步';
 
   @override
   String get spamSourceProviderShort => '服务商垃圾邮件';
@@ -253,10 +253,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get senderContactUpdateFailed => '无法更新此联系人。';
 
   @override
-  String get providerSpamMovedToInbox => '已移至邮箱的收件箱。';
+  String get providerSpamMovedToInbox => '已移至邮箱的收件箱';
 
   @override
-  String get providerSpamMovedToSpam => '已移至邮箱的垃圾邮件文件夹。';
+  String get providerSpamMovedToSpam => '已移至邮箱的垃圾邮件文件夹';
 
   @override
   String get spamProviderStillFiltered => '此对话仍被 Axichat 过滤。';
@@ -370,10 +370,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get calendarCompletedTasksHidden => '已隐藏已完成的任务。';
+  String get calendarCompletedTasksHidden => '已隐藏已完成的任务';
 
   @override
-  String get calendarCompletedTasksShown => '已显示已完成的任务。';
+  String get calendarCompletedTasksShown => '已显示已完成的任务';
 
   @override
   String get calendarNothingToUndo => '没有可撤销的更改。';
@@ -400,10 +400,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatDeleteEmailConfirm => '从此设备和邮箱中删除这封邮件？其他设备上已下载的副本可能仍会保留。';
 
   @override
-  String get chatDeletionSuccess => '消息已删除。';
+  String get chatDeletionSuccess => '消息已删除';
 
   @override
-  String get chatDeletionFailed => '无法删除消息，请重试。';
+  String get chatDeletionFailed => '无法删除消息，请重试';
 
   @override
   String get notificationChannelTransfers => '传输';
@@ -465,7 +465,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingLocalRemindersTitle => '你的提醒';
 
   @override
-  String get meetingReminderSaveFailed => '无法保存提醒设置。请重试。';
+  String get meetingReminderSaveFailed => '无法保存提醒设置。请重试';
 
   @override
   String get meetingEndedReadOnly => '会议已结束，无法再更改。';
@@ -474,7 +474,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingReminderNotSaved => '会议结束前未能保存你对提醒的更改。';
 
   @override
-  String get meetingReviewOutdated => '会议在你确认期间发生了变化。发送前请重新确认。';
+  String get meetingReviewOutdated => '会议在你确认期间发生了变化。发送前请重新确认';
 
   @override
   String get meetingPreviousSendCompleted => '上次邮件已提交发送';
@@ -549,7 +549,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get folderPickerAddFailed => '无法将此消息添加到文件夹。';
 
   @override
-  String get folderPickerUpdateFailed => '无法更新此文件夹。';
+  String get folderPickerUpdateFailed => '无法更新此文件夹';
 
   @override
   String get folderPickerRuleDerived => '由联系人规则应用';
@@ -597,7 +597,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get folderRemoveMessage => '从文件夹移除';
 
   @override
-  String get folderRemoveMessageFailed => '无法从文件夹移除此消息。';
+  String get folderRemoveMessageFailed => '无法从文件夹移除此消息';
 
   @override
   String get contactFolderRuleAction => '将传入项目归档到...';
@@ -627,7 +627,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get contactFolderRuleClear => '清除规则';
 
   @override
-  String get contactFolderRuleFailed => '无法更新此联系人的文件夹规则。';
+  String get contactFolderRuleFailed => '无法更新此联系人的文件夹规则';
 
   @override
   String get homeNoModules => '没有可用模块';
@@ -807,20 +807,20 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String spamMoveToastMessage(Object chatTitle) {
-    return 'Axichat 不再将 $chatTitle 标记为垃圾邮件。';
+    return 'Axichat 不再将 $chatTitle 标记为垃圾邮件';
   }
 
   @override
-  String get chatSpamUpdateFailed => '更新垃圾邮件状态失败。';
+  String get chatSpamUpdateFailed => '更新垃圾邮件状态失败';
 
   @override
   String chatSpamSent(Object chatTitle) {
-    return '已将 $chatTitle 标记为垃圾邮件。';
+    return '已将 $chatTitle 标记为垃圾邮件';
   }
 
   @override
   String chatSpamRestored(Object chatTitle) {
-    return '已移除 $chatTitle 的发件人过滤规则。';
+    return '已移除 $chatTitle 的发件人过滤规则';
   }
 
   @override
@@ -953,16 +953,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatSaveAsDraft => '保存为草稿';
 
   @override
-  String get chatDraftUnavailable => '暂时无法使用草稿。';
+  String get chatDraftUnavailable => '暂时无法使用草稿';
 
   @override
   String get chatDraftMissingContent => '请先添加消息、主题或附件再保存。';
 
   @override
-  String get chatDraftSaved => '已保存到草稿。';
+  String get chatDraftSaved => '已保存到草稿';
 
   @override
-  String get chatDraftSaveFailed => '无法保存草稿，请重试。';
+  String get chatDraftSaveFailed => '无法保存草稿，请重试';
 
   @override
   String get chatInvitePermissionDenied => '你没有权限邀请用户加入此聊天室。';
@@ -974,75 +974,75 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatInviteAlreadyMember => '该用户已是成员。';
 
   @override
-  String get chatInviteSent => '邀请已发送。';
+  String get chatInviteSent => '邀请已发送';
 
   @override
-  String get chatInviteSendFailed => '发送邀请失败。';
+  String get chatInviteSendFailed => '发送邀请失败';
 
   @override
   String get chatInviteRevoked => '邀请已撤销';
 
   @override
-  String get chatInviteRevokeFailed => '撤销邀请失败。';
+  String get chatInviteRevokeFailed => '撤销邀请失败';
 
   @override
-  String get chatInviteJoinSuccess => '已加入聊天室。';
+  String get chatInviteJoinSuccess => '已加入聊天室';
 
   @override
-  String get chatInviteJoinFailed => '无法加入聊天室。';
+  String get chatInviteJoinFailed => '无法加入聊天室';
 
   @override
-  String get chatNicknameUpdated => '昵称已更新。';
+  String get chatNicknameUpdated => '昵称已更新';
 
   @override
-  String get chatNicknameUpdateFailed => '无法更改昵称。';
+  String get chatNicknameUpdateFailed => '无法更改昵称';
 
   @override
-  String get chatLeaveRoomFailed => '无法离开群组。';
+  String get chatLeaveRoomFailed => '无法离开群组';
 
   @override
-  String get chatDestroyRoomFailed => '无法删除群组。';
+  String get chatDestroyRoomFailed => '无法删除群组';
 
   @override
   String get chatRoomAvatarPermissionDenied => '你没有权限更新群组头像。';
 
   @override
-  String get chatRoomAvatarUpdated => '群组头像已更新。';
+  String get chatRoomAvatarUpdated => '群组头像已更新';
 
   @override
-  String get chatRoomAvatarUpdateFailed => '无法更新群组头像。';
+  String get chatRoomAvatarUpdateFailed => '无法更新群组头像';
 
   @override
-  String get chatPinPermissionDenied => '你没有权限在此群组中置顶消息。';
+  String get chatPinPermissionDenied => '你没有权限在此群组中置顶消息';
 
   @override
-  String get chatMessageSentAgain => '消息已再次发送。';
+  String get chatMessageSentAgain => '消息已再次发送';
 
   @override
-  String get chatMessageForwarded => '消息已转发。';
+  String get chatMessageForwarded => '消息已转发';
 
   @override
-  String get chatMessageForwardFailed => '无法转发消息。';
+  String get chatMessageForwardFailed => '无法转发消息';
 
   @override
-  String get chatMessageAddedToFolder => '消息已添加到文件夹。';
+  String get chatMessageAddedToFolder => '消息已添加到文件夹';
 
   @override
-  String get chatMessageAddToFolderFailed => '无法将消息添加到文件夹。';
+  String get chatMessageAddToFolderFailed => '无法将消息添加到文件夹';
 
   @override
   String chatModerationRequested(Object action, Object nickname) {
-    return '已为 $nickname 请求执行 $action。';
+    return '已为 $nickname 请求执行 $action';
   }
 
   @override
-  String get chatModerationFailed => '无法完成该操作。请检查权限或网络连接。';
+  String get chatModerationFailed => '无法完成该操作。请检查权限或网络连接';
 
   @override
-  String get chatAttachmentInaccessible => '所选文件无法访问。';
+  String get chatAttachmentInaccessible => '所选文件无法访问';
 
   @override
-  String get chatAttachmentFailed => '无法添加附件。';
+  String get chatAttachmentFailed => '无法添加附件';
 
   @override
   String get chatAttachmentView => '查看';
@@ -1144,10 +1144,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatComposerEmailAttachmentRecipientRequired => '请添加邮件收件人以发送附件。';
 
   @override
-  String get chatComposerDraftRecipientsUnavailable => '无法解析此草稿的收件人。';
+  String get chatComposerDraftRecipientsUnavailable => '无法解析此草稿的收件人';
 
   @override
-  String get chatComposerSendFailed => '消息发送失败，请重试。';
+  String get chatComposerSendFailed => '消息发送失败，请重试';
 
   @override
   String composerSendFailedTo(String names) {
@@ -1165,13 +1165,13 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get chatComposerPartialSendWarning => '部分内容可能已经发送。再次发送此草稿可能会产生重复内容。';
+  String get chatComposerPartialSendWarning => '部分内容可能已经发送。再次发送此草稿可能会产生重复内容';
 
   @override
   String get chatComposerAttachmentBundleFailed => '无法打包附件，请重试。';
 
   @override
-  String get chatEmailOfflineRetryMessage => '邮件离线。同步恢复后再试。';
+  String get chatEmailOfflineRetryMessage => '邮件离线。同步恢复后再试';
 
   @override
   String get chatEmailOfflineDraftsFallback => '邮件离线。消息将保存到草稿，直到连接恢复。';
@@ -1180,7 +1180,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatEmailSyncRefreshing => '邮件同步正在刷新...';
 
   @override
-  String get chatEmailSyncFailed => '邮件同步失败，请重试。';
+  String get chatEmailSyncFailed => '邮件同步失败，请重试';
 
   @override
   String get chatReadOnly => '只读';
@@ -1333,13 +1333,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatCalendarTaskImportCancelLabel => '暂不';
 
   @override
-  String get chatCalendarTaskCopyUnavailableMessage => '日历不可用。';
+  String get chatCalendarTaskCopyUnavailableMessage => '日历不可用';
 
   @override
-  String get chatCalendarTaskCopyAlreadyAddedMessage => '任务已添加。';
+  String get chatCalendarTaskCopyAlreadyAddedMessage => '任务已添加';
 
   @override
-  String get chatCalendarTaskCopySuccessMessage => '任务已复制。';
+  String get chatCalendarTaskCopySuccessMessage => '任务已复制';
 
   @override
   String get chatActionDetails => '详情';
@@ -1536,37 +1536,37 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recipientOpenGroupChat => '请打开群聊发送消息。';
 
   @override
-  String get draftGroupUnsupported => '群聊不支持保存草稿。';
+  String get draftGroupUnsupported => '群聊不支持保存草稿';
 
   @override
   String get draftDuplicate => '复制草稿';
 
   @override
-  String get draftDuplicated => '草稿已复制。';
+  String get draftDuplicated => '草稿已复制';
 
   @override
-  String get draftDuplicateFailed => '无法复制草稿。';
+  String get draftDuplicateFailed => '无法复制草稿';
 
   @override
   String get draftUnsavedChangesTitle => '未保存的更改';
 
   @override
-  String get draftAttachmentInaccessible => '所选文件不可访问。';
+  String get draftAttachmentInaccessible => '所选文件不可访问';
 
   @override
-  String get draftAttachmentFailed => '无法添加附件。';
+  String get draftAttachmentFailed => '无法添加附件';
 
   @override
-  String get draftDiscarded => '草稿已丢弃。';
+  String get draftDiscarded => '草稿已丢弃';
 
   @override
-  String get draftDiscardFailed => '无法丢弃草稿，请重试。';
+  String get draftDiscardFailed => '无法丢弃草稿，请重试';
 
   @override
-  String get draftSendFailed => '草稿发送失败。';
+  String get draftSendFailed => '草稿发送失败';
 
   @override
-  String get draftSendInProgress => '此草稿仍在发送中。请等待当前发送完成后再重新打开或修改。';
+  String get draftSendInProgress => '此草稿仍在发送中。请等待当前发送完成后再重新打开或修改';
 
   @override
   String get draftConflictTitle => '选择要保留的草稿';
@@ -1584,13 +1584,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftConflictKeepVersion => '保留此版本';
 
   @override
-  String get draftConflictChanged => '冲突已发生变化。请查看最新版本。';
+  String get draftConflictChanged => '冲突已发生变化。请查看最新版本';
 
   @override
   String get draftConflictUnavailable => '无法获取草稿冲突。请重试。';
 
   @override
-  String get draftConflictSendBlocked => '请重新打开此草稿，检查后再发送。';
+  String get draftConflictSendBlocked => '请重新打开此草稿，检查后再发送';
 
   @override
   String get draftSyncPayloadTooLarge => '内容过大，无法同步';
@@ -1606,7 +1606,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get messageReactionLimitReached =>
-      '你已达到这条消息的表情回应数量上限。请先移除一个自己的表情回应，再添加新的。';
+      '你已达到这条消息的表情回应数量上限。请先移除一个自己的表情回应，再添加新的';
 
   @override
   String get draftSyncFailed => '无法同步';
@@ -1617,10 +1617,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get draftSyncCloseBeforeRetry => '请关闭此草稿，然后重试同步。';
+  String get draftSyncCloseBeforeRetry => '请关闭此草稿，然后重试同步';
 
   @override
-  String get draftSyncRetryFailed => '无法重试草稿同步。';
+  String get draftSyncRetryFailed => '无法重试草稿同步';
 
   @override
   String get draftSearchOlder => '搜索较早的草稿';
@@ -1651,19 +1651,19 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get emailSubmissionLocalRecordFailed =>
-      '邮件已被接受发送，但 Axichat 无法在此设备上保存其状态。';
+      '邮件已被接受发送，但 Axichat 无法在此设备上保存其状态';
 
   @override
   String get draftOpen => '打开草稿';
 
   @override
-  String get draftPartialSendNotice => '部分内容可能已经发送。再次发送此草稿可能会产生重复内容。';
+  String get draftPartialSendNotice => '部分内容可能已经发送。再次发送此草稿可能会产生重复内容';
 
   @override
   String get draftSent => '已发送';
 
   @override
-  String get draftSentClearFailed => '消息已发送，但无法清除已保存的草稿。请先丢弃该草稿再继续编辑。';
+  String get draftSentClearFailed => '消息已发送，但无法清除已保存的草稿。请先丢弃该草稿再继续编辑';
 
   @override
   String get draftValidationNoContent => '请添加主题、消息或附件';
@@ -1715,10 +1715,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatInviteAlreadyInRoom => '已在此房间。';
 
   @override
-  String get chatInviteWrongAccount => '此邀请不适用于该账号。';
+  String get chatInviteWrongAccount => '此邀请不适用于该账号';
 
   @override
-  String get chatShareNoText => '消息没有可分享的文本。';
+  String get chatShareNoText => '消息没有可分享的文本';
 
   @override
   String get chatShareFallbackSubject => 'Axichat 消息';
@@ -1729,10 +1729,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get chatCalendarNoText => '消息没有可添加到日历的文本。';
+  String get chatCalendarNoText => '消息没有可添加到日历的文本';
 
   @override
-  String get chatCalendarUnavailable => '日历当前不可用。';
+  String get chatCalendarUnavailable => '日历当前不可用';
 
   @override
   String get chatCopyNoText => '选中的消息没有可复制的文本。';
@@ -1744,7 +1744,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatShareSelectedNoText => '选中的消息没有可分享的文本。';
 
   @override
-  String get chatForwardInviteForbidden => '邀请无法转发。';
+  String get chatForwardInviteForbidden => '邀请无法转发';
 
   @override
   String get chatForwardedMessageHeader => '转发的消息';
@@ -1826,16 +1826,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatUnpinMessage => '取消置顶';
 
   @override
-  String get chatPinMessageUnavailable => '这条消息暂时无法置顶。';
+  String get chatPinMessageUnavailable => '这条消息暂时无法置顶';
 
   @override
-  String get chatMessageAlreadyPinned => '已置顶。';
+  String get chatMessageAlreadyPinned => '已置顶';
 
   @override
-  String get chatMessagePinned => '消息已置顶。';
+  String get chatMessagePinned => '消息已置顶';
 
   @override
-  String get chatMessageUnpinned => '消息已取消置顶。';
+  String get chatMessageUnpinned => '消息已取消置顶';
 
   @override
   String get chatPinnedEmptyState => '暂无置顶消息。';
@@ -1844,7 +1844,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatPinnedLoadFailure => '置顶消息加载失败。';
 
   @override
-  String get chatPinnedMissingMessage => '置顶消息不可用。';
+  String get chatPinnedMissingMessage => '置顶消息不可用';
 
   @override
   String get chatPinnedNoticeBanner => '新的置顶消息';
@@ -2055,7 +2055,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarSelectionRequired => '在应用更改前请选择任务。';
 
   @override
-  String get calendarSelectionNone => '请先选择要导出的任务。';
+  String get calendarSelectionNone => '请先选择要导出的任务';
 
   @override
   String get calendarSelectionChangesApplied => '更改已应用到所选任务。';
@@ -2542,10 +2542,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarTaskCopied => '任务已复制';
 
   @override
-  String get calendarTaskCopiedPasteInstructionPointer => '任务已复制。右键点击日历单元格以粘贴。';
+  String get calendarTaskCopiedPasteInstructionPointer => '任务已复制。右键点击日历单元格以粘贴';
 
   @override
-  String get calendarTaskCopiedPasteInstructionTouch => '任务已复制。长按日历单元格以粘贴。';
+  String get calendarTaskCopiedPasteInstructionTouch => '任务已复制。长按日历单元格以粘贴';
 
   @override
   String get calendarTaskCopiedClipboard => '任务已复制到剪贴板';
@@ -2581,10 +2581,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarTaskSortManual => '手动';
 
   @override
-  String get calendarTaskOrderSaveFailed => '无法保存任务顺序。';
+  String get calendarTaskOrderSaveFailed => '无法保存任务顺序';
 
   @override
-  String get calendarReminderOrderSaveFailed => '无法保存提醒顺序。';
+  String get calendarReminderOrderSaveFailed => '无法保存提醒顺序';
 
   @override
   String get calendarTaskSortDateAdded => '添加日期';
@@ -2970,7 +2970,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsDonationThanks => '感谢您支持 Axichat！';
 
   @override
-  String get settingsDonationHidden => '您仍可在 Axichat 网站或设置 → 关于 → 捐赠中捐赠。';
+  String get settingsDonationHidden => '您仍可在 Axichat 网站或设置 → 关于 → 捐赠中捐赠';
 
   @override
   String get profileFeedbackPromptTitle => '请帮助我们改进 Axichat';
@@ -3183,12 +3183,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String profileExportEmptyMessage(Object label) {
-    return '没有可导出的$label。';
+    return '没有可导出的$label';
   }
 
   @override
   String profileExportFailedMessage(Object label) {
-    return '无法导出$label。';
+    return '无法导出$label';
   }
 
   @override
@@ -3198,7 +3198,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String profileExportIncompleteMessage(Object label) {
-    return '$label导出已保存，但有警告。部分电子邮件内容或附件未包含在内；请查看 ZIP 中的 warnings.txt。';
+    return '$label导出已保存，但有警告。部分电子邮件内容或附件未包含在内；请查看 ZIP 中的 warnings.txt';
   }
 
   @override
@@ -3216,7 +3216,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profileExportCopyPathAction => '复制路径';
 
   @override
-  String get profileExportPathCopiedMessage => '导出路径已复制到剪贴板。';
+  String get profileExportPathCopiedMessage => '导出路径已复制到剪贴板';
 
   @override
   String get profileExportFormatTitle => '选择导出格式';
@@ -3323,7 +3323,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsOverridesResetAll => '重置聊天自定义设置';
 
   @override
-  String get settingsSyncFailureMessage => '设置已保存到本机，但同步失败。';
+  String get settingsSyncFailureMessage => '设置已保存到本机，但同步失败';
 
   @override
   String get settingsLanguage => '语言';
@@ -3353,7 +3353,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsAppIconBlackOnWhite => '白底黑色';
 
   @override
-  String get settingsAppIconChangeFailure => '无法更改应用图标。';
+  String get settingsAppIconChangeFailure => '无法更改应用图标';
 
   @override
   String get settingsMessageAlignment => '消息对齐方式';
@@ -3744,7 +3744,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatAttachmentUnavailable => '附件不可用';
 
   @override
-  String get chatAttachmentSendFailed => '无法发送附件。';
+  String get chatAttachmentSendFailed => '无法发送附件';
 
   @override
   String get chatAttachmentRetryUpload => '重试上传';
@@ -4181,36 +4181,36 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String blocklistBlockFailed(Object address) {
-    return '无法屏蔽 $address。请稍后重试。';
+    return '无法屏蔽 $address。请稍后重试';
   }
 
   @override
   String blocklistBlockMultipleFailed(Object count) {
-    return '无法屏蔽 $count 个地址。请稍后重试。';
+    return '无法屏蔽 $count 个地址。请稍后重试';
   }
 
   @override
   String blocklistUnblockFailed(Object address) {
-    return '无法解除屏蔽 $address。请稍后重试。';
+    return '无法解除屏蔽 $address。请稍后重试';
   }
 
   @override
   String blocklistBlocked(Object address) {
-    return '已屏蔽 $address。';
+    return '已屏蔽 $address';
   }
 
   @override
   String blocklistBlockedMultiple(Object count) {
-    return '已屏蔽 $count 个地址。';
+    return '已屏蔽 $count 个地址';
   }
 
   @override
   String blocklistUnblocked(Object address) {
-    return '已解除屏蔽 $address。';
+    return '已解除屏蔽 $address';
   }
 
   @override
-  String get blocklistChangeUnconfirmed => '无法确认更改。请在此帐号重新连接后查看屏蔽列表。';
+  String get blocklistChangeUnconfirmed => '无法确认更改。请在此帐号重新连接后查看屏蔽列表';
 
   @override
   String get blocklistBlockingUnsupported => '服务器不支持屏蔽。';
@@ -4219,10 +4219,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get blocklistUnblockingUnsupported => '服务器不支持解除屏蔽。';
 
   @override
-  String get blocklistUnblockAllFailed => '无法解除屏蔽用户。请稍后重试。';
+  String get blocklistUnblockAllFailed => '无法解除屏蔽用户。请稍后重试';
 
   @override
-  String get blocklistUnblockAllSuccess => '已解除全部屏蔽。';
+  String get blocklistUnblockAllSuccess => '已解除全部屏蔽';
 
   @override
   String get mucChangeNickname => '更改昵称';
@@ -4359,7 +4359,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatsDeleteMessagesOption => '同时删除消息';
 
   @override
-  String get chatsDeleteSuccess => '聊天已删除。';
+  String get chatsDeleteSuccess => '聊天已删除';
 
   @override
   String get chatsExportNoContent => '没有可导出的文本内容';
@@ -4380,7 +4380,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatsExportIncompleteMessage =>
-      '部分电子邮件内容或附件未包含在内；请查看 ZIP 中的 warnings.txt。';
+      '部分电子邮件内容或附件未包含在内；请查看 ZIP 中的 warnings.txt';
 
   @override
   String get chatsExportFailure => '无法导出聊天';
@@ -4487,16 +4487,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatsCreateGroupChatTooltip => '创建群聊';
 
   @override
-  String get chatsCreateGroupSuccess => '群聊已创建。';
+  String get chatsCreateGroupSuccess => '群聊已创建';
 
   @override
-  String get chatsCreateGroupFailure => '无法创建群聊。';
+  String get chatsCreateGroupFailure => '无法创建群聊';
 
   @override
   String get chatsCreateGroupAlreadyExists => '已存在同名群聊。';
 
   @override
-  String get chatsRefreshFailed => '同步失败。';
+  String get chatsRefreshFailed => '同步失败';
 
   @override
   String get chatsRoomLabel => '房间';
@@ -4949,13 +4949,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarCriticalPathShareMissingService => '日历分享不可用。';
 
   @override
-  String get calendarCriticalPathShareFailed => '分享关键路径失败。';
+  String get calendarCriticalPathShareFailed => '分享关键路径失败';
 
   @override
   String get calendarCriticalPathShareRequiresTwoTasks => '关键路径至少需要两个可用任务才能分享。';
 
   @override
-  String get calendarCriticalPathShareSuccess => '关键路径已分享。';
+  String get calendarCriticalPathShareSuccess => '关键路径已分享';
 
   @override
   String calendarCriticalPathProgressSummary(int completed, int total) {
@@ -5007,7 +5007,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarCriticalPathUnavailable => '此视图中无法使用关键路径。';
 
   @override
-  String get calendarCriticalPathAddAfterSaveFailed => '任务已保存，但无法添加到关键路径。';
+  String get calendarCriticalPathAddAfterSaveFailed => '任务已保存，但无法添加到关键路径';
 
   @override
   String calendarCriticalPathAddSuccess(int count, Object name) {
@@ -5054,7 +5054,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get calendarCriticalPathCreateFailed => '无法创建关键路径。';
+  String get calendarCriticalPathCreateFailed => '无法创建关键路径';
 
   @override
   String get calendarTaskSearchTitle => '搜索任务';
@@ -5741,7 +5741,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailEncryptionBetaCreateAction => '创建密钥';
 
   @override
-  String get emailEncryptionBetaExportFailed => '密钥导出失败。';
+  String get emailEncryptionBetaExportFailed => '密钥导出失败';
 
   @override
   String get emailEncryptionBetaExportFilename =>
@@ -5769,10 +5769,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailEncryptionBetaNoActiveAccount => '请先设置电子邮件，再开启电子邮件加密测试版。';
 
   @override
-  String get emailEncryptionBetaActivationSuccess => '此设备已开启电子邮件加密测试版。';
+  String get emailEncryptionBetaActivationSuccess => '此设备已开启电子邮件加密测试版';
 
   @override
-  String get emailEncryptionBetaDisableSuccess => '未来新发送将关闭电子邮件加密测试版。';
+  String get emailEncryptionBetaDisableSuccess => '未来新发送将关闭电子邮件加密测试版';
 
   @override
   String get emailEncryptionKeyIdentityWarningTitle => '确认密钥身份';
@@ -5836,20 +5836,20 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get contactEmailEncryptionImportSuccess => '联系人公钥已保存。';
+  String get contactEmailEncryptionImportSuccess => '联系人公钥已保存';
 
   @override
-  String get contactEmailEncryptionRemoveSuccess => '联系人公钥已移除。';
+  String get contactEmailEncryptionRemoveSuccess => '联系人公钥已移除';
 
   @override
   String get contactEmailEncryptionUnsupportedFormat =>
       '请使用一个未加密的 ASCII-armored OpenPGP 公钥文件。';
 
   @override
-  String get contactEmailEncryptionImportFailed => '联系人公钥导入失败。';
+  String get contactEmailEncryptionImportFailed => '联系人公钥导入失败';
 
   @override
-  String get contactEmailEncryptionRemoveFailed => '联系人公钥移除失败。';
+  String get contactEmailEncryptionRemoveFailed => '联系人公钥移除失败';
 
   @override
   String get emailContactsImportTitle => '导入联系人';
@@ -5861,7 +5861,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get historyEmailWindow => '收件箱按批次检查，已发送邮件按同一时间范围检查。';
 
   @override
-  String get historyImportPaused => '导入已暂停。';
+  String get historyImportPaused => '导入已暂停';
 
   @override
   String get historyChooseSentFolder =>
@@ -5932,7 +5932,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get historyImportExhausted => '已到达存档开头';
 
   @override
-  String get historyImportFailed => '导入中断。你可以从上次保存的页面重试。';
+  String get historyImportFailed => '导入中断。你可以从上次保存的页面重试';
 
   @override
   String historyImportCounts(int checked, int limit, int added) {
@@ -6013,7 +6013,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailContactsImportFormatVcard => 'vCard (VCF)';
 
   @override
-  String get emailContactsImportNoValidContacts => '未找到有效联系人。';
+  String get emailContactsImportNoValidContacts => '未找到有效联系人';
 
   @override
   String get emailContactsImportAccountRequired => '请先配置邮箱，再导入联系人。';
@@ -6046,7 +6046,7 @@ class AppLocalizationsZh extends AppLocalizations {
     Object invalid,
     Object failed,
   ) {
-    return '已导入 $imported 个联系人。重复 $duplicates 个，无效 $invalid 个，失败 $failed 个。';
+    return '已导入 $imported 个联系人。重复 $duplicates 个，无效 $invalid 个，失败 $failed 个';
   }
 
   @override
@@ -6441,10 +6441,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarGuestImportNoData => '所选文件中未检测到日历数据。';
 
   @override
-  String get calendarGuestImportFailed => '导入未能应用更改。';
+  String get calendarGuestImportFailed => '导入未能应用更改';
 
   @override
-  String get calendarGuestImportSuccess => '已导入日历数据。';
+  String get calendarGuestImportSuccess => '已导入日历数据';
 
   @override
   String get calendarGuestImportNoTasks => '所选文件中未检测到任务。';
@@ -6457,7 +6457,7 @@ class AppLocalizationsZh extends AppLocalizations {
       other: '# 个任务',
       one: '# 个任务',
     );
-    return '已导入 $_temp0。';
+    return '已导入 $_temp0';
   }
 
   @override
@@ -6628,7 +6628,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get transferOpenFolder => '打开文件夹';
 
   @override
-  String get transferOpenFailed => '无法打开已保存的文件或文件夹。';
+  String get transferOpenFailed => '无法打开已保存的文件或文件夹';
 
   @override
   String transferOpenInFiles(String filename) {
@@ -6649,7 +6649,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarBackupJsonDescription => '更完整的 Axichat 备份，可在此恢复。';
 
   @override
-  String get calendarTransferNoDataExport => '没有可导出的日历数据。';
+  String get calendarTransferNoDataExport => '没有可导出的日历数据';
 
   @override
   String get calendarTransferExportSubject => 'Axichat 日历导出';
@@ -6675,23 +6675,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarTransferImportConfirm => '导入';
 
   @override
-  String get calendarTransferFileAccessFailed => '无法访问所选文件。';
+  String get calendarTransferFileAccessFailed => '无法访问所选文件';
 
   @override
-  String get calendarTransferNoDataImport => '所选文件中未检测到日历数据。';
+  String get calendarTransferNoDataImport => '所选文件中未检测到日历数据';
 
   @override
-  String get calendarTransferImportFailed => '导入未能应用更改。';
+  String get calendarTransferImportFailed => '导入未能应用更改';
 
   @override
-  String get calendarTransferImportSuccess => '已导入日历数据。';
+  String get calendarTransferImportSuccess => '已导入日历数据';
 
   @override
-  String get calendarTransferNoTasksDetected => '所选文件中未检测到任务。';
+  String get calendarTransferNoTasksDetected => '所选文件中未检测到任务';
 
   @override
   String calendarTransferImportTasksSuccess(int count) {
-    return '已导入 $count 项任务。';
+    return '已导入 $count 项任务';
   }
 
   @override
@@ -6751,16 +6751,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarTaskShareMissingChats => '没有可用的聊天。';
 
   @override
-  String get calendarTaskShareMissingRecipient => '请选择要分享的聊天。';
+  String get calendarTaskShareMissingRecipient => '请选择要分享的聊天';
 
   @override
   String get calendarTaskShareServiceUnavailable => '日历共享不可用。';
 
   @override
-  String get calendarTaskShareSendFailed => '分享任务失败。';
+  String get calendarTaskShareSendFailed => '分享任务失败';
 
   @override
-  String get calendarTaskShareSuccess => '任务已分享。';
+  String get calendarTaskShareSuccess => '任务已分享';
 
   @override
   String get commonTimeJustNow => '刚刚';
@@ -6867,10 +6867,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarAvailabilitySharePresetNameHint => '团队时间';
 
   @override
-  String get calendarAvailabilitySharePresetNameMissing => '输入名称以保存此表。';
+  String get calendarAvailabilitySharePresetNameMissing => '输入名称以保存此表';
 
   @override
-  String get calendarAvailabilityShareInvalidRange => '请选择有效范围进行分享。';
+  String get calendarAvailabilityShareInvalidRange => '请选择有效范围进行分享';
 
   @override
   String get calendarAvailabilityShareMissingJid => '日历共享不可用。';
@@ -6882,13 +6882,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarAvailabilityShareMissingChats => '没有可用的聊天。';
 
   @override
-  String get calendarAvailabilityShareLockedChatUnavailable => '无法将可用性发送到笔记。';
+  String get calendarAvailabilityShareLockedChatUnavailable => '无法将可用性发送到笔记';
 
   @override
-  String get calendarAvailabilityShareSuccess => '可用性已分享。';
+  String get calendarAvailabilityShareSuccess => '可用性已分享';
 
   @override
-  String get calendarAvailabilityShareFailed => '分享可用性失败。';
+  String get calendarAvailabilityShareFailed => '分享可用性失败';
 
   @override
   String get calendarAvailabilityShareUnresolvedTimeZone =>
@@ -6898,7 +6898,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarAvailabilityShareNonAbsoluteTime => '只能使用绝对日期和时间分享可用性。';
 
   @override
-  String get calendarAvailabilitySharePartialFailure => '部分分享未发送成功。';
+  String get calendarAvailabilitySharePartialFailure => '部分分享未发送成功';
 
   @override
   String get calendarAvailabilitySharePresetLabel => '最近的表';
@@ -7524,7 +7524,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatTaskCopyConfirmLabel => '复制';
 
   @override
-  String get chatTaskCopyMissingSelectionMessage => '至少选择一个日历。';
+  String get chatTaskCopyMissingSelectionMessage => '至少选择一个日历';
 
   @override
   String get chatCriticalPathCopyTitle => '复制关键路径';
@@ -7548,13 +7548,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatCriticalPathCopyConfirmLabel => '复制';
 
   @override
-  String get chatCriticalPathCopyMissingSelectionMessage => '至少选择一个日历。';
+  String get chatCriticalPathCopyMissingSelectionMessage => '至少选择一个日历';
 
   @override
-  String get chatCriticalPathCopyUnavailableMessage => '日历不可用。';
+  String get chatCriticalPathCopyUnavailableMessage => '日历不可用';
 
   @override
-  String get chatCriticalPathCopySuccessMessage => '关键路径已复制。';
+  String get chatCriticalPathCopySuccessMessage => '关键路径已复制';
 
   @override
   String commonBulletLabel(String text) {
@@ -7939,7 +7939,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get messageErrorOmemoCompromisedDevice => '收件人有一台被标记为已泄露的设备。';
 
   @override
-  String get chatEmailResendFailedDetails => '无法重新发送邮件。';
+  String get chatEmailResendFailedDetails => '无法重新发送邮件';
 
   @override
   String get authEnableXmppOrSmtp => '请启用 XMPP 或 SMTP 后继续。';
@@ -8721,7 +8721,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingScheduleAgain => '再次安排';
 
   @override
-  String get meetingScheduleAgainInvalid => '所选日期的该时间不可用。请选择其他日期。';
+  String get meetingScheduleAgainInvalid => '所选日期的该时间不可用。请选择其他日期';
 
   @override
   String get meetingEditAction => '编辑会议';
@@ -8819,7 +8819,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get meetingSendFailed => '部分会议电子邮件无法发送。请检查收件人并重试。';
+  String get meetingSendFailed => '部分会议电子邮件无法发送。请检查收件人并重试';
 
   @override
   String meetingSubjectTooLong(int max, String unit) {
@@ -8847,7 +8847,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingViewInChat => '在聊天中查看';
 
   @override
-  String get meetingSourceUnavailable => '原始会议消息不可用。';
+  String get meetingSourceUnavailable => '原始会议消息不可用';
 
   @override
   String get meetingEmailAwaitingSend => '正在等待电子邮件发送确认。';
@@ -8876,7 +8876,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingRemovedRecipientsLabel => '已移除的参与者';
 
   @override
-  String get meetingRequestSent => '会议电子邮件已提交发送。';
+  String get meetingRequestSent => '会议电子邮件已提交发送';
 
   @override
   String get meetingDetailsTitle => '会议详情';
@@ -9468,7 +9468,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatExternalMailboxUnavailable => '此设备上无法使用此邮箱。你可以通过主账户继续。';
 
   @override
-  String get chatLinkedContinueFailed => '无法打开主账户的聊天。你的消息已保留在此处，请重试。';
+  String get chatLinkedContinueFailed => '无法打开主账户的聊天。你的消息已保留在此处，请重试';
 
   @override
   String chatLinkedContinueAs(String address) {
@@ -9554,7 +9554,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatHistoryReturnToMessage => '返回消息';
 
   @override
-  String get chatHistoryTargetUnavailable => '此消息已不可用。';
+  String get chatHistoryTargetUnavailable => '此消息已不可用';
 
   @override
   String contactsRequestsAction(int count) {
@@ -10297,7 +10297,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get messageRequestMoveToRequests => '移至未知发件人';
 
   @override
-  String get messageRequestUpdateFailed => '无法更新此消息请求。';
+  String get messageRequestUpdateFailed => '无法更新此消息请求';
 
   @override
   String get settingsUnknownSendersChats => '在收件箱中显示未知发件人';
@@ -10322,10 +10322,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get providerSpamHide => '隐藏消息';
 
   @override
-  String get providerSpamMoveQueued => '移动已排队，等待邮箱同步。';
+  String get providerSpamMoveQueued => '移动已排队，等待邮箱同步';
 
   @override
-  String get providerSpamMoveFailed => '邮箱同步期间未能完成移动，仍在排队。';
+  String get providerSpamMoveFailed => '邮箱同步期间未能完成移动，仍在排队';
 
   @override
   String get providerSpamMoveUnavailable => '此邮件或垃圾邮件文件夹暂不可用。请在设置中重新连接邮箱后重试。';
@@ -10347,22 +10347,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hostedAccessCredentialsRequired =>
-      '请输入 axi.im 账户密码以检查发送权限。无需输入外部邮箱服务商的密码。';
+      '请输入 axi.im 账户密码以检查发送权限。无需输入外部邮箱服务商的密码';
 
   @override
-  String get hostedAccessAuthenticationFailed => '账户密码未被接受。你的聊天会话仍保持登录。';
+  String get hostedAccessAuthenticationFailed => '账户密码未被接受。你的聊天会话仍保持登录';
 
   @override
-  String get hostedAccessInvalidResponse => '服务器响应无效。请刷新以重新检查发送权限。';
+  String get hostedAccessInvalidResponse => '服务器响应无效。请刷新以重新检查发送权限';
 
   @override
-  String get hostedAccessBillingUnavailable => 'Axichat 服务器目前无法检查发送权限。';
+  String get hostedAccessBillingUnavailable => 'Axichat 服务器目前无法检查发送权限';
 
   @override
-  String get hostedAccessRateLimited => '权限检查次数过多。请稍后再刷新。';
+  String get hostedAccessRateLimited => '权限检查次数过多。请稍后再刷新';
 
   @override
-  String get hostedAccessTemporaryFailure => '无法检查发送权限。连接到 Axichat 后请重试。';
+  String get hostedAccessTemporaryFailure => '无法检查发送权限。连接到 Axichat 后请重试';
 
   @override
   String get hostedAccessMailPassword => 'axi.im 邮箱密码';
@@ -10374,7 +10374,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatActionReplyAll => '回复全部';
 
   @override
-  String get chatReplyAllUnavailable => '无法读取回复收件人。请在原始邮件可用后重试。';
+  String get chatReplyAllUnavailable => '无法读取回复收件人。请在原始邮件可用后重试';
 
   @override
   String get unknownSendersViewAll => '查看全部';
@@ -10418,13 +10418,13 @@ class AppLocalizationsZh extends AppLocalizations {
       '在 Axichat 中为你的主账户过滤此发件人，不会更改服务商文件夹。';
 
   @override
-  String get commonActionInProgress => '请等待当前操作完成。';
+  String get commonActionInProgress => '请等待当前操作完成';
 
   @override
   String get commonActionUnavailable => '此操作暂不可用。';
 
   @override
-  String get chatNavigationFailed => '无法切换对话，请重试。';
+  String get chatNavigationFailed => '无法切换对话，请重试';
 
   @override
   String get emailAddressedTo => '收件地址';
@@ -10757,7 +10757,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String emailBlockRuleRemoved(String address, String scope) {
-    return '已移除對 $address 的封鎖（$scope）。';
+    return '已移除對 $address 的封鎖（$scope）';
   }
 
   @override
@@ -10766,7 +10766,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
     String scope,
     String remaining,
   ) {
-    return '已移除對 $address 的封鎖（$scope）。以下帳戶仍封鎖此寄件者：$remaining。';
+    return '已移除對 $address 的封鎖（$scope）。以下帳戶仍封鎖此寄件者：$remaining';
   }
 
   @override
@@ -10790,7 +10790,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get blocklistChooseTarget => '選擇要在哪個帳戶封鎖';
 
   @override
-  String get blocklistSaveFailed => '伺服器已套用更改，但無法在此裝置上儲存封鎖清單。';
+  String get blocklistSaveFailed => '伺服器已套用更改，但無法在此裝置上儲存封鎖清單';
 
   @override
   String get emailBlockAllAccountsDescription => '適用於 Axichat 中所有電郵帳戶的此寄件者。';
@@ -10799,7 +10799,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailBlockRuleChanged => '已儲存的封鎖設定已變更。';
 
   @override
-  String get emailBlockProjectionPending => '已在 Axichat 中儲存。郵箱變更正在等候同步。';
+  String get emailBlockProjectionPending => '已在 Axichat 中儲存。郵箱變更正在等候同步';
 
   @override
   String get spamSourceProviderShort => '服務商垃圾郵件';
@@ -10837,10 +10837,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get senderContactUpdateFailed => '無法更新此聯絡人。';
 
   @override
-  String get providerSpamMovedToInbox => '已移至郵箱的收件匣。';
+  String get providerSpamMovedToInbox => '已移至郵箱的收件匣';
 
   @override
-  String get providerSpamMovedToSpam => '已移至郵箱的垃圾郵件資料夾。';
+  String get providerSpamMovedToSpam => '已移至郵箱的垃圾郵件資料夾';
 
   @override
   String get spamProviderStillFiltered => '此對話仍被 Axichat 篩選。';
@@ -10954,10 +10954,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get calendarCompletedTasksHidden => '已隱藏已完成的任務。';
+  String get calendarCompletedTasksHidden => '已隱藏已完成的任務';
 
   @override
-  String get calendarCompletedTasksShown => '已顯示已完成的任務。';
+  String get calendarCompletedTasksShown => '已顯示已完成的任務';
 
   @override
   String get calendarNothingToUndo => '沒有可復原的變更。';
@@ -10984,10 +10984,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatDeleteEmailConfirm => '從此裝置及郵箱刪除此電郵？其他裝置上已下載的副本可能仍會保留。';
 
   @override
-  String get chatDeletionSuccess => '訊息已刪除。';
+  String get chatDeletionSuccess => '訊息已刪除';
 
   @override
-  String get chatDeletionFailed => '無法刪除訊息，請重試。';
+  String get chatDeletionFailed => '無法刪除訊息，請重試';
 
   @override
   String get notificationChannelTransfers => '傳輸';
@@ -11049,7 +11049,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingLocalRemindersTitle => '你的提醒';
 
   @override
-  String get meetingReminderSaveFailed => '無法儲存提醒設定。請重試。';
+  String get meetingReminderSaveFailed => '無法儲存提醒設定。請重試';
 
   @override
   String get meetingEndedReadOnly => '會議已結束，無法再更改。';
@@ -11058,7 +11058,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingReminderNotSaved => '會議結束前未能儲存你對提醒的變更。';
 
   @override
-  String get meetingReviewOutdated => '會議在你確認期間發生了變更。傳送前請重新確認。';
+  String get meetingReviewOutdated => '會議在你確認期間發生了變更。傳送前請重新確認';
 
   @override
   String get meetingPreviousSendCompleted => '上次電郵已提交傳送';
@@ -11133,7 +11133,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get folderPickerAddFailed => '無法將此訊息加入資料夾。';
 
   @override
-  String get folderPickerUpdateFailed => '無法更新此資料夾。';
+  String get folderPickerUpdateFailed => '無法更新此資料夾';
 
   @override
   String get folderPickerRuleDerived => '由聯絡人規則套用';
@@ -11181,7 +11181,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get folderRemoveMessage => '從資料夾移除';
 
   @override
-  String get folderRemoveMessageFailed => '無法從資料夾移除此訊息。';
+  String get folderRemoveMessageFailed => '無法從資料夾移除此訊息';
 
   @override
   String get contactFolderRuleAction => '將傳入項目歸檔到...';
@@ -11211,7 +11211,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get contactFolderRuleClear => '清除規則';
 
   @override
-  String get contactFolderRuleFailed => '無法更新此聯絡人的資料夾規則。';
+  String get contactFolderRuleFailed => '無法更新此聯絡人的資料夾規則';
 
   @override
   String get homeNoModules => '沒有可用模組';
@@ -11391,20 +11391,20 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String spamMoveToastMessage(Object chatTitle) {
-    return 'Axichat 不再將 $chatTitle 標記為垃圾郵件。';
+    return 'Axichat 不再將 $chatTitle 標記為垃圾郵件';
   }
 
   @override
-  String get chatSpamUpdateFailed => '更新垃圾郵件狀態失敗。';
+  String get chatSpamUpdateFailed => '更新垃圾郵件狀態失敗';
 
   @override
   String chatSpamSent(Object chatTitle) {
-    return '已將 $chatTitle 標記為垃圾郵件。';
+    return '已將 $chatTitle 標記為垃圾郵件';
   }
 
   @override
   String chatSpamRestored(Object chatTitle) {
-    return '已移除 $chatTitle 的寄件者篩選規則。';
+    return '已移除 $chatTitle 的寄件者篩選規則';
   }
 
   @override
@@ -11537,16 +11537,16 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatSaveAsDraft => '儲存為草稿';
 
   @override
-  String get chatDraftUnavailable => '暫時無法使用草稿。';
+  String get chatDraftUnavailable => '暫時無法使用草稿';
 
   @override
   String get chatDraftMissingContent => '請先加入訊息、主題或附件再儲存。';
 
   @override
-  String get chatDraftSaved => '已儲存到草稿。';
+  String get chatDraftSaved => '已儲存到草稿';
 
   @override
-  String get chatDraftSaveFailed => '無法儲存草稿，請再試一次。';
+  String get chatDraftSaveFailed => '無法儲存草稿，請再試一次';
 
   @override
   String get chatInvitePermissionDenied => '你沒有權限邀請用戶加入此聊天室。';
@@ -11558,75 +11558,75 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatInviteAlreadyMember => '該用戶已是成員。';
 
   @override
-  String get chatInviteSent => '邀請已發送。';
+  String get chatInviteSent => '邀請已發送';
 
   @override
-  String get chatInviteSendFailed => '發送邀請失敗。';
+  String get chatInviteSendFailed => '發送邀請失敗';
 
   @override
   String get chatInviteRevoked => '邀請已撤銷';
 
   @override
-  String get chatInviteRevokeFailed => '撤銷邀請失敗。';
+  String get chatInviteRevokeFailed => '撤銷邀請失敗';
 
   @override
-  String get chatInviteJoinSuccess => '已加入聊天室。';
+  String get chatInviteJoinSuccess => '已加入聊天室';
 
   @override
-  String get chatInviteJoinFailed => '無法加入聊天室。';
+  String get chatInviteJoinFailed => '無法加入聊天室';
 
   @override
-  String get chatNicknameUpdated => '暱稱已更新。';
+  String get chatNicknameUpdated => '暱稱已更新';
 
   @override
-  String get chatNicknameUpdateFailed => '無法變更暱稱。';
+  String get chatNicknameUpdateFailed => '無法變更暱稱';
 
   @override
-  String get chatLeaveRoomFailed => '無法離開聊天室。';
+  String get chatLeaveRoomFailed => '無法離開聊天室';
 
   @override
-  String get chatDestroyRoomFailed => '無法刪除聊天室。';
+  String get chatDestroyRoomFailed => '無法刪除聊天室';
 
   @override
   String get chatRoomAvatarPermissionDenied => '你沒有權限更新聊天室頭像。';
 
   @override
-  String get chatRoomAvatarUpdated => '聊天室頭像已更新。';
+  String get chatRoomAvatarUpdated => '聊天室頭像已更新';
 
   @override
-  String get chatRoomAvatarUpdateFailed => '無法更新聊天室頭像。';
+  String get chatRoomAvatarUpdateFailed => '無法更新聊天室頭像';
 
   @override
-  String get chatPinPermissionDenied => '你沒有權限在此聊天室釘選訊息。';
+  String get chatPinPermissionDenied => '你沒有權限在此聊天室釘選訊息';
 
   @override
-  String get chatMessageSentAgain => '訊息已再次傳送。';
+  String get chatMessageSentAgain => '訊息已再次傳送';
 
   @override
-  String get chatMessageForwarded => '訊息已轉發。';
+  String get chatMessageForwarded => '訊息已轉發';
 
   @override
-  String get chatMessageForwardFailed => '無法轉發訊息。';
+  String get chatMessageForwardFailed => '無法轉發訊息';
 
   @override
-  String get chatMessageAddedToFolder => '訊息已加入資料夾。';
+  String get chatMessageAddedToFolder => '訊息已加入資料夾';
 
   @override
-  String get chatMessageAddToFolderFailed => '無法將訊息加入資料夾。';
+  String get chatMessageAddToFolderFailed => '無法將訊息加入資料夾';
 
   @override
   String chatModerationRequested(Object action, Object nickname) {
-    return '已為 $nickname 請求執行 $action。';
+    return '已為 $nickname 請求執行 $action';
   }
 
   @override
-  String get chatModerationFailed => '無法完成此操作。請檢查權限或連線。';
+  String get chatModerationFailed => '無法完成此操作。請檢查權限或連線';
 
   @override
-  String get chatAttachmentInaccessible => '所選檔案無法存取。';
+  String get chatAttachmentInaccessible => '所選檔案無法存取';
 
   @override
-  String get chatAttachmentFailed => '無法加入附件。';
+  String get chatAttachmentFailed => '無法加入附件';
 
   @override
   String get chatAttachmentView => '檢視';
@@ -11728,10 +11728,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatComposerEmailAttachmentRecipientRequired => '請新增電郵收件人以傳送附件。';
 
   @override
-  String get chatComposerDraftRecipientsUnavailable => '無法解析此草稿的收件人。';
+  String get chatComposerDraftRecipientsUnavailable => '無法解析此草稿的收件人';
 
   @override
-  String get chatComposerSendFailed => '無法傳送訊息。請再試一次。';
+  String get chatComposerSendFailed => '無法傳送訊息。請再試一次';
 
   @override
   String composerSendFailedTo(String names) {
@@ -11749,13 +11749,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get chatComposerPartialSendWarning => '部分內容可能已經傳送。再次傳送此草稿可能會產生重複內容。';
+  String get chatComposerPartialSendWarning => '部分內容可能已經傳送。再次傳送此草稿可能會產生重複內容';
 
   @override
   String get chatComposerAttachmentBundleFailed => '無法打包附件，請再試一次。';
 
   @override
-  String get chatEmailOfflineRetryMessage => '電郵離線。同步恢復後再試。';
+  String get chatEmailOfflineRetryMessage => '電郵離線。同步恢復後再試';
 
   @override
   String get chatEmailOfflineDraftsFallback => '電郵離線。訊息將儲存到草稿，直到連線恢復。';
@@ -11764,7 +11764,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatEmailSyncRefreshing => '電郵同步正在更新...';
 
   @override
-  String get chatEmailSyncFailed => '電郵同步失敗。請再試一次。';
+  String get chatEmailSyncFailed => '電郵同步失敗。請再試一次';
 
   @override
   String get chatReadOnly => '唯讀';
@@ -11917,13 +11917,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatCalendarTaskImportCancelLabel => '暫不';
 
   @override
-  String get chatCalendarTaskCopyUnavailableMessage => '行事曆無法使用。';
+  String get chatCalendarTaskCopyUnavailableMessage => '行事曆無法使用';
 
   @override
-  String get chatCalendarTaskCopyAlreadyAddedMessage => '任務已加入。';
+  String get chatCalendarTaskCopyAlreadyAddedMessage => '任務已加入';
 
   @override
-  String get chatCalendarTaskCopySuccessMessage => '任務已複製。';
+  String get chatCalendarTaskCopySuccessMessage => '任務已複製';
 
   @override
   String get chatActionDetails => '詳細資料';
@@ -12120,37 +12120,37 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get recipientOpenGroupChat => '請開啟群組聊天以傳送訊息。';
 
   @override
-  String get draftGroupUnsupported => '群組聊天不支援儲存草稿。';
+  String get draftGroupUnsupported => '群組聊天不支援儲存草稿';
 
   @override
   String get draftDuplicate => '複製草稿';
 
   @override
-  String get draftDuplicated => '草稿已複製。';
+  String get draftDuplicated => '草稿已複製';
 
   @override
-  String get draftDuplicateFailed => '無法複製草稿。';
+  String get draftDuplicateFailed => '無法複製草稿';
 
   @override
   String get draftUnsavedChangesTitle => '未儲存的變更';
 
   @override
-  String get draftAttachmentInaccessible => '所選檔案無法存取。';
+  String get draftAttachmentInaccessible => '所選檔案無法存取';
 
   @override
-  String get draftAttachmentFailed => '無法附加檔案。';
+  String get draftAttachmentFailed => '無法附加檔案';
 
   @override
-  String get draftDiscarded => '草稿已捨棄。';
+  String get draftDiscarded => '草稿已捨棄';
 
   @override
-  String get draftDiscardFailed => '無法捨棄草稿，請再試一次。';
+  String get draftDiscardFailed => '無法捨棄草稿，請再試一次';
 
   @override
-  String get draftSendFailed => '無法傳送草稿。';
+  String get draftSendFailed => '無法傳送草稿';
 
   @override
-  String get draftSendInProgress => '此草稿仍在傳送中。請等待目前的傳送完成後再重新開啟或修改。';
+  String get draftSendInProgress => '此草稿仍在傳送中。請等待目前的傳送完成後再重新開啟或修改';
 
   @override
   String get draftConflictTitle => '選擇要保留的草稿';
@@ -12168,13 +12168,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get draftConflictKeepVersion => '保留此版本';
 
   @override
-  String get draftConflictChanged => '衝突已發生變化。請查看最新版本。';
+  String get draftConflictChanged => '衝突已發生變化。請查看最新版本';
 
   @override
   String get draftConflictUnavailable => '無法取得草稿衝突。請重試。';
 
   @override
-  String get draftConflictSendBlocked => '請重新開啟此草稿，檢查後再傳送。';
+  String get draftConflictSendBlocked => '請重新開啟此草稿，檢查後再傳送';
 
   @override
   String get draftSyncPayloadTooLarge => '內容過大，無法同步';
@@ -12190,7 +12190,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get messageReactionLimitReached =>
-      '你已達到此訊息的表情回應數量上限。請先移除一個自己的表情回應，再新增。';
+      '你已達到此訊息的表情回應數量上限。請先移除一個自己的表情回應，再新增';
 
   @override
   String get draftSyncFailed => '無法同步';
@@ -12201,10 +12201,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get draftSyncCloseBeforeRetry => '請關閉此草稿，然後重試同步。';
+  String get draftSyncCloseBeforeRetry => '請關閉此草稿，然後重試同步';
 
   @override
-  String get draftSyncRetryFailed => '無法重試草稿同步。';
+  String get draftSyncRetryFailed => '無法重試草稿同步';
 
   @override
   String get draftSearchOlder => '搜尋較早的草稿';
@@ -12235,19 +12235,19 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get emailSubmissionLocalRecordFailed =>
-      '郵件已獲接受傳送，但 Axichat 無法在此裝置上儲存其狀態。';
+      '郵件已獲接受傳送，但 Axichat 無法在此裝置上儲存其狀態';
 
   @override
   String get draftOpen => '開啟草稿';
 
   @override
-  String get draftPartialSendNotice => '部分內容可能已經傳送。再次傳送此草稿可能會產生重複內容。';
+  String get draftPartialSendNotice => '部分內容可能已經傳送。再次傳送此草稿可能會產生重複內容';
 
   @override
   String get draftSent => '已傳送';
 
   @override
-  String get draftSentClearFailed => '訊息已傳送，但無法清除已儲存的草稿。請先捨棄該草稿再繼續編輯。';
+  String get draftSentClearFailed => '訊息已傳送，但無法清除已儲存的草稿。請先捨棄該草稿再繼續編輯';
 
   @override
   String get draftValidationNoContent => '請新增主旨、訊息或附件';
@@ -12299,10 +12299,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatInviteAlreadyInRoom => '已在此聊天室。';
 
   @override
-  String get chatInviteWrongAccount => '此邀請不適用於這個帳號。';
+  String get chatInviteWrongAccount => '此邀請不適用於這個帳號';
 
   @override
-  String get chatShareNoText => '此訊息沒有可分享的文字。';
+  String get chatShareNoText => '此訊息沒有可分享的文字';
 
   @override
   String get chatShareFallbackSubject => 'Axichat 訊息';
@@ -12313,10 +12313,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get chatCalendarNoText => '此訊息沒有可加入行事曆的文字。';
+  String get chatCalendarNoText => '此訊息沒有可加入行事曆的文字';
 
   @override
-  String get chatCalendarUnavailable => '行事曆目前不可用。';
+  String get chatCalendarUnavailable => '行事曆目前不可用';
 
   @override
   String get chatCopyNoText => '已選訊息沒有可複製的文字。';
@@ -12328,7 +12328,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatShareSelectedNoText => '已選訊息沒有可分享的文字。';
 
   @override
-  String get chatForwardInviteForbidden => '無法轉寄邀請。';
+  String get chatForwardInviteForbidden => '無法轉寄邀請';
 
   @override
   String get chatForwardedMessageHeader => '轉寄的訊息';
@@ -12410,16 +12410,16 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatUnpinMessage => '取消置頂';
 
   @override
-  String get chatPinMessageUnavailable => '此訊息暫時無法置頂。';
+  String get chatPinMessageUnavailable => '此訊息暫時無法置頂';
 
   @override
-  String get chatMessageAlreadyPinned => '已置頂。';
+  String get chatMessageAlreadyPinned => '已置頂';
 
   @override
-  String get chatMessagePinned => '訊息已置頂。';
+  String get chatMessagePinned => '訊息已置頂';
 
   @override
-  String get chatMessageUnpinned => '訊息已取消置頂。';
+  String get chatMessageUnpinned => '訊息已取消置頂';
 
   @override
   String get chatPinnedEmptyState => '暫無置頂訊息。';
@@ -12428,7 +12428,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatPinnedLoadFailure => '置頂訊息載入失敗。';
 
   @override
-  String get chatPinnedMissingMessage => '置頂訊息不可用。';
+  String get chatPinnedMissingMessage => '置頂訊息不可用';
 
   @override
   String get chatPinnedNoticeBanner => '新的置頂訊息';
@@ -12640,7 +12640,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarSelectionRequired => '套用變更前請先選擇任務。';
 
   @override
-  String get calendarSelectionNone => '請先選擇要匯出的任務。';
+  String get calendarSelectionNone => '請先選擇要匯出的任務';
 
   @override
   String get calendarSelectionChangesApplied => '變更已套用至選取的任務。';
@@ -13127,10 +13127,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarTaskCopied => '已複製任務';
 
   @override
-  String get calendarTaskCopiedPasteInstructionPointer => '已複製任務。右鍵點擊日曆格以貼上。';
+  String get calendarTaskCopiedPasteInstructionPointer => '已複製任務。右鍵點擊日曆格以貼上';
 
   @override
-  String get calendarTaskCopiedPasteInstructionTouch => '已複製任務。長按日曆格以貼上。';
+  String get calendarTaskCopiedPasteInstructionTouch => '已複製任務。長按日曆格以貼上';
 
   @override
   String get calendarTaskCopiedClipboard => '任務已複製到剪貼簿';
@@ -13166,10 +13166,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarTaskSortManual => '手動';
 
   @override
-  String get calendarTaskOrderSaveFailed => '無法儲存工作順序。';
+  String get calendarTaskOrderSaveFailed => '無法儲存工作順序';
 
   @override
-  String get calendarReminderOrderSaveFailed => '無法儲存提醒順序。';
+  String get calendarReminderOrderSaveFailed => '無法儲存提醒順序';
 
   @override
   String get calendarTaskSortDateAdded => '加入日期';
@@ -13555,7 +13555,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get settingsDonationThanks => '感謝您支持 Axichat！';
 
   @override
-  String get settingsDonationHidden => '您仍可在 Axichat 網站或設定 → 關於 → 捐贈中捐贈。';
+  String get settingsDonationHidden => '您仍可在 Axichat 網站或設定 → 關於 → 捐贈中捐贈';
 
   @override
   String get profileFeedbackPromptTitle => '請協助我們改進 Axichat';
@@ -13768,12 +13768,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String profileExportEmptyMessage(Object label) {
-    return '沒有可匯出的$label。';
+    return '沒有可匯出的$label';
   }
 
   @override
   String profileExportFailedMessage(Object label) {
-    return '無法匯出$label。';
+    return '無法匯出$label';
   }
 
   @override
@@ -13783,7 +13783,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String profileExportIncompleteMessage(Object label) {
-    return '$label匯出已儲存，但有警告。部分電子郵件內容或附件未包含在內；請查看 ZIP 中的 warnings.txt。';
+    return '$label匯出已儲存，但有警告。部分電子郵件內容或附件未包含在內；請查看 ZIP 中的 warnings.txt';
   }
 
   @override
@@ -13801,7 +13801,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get profileExportCopyPathAction => '複製路徑';
 
   @override
-  String get profileExportPathCopiedMessage => '匯出路徑已複製到剪貼簿。';
+  String get profileExportPathCopiedMessage => '匯出路徑已複製到剪貼簿';
 
   @override
   String get profileExportFormatTitle => '選擇匯出格式';
@@ -13908,7 +13908,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get settingsOverridesResetAll => '重設聊天自訂設定';
 
   @override
-  String get settingsSyncFailureMessage => '設定已儲存在本機，但同步失敗。';
+  String get settingsSyncFailureMessage => '設定已儲存在本機，但同步失敗';
 
   @override
   String get settingsLanguage => '語言';
@@ -13938,7 +13938,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get settingsAppIconBlackOnWhite => '白底黑色';
 
   @override
-  String get settingsAppIconChangeFailure => '無法更改應用程式圖示。';
+  String get settingsAppIconChangeFailure => '無法更改應用程式圖示';
 
   @override
   String get settingsMessageAlignment => '訊息對齊方式';
@@ -14329,7 +14329,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatAttachmentUnavailable => '附件無法使用';
 
   @override
-  String get chatAttachmentSendFailed => '無法傳送附件。';
+  String get chatAttachmentSendFailed => '無法傳送附件';
 
   @override
   String get chatAttachmentRetryUpload => '重試上傳';
@@ -14767,36 +14767,36 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String blocklistBlockFailed(Object address) {
-    return '無法封鎖 $address。請稍後再試。';
+    return '無法封鎖 $address。請稍後再試';
   }
 
   @override
   String blocklistBlockMultipleFailed(Object count) {
-    return '無法封鎖 $count 個地址。請稍後再試。';
+    return '無法封鎖 $count 個地址。請稍後再試';
   }
 
   @override
   String blocklistUnblockFailed(Object address) {
-    return '無法解除封鎖 $address。請稍後再試。';
+    return '無法解除封鎖 $address。請稍後再試';
   }
 
   @override
   String blocklistBlocked(Object address) {
-    return '已封鎖 $address。';
+    return '已封鎖 $address';
   }
 
   @override
   String blocklistBlockedMultiple(Object count) {
-    return '已封鎖 $count 個地址。';
+    return '已封鎖 $count 個地址';
   }
 
   @override
   String blocklistUnblocked(Object address) {
-    return '已解除封鎖 $address。';
+    return '已解除封鎖 $address';
   }
 
   @override
-  String get blocklistChangeUnconfirmed => '無法確認變更。請在此帳戶重新連線後查看封鎖名單。';
+  String get blocklistChangeUnconfirmed => '無法確認變更。請在此帳戶重新連線後查看封鎖名單';
 
   @override
   String get blocklistBlockingUnsupported => '伺服器不支援封鎖。';
@@ -14805,10 +14805,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get blocklistUnblockingUnsupported => '伺服器不支援解除封鎖。';
 
   @override
-  String get blocklistUnblockAllFailed => '無法解除封鎖用戶。請稍後再試。';
+  String get blocklistUnblockAllFailed => '無法解除封鎖用戶。請稍後再試';
 
   @override
-  String get blocklistUnblockAllSuccess => '已解除全部封鎖。';
+  String get blocklistUnblockAllSuccess => '已解除全部封鎖';
 
   @override
   String get mucChangeNickname => '更改暱稱';
@@ -14945,7 +14945,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatsDeleteMessagesOption => '同時刪除訊息';
 
   @override
-  String get chatsDeleteSuccess => '聊天已刪除。';
+  String get chatsDeleteSuccess => '聊天已刪除';
 
   @override
   String get chatsExportNoContent => '沒有可匯出的文字內容';
@@ -14966,7 +14966,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatsExportIncompleteMessage =>
-      '部分電子郵件內容或附件未包含在內；請查看 ZIP 中的 warnings.txt。';
+      '部分電子郵件內容或附件未包含在內；請查看 ZIP 中的 warnings.txt';
 
   @override
   String get chatsExportFailure => '無法匯出聊天';
@@ -15073,16 +15073,16 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatsCreateGroupChatTooltip => '建立群組聊天';
 
   @override
-  String get chatsCreateGroupSuccess => '群組聊天已建立。';
+  String get chatsCreateGroupSuccess => '群組聊天已建立';
 
   @override
-  String get chatsCreateGroupFailure => '無法建立群組聊天。';
+  String get chatsCreateGroupFailure => '無法建立群組聊天';
 
   @override
   String get chatsCreateGroupAlreadyExists => '同名群組聊天已存在。';
 
   @override
-  String get chatsRefreshFailed => '同步失敗。';
+  String get chatsRefreshFailed => '同步失敗';
 
   @override
   String get chatsRoomLabel => '聊天室';
@@ -15535,13 +15535,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarCriticalPathShareMissingService => '日曆分享不可用。';
 
   @override
-  String get calendarCriticalPathShareFailed => '分享關鍵路徑失敗。';
+  String get calendarCriticalPathShareFailed => '分享關鍵路徑失敗';
 
   @override
   String get calendarCriticalPathShareRequiresTwoTasks => '關鍵路徑至少需要兩個可用工作才能分享。';
 
   @override
-  String get calendarCriticalPathShareSuccess => '關鍵路徑已分享。';
+  String get calendarCriticalPathShareSuccess => '關鍵路徑已分享';
 
   @override
   String calendarCriticalPathProgressSummary(int completed, int total) {
@@ -15593,7 +15593,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarCriticalPathUnavailable => '此檢視中無法使用關鍵路徑。';
 
   @override
-  String get calendarCriticalPathAddAfterSaveFailed => '任務已儲存，但無法新增到關鍵路徑。';
+  String get calendarCriticalPathAddAfterSaveFailed => '任務已儲存，但無法新增到關鍵路徑';
 
   @override
   String calendarCriticalPathAddSuccess(int count, Object name) {
@@ -15640,7 +15640,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get calendarCriticalPathCreateFailed => '無法建立關鍵路徑。';
+  String get calendarCriticalPathCreateFailed => '無法建立關鍵路徑';
 
   @override
   String get calendarTaskSearchTitle => '搜尋任務';
@@ -16327,7 +16327,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailEncryptionBetaCreateAction => '建立金鑰';
 
   @override
-  String get emailEncryptionBetaExportFailed => '金鑰匯出失敗。';
+  String get emailEncryptionBetaExportFailed => '金鑰匯出失敗';
 
   @override
   String get emailEncryptionBetaExportFilename =>
@@ -16355,10 +16355,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailEncryptionBetaNoActiveAccount => '請先設定電郵，再開啟電郵加密測試版。';
 
   @override
-  String get emailEncryptionBetaActivationSuccess => '此裝置已開啟電郵加密測試版。';
+  String get emailEncryptionBetaActivationSuccess => '此裝置已開啟電郵加密測試版';
 
   @override
-  String get emailEncryptionBetaDisableSuccess => '未來新傳送將關閉電郵加密測試版。';
+  String get emailEncryptionBetaDisableSuccess => '未來新傳送將關閉電郵加密測試版';
 
   @override
   String get emailEncryptionKeyIdentityWarningTitle => '確認金鑰身份';
@@ -16422,20 +16422,20 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get contactEmailEncryptionImportSuccess => '聯絡人公開金鑰已儲存。';
+  String get contactEmailEncryptionImportSuccess => '聯絡人公開金鑰已儲存';
 
   @override
-  String get contactEmailEncryptionRemoveSuccess => '聯絡人公開金鑰已移除。';
+  String get contactEmailEncryptionRemoveSuccess => '聯絡人公開金鑰已移除';
 
   @override
   String get contactEmailEncryptionUnsupportedFormat =>
       '請使用一個未加密的 ASCII-armored OpenPGP 公開金鑰檔案。';
 
   @override
-  String get contactEmailEncryptionImportFailed => '聯絡人公開金鑰匯入失敗。';
+  String get contactEmailEncryptionImportFailed => '聯絡人公開金鑰匯入失敗';
 
   @override
-  String get contactEmailEncryptionRemoveFailed => '聯絡人公開金鑰移除失敗。';
+  String get contactEmailEncryptionRemoveFailed => '聯絡人公開金鑰移除失敗';
 
   @override
   String get emailContactsImportTitle => '匯入聯絡人';
@@ -16447,7 +16447,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get historyEmailWindow => '收件箱分批檢查，已傳送電郵按相同時段檢查。';
 
   @override
-  String get historyImportPaused => '匯入已暫停。';
+  String get historyImportPaused => '匯入已暫停';
 
   @override
   String get historyChooseSentFolder =>
@@ -16518,7 +16518,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get historyImportExhausted => '已到達封存記錄的開頭';
 
   @override
-  String get historyImportFailed => '匯入中斷。你可以從上次儲存的頁面重試。';
+  String get historyImportFailed => '匯入中斷。你可以從上次儲存的頁面重試';
 
   @override
   String historyImportCounts(int checked, int limit, int added) {
@@ -16599,7 +16599,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailContactsImportFormatVcard => 'vCard (VCF)';
 
   @override
-  String get emailContactsImportNoValidContacts => '找不到有效聯絡人。';
+  String get emailContactsImportNoValidContacts => '找不到有效聯絡人';
 
   @override
   String get emailContactsImportAccountRequired => '請先設定電郵，再匯入聯絡人。';
@@ -16632,7 +16632,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
     Object invalid,
     Object failed,
   ) {
-    return '已匯入 $imported 個聯絡人。重複 $duplicates 個、無效 $invalid 個、失敗 $failed 個。';
+    return '已匯入 $imported 個聯絡人。重複 $duplicates 個、無效 $invalid 個、失敗 $failed 個';
   }
 
   @override
@@ -17027,10 +17027,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarGuestImportNoData => '所選檔案未偵測到日曆資料。';
 
   @override
-  String get calendarGuestImportFailed => '匯入未能套用變更。';
+  String get calendarGuestImportFailed => '匯入未能套用變更';
 
   @override
-  String get calendarGuestImportSuccess => '已匯入日曆資料。';
+  String get calendarGuestImportSuccess => '已匯入日曆資料';
 
   @override
   String get calendarGuestImportNoTasks => '所選檔案未偵測到任務。';
@@ -17043,7 +17043,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
       other: '# 個任務',
       one: '# 個任務',
     );
-    return '已匯入 $_temp0。';
+    return '已匯入 $_temp0';
   }
 
   @override
@@ -17214,7 +17214,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get transferOpenFolder => '開啟資料夾';
 
   @override
-  String get transferOpenFailed => '無法開啟已儲存的檔案或資料夾。';
+  String get transferOpenFailed => '無法開啟已儲存的檔案或資料夾';
 
   @override
   String transferOpenInFiles(String filename) {
@@ -17235,7 +17235,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarBackupJsonDescription => '較完整的 Axichat 備份，可在此還原。';
 
   @override
-  String get calendarTransferNoDataExport => '沒有可匯出的日曆資料。';
+  String get calendarTransferNoDataExport => '沒有可匯出的日曆資料';
 
   @override
   String get calendarTransferExportSubject => 'Axichat 日曆匯出';
@@ -17261,23 +17261,23 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarTransferImportConfirm => '匯入';
 
   @override
-  String get calendarTransferFileAccessFailed => '無法存取所選檔案。';
+  String get calendarTransferFileAccessFailed => '無法存取所選檔案';
 
   @override
-  String get calendarTransferNoDataImport => '所選檔案中未偵測到日曆資料。';
+  String get calendarTransferNoDataImport => '所選檔案中未偵測到日曆資料';
 
   @override
-  String get calendarTransferImportFailed => '匯入未能套用變更。';
+  String get calendarTransferImportFailed => '匯入未能套用變更';
 
   @override
-  String get calendarTransferImportSuccess => '已匯入日曆資料。';
+  String get calendarTransferImportSuccess => '已匯入日曆資料';
 
   @override
-  String get calendarTransferNoTasksDetected => '所選檔案中未偵測到工作。';
+  String get calendarTransferNoTasksDetected => '所選檔案中未偵測到工作';
 
   @override
   String calendarTransferImportTasksSuccess(int count) {
-    return '已匯入 $count 項工作。';
+    return '已匯入 $count 項工作';
   }
 
   @override
@@ -17337,16 +17337,16 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarTaskShareMissingChats => '沒有可用的聊天。';
 
   @override
-  String get calendarTaskShareMissingRecipient => '請選擇要分享的聊天。';
+  String get calendarTaskShareMissingRecipient => '請選擇要分享的聊天';
 
   @override
   String get calendarTaskShareServiceUnavailable => '日曆分享不可用。';
 
   @override
-  String get calendarTaskShareSendFailed => '分享工作失敗。';
+  String get calendarTaskShareSendFailed => '分享工作失敗';
 
   @override
-  String get calendarTaskShareSuccess => '工作已分享。';
+  String get calendarTaskShareSuccess => '工作已分享';
 
   @override
   String get commonTimeJustNow => '剛剛';
@@ -17453,10 +17453,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarAvailabilitySharePresetNameHint => '團隊時間';
 
   @override
-  String get calendarAvailabilitySharePresetNameMissing => '輸入名稱以儲存此表。';
+  String get calendarAvailabilitySharePresetNameMissing => '輸入名稱以儲存此表';
 
   @override
-  String get calendarAvailabilityShareInvalidRange => '請選擇有效範圍進行分享。';
+  String get calendarAvailabilityShareInvalidRange => '請選擇有效範圍進行分享';
 
   @override
   String get calendarAvailabilityShareMissingJid => '日曆分享不可用。';
@@ -17468,13 +17468,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarAvailabilityShareMissingChats => '沒有可用的聊天。';
 
   @override
-  String get calendarAvailabilityShareLockedChatUnavailable => '無法將可用性傳送到筆記。';
+  String get calendarAvailabilityShareLockedChatUnavailable => '無法將可用性傳送到筆記';
 
   @override
-  String get calendarAvailabilityShareSuccess => '可用性已分享。';
+  String get calendarAvailabilityShareSuccess => '可用性已分享';
 
   @override
-  String get calendarAvailabilityShareFailed => '分享可用性失敗。';
+  String get calendarAvailabilityShareFailed => '分享可用性失敗';
 
   @override
   String get calendarAvailabilityShareUnresolvedTimeZone =>
@@ -17484,7 +17484,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarAvailabilityShareNonAbsoluteTime => '只能使用絕對日期和時間分享可用性。';
 
   @override
-  String get calendarAvailabilitySharePartialFailure => '部分分享未傳送成功。';
+  String get calendarAvailabilitySharePartialFailure => '部分分享未傳送成功';
 
   @override
   String get calendarAvailabilitySharePresetLabel => '最近的表';
@@ -18110,7 +18110,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatTaskCopyConfirmLabel => '複製';
 
   @override
-  String get chatTaskCopyMissingSelectionMessage => '至少選擇一個日曆。';
+  String get chatTaskCopyMissingSelectionMessage => '至少選擇一個日曆';
 
   @override
   String get chatCriticalPathCopyTitle => '複製關鍵路徑';
@@ -18134,13 +18134,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatCriticalPathCopyConfirmLabel => '複製';
 
   @override
-  String get chatCriticalPathCopyMissingSelectionMessage => '至少選擇一個日曆。';
+  String get chatCriticalPathCopyMissingSelectionMessage => '至少選擇一個日曆';
 
   @override
-  String get chatCriticalPathCopyUnavailableMessage => '日曆無法使用。';
+  String get chatCriticalPathCopyUnavailableMessage => '日曆無法使用';
 
   @override
-  String get chatCriticalPathCopySuccessMessage => '關鍵路徑已複製。';
+  String get chatCriticalPathCopySuccessMessage => '關鍵路徑已複製';
 
   @override
   String commonBulletLabel(String text) {
@@ -18525,7 +18525,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get messageErrorOmemoCompromisedDevice => '收件人有一部標記為已洩露的裝置。';
 
   @override
-  String get chatEmailResendFailedDetails => '無法重新傳送電郵。';
+  String get chatEmailResendFailedDetails => '無法重新傳送電郵';
 
   @override
   String get authEnableXmppOrSmtp => '請啟用 XMPP 或 SMTP 後繼續。';
@@ -19307,7 +19307,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingScheduleAgain => '再次安排';
 
   @override
-  String get meetingScheduleAgainInvalid => '所選日期的該時間不可用。請選擇其他日期。';
+  String get meetingScheduleAgainInvalid => '所選日期的該時間不可用。請選擇其他日期';
 
   @override
   String get meetingEditAction => '編輯會議';
@@ -19405,7 +19405,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get meetingSendFailed => '部分會議電郵無法傳送。請檢查收件人並重試。';
+  String get meetingSendFailed => '部分會議電郵無法傳送。請檢查收件人並重試';
 
   @override
   String meetingSubjectTooLong(int max, String unit) {
@@ -19433,7 +19433,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingViewInChat => '在聊天中查看';
 
   @override
-  String get meetingSourceUnavailable => '原始會議訊息無法使用。';
+  String get meetingSourceUnavailable => '原始會議訊息無法使用';
 
   @override
   String get meetingEmailAwaitingSend => '正在等待電郵傳送確認。';
@@ -19462,7 +19462,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingRemovedRecipientsLabel => '已移除的參加者';
 
   @override
-  String get meetingRequestSent => '會議電郵已提交傳送。';
+  String get meetingRequestSent => '會議電郵已提交傳送';
 
   @override
   String get meetingDetailsTitle => '會議詳情';
@@ -20054,7 +20054,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatExternalMailboxUnavailable => '此裝置上無法使用此郵箱。你可以透過主帳戶繼續。';
 
   @override
-  String get chatLinkedContinueFailed => '無法開啟主帳戶的聊天。你的訊息已保留在此處，請重試。';
+  String get chatLinkedContinueFailed => '無法開啟主帳戶的聊天。你的訊息已保留在此處，請重試';
 
   @override
   String chatLinkedContinueAs(String address) {
@@ -20140,7 +20140,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatHistoryReturnToMessage => '返回訊息';
 
   @override
-  String get chatHistoryTargetUnavailable => '此訊息已無法使用。';
+  String get chatHistoryTargetUnavailable => '此訊息已無法使用';
 
   @override
   String contactsRequestsAction(int count) {
@@ -20883,7 +20883,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get messageRequestMoveToRequests => '移至未知寄件者';
 
   @override
-  String get messageRequestUpdateFailed => '無法更新此訊息請求。';
+  String get messageRequestUpdateFailed => '無法更新此訊息請求';
 
   @override
   String get settingsUnknownSendersChats => '在收件箱中顯示未知寄件者';
@@ -20908,10 +20908,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get providerSpamHide => '隱藏訊息';
 
   @override
-  String get providerSpamMoveQueued => '移動已排隊，等待郵箱同步。';
+  String get providerSpamMoveQueued => '移動已排隊，等待郵箱同步';
 
   @override
-  String get providerSpamMoveFailed => '郵箱同步期間未能完成移動，仍在排隊。';
+  String get providerSpamMoveFailed => '郵箱同步期間未能完成移動，仍在排隊';
 
   @override
   String get providerSpamMoveUnavailable => '此郵件或垃圾郵件資料夾暫時無法使用。請在設定中重新連接信箱後重試。';
@@ -20933,22 +20933,22 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get hostedAccessCredentialsRequired =>
-      '請輸入 axi.im 帳戶密碼以檢查傳送權限。無需輸入外部郵箱服務商的密碼。';
+      '請輸入 axi.im 帳戶密碼以檢查傳送權限。無需輸入外部郵箱服務商的密碼';
 
   @override
-  String get hostedAccessAuthenticationFailed => '帳戶密碼未被接受。你的聊天工作階段仍保持登入。';
+  String get hostedAccessAuthenticationFailed => '帳戶密碼未被接受。你的聊天工作階段仍保持登入';
 
   @override
-  String get hostedAccessInvalidResponse => '伺服器回應無效。請重新整理以再次檢查傳送權限。';
+  String get hostedAccessInvalidResponse => '伺服器回應無效。請重新整理以再次檢查傳送權限';
 
   @override
-  String get hostedAccessBillingUnavailable => 'Axichat 伺服器目前無法檢查傳送權限。';
+  String get hostedAccessBillingUnavailable => 'Axichat 伺服器目前無法檢查傳送權限';
 
   @override
-  String get hostedAccessRateLimited => '權限檢查次數過多。請稍後再重新整理。';
+  String get hostedAccessRateLimited => '權限檢查次數過多。請稍後再重新整理';
 
   @override
-  String get hostedAccessTemporaryFailure => '無法檢查傳送權限。連線至 Axichat 後請重試。';
+  String get hostedAccessTemporaryFailure => '無法檢查傳送權限。連線至 Axichat 後請重試';
 
   @override
   String get hostedAccessMailPassword => 'axi.im 郵箱密碼';
@@ -20960,7 +20960,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatActionReplyAll => '回覆所有人';
 
   @override
-  String get chatReplyAllUnavailable => '無法讀取回覆收件者。請在原始郵件可用後重試。';
+  String get chatReplyAllUnavailable => '無法讀取回覆收件者。請在原始郵件可用後重試';
 
   @override
   String get unknownSendersViewAll => '查看全部';
@@ -21004,13 +21004,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
       '在 Axichat 中為你的主要帳戶篩選此寄件者，不會更改服務供應商資料夾。';
 
   @override
-  String get commonActionInProgress => '請等待目前的操作完成。';
+  String get commonActionInProgress => '請等待目前的操作完成';
 
   @override
   String get commonActionUnavailable => '此操作暫時無法使用。';
 
   @override
-  String get chatNavigationFailed => '無法切換對話，請再試一次。';
+  String get chatNavigationFailed => '無法切換對話，請再試一次';
 
   @override
   String get emailAddressedTo => '收件地址';
