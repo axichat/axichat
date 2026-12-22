@@ -129,9 +129,14 @@ set_target_properties(${BINARY_NAME}
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
+pkg_check_modules(AXICHAT_WPE_FDO QUIET wpebackend-fdo-1.0>=1.16.1)
+if(AXICHAT_WPE_FDO_FOUND)
+  set(WEBKIT_HAS_WPE_PLATFORM_API OFF)
+endif()
 include(flutter/generated_plugins.cmake)
 
-if(TARGET flutter_inappwebview_linux_plugin AND AXICHAT_WPE_WEBKIT_VERSION VERSION_GREATER_EQUAL "2.54")
+if(TARGET flutter_inappwebview_linux_plugin AND NOT AXICHAT_WPE_FDO_FOUND
+   AND AXICHAT_WPE_WEBKIT_VERSION VERSION_GREATER_EQUAL "2.54")
   target_compile_definitions(flutter_inappwebview_linux_plugin PRIVATE
     WPE_SETTING_DISABLE_ANIMATIONS=WPE_SETTING_REDUCED_MOTION)
 endif()

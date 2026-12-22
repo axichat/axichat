@@ -119,11 +119,26 @@ if [[ $action == build ]]; then
   mkdir "$src"
   tar -xzf source.tar.gz -C "$src"
   (
+    fdo=$(mktemp -d)
+    trap 'rm -rf "$fdo"' EXIT
+    cd "$fdo"
+    curl -fsSL --retry 3 https://wpewebkit.org/releases/wpebackend-fdo-1.16.1.tar.xz -o fdo.tar.xz
+    echo '544ae14012f8e7e426b8cb522eb0aaaac831ad7c35601d1cf31d37670e0ebb3b  fdo.tar.xz' | sha256sum -c -
+    tar xf fdo.tar.xz
+    meson setup build wpebackend-fdo-1.16.1 --prefix="$fdo/install" --libdir=lib --buildtype=release --wrap-mode=nodownload
+    ninja -C build -j 2 install
+    export PKG_CONFIG_PATH="$fdo/install/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+    pkg-config --exact-version=1.16.1 wpebackend-fdo-1.0
     cd "$src"
     flutter pub get --enforce-lockfile
     flutter gen-l10n
     dart run build_runner build
     shorebird release linux --no-upload --flutter-version="$shorebird_flutter" -- --dart-define-from-file=packaging/desktop.json
+    if [[ ! -s "$bundle/lib/libWPEBackend-fdo-1.0.so.1" ]] ||
+       ! readelf -d "$bundle/lib/libflutter_inappwebview_linux_plugin.so" | grep -F 'Shared library: [libWPEBackend-fdo-1.0.so.1]' >/dev/null; then
+      echo 'The Linux webview did not bundle and link WPEBackend-FDO.' >&2
+      exit 1
+    fi
   )
 fi
 
