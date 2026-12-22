@@ -3059,7 +3059,7 @@ class DraftFormState extends State<DraftForm> {
             _seedAttachmentMetadataIds = const [];
             _seedAttachmentCleanupHandled = true;
           });
-          _closeComposer();
+          _closeSentComposer();
         }
       }
       outcome = await operation;
@@ -3213,6 +3213,10 @@ class DraftFormState extends State<DraftForm> {
     if (!mounted) {
       return;
     }
+    _closeSentComposer();
+  }
+
+  void _closeSentComposer() {
     ShadToaster.maybeOf(
       context,
     )?.show(FeedbackToast.success(title: context.l10n.draftSent));
