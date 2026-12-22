@@ -73,7 +73,6 @@ class DraftComposerView extends StatelessWidget {
     this.validationMessage,
     this.pendingRecipient = false,
     this.failureType,
-    this.feedbackKey,
     required this.sendErrorMessage,
     required this.showAutosaveHint,
     required this.canDiscard,
@@ -99,6 +98,7 @@ class DraftComposerView extends StatelessWidget {
     this.autosaveEnabled = false,
     this.autosaveSaving = false,
     this.autosaveError,
+    this.saveError,
     this.autosaveUpdating = false,
     this.onAutosaveChanged,
     this.saving = false,
@@ -176,12 +176,12 @@ class DraftComposerView extends StatelessWidget {
   final String? validationMessage;
   final bool pendingRecipient;
   final DraftSendFailureType? failureType;
-  final Key? feedbackKey;
   final String? sendErrorMessage;
   final bool showAutosaveHint;
   final bool autosaveEnabled;
   final bool autosaveSaving;
   final String? autosaveError;
+  final String? saveError;
   final bool autosaveUpdating;
   final ValueChanged<bool>? onAutosaveChanged;
   final bool canDiscard;
@@ -222,13 +222,14 @@ class DraftComposerView extends StatelessWidget {
     final pendingInGroup =
         pendingRecipient && deliveryMode == RecipientDeliveryMode.mixed;
     final feedback = FormField<void>(
-      key: ValueKey(validationMessage),
+      key: pendingInGroup && recipientInputController != null
+          ? GlobalObjectKey(recipientInputController!)
+          : ValueKey(validationMessage),
       validator: (_) => validationMessage,
       builder: (field) {
         final error = field.errorText ?? sendErrorMessage;
         if (error == null) return const SizedBox.shrink();
         return Semantics(
-          key: feedbackKey,
           liveRegion: true,
           child: Padding(
             padding: pendingInGroup
@@ -451,10 +452,37 @@ class DraftComposerView extends StatelessWidget {
                     AxiSwitch(
                       value: autosaveEnabled,
                       enabled: enabled && !autosaveSaving && !autosaveUpdating,
-                      label: _DraftAutosaveLabel(
-                        saving: autosaveSaving,
-                        saved: showAutosaveHint,
-                        error: autosaveError,
+                      label: Semantics(
+                        liveRegion: true,
+                        child: IndexedStack(
+                          alignment: AlignmentDirectional.centerStart,
+                          index: autosaveSaving
+                              ? 1
+                              : showAutosaveHint
+                              ? 2
+                              : 0,
+                          children: [
+                            if (autosaveError case final message?)
+                              DraftSaveErrorStatus(message: message)
+                            else
+                              Text(
+                                l10n.draftAutosave,
+                                style: textTheme.metadata,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            for (final label in [
+                              l10n.draftAutosaving,
+                              l10n.draftAutosaved,
+                            ])
+                              Text(
+                                label,
+                                style: textTheme.metadata,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                          ],
+                        ),
                       ),
                       onChanged: onAutosaveChanged,
                     ),
@@ -490,6 +518,14 @@ class DraftComposerView extends StatelessWidget {
                     AxiButton.outline(
                       size: AxiButtonSize.toolbar,
                       loading: saving,
+                      tooltip: saveError,
+                      leading: saveError == null
+                          ? null
+                          : Icon(
+                              LucideIcons.triangleAlert,
+                              size: context.sizing.menuItemIconSize,
+                              color: context.colorScheme.destructive,
+                            ),
                       onPressed: canSave ? onSavePressed : null,
                       child: Text(l10n.commonSave),
                     ),
@@ -580,58 +616,6 @@ class DraftComposerView extends StatelessWidget {
   }
 }
 
-class _DraftAutosaveLabel extends StatelessWidget {
-  const _DraftAutosaveLabel({
-    required this.saving,
-    required this.saved,
-    required this.error,
-  });
-
-  final String? error;
-
-  final bool saving;
-  final bool saved;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final style = context.textTheme.metadata;
-    final direction = Directionality.of(context);
-    final scaler = MediaQuery.textScalerOf(context);
-    final labelWidths = [
-      for (final text in [
-        l10n.draftAutosave,
-        l10n.draftAutosaving,
-        l10n.draftAutosaved,
-      ])
-        TextPainter.computeMaxIntrinsicWidth(
-          text: TextSpan(text: text, style: style),
-          textDirection: direction,
-          textScaler: scaler,
-        ),
-    ];
-    final label = saving
-        ? l10n.draftAutosaving
-        : saved
-        ? l10n.draftAutosaved
-        : l10n.draftAutosave;
-    return SizedBox(
-      width: labelWidths.reduce(math.max),
-      child: error != null && !saving
-          ? DraftSaveErrorStatus(message: error!)
-          : Semantics(
-              liveRegion: true,
-              child: Text(
-                label,
-                style: style,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-    );
-  }
-}
-
 class DraftSaveErrorStatus extends StatelessWidget {
   const DraftSaveErrorStatus({super.key, required this.message});
 
@@ -640,7 +624,6 @@ class DraftSaveErrorStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      liveRegion: true,
       label: message,
       child: AxiTooltip(
         builder: (_) => Text(message),

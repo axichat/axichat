@@ -140,7 +140,6 @@ final class _DraftAttachmentRelease {
 
 class DraftFormState extends State<DraftForm> {
   final _formKey = GlobalKey<FormState>();
-  final _feedbackKey = GlobalKey();
   final _recipientBarKey = GlobalKey<RecipientChipsBarState>();
   ({String message, DraftSendFailureType? type})? _sendError;
   late final TextEditingController _bodyTextController;
@@ -195,7 +194,7 @@ class DraftFormState extends State<DraftForm> {
   Timer? _autosaveSavedIndicatorTimer;
   List<Object?>? _lastSavedSignature;
   DateTime? _lastAutosaveAt;
-  String? _autosaveError;
+  ({String message, bool automatic})? _saveError;
   bool _autosaveInFlight = false;
   final _draftFeedback = AxiSnackBarController();
   ({Future<void> completion, Future<Draft?> persistedDraft})?
@@ -755,8 +754,8 @@ class DraftFormState extends State<DraftForm> {
                                   _recipients.isNotEmpty)
                           ? selectedMode
                           : deliveryModes.singleOrNull;
-                      final pending = _pendingRecipientFocus != null;
-                      final validation = pending
+                      final pending = _pendingRecipientFocus;
+                      final validation = pending != null
                           ? (
                               message: l10n.composerPendingRecipientRequired,
                               type: null,
@@ -771,7 +770,7 @@ class DraftFormState extends State<DraftForm> {
                         recipients: _recipients,
                         recipientBarKey: _recipientBarKey,
                         onRecipientInputChanged: () {
-                          if (pending != (_pendingRecipientFocus != null)) {
+                          if (pending != _pendingRecipientFocus) {
                             setState(() => _sendError = null);
                           }
                         },
@@ -856,8 +855,7 @@ class DraftFormState extends State<DraftForm> {
                             ? _validateDraft
                             : null,
                         validationMessage: validation?.message,
-                        pendingRecipient: pending,
-                        feedbackKey: _feedbackKey,
+                        pendingRecipient: pending != null,
                         failureType: validation != null
                             ? validation.type
                             : _sendError?.type,
@@ -865,7 +863,12 @@ class DraftFormState extends State<DraftForm> {
                         showAutosaveHint: showAutosaveHint,
                         autosaveEnabled: _autosaveEnabled,
                         autosaveSaving: _autosaveInFlight,
-                        autosaveError: _autosaveError,
+                        autosaveError: _saveError?.automatic == true
+                            ? _saveError?.message
+                            : null,
+                        saveError: _saveError?.automatic == false
+                            ? _saveError?.message
+                            : null,
                         autosaveUpdating: _updatingAutosavePreference,
                         onAutosaveChanged: _recipients.canSaveDraft
                             ? _handleAutosaveEnabledChanged
@@ -1699,36 +1702,24 @@ class DraftFormState extends State<DraftForm> {
     if (focusNode != null) {
       _recipientBarKey.currentState?.revealInvalidInput(focusNode);
     }
-    if (invalid?.firstOrNull?.errorText case final message?) {
-      unawaited(_notifyIfErrorHidden(message));
+    if (invalid?.firstOrNull case final field?) {
+      final scroll = Scrollable.maybeOf(field.context);
+      if (scroll != null && scroll.position.maxScrollExtent > 0) {
+        _showToast(field.errorText!);
+      }
     }
     return invalid?.isEmpty == true && focusNode == null;
   }
 
-  Future<void> _notifyIfErrorHidden(String message) async {
-    await WidgetsBinding.instance.endOfFrame;
-    final field = _feedbackKey.currentContext;
-    if (!mounted || field == null || !field.mounted) return;
-    final viewport = Scrollable.maybeOf(field)?.context.findRenderObject();
-    final error = field.findRenderObject();
-    if (viewport != null &&
-        error is RenderBox &&
-        !viewport.paintBounds.contains(
-          error.localToGlobal(Offset.zero, ancestor: viewport),
-        )) {
-      _showToast(message);
-    }
-  }
-
   void _showSendError(String message, [DraftSendFailureType? type]) {
     setState(() => _sendError = (message: message, type: type));
-    unawaited(_notifyIfErrorHidden(message));
+    _showToast(message);
   }
 
-  void _showLocalSaveFailure(String message) {
+  void _showLocalSaveFailure(String message, {bool automatic = false}) {
     setState(() {
       _lastAutosaveAt = null;
-      _autosaveError = message;
+      _saveError = (message: message, automatic: automatic);
     });
     _showToast(message);
   }
@@ -1968,7 +1959,7 @@ class DraftFormState extends State<DraftForm> {
         draft.attachmentMetadata.values,
       );
       _lastAutosaveAt = autoSave ? DateTime.now() : null;
-      _autosaveError = null;
+      _saveError = null;
     });
     if (autoSave) {
       _scheduleAutosaveSavedIndicatorDismissal();
@@ -2052,9 +2043,9 @@ class DraftFormState extends State<DraftForm> {
     if (!mounted || _preparingSend) {
       return;
     }
-    if (_autosaveError != null && _matchesSavedDraft) {
+    if (_saveError != null && _matchesSavedDraft) {
       _autosaveTimer?.cancel();
-      setState(() => _autosaveError = null);
+      setState(() => _saveError = null);
       return;
     }
     if (!_autosaveEnabled || !_recipients.canSaveDraft) {
@@ -2080,7 +2071,7 @@ class DraftFormState extends State<DraftForm> {
     _autosaveSavedIndicatorTimer?.cancel();
     _autosaveSavedIndicatorTimer = null;
     _lastAutosaveAt = null;
-    _autosaveError = null;
+    _saveError = null;
   }
 
   void _scheduleAutosaveSavedIndicatorDismissal() {
@@ -2365,7 +2356,7 @@ class DraftFormState extends State<DraftForm> {
         if (_saveEpoch == attemptedSaveEpoch &&
             failure != null &&
             !_matchesSavedDraft) {
-          _showLocalSaveFailure(failure);
+          _showLocalSaveFailure(failure, automatic: true);
         }
       } else {
         _autosaveInFlight = false;
@@ -3110,8 +3101,10 @@ class DraftFormState extends State<DraftForm> {
         );
         return;
       }
-      if (_sendError?.type != failureType) {
-        unawaited(_notifyIfErrorHidden(reason));
+      if (partialSend) {
+        _showToast('${context.l10n.draftPartialSendNotice}\n$failureMessage');
+      } else if (_sendError?.message != failureMessage) {
+        _showToast(failureMessage);
       }
       setState(() {
         _latestEmailRecipientStatuses = outcome.latestEmailRecipientStatuses;
