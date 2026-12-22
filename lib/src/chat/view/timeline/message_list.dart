@@ -347,7 +347,6 @@ class _ChatHistoryRowState extends State<_ChatHistoryRow> {
               if (node.hasPrimaryFocus) {
                 node.unfocus();
               } else {
-                context.restoreKeyboardHighlight();
                 node.requestFocus();
               }
               return KeyEventResult.handled;

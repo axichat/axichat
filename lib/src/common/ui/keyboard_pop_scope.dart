@@ -105,12 +105,6 @@ class _KeyboardHighlights extends InheritedNotifier<ValueNotifier<bool>> {
 }
 
 extension KeyboardHighlights on BuildContext {
-  void restoreKeyboardHighlight() {
-    if (defaultTargetPlatform.isMobile) return;
-    getInheritedWidgetOfExactType<_KeyboardHighlights>()?.notifier?.value =
-        true;
-  }
-
   bool get showKeyboardFocus =>
       dependOnInheritedWidgetOfExactType<_KeyboardHighlights>()
           ?.notifier
@@ -132,6 +126,7 @@ class _KeyboardDismissScopeState extends State<KeyboardDismissScope> {
 
   FocusNode? _tapFocus;
   final _keyboard = ValueNotifier(false);
+  bool _lastInputWasKeyboard = false;
 
   @override
   void initState() {
@@ -141,7 +136,9 @@ class _KeyboardDismissScopeState extends State<KeyboardDismissScope> {
           FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
       FocusManager.instance.addHighlightModeListener(_highlightChanged);
     } else {
-      FocusManager.instance.addEarlyKeyEventHandler(_handleKey);
+      FocusManager.instance
+        ..addListener(_focusChanged)
+        ..addEarlyKeyEventHandler(_handleKey);
     }
   }
 
@@ -149,6 +146,7 @@ class _KeyboardDismissScopeState extends State<KeyboardDismissScope> {
   void dispose() {
     FocusManager.instance
       ..removeHighlightModeListener(_highlightChanged)
+      ..removeListener(_focusChanged)
       ..removeEarlyKeyEventHandler(_handleKey);
     _keyboard.dispose();
     super.dispose();
@@ -163,30 +161,30 @@ class _KeyboardDismissScopeState extends State<KeyboardDismissScope> {
         (event is! KeyDownEvent && event is! KeyRepeatEvent)) {
       return KeyEventResult.ignored;
     }
-    if (_isNavigation(event.logicalKey)) _keyboard.value = true;
+    _lastInputWasKeyboard = true;
+    if (event.logicalKey == LogicalKeyboardKey.f6) {
+      _keyboard.value = true;
+    } else if (!FocusManager.instance.isTextInputFocused) {
+      _keyboard.value =
+          event.logicalKey == LogicalKeyboardKey.home ||
+          event.logicalKey == LogicalKeyboardKey.end ||
+          WidgetsApp.defaultShortcuts.entries.any(
+            (binding) =>
+                binding.value is! DismissIntent &&
+                binding.key.triggers?.contains(event.logicalKey) == true,
+          );
+    }
     return KeyEventResult.ignored;
   }
 
-  bool _isNavigation(LogicalKeyboardKey key) {
-    if (key == LogicalKeyboardKey.tab ||
-        key == LogicalKeyboardKey.f6 ||
-        key == LogicalKeyboardKey.contextMenu ||
-        key == LogicalKeyboardKey.f10) {
-      return true;
-    }
-    if (FocusManager.instance.isTextInputFocused) return false;
-    if (key == LogicalKeyboardKey.home || key == LogicalKeyboardKey.end) {
-      return true;
-    }
-    return WidgetsApp.defaultShortcuts.entries.any(
-      (binding) =>
-          binding.value is! DismissIntent &&
-          binding.key.triggers?.contains(key) == true,
-    );
+  void _focusChanged() {
+    if (_lastInputWasKeyboard) _keyboard.value = true;
   }
 
   void _usePointer(PointerEvent event) {
-    if (!defaultTargetPlatform.isMobile) _keyboard.value = false;
+    if (defaultTargetPlatform.isMobile) return;
+    _lastInputWasKeyboard = false;
+    _keyboard.value = false;
   }
 
   @override
