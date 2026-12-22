@@ -264,7 +264,7 @@ class RoomMembersContent extends StatelessWidget {
       BlocProvider.value(value: context.read<ProfileCubit>()),
       BlocProvider.value(value: context.read<SettingsCubit>()),
     ];
-    await showAdaptiveBottomSheet<void>(
+    final sent = await showAdaptiveBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       preferDialogOnMobile: true,
@@ -278,6 +278,11 @@ class RoomMembersContent extends StatelessWidget {
         ),
       ),
     );
+    if (sent == true && context.mounted) {
+      ShadToaster.maybeOf(
+        context,
+      )?.show(FeedbackToast.success(title: context.l10n.chatInviteSent));
+    }
   }
 
   Future<void> _promptNickname(BuildContext context) async {
@@ -1364,7 +1369,7 @@ class _InviteChipsSheetState extends State<_InviteChipsSheet> {
       });
     }
     if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-      widget.onClose();
+      Navigator.of(context).pop(true);
     }
   }
 
