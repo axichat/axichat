@@ -195,7 +195,7 @@ abstract class AppLocalizations {
   /// No description provided for @recipientProtocolConflict.
   ///
   /// In en, this message translates to:
-  /// **'Remove this recipient before choosing a different delivery method.'**
+  /// **'Remove this recipient before choosing a different delivery method'**
   String get recipientProtocolConflict;
 
   /// No description provided for @recipientsPreferEmail.
@@ -213,13 +213,13 @@ abstract class AppLocalizations {
   /// No description provided for @recipientProtocolFixed.
   ///
   /// In en, this message translates to:
-  /// **'This conversation already uses a different delivery method.'**
+  /// **'This conversation already uses a different delivery method'**
   String get recipientProtocolFixed;
 
   /// No description provided for @blocklistAddressUnsupported.
   ///
   /// In en, this message translates to:
-  /// **'{address} can’t be blocked using {protocol}.'**
+  /// **'{address} can’t be blocked using {protocol}'**
   String blocklistAddressUnsupported(String address, String protocol);
 
   /// No description provided for @blocklistBlockOn.
@@ -231,7 +231,7 @@ abstract class AppLocalizations {
   /// No description provided for @blocklistOwnXmppAddress.
   ///
   /// In en, this message translates to:
-  /// **'You can’t block your own XMPP address on this account.'**
+  /// **'You can’t block your own XMPP address on this account'**
   String get blocklistOwnXmppAddress;
 
   /// No description provided for @blocklistAllMyAccounts.
@@ -523,7 +523,7 @@ abstract class AppLocalizations {
   /// No description provided for @senderContactRequired.
   ///
   /// In en, this message translates to:
-  /// **'Remove this contact before moving the conversation to Unknown senders.'**
+  /// **'Remove this contact before moving the conversation to Unknown senders'**
   String get senderContactRequired;
 
   /// No description provided for @senderContactUpdateFailed.
@@ -583,7 +583,7 @@ abstract class AppLocalizations {
   /// No description provided for @recipientModeConflict.
   ///
   /// In en, this message translates to:
-  /// **'Move or remove recipients in the other section first.'**
+  /// **'Move or remove recipients in the other section first'**
   String get recipientModeConflict;
 
   /// No description provided for @recipientMoveToTransport.
@@ -595,7 +595,7 @@ abstract class AppLocalizations {
   /// No description provided for @noSendingAccountForRecipients.
   ///
   /// In en, this message translates to:
-  /// **'No account can reach all recipients.'**
+  /// **'No account can reach all recipients'**
   String get noSendingAccountForRecipients;
 
   /// No description provided for @conversationAccountEmailOnly.
@@ -703,7 +703,7 @@ abstract class AppLocalizations {
   /// No description provided for @meetingConferenceInvalid.
   ///
   /// In en, this message translates to:
-  /// **'Enter a valid, complete call link.'**
+  /// **'Enter a valid, complete call link'**
   String get meetingConferenceInvalid;
 
   /// No description provided for @chatsDeleteLocalConfirmMessage.
@@ -1135,25 +1135,25 @@ abstract class AppLocalizations {
   /// No description provided for @folderNameEmptyError.
   ///
   /// In en, this message translates to:
-  /// **'Enter a folder name.'**
+  /// **'Enter a folder name'**
   String get folderNameEmptyError;
 
   /// No description provided for @folderNameReservedError.
   ///
   /// In en, this message translates to:
-  /// **'That folder name is reserved.'**
+  /// **'That folder name is reserved'**
   String get folderNameReservedError;
 
   /// No description provided for @folderNameDuplicateError.
   ///
   /// In en, this message translates to:
-  /// **'A folder with that name already exists.'**
+  /// **'A folder with that name already exists'**
   String get folderNameDuplicateError;
 
   /// No description provided for @folderNameTooLongError.
   ///
   /// In en, this message translates to:
-  /// **'Folder names must be 128 bytes or less.'**
+  /// **'Folder names must be 128 bytes or less'**
   String get folderNameTooLongError;
 
   /// No description provided for @folderMessagesEmpty.
@@ -1813,7 +1813,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatDraftMissingContent.
   ///
   /// In en, this message translates to:
-  /// **'Add a message, subject, or attachment before saving.'**
+  /// **'Add a message, subject, or attachment before saving'**
   String get chatDraftMissingContent;
 
   /// No description provided for @chatDraftSaved.
@@ -1837,13 +1837,13 @@ abstract class AppLocalizations {
   /// No description provided for @chatInviteDomainRestricted.
   ///
   /// In en, this message translates to:
-  /// **'Invitations are limited to your account’s domain.'**
+  /// **'Invitations are limited to your account’s domain'**
   String get chatInviteDomainRestricted;
 
   /// No description provided for @chatInviteAlreadyMember.
   ///
   /// In en, this message translates to:
-  /// **'User is already a member.'**
+  /// **'User is already a member'**
   String get chatInviteAlreadyMember;
 
   /// No description provided for @chatInviteSent.
@@ -2137,7 +2137,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatComposerEmptyMessage.
   ///
   /// In en, this message translates to:
-  /// **'Message cannot be empty.'**
+  /// **'Message cannot be empty'**
   String get chatComposerEmptyMessage;
 
   /// No description provided for @chatComposerEmailUnavailable.
@@ -2155,19 +2155,19 @@ abstract class AppLocalizations {
   /// No description provided for @chatComposerSelectRecipient.
   ///
   /// In en, this message translates to:
-  /// **'Select at least one recipient.'**
+  /// **'Select at least one recipient'**
   String get chatComposerSelectRecipient;
 
   /// No description provided for @chatComposerEmailRecipientUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Email is unavailable for one or more recipients.'**
+  /// **'Email is unavailable for one or more recipients'**
   String get chatComposerEmailRecipientUnavailable;
 
   /// No description provided for @chatComposerEmailAttachmentRecipientRequired.
   ///
   /// In en, this message translates to:
-  /// **'Add an email recipient to send attachments.'**
+  /// **'Add an email recipient to send attachments'**
   String get chatComposerEmailAttachmentRecipientRequired;
 
   /// No description provided for @chatComposerDraftRecipientsUnavailable.
@@ -2893,7 +2893,7 @@ abstract class AppLocalizations {
   /// No description provided for @recipientOpenGroupChat.
   ///
   /// In en, this message translates to:
-  /// **'Open the group chat to send a message there.'**
+  /// **'Open the group chat to send a message there'**
   String get recipientOpenGroupChat;
 
   /// No description provided for @draftGroupUnsupported.
@@ -3235,7 +3235,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatInviteAlreadyInRoom.
   ///
   /// In en, this message translates to:
-  /// **'Already in this room.'**
+  /// **'Already in this room'**
   String get chatInviteAlreadyInRoom;
 
   /// No description provided for @chatInviteWrongAccount.
@@ -3713,7 +3713,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarInlineReminderDeadlineRequired.
   ///
   /// In en, this message translates to:
-  /// **'Choose a deadline and time.'**
+  /// **'Choose a deadline and time'**
   String get calendarInlineReminderDeadlineRequired;
 
   /// No description provided for @calendarRepeatLabel.
@@ -3839,7 +3839,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarSelectionRequired.
   ///
   /// In en, this message translates to:
-  /// **'Select tasks before applying changes.'**
+  /// **'Select tasks before applying changes'**
   String get calendarSelectionRequired;
 
   /// No description provided for @calendarSelectionNone.
@@ -3863,7 +3863,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarSelectionTitleBlank.
   ///
   /// In en, this message translates to:
-  /// **'Title cannot be blank.'**
+  /// **'Title cannot be blank'**
   String get calendarSelectionTitleBlank;
 
   /// No description provided for @calendarSelectionUnsavedChangesTitle.
@@ -4133,7 +4133,7 @@ abstract class AppLocalizations {
   /// No description provided for @authUsernameCaseInsensitive.
   ///
   /// In en, this message translates to:
-  /// **'Use lowercase letters.'**
+  /// **'Use lowercase letters'**
   String get authUsernameCaseInsensitive;
 
   /// No description provided for @authPassword.
@@ -4223,7 +4223,7 @@ abstract class AppLocalizations {
   /// No description provided for @authPasswordRiskError.
   ///
   /// In en, this message translates to:
-  /// **'Check the box above to continue.'**
+  /// **'Check the box above to continue'**
   String get authPasswordRiskError;
 
   /// No description provided for @authPasswordRiskAllowBreach.
@@ -4337,7 +4337,7 @@ abstract class AppLocalizations {
   /// No description provided for @signupCustomEndpointRequired.
   ///
   /// In en, this message translates to:
-  /// **'Choose a server to continue.'**
+  /// **'Choose a server to continue'**
   String get signupCustomEndpointRequired;
 
   /// No description provided for @signupRegisterPrefix.
@@ -4355,13 +4355,13 @@ abstract class AppLocalizations {
   /// No description provided for @signupCustomServerDomainRequired.
   ///
   /// In en, this message translates to:
-  /// **'Enter a custom server domain.'**
+  /// **'Enter a custom server domain'**
   String get signupCustomServerDomainRequired;
 
   /// No description provided for @authCustomServerTrailingDot.
   ///
   /// In en, this message translates to:
-  /// **'Remove the dot at the end of the server domain.'**
+  /// **'Remove the dot at the end of the server domain'**
   String get authCustomServerTrailingDot;
 
   /// No description provided for @signupCaptchaUnavailable.
@@ -4492,7 +4492,7 @@ abstract class AppLocalizations {
   /// No description provided for @signupRiskError.
   ///
   /// In en, this message translates to:
-  /// **'Check the box above to continue.'**
+  /// **'Check the box above to continue'**
   String get signupRiskError;
 
   /// No description provided for @signupRiskAllowBreach.
@@ -4540,13 +4540,13 @@ abstract class AppLocalizations {
   /// No description provided for @signupAvatarInvalidImage.
   ///
   /// In en, this message translates to:
-  /// **'That file is not a valid image.'**
+  /// **'That file is not a valid image'**
   String get signupAvatarInvalidImage;
 
   /// No description provided for @signupAvatarSizeError.
   ///
   /// In en, this message translates to:
-  /// **'Avatar must be under {kilobytes} KB.'**
+  /// **'Avatar must be under {kilobytes} KB'**
   String signupAvatarSizeError(Object kilobytes);
 
   /// No description provided for @signupAvatarProcessError.
@@ -5316,13 +5316,13 @@ abstract class AppLocalizations {
   /// No description provided for @shortcutReserved.
   ///
   /// In en, this message translates to:
-  /// **'Choose another combination with Ctrl or ⌘ and a letter or number.'**
+  /// **'Choose another combination with Ctrl or ⌘ and a letter or number'**
   String get shortcutReserved;
 
   /// No description provided for @shortcutDuplicate.
   ///
   /// In en, this message translates to:
-  /// **'This shortcut is already in use.'**
+  /// **'This shortcut is already in use'**
   String get shortcutDuplicate;
 
   /// No description provided for @shortcutNavigation.
@@ -5584,7 +5584,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileFeedbackAnswerRequired.
   ///
   /// In en, this message translates to:
-  /// **'Answer at least one question before sending.'**
+  /// **'Answer at least one question before sending'**
   String get profileFeedbackAnswerRequired;
 
   /// No description provided for @profileFeedbackEmailSubject.
@@ -5740,19 +5740,19 @@ abstract class AppLocalizations {
   /// No description provided for @externalEmailAccountInvalidAddress.
   ///
   /// In en, this message translates to:
-  /// **'Enter a valid email address.'**
+  /// **'Enter a valid email address'**
   String get externalEmailAccountInvalidAddress;
 
   /// No description provided for @externalEmailAccountMissingPassword.
   ///
   /// In en, this message translates to:
-  /// **'Enter the password required by your provider.'**
+  /// **'Enter the password required by your provider'**
   String get externalEmailAccountMissingPassword;
 
   /// No description provided for @externalEmailAccountDuplicate.
   ///
   /// In en, this message translates to:
-  /// **'That email account is already connected on this device.'**
+  /// **'That email account is already connected on this device'**
   String get externalEmailAccountDuplicate;
 
   /// No description provided for @externalEmailAccountPrincipalAddress.
@@ -6514,13 +6514,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsEmailSenderDisplayNameInvalid.
   ///
   /// In en, this message translates to:
-  /// **'Enter a sender name.'**
+  /// **'Enter a sender name'**
   String get settingsEmailSenderDisplayNameInvalid;
 
   /// No description provided for @settingsEmailSenderDisplayNameTooLong.
   ///
   /// In en, this message translates to:
-  /// **'Sender names must be {max} {unit} or less.'**
+  /// **'Sender names must be {max} {unit} or less'**
   String settingsEmailSenderDisplayNameTooLong(int max, String unit);
 
   /// No description provided for @settingsEmailSenderDisplayNameApplyFailure.
@@ -7744,7 +7744,7 @@ abstract class AppLocalizations {
   /// No description provided for @blocklistInvalidJid.
   ///
   /// In en, this message translates to:
-  /// **'Enter a valid address.'**
+  /// **'Enter a valid address'**
   String get blocklistInvalidJid;
 
   /// No description provided for @blocklistBlockedStatus.
@@ -7888,7 +7888,7 @@ abstract class AppLocalizations {
   /// No description provided for @mucInviteEligibleRecipientsOnly.
   ///
   /// In en, this message translates to:
-  /// **'Only 1:1 XMPP contacts on your account’s domain can be invited to rooms.'**
+  /// **'Only 1:1 XMPP contacts on your account’s domain can be invited to rooms'**
   String get mucInviteEligibleRecipientsOnly;
 
   /// No description provided for @mucChangeNicknameTitle.
@@ -8296,7 +8296,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatsCreateGroupAlreadyExists.
   ///
   /// In en, this message translates to:
-  /// **'A group chat with that name already exists.'**
+  /// **'A group chat with that name already exists'**
   String get chatsCreateGroupAlreadyExists;
 
   /// No description provided for @chatsRefreshFailed.
@@ -8338,13 +8338,13 @@ abstract class AppLocalizations {
   /// No description provided for @chatsRoomNameRequiredError.
   ///
   /// In en, this message translates to:
-  /// **'Room name cannot be empty.'**
+  /// **'Room name cannot be empty'**
   String get chatsRoomNameRequiredError;
 
   /// No description provided for @chatsRoomNameInvalidCharacterError.
   ///
   /// In en, this message translates to:
-  /// **'Room names cannot contain {character}.'**
+  /// **'Room names cannot contain {character}'**
   String chatsRoomNameInvalidCharacterError(Object character);
 
   /// No description provided for @chatUnavailable.
@@ -8740,7 +8740,7 @@ abstract class AppLocalizations {
   /// No description provided for @jidInputInvalid.
   ///
   /// In en, this message translates to:
-  /// **'Enter a valid address.'**
+  /// **'Enter a valid address'**
   String get jidInputInvalid;
 
   /// No description provided for @sessionCapabilityChat.
@@ -9154,7 +9154,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarCriticalPathShareMissingRecipient.
   ///
   /// In en, this message translates to:
-  /// **'Select a chat to share with.'**
+  /// **'Select a chat to share with'**
   String get calendarCriticalPathShareMissingRecipient;
 
   /// No description provided for @calendarCriticalPathShareMissingService.
@@ -9172,7 +9172,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarCriticalPathShareRequiresTwoTasks.
   ///
   /// In en, this message translates to:
-  /// **'A critical path needs at least two available tasks before it can be shared.'**
+  /// **'A critical path needs at least two available tasks before it can be shared'**
   String get calendarCriticalPathShareRequiresTwoTasks;
 
   /// No description provided for @calendarCriticalPathShareSuccess.
@@ -9742,7 +9742,7 @@ abstract class AppLocalizations {
   /// No description provided for @avatarInvalidImageError.
   ///
   /// In en, this message translates to:
-  /// **'That file is not a valid image.'**
+  /// **'That file is not a valid image'**
   String get avatarInvalidImageError;
 
   /// No description provided for @avatarProcessError.
@@ -9760,7 +9760,7 @@ abstract class AppLocalizations {
   /// No description provided for @avatarMissingDraftError.
   ///
   /// In en, this message translates to:
-  /// **'Pick or build an avatar first.'**
+  /// **'Pick or build an avatar first'**
   String get avatarMissingDraftError;
 
   /// No description provided for @avatarXmppDisconnectedError.
@@ -10582,7 +10582,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailEncryptionBetaUnsupportedFormat.
   ///
   /// In en, this message translates to:
-  /// **'Use an ASCII-armored OpenPGP private key (.asc) or a previous Axichat ZIP backup.'**
+  /// **'Use an ASCII-armored OpenPGP private key (.asc) or a previous Axichat ZIP backup'**
   String get emailEncryptionBetaUnsupportedFormat;
 
   /// No description provided for @emailEncryptionBetaAmbiguousArchive.
@@ -10733,7 +10733,7 @@ abstract class AppLocalizations {
   /// No description provided for @contactEmailEncryptionUnsupportedFormat.
   ///
   /// In en, this message translates to:
-  /// **'Use one unencrypted ASCII-armored OpenPGP public key file.'**
+  /// **'Use one unencrypted ASCII-armored OpenPGP public key file'**
   String get contactEmailEncryptionUnsupportedFormat;
 
   /// No description provided for @contactEmailEncryptionImportFailed.
@@ -11045,13 +11045,13 @@ abstract class AppLocalizations {
   /// No description provided for @emailContactsImportAccountRequired.
   ///
   /// In en, this message translates to:
-  /// **'Set up email before importing contacts.'**
+  /// **'Set up email before importing contacts'**
   String get emailContactsImportAccountRequired;
 
   /// No description provided for @emailContactsImportEmptyFile.
   ///
   /// In en, this message translates to:
-  /// **'The selected file is empty.'**
+  /// **'The selected file is empty'**
   String get emailContactsImportEmptyFile;
 
   /// No description provided for @emailContactsImportReadFailure.
@@ -11063,13 +11063,13 @@ abstract class AppLocalizations {
   /// No description provided for @emailContactsImportFileTooLarge.
   ///
   /// In en, this message translates to:
-  /// **'This file is too large to import.'**
+  /// **'This file is too large to import'**
   String get emailContactsImportFileTooLarge;
 
   /// No description provided for @emailContactsImportUnsupportedFile.
   ///
   /// In en, this message translates to:
-  /// **'Unsupported file type.'**
+  /// **'Unsupported file type'**
   String get emailContactsImportUnsupportedFile;
 
   /// No description provided for @emailContactsImportNoContacts.
@@ -11081,7 +11081,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailContactsImportTooManyContacts.
   ///
   /// In en, this message translates to:
-  /// **'This file contains too many contacts to import.'**
+  /// **'This file contains too many contacts to import'**
   String get emailContactsImportTooManyContacts;
 
   /// No description provided for @emailContactsImportFailed.
@@ -11104,25 +11104,25 @@ abstract class AppLocalizations {
   /// No description provided for @fanOutErrorNoRecipients.
   ///
   /// In en, this message translates to:
-  /// **'Select at least one recipient.'**
+  /// **'Select at least one recipient'**
   String get fanOutErrorNoRecipients;
 
   /// No description provided for @fanOutErrorResolveFailed.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t resolve recipients.'**
+  /// **'Couldn\'t resolve recipients'**
   String get fanOutErrorResolveFailed;
 
   /// No description provided for @fanOutErrorTooManyRecipients.
   ///
   /// In en, this message translates to:
-  /// **'Too many recipients (max {max}).'**
+  /// **'Too many recipients (max {max})'**
   String fanOutErrorTooManyRecipients(int max);
 
   /// No description provided for @fanOutErrorEmptyMessage.
   ///
   /// In en, this message translates to:
-  /// **'Add a message or attachment before sending.'**
+  /// **'Add a message or attachment before sending'**
   String get fanOutErrorEmptyMessage;
 
   /// No description provided for @emailForwardingGuideTitle.
@@ -12262,13 +12262,13 @@ abstract class AppLocalizations {
   /// No description provided for @calendarAvailabilityEmptyWindowsError.
   ///
   /// In en, this message translates to:
-  /// **'Add at least one availability window.'**
+  /// **'Add at least one availability window'**
   String get calendarAvailabilityEmptyWindowsError;
 
   /// No description provided for @calendarAvailabilityInvalidRangeError.
   ///
   /// In en, this message translates to:
-  /// **'Check the window ranges before saving.'**
+  /// **'Check the window ranges before saving'**
   String get calendarAvailabilityInvalidRangeError;
 
   /// No description provided for @calendarTaskShareTitle.
@@ -12508,7 +12508,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarAvailabilityShareRecipientsRequired.
   ///
   /// In en, this message translates to:
-  /// **'Select at least one recipient.'**
+  /// **'Select at least one recipient'**
   String get calendarAvailabilityShareRecipientsRequired;
 
   /// No description provided for @calendarAvailabilityShareMissingChats.
@@ -12586,7 +12586,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarTaskTitleRequired.
   ///
   /// In en, this message translates to:
-  /// **'Enter a task title before continuing.'**
+  /// **'Enter a task title before continuing'**
   String get calendarTaskTitleRequired;
 
   /// No description provided for @calendarTaskTitleTooLong.
@@ -13404,13 +13404,13 @@ abstract class AppLocalizations {
   /// No description provided for @calendarTaskSplitRequiresSchedule.
   ///
   /// In en, this message translates to:
-  /// **'Task must be scheduled to use split.'**
+  /// **'Task must be scheduled to use split'**
   String get calendarTaskSplitRequiresSchedule;
 
   /// No description provided for @calendarTaskSplitTooShort.
   ///
   /// In en, this message translates to:
-  /// **'Task is too short to split.'**
+  /// **'Task is too short to split'**
   String get calendarTaskSplitTooShort;
 
   /// No description provided for @calendarTaskSplitUnable.
@@ -13848,7 +13848,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatAvailabilityRequestInvalidRangeMessage.
   ///
   /// In en, this message translates to:
-  /// **'Availability request time is invalid.'**
+  /// **'Availability request time is invalid'**
   String get chatAvailabilityRequestInvalidRangeMessage;
 
   /// No description provided for @chatAvailabilityRequestCalendarUnavailableMessage.
@@ -14010,13 +14010,13 @@ abstract class AppLocalizations {
   /// No description provided for @chatAttachmentTooLargeMessageDefault.
   ///
   /// In en, this message translates to:
-  /// **'Attachment exceeds the server limit.'**
+  /// **'Attachment exceeds the server limit'**
   String get chatAttachmentTooLargeMessageDefault;
 
   /// No description provided for @chatAttachmentTooLargeMessage.
   ///
   /// In en, this message translates to:
-  /// **'Attachment exceeds the server limit ({limit}).'**
+  /// **'Attachment exceeds the server limit ({limit})'**
   String chatAttachmentTooLargeMessage(String limit);
 
   /// No description provided for @chatMessageErrorWithBody.
@@ -14316,7 +14316,7 @@ abstract class AppLocalizations {
   /// No description provided for @authUsernamePasswordMismatch.
   ///
   /// In en, this message translates to:
-  /// **'Enter both your username and password.'**
+  /// **'Enter both your username and password'**
   String get authUsernamePasswordMismatch;
 
   /// No description provided for @authStoredCredentialsOutdated.
@@ -14406,7 +14406,7 @@ abstract class AppLocalizations {
   /// No description provided for @authPasswordMismatch.
   ///
   /// In en, this message translates to:
-  /// **'New passwords do not match.'**
+  /// **'New passwords do not match'**
   String get authPasswordMismatch;
 
   /// No description provided for @authPasswordChangeEmailNotReady.
@@ -14466,7 +14466,7 @@ abstract class AppLocalizations {
   /// No description provided for @authAccountAlreadyExists.
   ///
   /// In en, this message translates to:
-  /// **'Account already exists.'**
+  /// **'Account already exists'**
   String get authAccountAlreadyExists;
 
   /// No description provided for @authAccountDeletionDisabled.
@@ -15078,7 +15078,7 @@ abstract class AppLocalizations {
   /// No description provided for @recoveryAxiAccountRequired.
   ///
   /// In en, this message translates to:
-  /// **'Enter an axi.im account.'**
+  /// **'Enter an axi.im account'**
   String get recoveryAxiAccountRequired;
 
   /// No description provided for @recoveryEmailPlaceholder.
@@ -15090,7 +15090,7 @@ abstract class AppLocalizations {
   /// No description provided for @recoveryEmailRequired.
   ///
   /// In en, this message translates to:
-  /// **'Enter a recovery email.'**
+  /// **'Enter a recovery email'**
   String get recoveryEmailRequired;
 
   /// No description provided for @recoveryCodeLabel.
@@ -15102,13 +15102,13 @@ abstract class AppLocalizations {
   /// No description provided for @recoveryCodeRequired.
   ///
   /// In en, this message translates to:
-  /// **'Enter the code.'**
+  /// **'Enter the code'**
   String get recoveryCodeRequired;
 
   /// No description provided for @recoveryCodeIncomplete.
   ///
   /// In en, this message translates to:
-  /// **'Enter the 6-digit code.'**
+  /// **'Enter the 6-digit code'**
   String get recoveryCodeIncomplete;
 
   /// No description provided for @recoveryNeutralEmailSent.
@@ -15144,7 +15144,7 @@ abstract class AppLocalizations {
   /// No description provided for @recoveryInvalidCode.
   ///
   /// In en, this message translates to:
-  /// **'The code is not valid.'**
+  /// **'The code is not valid'**
   String get recoveryInvalidCode;
 
   /// No description provided for @recoveryChallengeExpired.
@@ -15648,25 +15648,25 @@ abstract class AppLocalizations {
   /// No description provided for @meetingAccountRequired.
   ///
   /// In en, this message translates to:
-  /// **'Choose an email account.'**
+  /// **'Choose an email account'**
   String get meetingAccountRequired;
 
   /// No description provided for @meetingGuestsRequired.
   ///
   /// In en, this message translates to:
-  /// **'Add at least one guest.'**
+  /// **'Add at least one guest'**
   String get meetingGuestsRequired;
 
   /// No description provided for @meetingTimeZoneInvalid.
   ///
   /// In en, this message translates to:
-  /// **'Enter a valid time zone.'**
+  /// **'Enter a valid time zone'**
   String get meetingTimeZoneInvalid;
 
   /// No description provided for @meetingDateRangeInvalid.
   ///
   /// In en, this message translates to:
-  /// **'End must be after start.'**
+  /// **'End must be after start'**
   String get meetingDateRangeInvalid;
 
   /// No description provided for @meetingRemovedRecipientsHelp.
@@ -15684,7 +15684,7 @@ abstract class AppLocalizations {
   /// No description provided for @meetingGuestRoleRequired.
   ///
   /// In en, this message translates to:
-  /// **'Choose Required or Optional for each guest under Guest roles.'**
+  /// **'Choose Required or Optional for each guest under Guest roles'**
   String get meetingGuestRoleRequired;
 
   /// No description provided for @meetingGuestRolesLabel.
@@ -15744,7 +15744,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarTimeZoneInvalidSlot.
   ///
   /// In en, this message translates to:
-  /// **'This time does not exist in the selected time zone.'**
+  /// **'This time does not exist in the selected time zone'**
   String get calendarTimeZoneInvalidSlot;
 
   /// No description provided for @meetingTimeZoneLabel.
@@ -16158,7 +16158,7 @@ abstract class AppLocalizations {
   /// No description provided for @meetingScheduleRequired.
   ///
   /// In en, this message translates to:
-  /// **'Schedule the item before sending a meeting invitation.'**
+  /// **'Schedule the item before sending a meeting invitation'**
   String get meetingScheduleRequired;
 
   /// No description provided for @calendarMethodPublish.
@@ -16848,7 +16848,7 @@ abstract class AppLocalizations {
   /// No description provided for @contactsRoomNotAllowed.
   ///
   /// In en, this message translates to:
-  /// **'Group chats can’t be added as contacts.'**
+  /// **'Group chats can’t be added as contacts'**
   String get contactsRoomNotAllowed;
 
   /// No description provided for @contactsRosterNameMismatch.
@@ -16872,7 +16872,7 @@ abstract class AppLocalizations {
   /// No description provided for @contactsAlreadyInRoster.
   ///
   /// In en, this message translates to:
-  /// **'This contact is already saved to {account}.'**
+  /// **'This contact is already saved to {account}'**
   String contactsAlreadyInRoster(String account);
 
   /// No description provided for @linkedXmppEnableAccount.
@@ -16956,25 +16956,25 @@ abstract class AppLocalizations {
   /// No description provided for @linkedXmppPrincipalAccountError.
   ///
   /// In en, this message translates to:
-  /// **'Link an account other than your main Axichat account.'**
+  /// **'Link an account other than your main Axichat account'**
   String get linkedXmppPrincipalAccountError;
 
   /// Validation error when trying to link a hosted @axi.im account.
   ///
   /// In en, this message translates to:
-  /// **'You can’t link an @axi.im account.'**
+  /// **'You can’t link an @axi.im account'**
   String get linkedAxiImAccountError;
 
   /// No description provided for @linkedXmppPortError.
   ///
   /// In en, this message translates to:
-  /// **'Enter a port from 1 to 65535.'**
+  /// **'Enter a port from 1 to 65535'**
   String get linkedXmppPortError;
 
   /// No description provided for @linkedXmppServerFieldsError.
   ///
   /// In en, this message translates to:
-  /// **'Enter both an XMPP host and port, or leave both blank.'**
+  /// **'Enter both an XMPP host and port, or leave both blank'**
   String get linkedXmppServerFieldsError;
 
   /// No description provided for @chatEncryptionTitle.
@@ -17208,7 +17208,7 @@ abstract class AppLocalizations {
   /// No description provided for @composerPendingRecipientRequired.
   ///
   /// In en, this message translates to:
-  /// **'Add or clear the pending recipient before continuing.'**
+  /// **'Add or clear the pending recipient before continuing'**
   String get composerPendingRecipientRequired;
 
   /// No description provided for @chatsUnreadOnly.
@@ -17503,7 +17503,7 @@ abstract class AppLocalizations {
   /// No description provided for @avatarCropInvalid.
   ///
   /// In en, this message translates to:
-  /// **'Enter a square crop within the image bounds.'**
+  /// **'Enter a square crop within the image bounds'**
   String get avatarCropInvalid;
 
   /// No description provided for @attachmentPdfLoading.
@@ -17521,7 +17521,7 @@ abstract class AppLocalizations {
   /// No description provided for @attachmentPdfPasswordRequired.
   ///
   /// In en, this message translates to:
-  /// **'Enter the document password.'**
+  /// **'Enter the document password'**
   String get attachmentPdfPasswordRequired;
 
   /// No description provided for @attachmentPdfPasswordIncorrect.
@@ -17647,7 +17647,7 @@ abstract class AppLocalizations {
   /// No description provided for @avatarColorCodeInvalid.
   ///
   /// In en, this message translates to:
-  /// **'Enter 8 hexadecimal digits: alpha, red, green, blue.'**
+  /// **'Enter 8 hexadecimal digits: alpha, red, green, blue'**
   String get avatarColorCodeInvalid;
 
   /// No description provided for @avatarColorPresetAccent.
@@ -17923,7 +17923,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarCoordinatesInvalid.
   ///
   /// In en, this message translates to:
-  /// **'Enter both coordinates within the indicated ranges.'**
+  /// **'Enter both coordinates within the indicated ranges'**
   String get calendarCoordinatesInvalid;
 
   /// No description provided for @meetingTimedLabel.
@@ -18163,7 +18163,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailPresetMismatch.
   ///
   /// In en, this message translates to:
-  /// **'Choose the provider for this email domain or select Other / custom domain.'**
+  /// **'Choose the provider for this email domain or select Other / custom domain'**
   String get emailPresetMismatch;
 
   /// No description provided for @emailPresetDomainError.
@@ -18331,13 +18331,13 @@ abstract class AppLocalizations {
   /// No description provided for @emailSetupMissingOutgoingPassword.
   ///
   /// In en, this message translates to:
-  /// **'Enter the outgoing mail password in Advanced settings.'**
+  /// **'Enter the outgoing mail password in Advanced settings'**
   String get emailSetupMissingOutgoingPassword;
 
   /// No description provided for @emailSetupInvalidSettings.
   ///
   /// In en, this message translates to:
-  /// **'Open Advanced settings and check both server names, ports, security modes, and login names.'**
+  /// **'Open Advanced settings and check both server names, ports, security modes, and login names'**
   String get emailSetupInvalidSettings;
 
   /// No description provided for @emailSetupNetworkError.

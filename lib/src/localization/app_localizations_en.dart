@@ -64,7 +64,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recipientProtocolConflict =>
-      'Remove this recipient before choosing a different delivery method.';
+      'Remove this recipient before choosing a different delivery method';
 
   @override
   String get recipientsPreferEmail => 'Prefer Email';
@@ -74,11 +74,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recipientProtocolFixed =>
-      'This conversation already uses a different delivery method.';
+      'This conversation already uses a different delivery method';
 
   @override
   String blocklistAddressUnsupported(String address, String protocol) {
-    return '$address can’t be blocked using $protocol.';
+    return '$address can’t be blocked using $protocol';
   }
 
   @override
@@ -86,7 +86,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get blocklistOwnXmppAddress =>
-      'You can’t block your own XMPP address on this account.';
+      'You can’t block your own XMPP address on this account';
 
   @override
   String get blocklistAllMyAccounts => 'All my accounts';
@@ -273,7 +273,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get senderContactRequired =>
-      'Remove this contact before moving the conversation to Unknown senders.';
+      'Remove this contact before moving the conversation to Unknown senders';
 
   @override
   String get senderContactUpdateFailed => 'Could not update this contact.';
@@ -322,7 +322,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recipientModeConflict =>
-      'Move or remove recipients in the other section first.';
+      'Move or remove recipients in the other section first';
 
   @override
   String recipientMoveToTransport(String transport) {
@@ -331,7 +331,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noSendingAccountForRecipients =>
-      'No account can reach all recipients.';
+      'No account can reach all recipients';
 
   @override
   String get conversationAccountEmailOnly => 'Email only';
@@ -400,7 +400,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get meetingEventPageLabel => 'Event page';
 
   @override
-  String get meetingConferenceInvalid => 'Enter a valid, complete call link.';
+  String get meetingConferenceInvalid => 'Enter a valid, complete call link';
 
   @override
   String chatsDeleteLocalConfirmMessage(Object chatTitle) {
@@ -642,18 +642,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get folderNameLabel => 'Folder name';
 
   @override
-  String get folderNameEmptyError => 'Enter a folder name.';
+  String get folderNameEmptyError => 'Enter a folder name';
 
   @override
-  String get folderNameReservedError => 'That folder name is reserved.';
+  String get folderNameReservedError => 'That folder name is reserved';
 
   @override
   String get folderNameDuplicateError =>
-      'A folder with that name already exists.';
+      'A folder with that name already exists';
 
   @override
-  String get folderNameTooLongError =>
-      'Folder names must be 128 bytes or less.';
+  String get folderNameTooLongError => 'Folder names must be 128 bytes or less';
 
   @override
   String get folderMessagesEmpty => 'No messages in this folder yet';
@@ -1037,7 +1036,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatDraftMissingContent =>
-      'Add a message, subject, or attachment before saving.';
+      'Add a message, subject, or attachment before saving';
 
   @override
   String get chatDraftSaved => 'Saved to Drafts';
@@ -1051,10 +1050,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatInviteDomainRestricted =>
-      'Invitations are limited to your account’s domain.';
+      'Invitations are limited to your account’s domain';
 
   @override
-  String get chatInviteAlreadyMember => 'User is already a member.';
+  String get chatInviteAlreadyMember => 'User is already a member';
 
   @override
   String get chatInviteSent => 'Invite sent';
@@ -1212,7 +1211,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatCrossAccountReplyStartNew => 'Start new message';
 
   @override
-  String get chatComposerEmptyMessage => 'Message cannot be empty.';
+  String get chatComposerEmptyMessage => 'Message cannot be empty';
 
   @override
   String get chatComposerEmailUnavailable =>
@@ -1223,15 +1222,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'File upload is not available on this server.';
 
   @override
-  String get chatComposerSelectRecipient => 'Select at least one recipient.';
+  String get chatComposerSelectRecipient => 'Select at least one recipient';
 
   @override
   String get chatComposerEmailRecipientUnavailable =>
-      'Email is unavailable for one or more recipients.';
+      'Email is unavailable for one or more recipients';
 
   @override
   String get chatComposerEmailAttachmentRecipientRequired =>
-      'Add an email recipient to send attachments.';
+      'Add an email recipient to send attachments';
 
   @override
   String get chatComposerDraftRecipientsUnavailable =>
@@ -1646,7 +1645,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recipientOpenGroupChat =>
-      'Open the group chat to send a message there.';
+      'Open the group chat to send a message there';
 
   @override
   String get draftGroupUnsupported =>
@@ -1838,7 +1837,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatSenderYou => 'You';
 
   @override
-  String get chatInviteAlreadyInRoom => 'Already in this room.';
+  String get chatInviteAlreadyInRoom => 'Already in this room';
 
   @override
   String get chatInviteWrongAccount => 'Invite is not for this account';
@@ -2118,7 +2117,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarInlineReminderDeadlineRequired =>
-      'Choose a deadline and time.';
+      'Choose a deadline and time';
 
   @override
   String get calendarRepeatLabel => 'Repeat';
@@ -2191,7 +2190,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarSelectionRequired =>
-      'Select tasks before applying changes.';
+      'Select tasks before applying changes';
 
   @override
   String get calendarSelectionNone => 'Select tasks to export first';
@@ -2204,7 +2203,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarSelectionNoPending => 'No pending changes to apply.';
 
   @override
-  String get calendarSelectionTitleBlank => 'Title cannot be blank.';
+  String get calendarSelectionTitleBlank => 'Title cannot be blank';
 
   @override
   String get calendarSelectionUnsavedChangesTitle =>
@@ -2356,7 +2355,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Use 4–20 characters. Start with a lowercase letter (a–z), then use lowercase letters, numbers (0–9), periods, underscores, or hyphens.';
 
   @override
-  String get authUsernameCaseInsensitive => 'Use lowercase letters.';
+  String get authUsernameCaseInsensitive => 'Use lowercase letters';
 
   @override
   String get authPassword => 'Password';
@@ -2405,7 +2404,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authPasswordRiskAcknowledgement => 'I understand the risk';
 
   @override
-  String get authPasswordRiskError => 'Check the box above to continue.';
+  String get authPasswordRiskError => 'Check the box above to continue';
 
   @override
   String get authPasswordRiskAllowBreach =>
@@ -2469,7 +2468,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get signupChooseServer => 'Choose server';
 
   @override
-  String get signupCustomEndpointRequired => 'Choose a server to continue.';
+  String get signupCustomEndpointRequired => 'Choose a server to continue';
 
   @override
   String get signupRegisterPrefix => 'Create your axi.im account at ';
@@ -2479,12 +2478,11 @@ class AppLocalizationsEn extends AppLocalizations {
       ', then log in here. Or choose a custom server.';
 
   @override
-  String get signupCustomServerDomainRequired =>
-      'Enter a custom server domain.';
+  String get signupCustomServerDomainRequired => 'Enter a custom server domain';
 
   @override
   String get authCustomServerTrailingDot =>
-      'Remove the dot at the end of the server domain.';
+      'Remove the dot at the end of the server domain';
 
   @override
   String get signupCaptchaUnavailable => 'Captcha unavailable';
@@ -2558,7 +2556,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get signupRiskAcknowledgement => 'I understand the risk';
 
   @override
-  String get signupRiskError => 'Check the box above to continue.';
+  String get signupRiskError => 'Check the box above to continue';
 
   @override
   String get signupRiskAllowBreach =>
@@ -2585,11 +2583,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get signupAvatarOpenError => 'Unable to open that file.';
 
   @override
-  String get signupAvatarInvalidImage => 'That file is not a valid image.';
+  String get signupAvatarInvalidImage => 'That file is not a valid image';
 
   @override
   String signupAvatarSizeError(Object kilobytes) {
-    return 'Avatar must be under $kilobytes KB.';
+    return 'Avatar must be under $kilobytes KB';
   }
 
   @override
@@ -3021,10 +3019,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shortcutReserved =>
-      'Choose another combination with Ctrl or ⌘ and a letter or number.';
+      'Choose another combination with Ctrl or ⌘ and a letter or number';
 
   @override
-  String get shortcutDuplicate => 'This shortcut is already in use.';
+  String get shortcutDuplicate => 'This shortcut is already in use';
 
   @override
   String get shortcutNavigation => 'Keyboard navigation';
@@ -3184,7 +3182,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileFeedbackAnswerRequired =>
-      'Answer at least one question before sending.';
+      'Answer at least one question before sending';
 
   @override
   String get profileFeedbackEmailSubject => 'Axichat feedback';
@@ -3275,15 +3273,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get externalEmailAccountInvalidAddress =>
-      'Enter a valid email address.';
+      'Enter a valid email address';
 
   @override
   String get externalEmailAccountMissingPassword =>
-      'Enter the password required by your provider.';
+      'Enter the password required by your provider';
 
   @override
   String get externalEmailAccountDuplicate =>
-      'That email account is already connected on this device.';
+      'That email account is already connected on this device';
 
   @override
   String get externalEmailAccountPrincipalAddress =>
@@ -3725,11 +3723,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsEmailSenderDisplayNameReset => 'Use address default';
 
   @override
-  String get settingsEmailSenderDisplayNameInvalid => 'Enter a sender name.';
+  String get settingsEmailSenderDisplayNameInvalid => 'Enter a sender name';
 
   @override
   String settingsEmailSenderDisplayNameTooLong(int max, String unit) {
-    return 'Sender names must be $max $unit or less.';
+    return 'Sender names must be $max $unit or less';
   }
 
   @override
@@ -4402,7 +4400,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get blocklistAddTooltip => 'Add to blocklist';
 
   @override
-  String get blocklistInvalidJid => 'Enter a valid address.';
+  String get blocklistInvalidJid => 'Enter a valid address';
 
   @override
   String get blocklistBlockedStatus => 'Blocked';
@@ -4495,7 +4493,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mucInviteEligibleRecipientsOnly =>
-      'Only 1:1 XMPP contacts on your account’s domain can be invited to rooms.';
+      'Only 1:1 XMPP contacts on your account’s domain can be invited to rooms';
 
   @override
   String get mucChangeNicknameTitle => 'Change nickname';
@@ -4736,7 +4734,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatsCreateGroupAlreadyExists =>
-      'A group chat with that name already exists.';
+      'A group chat with that name already exists';
 
   @override
   String get chatsRefreshFailed => 'Sync failed';
@@ -4759,11 +4757,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get chatsRoomNameRequiredError => 'Room name cannot be empty.';
+  String get chatsRoomNameRequiredError => 'Room name cannot be empty';
 
   @override
   String chatsRoomNameInvalidCharacterError(Object character) {
-    return 'Room names cannot contain $character.';
+    return 'Room names cannot contain $character';
   }
 
   @override
@@ -4977,7 +4975,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get jidInputPlaceholder => 'john@axi.im';
 
   @override
-  String get jidInputInvalid => 'Enter a valid address.';
+  String get jidInputInvalid => 'Enter a valid address';
 
   @override
   String get sessionCapabilityChat => 'Chat';
@@ -5199,7 +5197,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarCriticalPathShareMissingRecipient =>
-      'Select a chat to share with.';
+      'Select a chat to share with';
 
   @override
   String get calendarCriticalPathShareMissingService =>
@@ -5210,7 +5208,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarCriticalPathShareRequiresTwoTasks =>
-      'A critical path needs at least two available tasks before it can be shared.';
+      'A critical path needs at least two available tasks before it can be shared';
 
   @override
   String get calendarCriticalPathShareSuccess => 'Critical path shared';
@@ -5585,7 +5583,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get avatarReadError => 'Could not read that file.';
 
   @override
-  String get avatarInvalidImageError => 'That file is not a valid image.';
+  String get avatarInvalidImageError => 'That file is not a valid image';
 
   @override
   String get avatarProcessError => 'Unable to process that image.';
@@ -5594,7 +5592,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get avatarTemplateLoadError => 'Failed to load that avatar option.';
 
   @override
-  String get avatarMissingDraftError => 'Pick or build an avatar first.';
+  String get avatarMissingDraftError => 'Pick or build an avatar first';
 
   @override
   String get avatarXmppDisconnectedError =>
@@ -6038,7 +6036,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emailEncryptionBetaUnsupportedFormat =>
-      'Use an ASCII-armored OpenPGP private key (.asc) or a previous Axichat ZIP backup.';
+      'Use an ASCII-armored OpenPGP private key (.asc) or a previous Axichat ZIP backup';
 
   @override
   String get emailEncryptionBetaAmbiguousArchive =>
@@ -6136,7 +6134,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get contactEmailEncryptionUnsupportedFormat =>
-      'Use one unencrypted ASCII-armored OpenPGP public key file.';
+      'Use one unencrypted ASCII-armored OpenPGP public key file';
 
   @override
   String get contactEmailEncryptionImportFailed =>
@@ -6332,27 +6330,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emailContactsImportAccountRequired =>
-      'Set up email before importing contacts.';
+      'Set up email before importing contacts';
 
   @override
-  String get emailContactsImportEmptyFile => 'The selected file is empty.';
+  String get emailContactsImportEmptyFile => 'The selected file is empty';
 
   @override
   String get emailContactsImportReadFailure => 'Couldn\'t read that file.';
 
   @override
   String get emailContactsImportFileTooLarge =>
-      'This file is too large to import.';
+      'This file is too large to import';
 
   @override
-  String get emailContactsImportUnsupportedFile => 'Unsupported file type.';
+  String get emailContactsImportUnsupportedFile => 'Unsupported file type';
 
   @override
   String get emailContactsImportNoContacts => 'No contacts found in that file.';
 
   @override
   String get emailContactsImportTooManyContacts =>
-      'This file contains too many contacts to import.';
+      'This file contains too many contacts to import';
 
   @override
   String get emailContactsImportFailed => 'Import failed.';
@@ -6368,19 +6366,19 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get fanOutErrorNoRecipients => 'Select at least one recipient.';
+  String get fanOutErrorNoRecipients => 'Select at least one recipient';
 
   @override
-  String get fanOutErrorResolveFailed => 'Couldn\'t resolve recipients.';
+  String get fanOutErrorResolveFailed => 'Couldn\'t resolve recipients';
 
   @override
   String fanOutErrorTooManyRecipients(int max) {
-    return 'Too many recipients (max $max).';
+    return 'Too many recipients (max $max)';
   }
 
   @override
   String get fanOutErrorEmptyMessage =>
-      'Add a message or attachment before sending.';
+      'Add a message or attachment before sending';
 
   @override
   String get emailForwardingGuideTitle => 'Forward existing email';
@@ -7077,11 +7075,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarAvailabilityEmptyWindowsError =>
-      'Add at least one availability window.';
+      'Add at least one availability window';
 
   @override
   String get calendarAvailabilityInvalidRangeError =>
-      'Check the window ranges before saving.';
+      'Check the window ranges before saving';
 
   @override
   String get calendarTaskShareTitle => 'Share task';
@@ -7265,7 +7263,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarAvailabilityShareRecipientsRequired =>
-      'Select at least one recipient.';
+      'Select at least one recipient';
 
   @override
   String get calendarAvailabilityShareMissingChats => 'No chats available.';
@@ -7313,7 +7311,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarTaskTitleRequired =>
-      'Enter a task title before continuing.';
+      'Enter a task title before continuing';
 
   @override
   String calendarTaskTitleTooLong(int max) {
@@ -7864,10 +7862,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarTaskSplitRequiresSchedule =>
-      'Task must be scheduled to use split.';
+      'Task must be scheduled to use split';
 
   @override
-  String get calendarTaskSplitTooShort => 'Task is too short to split.';
+  String get calendarTaskSplitTooShort => 'Task is too short to split';
 
   @override
   String get calendarTaskSplitUnable => 'Unable to split task at that time.';
@@ -8109,7 +8107,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatAvailabilityRequestInvalidRangeMessage =>
-      'Availability request time is invalid.';
+      'Availability request time is invalid';
 
   @override
   String get chatAvailabilityRequestCalendarUnavailableMessage =>
@@ -8203,11 +8201,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatAttachmentTooLargeMessageDefault =>
-      'Attachment exceeds the server limit.';
+      'Attachment exceeds the server limit';
 
   @override
   String chatAttachmentTooLargeMessage(String limit) {
-    return 'Attachment exceeds the server limit ($limit).';
+    return 'Attachment exceeds the server limit ($limit)';
   }
 
   @override
@@ -8376,7 +8374,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authUsernamePasswordMismatch =>
-      'Enter both your username and password.';
+      'Enter both your username and password';
 
   @override
   String get authStoredCredentialsOutdated =>
@@ -8431,7 +8429,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get signupFailedTryAgain => 'Failed to register, try again later.';
 
   @override
-  String get authPasswordMismatch => 'New passwords do not match.';
+  String get authPasswordMismatch => 'New passwords do not match';
 
   @override
   String get authPasswordChangeEmailNotReady =>
@@ -8467,7 +8465,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authAccountNotFound => 'Account not found.';
 
   @override
-  String get authAccountAlreadyExists => 'Account already exists.';
+  String get authAccountAlreadyExists => 'Account already exists';
 
   @override
   String get authAccountDeletionDisabled =>
@@ -8808,13 +8806,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recoveryUsernamePlaceholder => 'Username or axi.im address';
 
   @override
-  String get recoveryAxiAccountRequired => 'Enter an axi.im account.';
+  String get recoveryAxiAccountRequired => 'Enter an axi.im account';
 
   @override
   String get recoveryEmailPlaceholder => 'Recovery email';
 
   @override
-  String get recoveryEmailRequired => 'Enter a recovery email.';
+  String get recoveryEmailRequired => 'Enter a recovery email';
 
   @override
   String recoveryCodeLabel(int length) {
@@ -8822,10 +8820,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get recoveryCodeRequired => 'Enter the code.';
+  String get recoveryCodeRequired => 'Enter the code';
 
   @override
-  String get recoveryCodeIncomplete => 'Enter the 6-digit code.';
+  String get recoveryCodeIncomplete => 'Enter the 6-digit code';
 
   @override
   String get recoveryNeutralEmailSent =>
@@ -8848,7 +8846,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Restart account recovery and try again.';
 
   @override
-  String get recoveryInvalidCode => 'The code is not valid.';
+  String get recoveryInvalidCode => 'The code is not valid';
 
   @override
   String get recoveryChallengeExpired =>
@@ -9137,16 +9135,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get meetingGuestsLabel => 'Guests';
 
   @override
-  String get meetingAccountRequired => 'Choose an email account.';
+  String get meetingAccountRequired => 'Choose an email account';
 
   @override
-  String get meetingGuestsRequired => 'Add at least one guest.';
+  String get meetingGuestsRequired => 'Add at least one guest';
 
   @override
-  String get meetingTimeZoneInvalid => 'Enter a valid time zone.';
+  String get meetingTimeZoneInvalid => 'Enter a valid time zone';
 
   @override
-  String get meetingDateRangeInvalid => 'End must be after start.';
+  String get meetingDateRangeInvalid => 'End must be after start';
 
   @override
   String get meetingRemovedRecipientsHelp =>
@@ -9157,7 +9155,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get meetingGuestRoleRequired =>
-      'Choose Required or Optional for each guest under Guest roles.';
+      'Choose Required or Optional for each guest under Guest roles';
 
   @override
   String get meetingGuestRolesLabel => 'Guest roles';
@@ -9189,7 +9187,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarTimeZoneInvalidSlot =>
-      'This time does not exist in the selected time zone.';
+      'This time does not exist in the selected time zone';
 
   @override
   String get meetingTimeZoneLabel => 'Time zone';
@@ -9442,7 +9440,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get meetingScheduleRequired =>
-      'Schedule the item before sending a meeting invitation.';
+      'Schedule the item before sending a meeting invitation';
 
   @override
   String get calendarMethodPublish => 'Publish';
@@ -9831,8 +9829,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get contactsChooseRoster => 'Choose a roster';
 
   @override
-  String get contactsRoomNotAllowed =>
-      'Group chats can’t be added as contacts.';
+  String get contactsRoomNotAllowed => 'Group chats can’t be added as contacts';
 
   @override
   String contactsRosterNameMismatch(String name) {
@@ -9849,7 +9846,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String contactsAlreadyInRoster(String account) {
-    return 'This contact is already saved to $account.';
+    return 'This contact is already saved to $account';
   }
 
   @override
@@ -9900,17 +9897,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get linkedXmppPrincipalAccountError =>
-      'Link an account other than your main Axichat account.';
+      'Link an account other than your main Axichat account';
 
   @override
-  String get linkedAxiImAccountError => 'You can’t link an @axi.im account.';
+  String get linkedAxiImAccountError => 'You can’t link an @axi.im account';
 
   @override
-  String get linkedXmppPortError => 'Enter a port from 1 to 65535.';
+  String get linkedXmppPortError => 'Enter a port from 1 to 65535';
 
   @override
   String get linkedXmppServerFieldsError =>
-      'Enter both an XMPP host and port, or leave both blank.';
+      'Enter both an XMPP host and port, or leave both blank';
 
   @override
   String get chatEncryptionTitle => 'Message encryption';
@@ -10058,7 +10055,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get composerPendingRecipientRequired =>
-      'Add or clear the pending recipient before continuing.';
+      'Add or clear the pending recipient before continuing';
 
   @override
   String get chatsUnreadOnly => 'Unread only';
@@ -10239,8 +10236,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get avatarCropReset => 'Center crop';
 
   @override
-  String get avatarCropInvalid =>
-      'Enter a square crop within the image bounds.';
+  String get avatarCropInvalid => 'Enter a square crop within the image bounds';
 
   @override
   String get attachmentPdfLoading => 'Loading document…';
@@ -10249,7 +10245,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attachmentPdfOpenFailed => 'This document could not be opened.';
 
   @override
-  String get attachmentPdfPasswordRequired => 'Enter the document password.';
+  String get attachmentPdfPasswordRequired => 'Enter the document password';
 
   @override
   String get attachmentPdfPasswordIncorrect =>
@@ -10321,7 +10317,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get avatarColorCodeInvalid =>
-      'Enter 8 hexadecimal digits: alpha, red, green, blue.';
+      'Enter 8 hexadecimal digits: alpha, red, green, blue';
 
   @override
   String get avatarColorPresetAccent => 'Accent';
@@ -10470,7 +10466,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarCoordinatesInvalid =>
-      'Enter both coordinates within the indicated ranges.';
+      'Enter both coordinates within the indicated ranges';
 
   @override
   String get meetingTimedLabel => 'Timed';
@@ -10601,7 +10597,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emailPresetMismatch =>
-      'Choose the provider for this email domain or select Other / custom domain.';
+      'Choose the provider for this email domain or select Other / custom domain';
 
   @override
   String emailPresetDomainError(String domain, String provider) {
@@ -10699,11 +10695,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emailSetupMissingOutgoingPassword =>
-      'Enter the outgoing mail password in Advanced settings.';
+      'Enter the outgoing mail password in Advanced settings';
 
   @override
   String get emailSetupInvalidSettings =>
-      'Open Advanced settings and check both server names, ports, security modes, and login names.';
+      'Open Advanced settings and check both server names, ports, security modes, and login names';
 
   @override
   String get emailSetupNetworkError =>

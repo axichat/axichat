@@ -56,7 +56,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attachmentImagesInChatsHint => '自动下载收件箱中的图片，包括新发件人发送的图片。';
 
   @override
-  String get recipientProtocolConflict => '请先移除此收件人，再选择其他发送方式。';
+  String get recipientProtocolConflict => '请先移除此收件人，再选择其他发送方式';
 
   @override
   String get recipientsPreferEmail => '优先使用电子邮件';
@@ -65,18 +65,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recipientsPreferXmpp => '优先使用 XMPP';
 
   @override
-  String get recipientProtocolFixed => '此对话已使用其他发送方式。';
+  String get recipientProtocolFixed => '此对话已使用其他发送方式';
 
   @override
   String blocklistAddressUnsupported(String address, String protocol) {
-    return '无法通过 $protocol 屏蔽 $address。';
+    return '无法通过 $protocol 屏蔽 $address';
   }
 
   @override
   String get blocklistBlockOn => '在哪个账号屏蔽';
 
   @override
-  String get blocklistOwnXmppAddress => '无法在此账户中屏蔽自己的 XMPP 地址。';
+  String get blocklistOwnXmppAddress => '无法在此账户中屏蔽自己的 XMPP 地址';
 
   @override
   String get blocklistAllMyAccounts => '我的所有账号';
@@ -247,7 +247,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get senderActionUnavailable => '此账户无法使用此操作。';
 
   @override
-  String get senderContactRequired => '请先移除此联系人，再将对话移至未知发件人。';
+  String get senderContactRequired => '请先移除此联系人，再将对话移至未知发件人';
 
   @override
   String get senderContactUpdateFailed => '无法更新此联系人。';
@@ -281,7 +281,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get recipientModeConflict => '请先移动或移除另一栏中的收件人。';
+  String get recipientModeConflict => '请先移动或移除另一栏中的收件人';
 
   @override
   String recipientMoveToTransport(String transport) {
@@ -289,7 +289,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get noSendingAccountForRecipients => '没有账户可以联系所有收件人。';
+  String get noSendingAccountForRecipients => '没有账户可以联系所有收件人';
 
   @override
   String get conversationAccountEmailOnly => '仅电子邮件';
@@ -352,7 +352,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingEventPageLabel => '活动页面';
 
   @override
-  String get meetingConferenceInvalid => '请输入完整且有效的通话链接。';
+  String get meetingConferenceInvalid => '请输入完整且有效的通话链接';
 
   @override
   String chatsDeleteLocalConfirmMessage(Object chatTitle) {
@@ -579,16 +579,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get folderNameLabel => '文件夹名称';
 
   @override
-  String get folderNameEmptyError => '输入文件夹名称。';
+  String get folderNameEmptyError => '输入文件夹名称';
 
   @override
-  String get folderNameReservedError => '该文件夹名称已保留。';
+  String get folderNameReservedError => '该文件夹名称已保留';
 
   @override
-  String get folderNameDuplicateError => '已存在同名文件夹。';
+  String get folderNameDuplicateError => '已存在同名文件夹';
 
   @override
-  String get folderNameTooLongError => '文件夹名称必须不超过 128 字节。';
+  String get folderNameTooLongError => '文件夹名称必须不超过 128 字节';
 
   @override
   String get folderMessagesEmpty => '此文件夹中还没有消息';
@@ -956,7 +956,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatDraftUnavailable => '暂时无法使用草稿';
 
   @override
-  String get chatDraftMissingContent => '请先添加消息、主题或附件再保存。';
+  String get chatDraftMissingContent => '请先添加消息、主题或附件再保存';
 
   @override
   String get chatDraftSaved => '已保存到草稿';
@@ -968,10 +968,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatInvitePermissionDenied => '你没有权限邀请用户加入此聊天室。';
 
   @override
-  String get chatInviteDomainRestricted => '邀请仅限你账号所在的域名。';
+  String get chatInviteDomainRestricted => '邀请仅限你账号所在的域名';
 
   @override
-  String get chatInviteAlreadyMember => '该用户已是成员。';
+  String get chatInviteAlreadyMember => '该用户已是成员';
 
   @override
   String get chatInviteSent => '邀请已发送';
@@ -1126,7 +1126,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatCrossAccountReplyStartNew => '开始新消息';
 
   @override
-  String get chatComposerEmptyMessage => '消息不能为空。';
+  String get chatComposerEmptyMessage => '消息不能为空';
 
   @override
   String get chatComposerEmailUnavailable => '此聊天无法发送邮件。';
@@ -1135,13 +1135,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatComposerFileUploadUnavailable => '此服务器不支持文件上传。';
 
   @override
-  String get chatComposerSelectRecipient => '请选择至少一个收件人。';
+  String get chatComposerSelectRecipient => '请选择至少一个收件人';
 
   @override
-  String get chatComposerEmailRecipientUnavailable => '一个或多个收件人无法使用邮件。';
+  String get chatComposerEmailRecipientUnavailable => '一个或多个收件人无法使用邮件';
 
   @override
-  String get chatComposerEmailAttachmentRecipientRequired => '请添加邮件收件人以发送附件。';
+  String get chatComposerEmailAttachmentRecipientRequired => '请添加邮件收件人以发送附件';
 
   @override
   String get chatComposerDraftRecipientsUnavailable => '无法解析此草稿的收件人';
@@ -1533,7 +1533,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftSave => '保存草稿';
 
   @override
-  String get recipientOpenGroupChat => '请打开群聊发送消息。';
+  String get recipientOpenGroupChat => '请打开群聊发送消息';
 
   @override
   String get draftGroupUnsupported => '群聊不支持保存草稿';
@@ -1712,7 +1712,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatSenderYou => '你';
 
   @override
-  String get chatInviteAlreadyInRoom => '已在此房间。';
+  String get chatInviteAlreadyInRoom => '已在此房间';
 
   @override
   String get chatInviteWrongAccount => '此邀请不适用于该账号';
@@ -1981,7 +1981,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarDeadlineLabel => '截止日期';
 
   @override
-  String get calendarInlineReminderDeadlineRequired => '选择截止日期和时间。';
+  String get calendarInlineReminderDeadlineRequired => '选择截止日期和时间';
 
   @override
   String get calendarRepeatLabel => '重复';
@@ -2052,7 +2052,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarAdjustTime => '调整时间';
 
   @override
-  String get calendarSelectionRequired => '在应用更改前请选择任务。';
+  String get calendarSelectionRequired => '在应用更改前请选择任务';
 
   @override
   String get calendarSelectionNone => '请先选择要导出的任务';
@@ -2064,7 +2064,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarSelectionNoPending => '没有待应用的更改。';
 
   @override
-  String get calendarSelectionTitleBlank => '标题不能为空。';
+  String get calendarSelectionTitleBlank => '标题不能为空';
 
   @override
   String get calendarSelectionUnsavedChangesTitle => '待处理的选择更改';
@@ -2214,7 +2214,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '使用 4–20 个字符。以小写字母（a–z）开头，之后可使用小写字母、数字（0–9）、句点、下划线或连字符。';
 
   @override
-  String get authUsernameCaseInsensitive => '请使用小写字母。';
+  String get authUsernameCaseInsensitive => '请使用小写字母';
 
   @override
   String get authPassword => '密码';
@@ -2261,7 +2261,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get authPasswordRiskAcknowledgement => '我了解风险';
 
   @override
-  String get authPasswordRiskError => '请勾选上方的复选框以继续。';
+  String get authPasswordRiskError => '请勾选上方的复选框以继续';
 
   @override
   String get authPasswordRiskAllowBreach => '即使此密码出现在泄漏中也允许使用。';
@@ -2322,7 +2322,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signupChooseServer => '选择服务器';
 
   @override
-  String get signupCustomEndpointRequired => '请选择服务器以继续。';
+  String get signupCustomEndpointRequired => '请选择服务器以继续';
 
   @override
   String get signupRegisterPrefix => '在 ';
@@ -2331,10 +2331,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signupRegisterFormSuffix => ' 创建 axi.im 账户，然后在此登录。你也可以选择自定义服务器。';
 
   @override
-  String get signupCustomServerDomainRequired => '请输入自定义服务器域名。';
+  String get signupCustomServerDomainRequired => '请输入自定义服务器域名';
 
   @override
-  String get authCustomServerTrailingDot => '请移除服务器域名末尾的句点。';
+  String get authCustomServerTrailingDot => '请移除服务器域名末尾的句点';
 
   @override
   String get signupCaptchaUnavailable => '验证码不可用';
@@ -2404,7 +2404,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signupRiskAcknowledgement => '我了解风险';
 
   @override
-  String get signupRiskError => '请勾选上方的复选框以继续。';
+  String get signupRiskError => '请勾选上方的复选框以继续';
 
   @override
   String get signupRiskAllowBreach => '即使此密码出现在泄漏中也允许使用。';
@@ -2428,11 +2428,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signupAvatarOpenError => '无法打开该文件。';
 
   @override
-  String get signupAvatarInvalidImage => '该文件不是有效的图像。';
+  String get signupAvatarInvalidImage => '该文件不是有效的图像';
 
   @override
   String signupAvatarSizeError(Object kilobytes) {
-    return '头像大小必须小于 $kilobytes KB。';
+    return '头像大小必须小于 $kilobytes KB';
   }
 
   @override
@@ -2845,10 +2845,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shortcutRecord => '按下组合键。按 Esc 取消。';
 
   @override
-  String get shortcutReserved => '请选择 Ctrl 或 ⌘ 加字母或数字的其他组合。';
+  String get shortcutReserved => '请选择 Ctrl 或 ⌘ 加字母或数字的其他组合';
 
   @override
-  String get shortcutDuplicate => '此快捷键已被占用。';
+  String get shortcutDuplicate => '此快捷键已被占用';
 
   @override
   String get shortcutNavigation => '键盘导航';
@@ -3000,7 +3000,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profileFeedbackAnswerPlaceholder => '输入反馈';
 
   @override
-  String get profileFeedbackAnswerRequired => '请至少回答一个问题后再发送。';
+  String get profileFeedbackAnswerRequired => '请至少回答一个问题后再发送';
 
   @override
   String get profileFeedbackEmailSubject => 'Axichat 反馈';
@@ -3084,13 +3084,13 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get externalEmailAccountInvalidAddress => '请输入有效的电子邮件地址。';
+  String get externalEmailAccountInvalidAddress => '请输入有效的电子邮件地址';
 
   @override
-  String get externalEmailAccountMissingPassword => '请输入服务商要求的密码。';
+  String get externalEmailAccountMissingPassword => '请输入服务商要求的密码';
 
   @override
-  String get externalEmailAccountDuplicate => '该电子邮件帐户已在此设备上连接。';
+  String get externalEmailAccountDuplicate => '该电子邮件帐户已在此设备上连接';
 
   @override
   String get externalEmailAccountPrincipalAddress => '请连接主 Axichat 账户以外的账户。';
@@ -3518,11 +3518,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsEmailSenderDisplayNameReset => '使用地址默认值';
 
   @override
-  String get settingsEmailSenderDisplayNameInvalid => '请输入发件人姓名。';
+  String get settingsEmailSenderDisplayNameInvalid => '请输入发件人姓名';
 
   @override
   String settingsEmailSenderDisplayNameTooLong(int max, String unit) {
-    return '发件人姓名不能超过 $max $unit。';
+    return '发件人姓名不能超过 $max $unit';
   }
 
   @override
@@ -4174,7 +4174,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get blocklistAddTooltip => '添加到屏蔽列表';
 
   @override
-  String get blocklistInvalidJid => '请输入有效的地址。';
+  String get blocklistInvalidJid => '请输入有效的地址';
 
   @override
   String get blocklistBlockedStatus => '已屏蔽';
@@ -4261,7 +4261,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mucInviteEligibleRecipientsOnly =>
-      '只有你账号所在域名上的一对一 XMPP 联系人才能被邀请加入聊天室。';
+      '只有你账号所在域名上的一对一 XMPP 联系人才能被邀请加入聊天室';
 
   @override
   String get mucChangeNicknameTitle => '更改昵称';
@@ -4493,7 +4493,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatsCreateGroupFailure => '无法创建群聊';
 
   @override
-  String get chatsCreateGroupAlreadyExists => '已存在同名群聊。';
+  String get chatsCreateGroupAlreadyExists => '已存在同名群聊';
 
   @override
   String get chatsRefreshFailed => '同步失败';
@@ -4516,11 +4516,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get chatsRoomNameRequiredError => '房间名称不能为空。';
+  String get chatsRoomNameRequiredError => '房间名称不能为空';
 
   @override
   String chatsRoomNameInvalidCharacterError(Object character) {
-    return '房间名称不能包含$character。';
+    return '房间名称不能包含$character';
   }
 
   @override
@@ -4733,7 +4733,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get jidInputPlaceholder => 'john@axi.im';
 
   @override
-  String get jidInputInvalid => '请输入有效的地址。';
+  String get jidInputInvalid => '请输入有效的地址';
 
   @override
   String get sessionCapabilityChat => '聊天';
@@ -4943,7 +4943,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarCriticalPathShareMissingChats => '没有可用的聊天。';
 
   @override
-  String get calendarCriticalPathShareMissingRecipient => '请选择要分享的聊天。';
+  String get calendarCriticalPathShareMissingRecipient => '请选择要分享的聊天';
 
   @override
   String get calendarCriticalPathShareMissingService => '日历分享不可用。';
@@ -4952,7 +4952,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarCriticalPathShareFailed => '分享关键路径失败';
 
   @override
-  String get calendarCriticalPathShareRequiresTwoTasks => '关键路径至少需要两个可用任务才能分享。';
+  String get calendarCriticalPathShareRequiresTwoTasks => '关键路径至少需要两个可用任务才能分享';
 
   @override
   String get calendarCriticalPathShareSuccess => '关键路径已分享';
@@ -5315,7 +5315,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get avatarReadError => '无法读取该文件。';
 
   @override
-  String get avatarInvalidImageError => '该文件不是有效的图像。';
+  String get avatarInvalidImageError => '该文件不是有效的图像';
 
   @override
   String get avatarProcessError => '无法处理该图像。';
@@ -5324,7 +5324,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get avatarTemplateLoadError => '无法加载该头像选项。';
 
   @override
-  String get avatarMissingDraftError => '请先选择或创建头像。';
+  String get avatarMissingDraftError => '请先选择或创建头像';
 
   @override
   String get avatarXmppDisconnectedError => '保存头像前请先连接到 XMPP。';
@@ -5752,7 +5752,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get emailEncryptionBetaUnsupportedFormat =>
-      '请使用 ASCII 装甲格式的 OpenPGP 私钥 (.asc) 或旧版 Axichat ZIP 备份。';
+      '请使用 ASCII 装甲格式的 OpenPGP 私钥 (.asc) 或旧版 Axichat ZIP 备份';
 
   @override
   String get emailEncryptionBetaAmbiguousArchive =>
@@ -5843,7 +5843,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get contactEmailEncryptionUnsupportedFormat =>
-      '请使用一个未加密的 ASCII-armored OpenPGP 公钥文件。';
+      '请使用一个未加密的 ASCII-armored OpenPGP 公钥文件';
 
   @override
   String get contactEmailEncryptionImportFailed => '联系人公钥导入失败';
@@ -6016,25 +6016,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailContactsImportNoValidContacts => '未找到有效联系人';
 
   @override
-  String get emailContactsImportAccountRequired => '请先配置邮箱，再导入联系人。';
+  String get emailContactsImportAccountRequired => '请先配置邮箱，再导入联系人';
 
   @override
-  String get emailContactsImportEmptyFile => '所选文件为空。';
+  String get emailContactsImportEmptyFile => '所选文件为空';
 
   @override
   String get emailContactsImportReadFailure => '无法读取该文件。';
 
   @override
-  String get emailContactsImportFileTooLarge => '该文件过大，无法导入。';
+  String get emailContactsImportFileTooLarge => '该文件过大，无法导入';
 
   @override
-  String get emailContactsImportUnsupportedFile => '不支持的文件类型。';
+  String get emailContactsImportUnsupportedFile => '不支持的文件类型';
 
   @override
   String get emailContactsImportNoContacts => '该文件中未找到联系人。';
 
   @override
-  String get emailContactsImportTooManyContacts => '该文件包含的联系人过多，无法导入。';
+  String get emailContactsImportTooManyContacts => '该文件包含的联系人过多，无法导入';
 
   @override
   String get emailContactsImportFailed => '导入失败。';
@@ -6050,18 +6050,18 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get fanOutErrorNoRecipients => '请至少选择一个收件人。';
+  String get fanOutErrorNoRecipients => '请至少选择一个收件人';
 
   @override
-  String get fanOutErrorResolveFailed => '无法解析收件人。';
+  String get fanOutErrorResolveFailed => '无法解析收件人';
 
   @override
   String fanOutErrorTooManyRecipients(int max) {
-    return '收件人过多（最多 $max）。';
+    return '收件人过多（最多 $max）';
   }
 
   @override
-  String get fanOutErrorEmptyMessage => '发送前请添加消息或附件。';
+  String get fanOutErrorEmptyMessage => '发送前请添加消息或附件';
 
   @override
   String get emailForwardingGuideTitle => '转发现有邮件';
@@ -6733,10 +6733,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarAvailabilitySaveWindows => '保存窗口';
 
   @override
-  String get calendarAvailabilityEmptyWindowsError => '请至少添加一个可用时间窗口。';
+  String get calendarAvailabilityEmptyWindowsError => '请至少添加一个可用时间窗口';
 
   @override
-  String get calendarAvailabilityInvalidRangeError => '保存前请检查时间范围。';
+  String get calendarAvailabilityInvalidRangeError => '保存前请检查时间范围';
 
   @override
   String get calendarTaskShareTitle => '分享任务';
@@ -6876,7 +6876,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarAvailabilityShareMissingJid => '日历共享不可用。';
 
   @override
-  String get calendarAvailabilityShareRecipientsRequired => '请至少选择一个收件人。';
+  String get calendarAvailabilityShareRecipientsRequired => '请至少选择一个收件人';
 
   @override
   String get calendarAvailabilityShareMissingChats => '没有可用的聊天。';
@@ -6920,7 +6920,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get calendarTaskTitleRequired => '请先输入任务标题再继续。';
+  String get calendarTaskTitleRequired => '请先输入任务标题再继续';
 
   @override
   String calendarTaskTitleTooLong(int max) {
@@ -7464,10 +7464,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarTaskCopiedToClipboard => '任务已复制到剪贴板';
 
   @override
-  String get calendarTaskSplitRequiresSchedule => '任务必须已安排才能拆分。';
+  String get calendarTaskSplitRequiresSchedule => '任务必须已安排才能拆分';
 
   @override
-  String get calendarTaskSplitTooShort => '任务太短，无法拆分。';
+  String get calendarTaskSplitTooShort => '任务太短，无法拆分';
 
   @override
   String get calendarTaskSplitUnable => '无法在该时间拆分任务。';
@@ -7697,7 +7697,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatAvailabilityRequestEmailUnsupportedMessage => '邮件聊天不支持可用性。';
 
   @override
-  String get chatAvailabilityRequestInvalidRangeMessage => '可用性请求时间无效。';
+  String get chatAvailabilityRequestInvalidRangeMessage => '可用性请求时间无效';
 
   @override
   String get chatAvailabilityRequestCalendarUnavailableMessage => '日历不可用。';
@@ -7785,11 +7785,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commonFileSizeUnitTerabytes => 'TB';
 
   @override
-  String get chatAttachmentTooLargeMessageDefault => '附件超过服务器限制。';
+  String get chatAttachmentTooLargeMessageDefault => '附件超过服务器限制';
 
   @override
   String chatAttachmentTooLargeMessage(String limit) {
-    return '附件超过服务器限制（$limit）。';
+    return '附件超过服务器限制（$limit）';
   }
 
   @override
@@ -7945,7 +7945,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get authEnableXmppOrSmtp => '请启用 XMPP 或 SMTP 后继续。';
 
   @override
-  String get authUsernamePasswordMismatch => '请输入用户名和密码。';
+  String get authUsernamePasswordMismatch => '请输入用户名和密码';
 
   @override
   String get authStoredCredentialsOutdated => '已保存的凭据已过期。请手动登录。';
@@ -7992,7 +7992,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signupFailedTryAgain => '注册失败，请稍后重试。';
 
   @override
-  String get authPasswordMismatch => '两次输入的新密码不一致。';
+  String get authPasswordMismatch => '两次输入的新密码不一致';
 
   @override
   String get authPasswordChangeEmailNotReady => '请先连接电子邮件，再更改密码。';
@@ -8022,7 +8022,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get authAccountNotFound => '未找到账号。';
 
   @override
-  String get authAccountAlreadyExists => '账号已存在。';
+  String get authAccountAlreadyExists => '账号已存在';
 
   @override
   String get authAccountDeletionDisabled => '此账号已禁用账号删除。';
@@ -8335,13 +8335,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recoveryUsernamePlaceholder => '用户名或 axi.im 地址';
 
   @override
-  String get recoveryAxiAccountRequired => '请输入 axi.im 账号。';
+  String get recoveryAxiAccountRequired => '请输入 axi.im 账号';
 
   @override
   String get recoveryEmailPlaceholder => '恢复邮箱';
 
   @override
-  String get recoveryEmailRequired => '请输入恢复邮箱。';
+  String get recoveryEmailRequired => '请输入恢复邮箱';
 
   @override
   String recoveryCodeLabel(int length) {
@@ -8349,10 +8349,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get recoveryCodeRequired => '请输入验证码。';
+  String get recoveryCodeRequired => '请输入验证码';
 
   @override
-  String get recoveryCodeIncomplete => '请输入 6 位验证码。';
+  String get recoveryCodeIncomplete => '请输入 6 位验证码';
 
   @override
   String get recoveryNeutralEmailSent => '如果帐户和恢复邮箱匹配，验证码已发送。请检查收件箱和垃圾邮件文件夹。';
@@ -8370,7 +8370,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recoveryRestartRequired => '请重新开始账号恢复并重试。';
 
   @override
-  String get recoveryInvalidCode => '验证码无效。';
+  String get recoveryInvalidCode => '验证码无效';
 
   @override
   String get recoveryChallengeExpired => '该验证码已过期。请重新开始此步骤。';
@@ -8637,16 +8637,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingGuestsLabel => '来宾';
 
   @override
-  String get meetingAccountRequired => '请选择电子邮件帐户。';
+  String get meetingAccountRequired => '请选择电子邮件帐户';
 
   @override
-  String get meetingGuestsRequired => '请至少添加一位参与者。';
+  String get meetingGuestsRequired => '请至少添加一位参与者';
 
   @override
-  String get meetingTimeZoneInvalid => '请输入有效时区。';
+  String get meetingTimeZoneInvalid => '请输入有效时区';
 
   @override
-  String get meetingDateRangeInvalid => '结束时间必须晚于开始时间。';
+  String get meetingDateRangeInvalid => '结束时间必须晚于开始时间';
 
   @override
   String get meetingRemovedRecipientsHelp => '发送此更新时，这些参与者将收到取消通知。';
@@ -8655,7 +8655,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingPeopleLabel => '参与人员';
 
   @override
-  String get meetingGuestRoleRequired => '请在“来宾角色”中为每位来宾选择“必需”或“可选”。';
+  String get meetingGuestRoleRequired => '请在“来宾角色”中为每位来宾选择“必需”或“可选”';
 
   @override
   String get meetingGuestRolesLabel => '来宾角色';
@@ -8685,7 +8685,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarUseDeviceTimeZone => '使用设备时区';
 
   @override
-  String get calendarTimeZoneInvalidSlot => '所选时区中不存在此时间。';
+  String get calendarTimeZoneInvalidSlot => '所选时区中不存在此时间';
 
   @override
   String get meetingTimeZoneLabel => '时区';
@@ -8930,7 +8930,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get meetingScheduleRequired => '请先安排该项目，再发送会议邀请。';
+  String get meetingScheduleRequired => '请先安排该项目，再发送会议邀请';
 
   @override
   String get calendarMethodPublish => '发布';
@@ -9298,7 +9298,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get contactsChooseRoster => '选择联系人列表';
 
   @override
-  String get contactsRoomNotAllowed => '群聊不能添加为联系人。';
+  String get contactsRoomNotAllowed => '群聊不能添加为联系人';
 
   @override
   String contactsRosterNameMismatch(String name) {
@@ -9313,7 +9313,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String contactsAlreadyInRoster(String account) {
-    return '已在 $account 的 XMPP 联系人列表中。';
+    return '已在 $account 的 XMPP 联系人列表中';
   }
 
   @override
@@ -9360,16 +9360,16 @@ class AppLocalizationsZh extends AppLocalizations {
       '该帐户已从 Axichat 中移除，但无法从外部服务器移除其 OMEMO 设备。如果再次关联此帐户，Axichat 将复用该设备，并在下次移除此帐户时再次尝试移除该设备。';
 
   @override
-  String get linkedXmppPrincipalAccountError => '请关联主 Axichat 账户以外的账户。';
+  String get linkedXmppPrincipalAccountError => '请关联主 Axichat 账户以外的账户';
 
   @override
-  String get linkedAxiImAccountError => '无法关联 @axi.im 账户。';
+  String get linkedAxiImAccountError => '无法关联 @axi.im 账户';
 
   @override
-  String get linkedXmppPortError => '请输入 1 至 65535 之间的端口。';
+  String get linkedXmppPortError => '请输入 1 至 65535 之间的端口';
 
   @override
-  String get linkedXmppServerFieldsError => '请同时输入 XMPP 主机和端口，或将两者都留空。';
+  String get linkedXmppServerFieldsError => '请同时输入 XMPP 主机和端口，或将两者都留空';
 
   @override
   String get chatEncryptionTitle => '消息加密';
@@ -9506,7 +9506,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commonWorking => '处理中';
 
   @override
-  String get composerPendingRecipientRequired => '请先添加或清除待确认的收件人，再继续。';
+  String get composerPendingRecipientRequired => '请先添加或清除待确认的收件人，再继续';
 
   @override
   String get chatsUnreadOnly => '仅未读';
@@ -9683,7 +9683,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get avatarCropReset => '居中裁剪';
 
   @override
-  String get avatarCropInvalid => '请输入位于图像边界内的正方形裁剪区域。';
+  String get avatarCropInvalid => '请输入位于图像边界内的正方形裁剪区域';
 
   @override
   String get attachmentPdfLoading => '正在加载文档…';
@@ -9692,7 +9692,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attachmentPdfOpenFailed => '无法打开此文档。';
 
   @override
-  String get attachmentPdfPasswordRequired => '请输入文档密码。';
+  String get attachmentPdfPasswordRequired => '请输入文档密码';
 
   @override
   String get attachmentPdfPasswordIncorrect => '密码未被接受。请重试。';
@@ -9759,7 +9759,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get avatarColorCodeLabel => '颜色代码（AARRGGBB）';
 
   @override
-  String get avatarColorCodeInvalid => '请输入 8 位十六进制数字：透明度、红、绿、蓝。';
+  String get avatarColorCodeInvalid => '请输入 8 位十六进制数字：透明度、红、绿、蓝';
 
   @override
   String get avatarColorPresetAccent => '强调色';
@@ -9902,7 +9902,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarLongitudeFormatHint => '十进制度数，−180 到 180。';
 
   @override
-  String get calendarCoordinatesInvalid => '请输入两项坐标，数值须在所示范围内。';
+  String get calendarCoordinatesInvalid => '请输入两项坐标，数值须在所示范围内';
 
   @override
   String get meetingTimedLabel => '指定时间';
@@ -10026,7 +10026,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get linkedXmppCredentialsRejected => '服务器拒绝登录。请检查账户地址和密码。';
 
   @override
-  String get emailPresetMismatch => '请选择此域的提供商或选择自定义域。';
+  String get emailPresetMismatch => '请选择此域的提供商或选择自定义域';
 
   @override
   String emailPresetDomainError(String domain, String provider) {
@@ -10120,10 +10120,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emailAccountError => '连接错误';
 
   @override
-  String get emailSetupMissingOutgoingPassword => '请在高级设置中输入发件密码。';
+  String get emailSetupMissingOutgoingPassword => '请在高级设置中输入发件密码';
 
   @override
-  String get emailSetupInvalidSettings => '请打开高级设置，检查两组服务器名称、端口、安全模式和登录用户名。';
+  String get emailSetupInvalidSettings => '请打开高级设置，检查两组服务器名称、端口、安全模式和登录用户名';
 
   @override
   String get emailSetupNetworkError => '无法连接邮件服务器。请检查网络和服务器设置后重试。';
@@ -10639,7 +10639,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get attachmentImagesInChatsHint => '自動下載收件箱中的圖片，包括新寄件者傳送的圖片。';
 
   @override
-  String get recipientProtocolConflict => '請先移除此收件人，再選擇其他傳送方式。';
+  String get recipientProtocolConflict => '請先移除此收件人，再選擇其他傳送方式';
 
   @override
   String get recipientsPreferEmail => '優先使用電郵';
@@ -10648,18 +10648,18 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get recipientsPreferXmpp => '優先使用 XMPP';
 
   @override
-  String get recipientProtocolFixed => '此對話已使用其他傳送方式。';
+  String get recipientProtocolFixed => '此對話已使用其他傳送方式';
 
   @override
   String blocklistAddressUnsupported(String address, String protocol) {
-    return '無法透過 $protocol 封鎖 $address。';
+    return '無法透過 $protocol 封鎖 $address';
   }
 
   @override
   String get blocklistBlockOn => '封鎖帳戶';
 
   @override
-  String get blocklistOwnXmppAddress => '無法在此帳戶中封鎖自己的 XMPP 地址。';
+  String get blocklistOwnXmppAddress => '無法在此帳戶中封鎖自己的 XMPP 地址';
 
   @override
   String get blocklistAllMyAccounts => '我的所有帳戶';
@@ -10831,7 +10831,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get senderActionUnavailable => '此帳戶無法使用此操作。';
 
   @override
-  String get senderContactRequired => '請先移除此聯絡人，再將對話移至未知寄件者。';
+  String get senderContactRequired => '請先移除此聯絡人，再將對話移至未知寄件者';
 
   @override
   String get senderContactUpdateFailed => '無法更新此聯絡人。';
@@ -10865,7 +10865,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get recipientModeConflict => '請先移動或移除另一欄中的收件人。';
+  String get recipientModeConflict => '請先移動或移除另一欄中的收件人';
 
   @override
   String recipientMoveToTransport(String transport) {
@@ -10873,7 +10873,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get noSendingAccountForRecipients => '沒有帳戶可以聯絡所有收件人。';
+  String get noSendingAccountForRecipients => '沒有帳戶可以聯絡所有收件人';
 
   @override
   String get conversationAccountEmailOnly => '只限電郵';
@@ -10936,7 +10936,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingEventPageLabel => '活動頁面';
 
   @override
-  String get meetingConferenceInvalid => '請輸入完整且有效的通話連結。';
+  String get meetingConferenceInvalid => '請輸入完整且有效的通話連結';
 
   @override
   String chatsDeleteLocalConfirmMessage(Object chatTitle) {
@@ -11163,16 +11163,16 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get folderNameLabel => '資料夾名稱';
 
   @override
-  String get folderNameEmptyError => '輸入資料夾名稱。';
+  String get folderNameEmptyError => '輸入資料夾名稱';
 
   @override
-  String get folderNameReservedError => '此資料夾名稱已保留。';
+  String get folderNameReservedError => '此資料夾名稱已保留';
 
   @override
-  String get folderNameDuplicateError => '已存在同名資料夾。';
+  String get folderNameDuplicateError => '已存在同名資料夾';
 
   @override
-  String get folderNameTooLongError => '資料夾名稱必須不超過 128 位元組。';
+  String get folderNameTooLongError => '資料夾名稱必須不超過 128 位元組';
 
   @override
   String get folderMessagesEmpty => '此資料夾尚無訊息';
@@ -11540,7 +11540,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatDraftUnavailable => '暫時無法使用草稿';
 
   @override
-  String get chatDraftMissingContent => '請先加入訊息、主題或附件再儲存。';
+  String get chatDraftMissingContent => '請先加入訊息、主題或附件再儲存';
 
   @override
   String get chatDraftSaved => '已儲存到草稿';
@@ -11552,10 +11552,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatInvitePermissionDenied => '你沒有權限邀請用戶加入此聊天室。';
 
   @override
-  String get chatInviteDomainRestricted => '邀請僅限你帳號所在的網域。';
+  String get chatInviteDomainRestricted => '邀請僅限你帳號所在的網域';
 
   @override
-  String get chatInviteAlreadyMember => '該用戶已是成員。';
+  String get chatInviteAlreadyMember => '該用戶已是成員';
 
   @override
   String get chatInviteSent => '邀請已發送';
@@ -11710,7 +11710,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatCrossAccountReplyStartNew => '開始新訊息';
 
   @override
-  String get chatComposerEmptyMessage => '訊息不能為空。';
+  String get chatComposerEmptyMessage => '訊息不能為空';
 
   @override
   String get chatComposerEmailUnavailable => '此聊天無法傳送電郵。';
@@ -11719,13 +11719,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatComposerFileUploadUnavailable => '此伺服器不支援檔案上傳。';
 
   @override
-  String get chatComposerSelectRecipient => '請選擇至少一位收件人。';
+  String get chatComposerSelectRecipient => '請選擇至少一位收件人';
 
   @override
-  String get chatComposerEmailRecipientUnavailable => '一位或多位收件人無法使用電郵。';
+  String get chatComposerEmailRecipientUnavailable => '一位或多位收件人無法使用電郵';
 
   @override
-  String get chatComposerEmailAttachmentRecipientRequired => '請新增電郵收件人以傳送附件。';
+  String get chatComposerEmailAttachmentRecipientRequired => '請新增電郵收件人以傳送附件';
 
   @override
   String get chatComposerDraftRecipientsUnavailable => '無法解析此草稿的收件人';
@@ -12117,7 +12117,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get draftSave => '儲存草稿';
 
   @override
-  String get recipientOpenGroupChat => '請開啟群組聊天以傳送訊息。';
+  String get recipientOpenGroupChat => '請開啟群組聊天以傳送訊息';
 
   @override
   String get draftGroupUnsupported => '群組聊天不支援儲存草稿';
@@ -12296,7 +12296,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatSenderYou => '你';
 
   @override
-  String get chatInviteAlreadyInRoom => '已在此聊天室。';
+  String get chatInviteAlreadyInRoom => '已在此聊天室';
 
   @override
   String get chatInviteWrongAccount => '此邀請不適用於這個帳號';
@@ -12566,7 +12566,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarDeadlineLabel => '截止日期';
 
   @override
-  String get calendarInlineReminderDeadlineRequired => '選擇截止日期和時間。';
+  String get calendarInlineReminderDeadlineRequired => '選擇截止日期和時間';
 
   @override
   String get calendarRepeatLabel => '重複';
@@ -12637,7 +12637,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarAdjustTime => '調整時間';
 
   @override
-  String get calendarSelectionRequired => '套用變更前請先選擇任務。';
+  String get calendarSelectionRequired => '套用變更前請先選擇任務';
 
   @override
   String get calendarSelectionNone => '請先選擇要匯出的任務';
@@ -12649,7 +12649,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarSelectionNoPending => '沒有待套用的變更。';
 
   @override
-  String get calendarSelectionTitleBlank => '標題不能為空。';
+  String get calendarSelectionTitleBlank => '標題不能為空';
 
   @override
   String get calendarSelectionUnsavedChangesTitle => '待處理的選取變更';
@@ -12799,7 +12799,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
       '使用 4–20 個字元。以小寫字母（a–z）開頭，之後可使用小寫字母、數字（0–9）、句點、底線或連字號。';
 
   @override
-  String get authUsernameCaseInsensitive => '請使用小寫字母。';
+  String get authUsernameCaseInsensitive => '請使用小寫字母';
 
   @override
   String get authPassword => '密碼';
@@ -12846,7 +12846,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get authPasswordRiskAcknowledgement => '我了解風險';
 
   @override
-  String get authPasswordRiskError => '請勾選上方的核取方塊以繼續。';
+  String get authPasswordRiskError => '請勾選上方的核取方塊以繼續';
 
   @override
   String get authPasswordRiskAllowBreach => '即使此密碼出現在外洩中也允許使用。';
@@ -12907,7 +12907,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get signupChooseServer => '選擇伺服器';
 
   @override
-  String get signupCustomEndpointRequired => '請選擇伺服器以繼續。';
+  String get signupCustomEndpointRequired => '請選擇伺服器以繼續';
 
   @override
   String get signupRegisterPrefix => '在 ';
@@ -12916,10 +12916,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get signupRegisterFormSuffix => ' 建立 axi.im 帳戶，然後在此登入。你亦可選擇自訂伺服器。';
 
   @override
-  String get signupCustomServerDomainRequired => '請輸入自訂伺服器網域。';
+  String get signupCustomServerDomainRequired => '請輸入自訂伺服器網域';
 
   @override
-  String get authCustomServerTrailingDot => '請移除伺服器網域名稱末尾的句點。';
+  String get authCustomServerTrailingDot => '請移除伺服器網域名稱末尾的句點';
 
   @override
   String get signupCaptchaUnavailable => '驗證碼無法使用';
@@ -12989,7 +12989,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get signupRiskAcknowledgement => '我了解風險';
 
   @override
-  String get signupRiskError => '請勾選上方的核取方塊以繼續。';
+  String get signupRiskError => '請勾選上方的核取方塊以繼續';
 
   @override
   String get signupRiskAllowBreach => '即使此密碼出現在外洩中也允許使用。';
@@ -13013,11 +13013,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get signupAvatarOpenError => '無法開啟該檔案。';
 
   @override
-  String get signupAvatarInvalidImage => '該檔案不是有效的圖片。';
+  String get signupAvatarInvalidImage => '該檔案不是有效的圖片';
 
   @override
   String signupAvatarSizeError(Object kilobytes) {
-    return '頭像必須小於 $kilobytes KB。';
+    return '頭像必須小於 $kilobytes KB';
   }
 
   @override
@@ -13430,10 +13430,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get shortcutRecord => '按下組合鍵。按 Esc 取消。';
 
   @override
-  String get shortcutReserved => '請選擇 Ctrl 或 ⌘ 加字母或數字的其他組合。';
+  String get shortcutReserved => '請選擇 Ctrl 或 ⌘ 加字母或數字的其他組合';
 
   @override
-  String get shortcutDuplicate => '此快捷鍵已被使用。';
+  String get shortcutDuplicate => '此快捷鍵已被使用';
 
   @override
   String get shortcutNavigation => '鍵盤導覽';
@@ -13585,7 +13585,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get profileFeedbackAnswerPlaceholder => '輸入回饋';
 
   @override
-  String get profileFeedbackAnswerRequired => '請至少回答一個問題再傳送。';
+  String get profileFeedbackAnswerRequired => '請至少回答一個問題再傳送';
 
   @override
   String get profileFeedbackEmailSubject => 'Axichat 回饋';
@@ -13669,13 +13669,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get externalEmailAccountInvalidAddress => '請輸入有效的電郵地址。';
+  String get externalEmailAccountInvalidAddress => '請輸入有效的電郵地址';
 
   @override
-  String get externalEmailAccountMissingPassword => '請輸入供應商要求的密碼。';
+  String get externalEmailAccountMissingPassword => '請輸入供應商要求的密碼';
 
   @override
-  String get externalEmailAccountDuplicate => '此電郵帳戶已在此裝置上連接。';
+  String get externalEmailAccountDuplicate => '此電郵帳戶已在此裝置上連接';
 
   @override
   String get externalEmailAccountPrincipalAddress => '請連接主 Axichat 帳戶以外的帳戶。';
@@ -14103,11 +14103,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get settingsEmailSenderDisplayNameReset => '使用地址預設值';
 
   @override
-  String get settingsEmailSenderDisplayNameInvalid => '請輸入寄件人名稱。';
+  String get settingsEmailSenderDisplayNameInvalid => '請輸入寄件人名稱';
 
   @override
   String settingsEmailSenderDisplayNameTooLong(int max, String unit) {
-    return '寄件者名稱不可超過 $max $unit。';
+    return '寄件者名稱不可超過 $max $unit';
   }
 
   @override
@@ -14760,7 +14760,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get blocklistAddTooltip => '加入封鎖清單';
 
   @override
-  String get blocklistInvalidJid => '請輸入有效的地址。';
+  String get blocklistInvalidJid => '請輸入有效的地址';
 
   @override
   String get blocklistBlockedStatus => '已封鎖';
@@ -14847,7 +14847,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get mucInviteEligibleRecipientsOnly =>
-      '只有你帳號所在網域上的一對一 XMPP 聯絡人才能被邀請加入聊天室。';
+      '只有你帳號所在網域上的一對一 XMPP 聯絡人才能被邀請加入聊天室';
 
   @override
   String get mucChangeNicknameTitle => '更改暱稱';
@@ -15079,7 +15079,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatsCreateGroupFailure => '無法建立群組聊天';
 
   @override
-  String get chatsCreateGroupAlreadyExists => '同名群組聊天已存在。';
+  String get chatsCreateGroupAlreadyExists => '同名群組聊天已存在';
 
   @override
   String get chatsRefreshFailed => '同步失敗';
@@ -15102,11 +15102,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get chatsRoomNameRequiredError => '聊天室名稱不能為空。';
+  String get chatsRoomNameRequiredError => '聊天室名稱不能為空';
 
   @override
   String chatsRoomNameInvalidCharacterError(Object character) {
-    return '聊天室名稱不能包含$character。';
+    return '聊天室名稱不能包含$character';
   }
 
   @override
@@ -15319,7 +15319,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get jidInputPlaceholder => 'john@axi.im';
 
   @override
-  String get jidInputInvalid => '請輸入有效的地址。';
+  String get jidInputInvalid => '請輸入有效的地址';
 
   @override
   String get sessionCapabilityChat => '聊天';
@@ -15529,7 +15529,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarCriticalPathShareMissingChats => '沒有可用的聊天。';
 
   @override
-  String get calendarCriticalPathShareMissingRecipient => '請選擇要分享的聊天。';
+  String get calendarCriticalPathShareMissingRecipient => '請選擇要分享的聊天';
 
   @override
   String get calendarCriticalPathShareMissingService => '日曆分享不可用。';
@@ -15538,7 +15538,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarCriticalPathShareFailed => '分享關鍵路徑失敗';
 
   @override
-  String get calendarCriticalPathShareRequiresTwoTasks => '關鍵路徑至少需要兩個可用工作才能分享。';
+  String get calendarCriticalPathShareRequiresTwoTasks => '關鍵路徑至少需要兩個可用工作才能分享';
 
   @override
   String get calendarCriticalPathShareSuccess => '關鍵路徑已分享';
@@ -15901,7 +15901,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get avatarReadError => '無法讀取該檔案。';
 
   @override
-  String get avatarInvalidImageError => '該檔案不是有效的影像。';
+  String get avatarInvalidImageError => '該檔案不是有效的影像';
 
   @override
   String get avatarProcessError => '無法處理該影像。';
@@ -15910,7 +15910,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get avatarTemplateLoadError => '無法載入該頭像選項。';
 
   @override
-  String get avatarMissingDraftError => '請先選擇或建立頭像。';
+  String get avatarMissingDraftError => '請先選擇或建立頭像';
 
   @override
   String get avatarXmppDisconnectedError => '儲存頭像前請先連線到 XMPP。';
@@ -16338,7 +16338,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get emailEncryptionBetaUnsupportedFormat =>
-      '請使用 ASCII 裝甲格式的 OpenPGP 私密金鑰 (.asc) 或舊版 Axichat ZIP 備份。';
+      '請使用 ASCII 裝甲格式的 OpenPGP 私密金鑰 (.asc) 或舊版 Axichat ZIP 備份';
 
   @override
   String get emailEncryptionBetaAmbiguousArchive =>
@@ -16429,7 +16429,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get contactEmailEncryptionUnsupportedFormat =>
-      '請使用一個未加密的 ASCII-armored OpenPGP 公開金鑰檔案。';
+      '請使用一個未加密的 ASCII-armored OpenPGP 公開金鑰檔案';
 
   @override
   String get contactEmailEncryptionImportFailed => '聯絡人公開金鑰匯入失敗';
@@ -16602,25 +16602,25 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailContactsImportNoValidContacts => '找不到有效聯絡人';
 
   @override
-  String get emailContactsImportAccountRequired => '請先設定電郵，再匯入聯絡人。';
+  String get emailContactsImportAccountRequired => '請先設定電郵，再匯入聯絡人';
 
   @override
-  String get emailContactsImportEmptyFile => '所選檔案為空。';
+  String get emailContactsImportEmptyFile => '所選檔案為空';
 
   @override
   String get emailContactsImportReadFailure => '無法讀取該檔案。';
 
   @override
-  String get emailContactsImportFileTooLarge => '此檔案過大，無法匯入。';
+  String get emailContactsImportFileTooLarge => '此檔案過大，無法匯入';
 
   @override
-  String get emailContactsImportUnsupportedFile => '不支援的檔案類型。';
+  String get emailContactsImportUnsupportedFile => '不支援的檔案類型';
 
   @override
   String get emailContactsImportNoContacts => '該檔案中找不到聯絡人。';
 
   @override
-  String get emailContactsImportTooManyContacts => '此檔案包含太多聯絡人，無法匯入。';
+  String get emailContactsImportTooManyContacts => '此檔案包含太多聯絡人，無法匯入';
 
   @override
   String get emailContactsImportFailed => '匯入失敗。';
@@ -16636,18 +16636,18 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get fanOutErrorNoRecipients => '請至少選擇一位收件人。';
+  String get fanOutErrorNoRecipients => '請至少選擇一位收件人';
 
   @override
-  String get fanOutErrorResolveFailed => '無法解析收件人。';
+  String get fanOutErrorResolveFailed => '無法解析收件人';
 
   @override
   String fanOutErrorTooManyRecipients(int max) {
-    return '收件人過多（最多 $max 位）。';
+    return '收件人過多（最多 $max 位）';
   }
 
   @override
-  String get fanOutErrorEmptyMessage => '傳送前請加入訊息或附件。';
+  String get fanOutErrorEmptyMessage => '傳送前請加入訊息或附件';
 
   @override
   String get emailForwardingGuideTitle => '轉寄現有郵件';
@@ -17319,10 +17319,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarAvailabilitySaveWindows => '儲存視窗';
 
   @override
-  String get calendarAvailabilityEmptyWindowsError => '請至少新增一個可用時段視窗。';
+  String get calendarAvailabilityEmptyWindowsError => '請至少新增一個可用時段視窗';
 
   @override
-  String get calendarAvailabilityInvalidRangeError => '儲存前請檢查時間範圍。';
+  String get calendarAvailabilityInvalidRangeError => '儲存前請檢查時間範圍';
 
   @override
   String get calendarTaskShareTitle => '分享工作';
@@ -17462,7 +17462,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarAvailabilityShareMissingJid => '日曆分享不可用。';
 
   @override
-  String get calendarAvailabilityShareRecipientsRequired => '請至少選擇一個收件人。';
+  String get calendarAvailabilityShareRecipientsRequired => '請至少選擇一個收件人';
 
   @override
   String get calendarAvailabilityShareMissingChats => '沒有可用的聊天。';
@@ -17506,7 +17506,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get calendarTaskTitleRequired => '請先輸入工作標題再繼續。';
+  String get calendarTaskTitleRequired => '請先輸入工作標題再繼續';
 
   @override
   String calendarTaskTitleTooLong(int max) {
@@ -18050,10 +18050,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarTaskCopiedToClipboard => '任務已複製到剪貼簿';
 
   @override
-  String get calendarTaskSplitRequiresSchedule => '任務必須已排程才能分拆。';
+  String get calendarTaskSplitRequiresSchedule => '任務必須已排程才能分拆';
 
   @override
-  String get calendarTaskSplitTooShort => '任務太短，無法分拆。';
+  String get calendarTaskSplitTooShort => '任務太短，無法分拆';
 
   @override
   String get calendarTaskSplitUnable => '無法在該時間分拆任務。';
@@ -18283,7 +18283,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatAvailabilityRequestEmailUnsupportedMessage => '電郵聊天不支援可用性。';
 
   @override
-  String get chatAvailabilityRequestInvalidRangeMessage => '可用性請求時間無效。';
+  String get chatAvailabilityRequestInvalidRangeMessage => '可用性請求時間無效';
 
   @override
   String get chatAvailabilityRequestCalendarUnavailableMessage => '日曆不可用。';
@@ -18371,11 +18371,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get commonFileSizeUnitTerabytes => 'TB';
 
   @override
-  String get chatAttachmentTooLargeMessageDefault => '附件超過伺服器限制。';
+  String get chatAttachmentTooLargeMessageDefault => '附件超過伺服器限制';
 
   @override
   String chatAttachmentTooLargeMessage(String limit) {
-    return '附件超過伺服器限制（$limit）。';
+    return '附件超過伺服器限制（$limit）';
   }
 
   @override
@@ -18531,7 +18531,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get authEnableXmppOrSmtp => '請啟用 XMPP 或 SMTP 後繼續。';
 
   @override
-  String get authUsernamePasswordMismatch => '請輸入用戶名稱和密碼。';
+  String get authUsernamePasswordMismatch => '請輸入用戶名稱和密碼';
 
   @override
   String get authStoredCredentialsOutdated => '已儲存的憑證已過期。請手動登入。';
@@ -18579,7 +18579,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get signupFailedTryAgain => '註冊失敗，請稍後再試。';
 
   @override
-  String get authPasswordMismatch => '兩次輸入的新密碼不一致。';
+  String get authPasswordMismatch => '兩次輸入的新密碼不一致';
 
   @override
   String get authPasswordChangeEmailNotReady => '請先連接電郵，再更改密碼。';
@@ -18609,7 +18609,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get authAccountNotFound => '找不到帳號。';
 
   @override
-  String get authAccountAlreadyExists => '帳號已存在。';
+  String get authAccountAlreadyExists => '帳號已存在';
 
   @override
   String get authAccountDeletionDisabled => '此帳號已停用刪除功能。';
@@ -18922,13 +18922,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get recoveryUsernamePlaceholder => '用戶名或 axi.im 地址';
 
   @override
-  String get recoveryAxiAccountRequired => '請輸入 axi.im 帳號。';
+  String get recoveryAxiAccountRequired => '請輸入 axi.im 帳號';
 
   @override
   String get recoveryEmailPlaceholder => '復原電郵';
 
   @override
-  String get recoveryEmailRequired => '請輸入復原電郵。';
+  String get recoveryEmailRequired => '請輸入復原電郵';
 
   @override
   String recoveryCodeLabel(int length) {
@@ -18936,10 +18936,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get recoveryCodeRequired => '請輸入驗證碼。';
+  String get recoveryCodeRequired => '請輸入驗證碼';
 
   @override
-  String get recoveryCodeIncomplete => '請輸入 6 位驗證碼。';
+  String get recoveryCodeIncomplete => '請輸入 6 位驗證碼';
 
   @override
   String get recoveryNeutralEmailSent => '如果帳戶與復原電郵相符，驗證碼已傳送。請檢查收件匣及垃圾郵件資料夾。';
@@ -18957,7 +18957,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get recoveryRestartRequired => '請重新開始帳號復原並再試一次。';
 
   @override
-  String get recoveryInvalidCode => '驗證碼無效。';
+  String get recoveryInvalidCode => '驗證碼無效';
 
   @override
   String get recoveryChallengeExpired => '該驗證碼已過期。請重新開始此步驟。';
@@ -19223,16 +19223,16 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingGuestsLabel => '來賓';
 
   @override
-  String get meetingAccountRequired => '請選擇電郵帳戶。';
+  String get meetingAccountRequired => '請選擇電郵帳戶';
 
   @override
-  String get meetingGuestsRequired => '請至少加入一位參與者。';
+  String get meetingGuestsRequired => '請至少加入一位參與者';
 
   @override
-  String get meetingTimeZoneInvalid => '請輸入有效時區。';
+  String get meetingTimeZoneInvalid => '請輸入有效時區';
 
   @override
-  String get meetingDateRangeInvalid => '結束時間必須晚於開始時間。';
+  String get meetingDateRangeInvalid => '結束時間必須晚於開始時間';
 
   @override
   String get meetingRemovedRecipientsHelp => '傳送此更新時，這些參與者將收到取消通知。';
@@ -19241,7 +19241,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingPeopleLabel => '參與者';
 
   @override
-  String get meetingGuestRoleRequired => '請在「來賓角色」中為每位來賓選擇「必需」或「選填」。';
+  String get meetingGuestRoleRequired => '請在「來賓角色」中為每位來賓選擇「必需」或「選填」';
 
   @override
   String get meetingGuestRolesLabel => '來賓角色';
@@ -19271,7 +19271,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarUseDeviceTimeZone => '使用裝置時區';
 
   @override
-  String get calendarTimeZoneInvalidSlot => '所選時區中不存在此時間。';
+  String get calendarTimeZoneInvalidSlot => '所選時區中不存在此時間';
 
   @override
   String get meetingTimeZoneLabel => '時區';
@@ -19516,7 +19516,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get meetingScheduleRequired => '請先安排該項目，再傳送會議邀請。';
+  String get meetingScheduleRequired => '請先安排該項目，再傳送會議邀請';
 
   @override
   String get calendarMethodPublish => '發佈';
@@ -19884,7 +19884,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get contactsChooseRoster => '選擇聯絡人列表';
 
   @override
-  String get contactsRoomNotAllowed => '群組聊天無法加為聯絡人。';
+  String get contactsRoomNotAllowed => '群組聊天無法加為聯絡人';
 
   @override
   String contactsRosterNameMismatch(String name) {
@@ -19899,7 +19899,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String contactsAlreadyInRoster(String account) {
-    return '已在 $account 的 XMPP 聯絡人名單中。';
+    return '已在 $account 的 XMPP 聯絡人名單中';
   }
 
   @override
@@ -19946,16 +19946,16 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
       '此帳戶已從 Axichat 移除，但無法從外部伺服器移除其 OMEMO 裝置。如果再次連結此帳戶，Axichat 會重用該裝置，並在下次移除此帳戶時再次嘗試移除該裝置。';
 
   @override
-  String get linkedXmppPrincipalAccountError => '請連結主 Axichat 帳戶以外的帳戶。';
+  String get linkedXmppPrincipalAccountError => '請連結主 Axichat 帳戶以外的帳戶';
 
   @override
-  String get linkedAxiImAccountError => '無法連結 @axi.im 帳戶。';
+  String get linkedAxiImAccountError => '無法連結 @axi.im 帳戶';
 
   @override
-  String get linkedXmppPortError => '請輸入 1 至 65535 之間的連接埠。';
+  String get linkedXmppPortError => '請輸入 1 至 65535 之間的連接埠';
 
   @override
-  String get linkedXmppServerFieldsError => '請同時輸入 XMPP 主機和連接埠，或將兩者都留空。';
+  String get linkedXmppServerFieldsError => '請同時輸入 XMPP 主機和連接埠，或將兩者都留空';
 
   @override
   String get chatEncryptionTitle => '訊息加密';
@@ -20092,7 +20092,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get commonWorking => '處理中';
 
   @override
-  String get composerPendingRecipientRequired => '請先新增或清除待確認的收件者，再繼續。';
+  String get composerPendingRecipientRequired => '請先新增或清除待確認的收件者，再繼續';
 
   @override
   String get chatsUnreadOnly => '只顯示未讀';
@@ -20269,7 +20269,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get avatarCropReset => '置中裁剪';
 
   @override
-  String get avatarCropInvalid => '請輸入位於圖像邊界內的正方形裁剪範圍。';
+  String get avatarCropInvalid => '請輸入位於圖像邊界內的正方形裁剪範圍';
 
   @override
   String get attachmentPdfLoading => '正在載入文件…';
@@ -20278,7 +20278,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get attachmentPdfOpenFailed => '無法開啟此文件。';
 
   @override
-  String get attachmentPdfPasswordRequired => '請輸入文件密碼。';
+  String get attachmentPdfPasswordRequired => '請輸入文件密碼';
 
   @override
   String get attachmentPdfPasswordIncorrect => '密碼未獲接受。請重試。';
@@ -20345,7 +20345,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get avatarColorCodeLabel => '顏色代碼（AARRGGBB）';
 
   @override
-  String get avatarColorCodeInvalid => '請輸入 8 位十六進制數字：透明度、紅、綠、藍。';
+  String get avatarColorCodeInvalid => '請輸入 8 位十六進制數字：透明度、紅、綠、藍';
 
   @override
   String get avatarColorPresetAccent => '強調色';
@@ -20488,7 +20488,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarLongitudeFormatHint => '十進制度數，−180 至 180。';
 
   @override
-  String get calendarCoordinatesInvalid => '請輸入兩項座標，數值須在所示範圍內。';
+  String get calendarCoordinatesInvalid => '請輸入兩項座標，數值須在所示範圍內';
 
   @override
   String get meetingTimedLabel => '指定時間';
@@ -20612,7 +20612,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get linkedXmppCredentialsRejected => '伺服器拒絕登入。請檢查帳戶地址及密碼。';
 
   @override
-  String get emailPresetMismatch => '請選擇此網域的供應商或選擇自訂網域。';
+  String get emailPresetMismatch => '請選擇此網域的供應商或選擇自訂網域';
 
   @override
   String emailPresetDomainError(String domain, String provider) {
@@ -20706,10 +20706,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get emailAccountError => '連線錯誤';
 
   @override
-  String get emailSetupMissingOutgoingPassword => '請在進階設定中輸入寄件密碼。';
+  String get emailSetupMissingOutgoingPassword => '請在進階設定中輸入寄件密碼';
 
   @override
-  String get emailSetupInvalidSettings => '請開啟進階設定，檢查兩組伺服器名稱、連接埠、安全模式及登入名稱。';
+  String get emailSetupInvalidSettings => '請開啟進階設定，檢查兩組伺服器名稱、連接埠、安全模式及登入名稱';
 
   @override
   String get emailSetupNetworkError => '無法連接郵件伺服器。請檢查網絡及伺服器設定後重試。';
