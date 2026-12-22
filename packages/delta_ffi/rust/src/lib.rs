@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 pub use deltachat::*;
 
 mod mail_tls;
