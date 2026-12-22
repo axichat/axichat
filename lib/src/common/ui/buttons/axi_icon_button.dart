@@ -240,6 +240,26 @@ class AxiIconButton extends StatefulWidget {
   final bool? selected;
   final double? resolvedBorderWidth;
 
+  static double desktopCutoutRadius(
+    BuildContext context, {
+    required double gap,
+  }) {
+    final radius = _defaultCornerRadius(
+      context,
+      desktop: true,
+      buttonSize: context.sizing.compactControlSize,
+    );
+    return (radius + gap) / MediaQuery.textScalerOf(context).scale(1);
+  }
+
+  static double _defaultCornerRadius(
+    BuildContext context, {
+    required bool desktop,
+    required double buttonSize,
+  }) => desktop && buttonSize <= context.sizing.buttonHeightSm
+      ? context.radii.buttonSm
+      : context.radii.button;
+
   @override
   State<AxiIconButton> createState() => _AxiIconButtonState();
 }
@@ -378,9 +398,11 @@ class _AxiIconButtonState extends State<AxiIconButton> {
         final paintShape = SquircleBorder(
           borderRadius: BorderRadius.circular(
             widget.cornerRadius ??
-                (desktop && buttonSize <= context.sizing.buttonHeightSm
-                    ? context.radii.buttonSm
-                    : context.radii.button),
+                AxiIconButton._defaultCornerRadius(
+                  context,
+                  desktop: desktop,
+                  buttonSize: buttonSize,
+                ),
           ),
           side: focused
               ? context.borderSide.copyWith(

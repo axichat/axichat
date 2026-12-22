@@ -535,6 +535,101 @@ class _ChatTitleText extends StatelessWidget {
   );
 }
 
+class _DesktopChatHeading extends StatelessWidget {
+  const _DesktopChatHeading({
+    required this.heading,
+    required this.name,
+    required this.nameStyle,
+    required this.favorited,
+    required this.peer,
+    required this.account,
+    required this.badge,
+  });
+
+  final Widget heading;
+  final String name;
+  final TextStyle nameStyle;
+  final bool favorited;
+  final String peer;
+  final String? account;
+  final _UnreadBadge? badge;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    final textTheme = context.textTheme;
+    final linked = account;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final defaultStyle = DefaultTextStyle.of(context).style;
+    TextStyle measuredStyle(TextStyle style) => defaultStyle
+        .merge(style)
+        .copyWith(
+          fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.bold : null,
+          letterSpacing: MediaQuery.maybeLetterSpacingOverrideOf(context),
+          wordSpacing: MediaQuery.maybeWordSpacingOverrideOf(context),
+        );
+    final titleStyle = measuredStyle(nameStyle);
+    final addressStyle = measuredStyle(textTheme.metadata);
+    final fontSize = titleStyle.fontSize ?? kDefaultFontSize;
+    final favoriteWidth = favorited && fontSize > 0
+        ? (context.sizing.chatFavoriteIconSize + spacing.xs) *
+              (textScaler.scale(fontSize) / fontSize)
+        : 0.0;
+    const dash = '–';
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        double width(
+          String value,
+          TextStyle style, {
+          TextDirection? direction,
+        }) => TextPainter.computeWidth(
+          text: TextSpan(text: value, style: style),
+          textDirection: direction ?? Directionality.of(context),
+          textScaler: textScaler,
+          locale: Localizations.maybeLocaleOf(context),
+          maxLines: 1,
+        );
+        final needed =
+            width(name, titleStyle) +
+            favoriteWidth +
+            spacing.xs +
+            width(dash, addressStyle) +
+            spacing.xs +
+            width(peer, addressStyle, direction: TextDirection.ltr) +
+            (badge == null ? 0 : spacing.s + badge!.metrics.size.width) +
+            (linked == null
+                ? 0
+                : spacing.l +
+                      LinkedAccountLabel.leadingWidth(context) +
+                      width(linked, addressStyle));
+        final showAddresses = needed <= constraints.maxWidth;
+        return Row(
+          children: [
+            if (showAddresses) heading else Flexible(child: heading),
+            if (showAddresses) ...[
+              SizedBox(width: spacing.xs),
+              Text(dash, style: textTheme.metadata),
+              SizedBox(width: spacing.xs),
+              Text(
+                peer,
+                style: textTheme.metadata,
+                textDirection: TextDirection.ltr,
+                maxLines: 1,
+              ),
+            ],
+            if (badge case final count?) ...[SizedBox(width: spacing.s), count],
+            if (showAddresses && linked != null) ...[
+              SizedBox(width: spacing.l),
+              const Spacer(),
+              AccountAddressLabel(address: linked, showLinkIcon: true),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _FavoriteChatIndicator extends StatelessWidget {
   const _FavoriteChatIndicator();
 
@@ -1410,6 +1505,19 @@ class _ChatListTileState extends State<ChatListTile>
               onPressed: _toggleActions,
             ),
           );
+    final address =
+        desktop &&
+            item.type == ChatType.chat &&
+            !item.isAxichatWelcomeThread &&
+            !item.isDetachedArchive &&
+            !item.isAxiImServerAnnouncementThread
+        ? item.defaultTransport.validatedAddress(
+            isEmailChatRow ? item.emailAddress : item.peerJid,
+          )
+        : null;
+    final nameStyle = showUnreadBadge
+        ? context.textTheme.chatTitleUnread
+        : context.textTheme.chatTitle;
     final heading = AxiTooltip(
       triggerMode: TooltipTriggerMode.manual,
       builder: (_) => Text(displayName),
@@ -1422,9 +1530,7 @@ class _ChatListTileState extends State<ChatListTile>
           : _ChatTitleText(
               title: displayName,
               favorited: item.favorited,
-              style: (showUnreadBadge
-                  ? context.textTheme.chatTitleUnread
-                  : context.textTheme.chatTitle),
+              style: nameStyle,
             ),
     );
     final preview = subtitlePreview == null
@@ -1437,18 +1543,41 @@ class _ChatListTileState extends State<ChatListTile>
             highlight: showUnreadBadge,
             metrics: unreadBadgeMetrics,
           );
-    final title = AccountTileHeading(
-      accountJid: _linkedAccountJid,
-      title: widget.inlineActions && badge != null
-          ? Row(
+    final linked = _linkedAccountJid;
+    final inlineBadge = widget.inlineActions ? badge : null;
+    final Widget title;
+    if (address != null && !sameNormalizedAddressValue(address, displayName)) {
+      title = _DesktopChatHeading(
+        heading: heading,
+        name: displayName,
+        nameStyle: nameStyle,
+        favorited: item.favorited,
+        peer: address,
+        account: linked,
+        badge: inlineBadge,
+      );
+    } else {
+      final headingWithBadge = inlineBadge == null
+          ? heading
+          : Row(
+              mainAxisSize: MainAxisSize.min,
               spacing: spacing.s,
               children: [
                 Flexible(child: heading),
-                badge,
+                inlineBadge,
               ],
+            );
+      title = desktop && linked != null
+          ? AxiAdaptiveRow(
+              wrapWhenBothLong: true,
+              leading: headingWithBadge,
+              trailing: AccountAddressLabel(
+                address: linked,
+                showLinkIcon: true,
+              ),
             )
-          : heading,
-    );
+          : AccountTileHeading(accountJid: linked, title: headingWithBadge);
+    }
     final tile = AxiListTile(
       key: Key(item.chatId),
       focusNode: _focusNode,
@@ -1516,7 +1645,9 @@ class _ChatListTileState extends State<ChatListTile>
     );
 
     final iconCutoutThickness = iconCutoutDepth * 2;
-    final iconCutoutRadius = context.radii.squircle;
+    final iconCutoutRadius = desktop && !selectionActive
+        ? AxiIconButton.desktopCutoutRadius(context, gap: cutoutGap)
+        : context.radii.squircle;
     final cutouts = widget.inlineActions
         ? const <CutoutSpec>[]
         : <CutoutSpec>[
@@ -2368,11 +2499,16 @@ class _ChatActionPanel extends StatelessWidget {
                   onAccountSelectionChanged(false);
                 }
               },
-              child: SelectableText(
-                context.l10n.chatsLinkedThrough(accountJid),
-                style: context.textTheme.muted,
-                onSelectionChanged: (selection, _) =>
-                    onAccountSelectionChanged(!selection.isCollapsed),
+              child: LinkedAccountLabel(
+                child: Semantics(
+                  label: context.l10n.conversationSendingAccount,
+                  child: SelectableText(
+                    accountJid,
+                    style: context.textTheme.muted,
+                    onSelectionChanged: (selection, _) =>
+                        onAccountSelectionChanged(!selection.isCollapsed),
+                  ),
+                ),
               ),
             ),
           SizedBox(height: spacing.s),

@@ -201,9 +201,12 @@ class _LinkedRosterContactDetails extends StatelessWidget {
             Text(entry.displayName, style: context.textTheme.sectionTitle),
             if (entry.displayName != entry.address)
               Text(entry.address, style: context.textTheme.supporting),
-            Text(
-              l10n.chatsAccountLabel(accountJid),
-              style: context.textTheme.supporting,
+            LinkedAccountLabel(
+              child: Text(
+                accountJid,
+                semanticsLabel: l10n.chatsLinkedThrough(accountJid),
+                style: context.textTheme.supporting,
+              ),
             ),
             AxiListButton(
               leading: const Icon(LucideIcons.messagesSquare),

@@ -49,6 +49,7 @@ class AccountTileHeading extends StatelessWidget {
 
     final label = AccountAddressLabel(
       address: address,
+      showLinkIcon: true,
       triggerMode: accountTooltipTrigger,
     );
     if (EnvScope.maybeOf(context)?.isDesktopPlatform == true) {
@@ -66,32 +67,80 @@ class AccountTileHeading extends StatelessWidget {
   }
 }
 
+class LinkedAccountLabel extends StatelessWidget {
+  const LinkedAccountLabel({super.key, required this.child});
+
+  final Widget child;
+
+  static double leadingWidth(BuildContext context) =>
+      context.sizing.statusDotIconSize + context.spacing.xs;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    final textTheme = context.textTheme;
+    final fontSize = textTheme.metadata.fontSize;
+    final lineHeight = textTheme.metadata.height;
+    final leading = fontSize == null || lineHeight == null
+        ? 0.0
+        : MediaQuery.textScalerOf(context).scale(fontSize) * (lineHeight - 1);
+    final offset = EnvScope.maybeOf(context)?.platform.isApple == true
+        ? leading / 2
+        : leading / 4;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: spacing.xs,
+      children: [
+        Transform.translate(
+          offset: Offset(0, offset),
+          child: Icon(
+            LucideIcons.link,
+            size: context.sizing.statusDotIconSize,
+            color: context.colorScheme.mutedForeground,
+          ),
+        ),
+        Flexible(child: child),
+      ],
+    );
+  }
+}
+
 class AccountAddressLabel extends StatelessWidget {
   const AccountAddressLabel({
     super.key,
     required this.address,
+    this.showLinkIcon = false,
     this.textAlign = TextAlign.start,
     this.triggerMode = TooltipTriggerMode.manual,
   });
 
   final String address;
+  final bool showLinkIcon;
   final TextAlign textAlign;
   final TooltipTriggerMode triggerMode;
 
   @override
-  Widget build(BuildContext context) => AxiSelectionArea(
-    child: AxiTooltip(
-      triggerMode: triggerMode,
-      builder: (context) => Text(context.l10n.chatsAccountLabel(address)),
-      child: Text(
-        address,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        textAlign: textAlign,
-        style: context.textTheme.metadata,
+  Widget build(BuildContext context) {
+    final label = AxiSelectionArea(
+      child: AxiTooltip(
+        triggerMode: triggerMode,
+        builder: (context) => Text(
+          showLinkIcon ? address : context.l10n.chatsAccountLabel(address),
+        ),
+        child: Text(
+          address,
+          semanticsLabel: showLinkIcon
+              ? context.l10n.chatsLinkedThrough(address)
+              : null,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: textAlign,
+          style: context.textTheme.metadata,
+        ),
       ),
-    ),
-  );
+    );
+    return showLinkIcon ? LinkedAccountLabel(child: label) : label;
+  }
 }
 
 class ConversationAccountChoiceAvatar extends StatelessWidget {

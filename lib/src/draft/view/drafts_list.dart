@@ -821,7 +821,12 @@ class _DraftListTileState extends State<_DraftListTile> {
                       ),
                       depth: iconCutoutDepth,
                       thickness: iconCutoutDepth * 2,
-                      cornerRadius: context.radii.squircle,
+                      cornerRadius: desktop
+                          ? AxiIconButton.desktopCutoutRadius(
+                              context,
+                              gap: spacing.xxs,
+                            )
+                          : context.radii.squircle,
                       child: actionButton,
                     ),
                   CutoutSpec(
