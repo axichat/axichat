@@ -1186,7 +1186,7 @@ class DraftFormState extends State<DraftForm> {
       );
       if (!mounted || prepared == null) return null;
       if (!_sameDraftSignature(draftSignature, _currentDraftSignature())) {
-        _showSendError(context.l10n.draftConflictChanged);
+        _showPreparationFailure(context.l10n.draftConflictChanged);
         return null;
       }
       setState(() => _recipients = List.of(prepared.recipients));
@@ -1201,7 +1201,7 @@ class DraftFormState extends State<DraftForm> {
     } on EmailServiceException {
       if (!mounted) return null;
     }
-    _showSendError(context.l10n.conversationAccountUnavailable);
+    _showPreparationFailure(context.l10n.conversationAccountUnavailable);
     return null;
   }
 
@@ -1707,6 +1707,11 @@ class DraftFormState extends State<DraftForm> {
 
   void _showSendError(String message, [DraftSendFailureType? type]) {
     setState(() => _sendError = (message: message, type: type));
+  }
+
+  void _showPreparationFailure(String message, [DraftSendFailureType? type]) {
+    _showSendError(message, type);
+    _showToast(message);
   }
 
   void _showLocalSaveFailure(String message, {bool automatic = false}) {
@@ -2988,7 +2993,7 @@ class DraftFormState extends State<DraftForm> {
     }
     if (!_validateDraft()) return;
     if (!_sameDraftSignature(submittedSignature, _currentDraftSignature())) {
-      _showSendError(context.l10n.draftConflictChanged);
+      _showPreparationFailure(context.l10n.draftConflictChanged);
       return;
     }
     if (confirmation?.dontShowAgain == true) {
@@ -3228,7 +3233,7 @@ class DraftFormState extends State<DraftForm> {
   void _handleSendAttachmentReadinessFailure() {
     if (!mounted) return;
     _pendingAttachments = _resetUploadingPendingAttachments();
-    _showSendError(
+    _showPreparationFailure(
       context.l10n.draftAttachmentFailed,
       DraftSendFailureType.attachmentUploadFailed,
     );
