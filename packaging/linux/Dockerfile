@@ -1,6 +1,9 @@
+FROM docker.io/library/alpine:3.23@sha256:644c1ad8fc45cc581ab1b5ea7ec1bebc9b037fd4801ad697ca124deb3f9c9332 AS certs
 FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+COPY --from=certs /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+RUN sed -i 's|http://|https://|g' /etc/apt/sources.list.d/ubuntu.sources && \
+    apt-get update --error-on=any && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     ca-certificates curl git unzip xz-utils zip tar file binutils patchelf \
     desktop-file-utils dpkg-dev squashfs-tools python3 python3-setuptools \
     build-essential clang lld cmake ninja-build pkg-config meson bison flex \
@@ -24,7 +27,7 @@ RUN cd /tmp && \
     curl -fSL --retry 3 https://wpewebkit.org/releases/wpewebkit-2.54.5.tar.xz -o webkit.tar.xz && \
     echo 'f9b8bad19d2873a5a433b2d69877319ad1d910cb10fce7d35e2ae8ac42f6f77c  webkit.tar.xz' | sha256sum -c - && \
     tar xf webkit.tar.xz && \
-    cmake -S wpewebkit-2.54.5 -B webkit -G Ninja -DPORT=WPE -DCMAKE_BUILD_TYPE=Release \
+    cmake -S wpewebkit-2.54.5 -B webkit -G Ninja -DPORT=WPE -DUSE_LIBBACKTRACE=OFF -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib/x86_64-linux-gnu \
       -DCMAKE_INSTALL_LIBEXECDIR=lib/x86_64-linux-gnu -DENABLE_WPE_PLATFORM_HEADLESS=ON \
       -DENABLE_WPE_PLATFORM_DRM=OFF -DENABLE_SPEECH_SYNTHESIS=OFF -DENABLE_WEBDRIVER=OFF \

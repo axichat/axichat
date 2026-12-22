@@ -56,6 +56,25 @@ chmod +x "$tmp/bin/"*
   cd "$repo"/dist/desktop-*
   bash release-linux.sh setup
   [[ $(cat "$XDG_CACHE_HOME/calls") == $'build\nrun' ]]
+  (
+    mkdir "$tmp/apt"
+    for cmd in bash dirname sed sha256sum uname shasum; do
+      ln -s "$(command -v "$cmd")" "$tmp/apt/$cmd"
+    done
+    printf '#!/bin/bash\n[[ $* == "-s install podman" && $mode == cached ]]\n' > "$tmp/apt/apt-get"
+    printf '#!/bin/bash\necho "$*" >> calls\nexit 42\n' > "$tmp/apt/sudo"
+    chmod +x "$tmp/apt/"{apt-get,sudo}
+    export PATH="$tmp/apt"
+    for mode in cached missing; do
+      : > calls
+      if mode=$mode bash release-linux.sh setup; then fail 'Unexpected setup success'; else [[ $? == 42 ]]; fi
+      if [[ $mode == cached ]]; then
+        [[ $(<calls) == 'apt-get install podman' ]]
+      else
+        [[ $(<calls) == 'apt-get update' ]]
+      fi
+    done
+  )
   mkdir -p "$tmp/kit/linux"
   cp release.properties source.tar.gz "$tmp/kit/"
   sed -e "s|/work/|$tmp/work/|g" -e "s|/kit/|$tmp/kit/|g" release-linux.sh > "$tmp/kit/inner.sh"

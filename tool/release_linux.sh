@@ -18,7 +18,11 @@ if [[ ${2:-} != --container ]]; then
   else
     if [[ $action != setup ]]; then echo 'Run bash release-linux.sh setup first.' >&2; exit 1; fi
     echo 'Installing Podman using your system package manager. Review its install prompt.'
-    if command -v apt-get >/dev/null; then sudo apt-get update && sudo apt-get install podman
+    if command -v apt-get >/dev/null; then
+      if ! apt-get -s install podman >/dev/null 2>&1; then
+        sudo apt-get update
+      fi
+      sudo apt-get install podman
     elif command -v dnf >/dev/null; then sudo dnf install podman
     elif command -v pacman >/dev/null; then sudo pacman -S podman
     else echo 'Install Podman or Docker and rerun setup.' >&2; exit 1
