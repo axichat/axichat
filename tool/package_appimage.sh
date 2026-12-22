@@ -32,6 +32,9 @@ args=(--appdir "$appdir" --desktop-file "$repo_root/linux/im.axi.axichat.desktop
       --deploy-deps-only "$root/lib/wpe-webkit-2.0")
 LD_LIBRARY_PATH="$root/lib" "$deploy" "${args[@]}"
 cp -a "$bundle/." "$root/"
+if [[ ! "$root/axi-wpe-webkit-2.0" -ef "$root/lib/wpe-webkit-2.0" ]]; then
+  python3 "$repo_root/tool/patch_linux_wpe_runtime_paths.py" "$root/lib/libWPEWebKit-2.0.so.1"
+fi
 ln -s AppRun "$appdir/axichat"
 [[ -x "$appdir/AppRun" ]]
 while IFS= read -r -d '' file; do

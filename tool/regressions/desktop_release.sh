@@ -150,6 +150,8 @@ for file in axichat data/icudtl.dat lib/{libapp,libflutter_linux_gtk,libdeltacha
   echo original > "$bundle/$file"
 done
 printf '\177ELF' > "$bundle/lib/libpdfium.so"
+wpe=lib/libWPEWebKit-2.0.so.1
+printf './lib/wpe-webkit-2.0\0' > "$bundle/$wpe"
 cat > "$tmp/bin/ldd" <<'SCRIPT'
 #!/bin/sh
 echo "libapp.so => ${LD_LIBRARY_PATH%%:*}/libapp.so"
@@ -181,6 +183,15 @@ AXICHAT_APPIMAGE_RUNTIME_FILE=fixture bash tool/package_appimage.sh "$bundle" 1.
 [[ $(cat "$output/axichat-x86_64.AppImage") == image ]]
 mkdir "$tmp/extracted"
 tar -xzf "$output/axichat-linux.tar.gz" -C "$tmp/extracted"
+extracted="$tmp/extracted/usr/lib/axichat"
+printf './lib/wpe-webkit-2.0\0' | cmp - "$bundle/$wpe"
+printf './axi-wpe-webkit-2.0\0' | cmp - "$extracted/$wpe"
+[[ "$extracted/axi-wpe-webkit-2.0/WPEWebProcess" -ef "$extracted/lib/wpe-webkit-2.0/WPEWebProcess" ]]
+printf '/usr/lib/x86_64-linux-gnu/wpe-webkit-2.0\0' > "$bundle/$wpe"
+python3 tool/patch_linux_wpe_runtime_paths.py "$bundle/$wpe"
+python3 tool/patch_linux_wpe_runtime_paths.py "$bundle/$wpe"
+grep -aq '^./axi-wpe-webkit-2.0' "$bundle/$wpe"
+[[ "$bundle/axi-wpe-webkit-2.0" -ef "$bundle/lib/wpe-webkit-2.0" ]]
 mkdir "$tmp/host"
 printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/zenity"
 chmod +x "$tmp/bin/zenity"
