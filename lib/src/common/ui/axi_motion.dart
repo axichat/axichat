@@ -4,6 +4,7 @@
 import 'package:material_ui/material_ui.dart';
 
 const baseAnimationDuration = Duration(milliseconds: 300);
+const messageBubbleAnimationDuration = Duration(milliseconds: 620);
 const authCompletionAnimationDuration = Duration(milliseconds: 300);
 const authProgressRampDuration = Duration(seconds: 3);
 

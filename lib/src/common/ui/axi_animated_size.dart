@@ -8,6 +8,7 @@ class AxiAnimatedSize extends StatefulWidget {
     super.key,
     required this.duration,
     this.reverseDuration,
+    this.layoutKey,
     this.curve = Curves.linear,
     this.alignment = Alignment.center,
     this.clipBehavior = Clip.hardEdge,
@@ -17,6 +18,7 @@ class AxiAnimatedSize extends StatefulWidget {
 
   final Duration duration;
   final Duration? reverseDuration;
+  final Key? layoutKey;
   final Curve curve;
   final AlignmentGeometry alignment;
   final Clip clipBehavior;
@@ -44,6 +46,7 @@ class _AxiAnimatedSizeState extends State<AxiAnimatedSize> {
       return child;
     }
     return AnimatedSize(
+      key: widget.layoutKey,
       duration: widget.duration,
       reverseDuration: widget.reverseDuration,
       curve: widget.curve,

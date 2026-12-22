@@ -247,7 +247,6 @@ class _ChatMainTimelineList extends StatelessWidget {
     required this.onToggleQuickReactionRequested,
     required this.onReactionSelectionRequested,
     required this.onBubbleSizeChanged,
-    required this.onBubbleLayoutAnimationEnd,
     this.replyResolving = false,
     this.replyEnabled = true,
   });
@@ -435,7 +434,6 @@ class _ChatMainTimelineList extends StatelessWidget {
   onToggleQuickReactionRequested;
   final Future<void> Function(Message message) onReactionSelectionRequested;
   final void Function(String messageId, Size size) onBubbleSizeChanged;
-  final ValueChanged<String> onBubbleLayoutAnimationEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -456,6 +454,7 @@ class _ChatMainTimelineList extends StatelessWidget {
           items: items,
           itemIndexById: itemIndexById,
           showSearchResults: searchFiltering,
+          selectedMessageId: selectedMessageId,
           initialItemKey: _initialHistoryItemKey(
             items: items,
             requestedMessageId: state.scrollTargetMessageId,
@@ -540,7 +539,6 @@ class _ChatMainTimelineList extends StatelessWidget {
                 onToggleQuickReactionRequested: onToggleQuickReactionRequested,
                 onReactionSelectionRequested: onReactionSelectionRequested,
                 onBubbleSizeChanged: onBubbleSizeChanged,
-                onBubbleLayoutAnimationEnd: onBubbleLayoutAnimationEnd,
               ),
           messageListOptions: messageListOptions,
           readOnly: true,

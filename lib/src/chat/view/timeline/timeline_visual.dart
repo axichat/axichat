@@ -732,37 +732,6 @@ class _MessageBubbleTopAnchor extends SingleChildRenderObjectWidget {
   }
 }
 
-class _MessageActionWrapBottomAnchor extends SingleChildRenderObjectWidget {
-  const _MessageActionWrapBottomAnchor({
-    required this.messageId,
-    required this.registry,
-    required this.actionWrapHeight,
-  }) : super(child: const SizedBox.shrink());
-
-  final String messageId;
-  final _BubbleRegionRegistry registry;
-  final double actionWrapHeight;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderMessageActionWrapBottomAnchor(
-        messageId: _messageActionWrapBottomAnchorId(messageId),
-        registry: registry,
-        actionWrapHeight: actionWrapHeight,
-      );
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderMessageActionWrapBottomAnchor renderObject,
-  ) {
-    renderObject
-      ..messageId = _messageActionWrapBottomAnchorId(messageId)
-      ..registry = registry
-      ..actionWrapHeight = actionWrapHeight;
-  }
-}
-
 class _RenderMessageBubbleRegion extends RenderProxyBox {
   _RenderMessageBubbleRegion({
     required String messageId,
@@ -811,23 +780,6 @@ class _RenderMessageBubbleRegion extends RenderProxyBox {
     super.performLayout();
     hasArea = !size.isEmpty;
     register();
-  }
-}
-
-class _RenderMessageActionWrapBottomAnchor extends _RenderMessageBubbleRegion {
-  _RenderMessageActionWrapBottomAnchor({
-    required super.messageId,
-    required super.registry,
-    required double actionWrapHeight,
-  }) : actionWrapHeight0 = actionWrapHeight;
-
-  double actionWrapHeight0;
-
-  double get actionWrapHeight => actionWrapHeight0;
-
-  set actionWrapHeight(double value) {
-    if (value == actionWrapHeight0) return;
-    actionWrapHeight0 = value;
   }
 }
 

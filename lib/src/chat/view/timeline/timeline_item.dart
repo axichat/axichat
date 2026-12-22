@@ -358,7 +358,6 @@ class _ChatTimelineItemView extends StatelessWidget {
     required this.onToggleQuickReactionRequested,
     required this.onReactionSelectionRequested,
     required this.onBubbleSizeChanged,
-    required this.onBubbleLayoutAnimationEnd,
     this.replyResolving = false,
     this.replyEnabled = true,
   });
@@ -540,7 +539,6 @@ class _ChatTimelineItemView extends StatelessWidget {
   onToggleQuickReactionRequested;
   final Future<void> Function(Message message) onReactionSelectionRequested;
   final void Function(String messageId, Size size) onBubbleSizeChanged;
-  final ValueChanged<String> onBubbleLayoutAnimationEnd;
 
   bool _shouldShowEmailWebViewTip({
     required ChatTimelineMessageItem timelineMessageItem,
@@ -645,7 +643,6 @@ class _ChatTimelineItemView extends StatelessWidget {
         onToggleQuickReactionRequested: onToggleQuickReactionRequested,
         onReactionSelectionRequested: onReactionSelectionRequested,
         onBubbleSizeChanged: onBubbleSizeChanged,
-        onBubbleLayoutAnimationEnd: onBubbleLayoutAnimationEnd,
       );
     }
     return const SizedBox.shrink();

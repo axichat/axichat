@@ -393,6 +393,7 @@ class _ChatMessageList extends StatefulWidget {
     this.readOnly = false,
     this.failed = false,
     this.exhausted = false,
+    this.selectedMessageId,
     this.showSearchResults = false,
   });
 
@@ -418,6 +419,7 @@ class _ChatMessageList extends StatefulWidget {
   final bool readOnly;
   final bool failed;
   final bool exhausted;
+  final String? selectedMessageId;
   final bool showSearchResults;
 
   @override
@@ -433,6 +435,7 @@ class _ChatMessageListRow extends StatefulWidget {
     required this.itemBuilder,
     required this.messageListOptions,
     required this.onRegister,
+    required this.selected,
     required this.onResize,
     required this.onUnregister,
   });
@@ -450,6 +453,7 @@ class _ChatMessageListRow extends StatefulWidget {
   itemBuilder;
   final MessageListOptions messageListOptions;
   final void Function(ChatTimelineItem, BuildContext) onRegister;
+  final bool selected;
   final void Function(String, double) onResize;
   final void Function(String, BuildContext) onUnregister;
 
@@ -458,6 +462,8 @@ class _ChatMessageListRow extends StatefulWidget {
 }
 
 class _ChatMessageListRowState extends State<_ChatMessageListRow> {
+  Duration? _selectionTransitionUntil;
+
   @override
   void initState() {
     super.initState();
@@ -467,6 +473,11 @@ class _ChatMessageListRowState extends State<_ChatMessageListRow> {
   @override
   void didUpdateWidget(covariant _ChatMessageListRow oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.selected != widget.selected) {
+      _selectionTransitionUntil =
+          WidgetsBinding.instance.currentFrameTimeStamp +
+          _bubbleMotionDuration(context);
+    }
     if (oldWidget.item.id != widget.item.id) {
       oldWidget.onUnregister(oldWidget.item.id, context);
     }
@@ -488,7 +499,14 @@ class _ChatMessageListRowState extends State<_ChatMessageListRow> {
     );
     return _SizeReportingWidget(
       duringLayout: true,
-      onSizeChange: (size) => widget.onResize(widget.item.id, size.height),
+      onSizeChange: (size) {
+        final transitionUntil = _selectionTransitionUntil;
+        if (transitionUntil != null &&
+            WidgetsBinding.instance.currentFrameTimeStamp <= transitionUntil) {
+          return;
+        }
+        widget.onResize(widget.item.id, size.height);
+      },
       child: Column(
         children: [
           if (isAfterDateSeparator)
@@ -655,6 +673,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
 
   Key? _listKey;
   Object? _navigation;
+  ScrollPosition? _navigationPosition;
   bool _loadingHistory = false;
   final _historyRows = <String, double>{};
   int? _historyIndex;
@@ -717,13 +736,19 @@ class _ChatMessageListState extends State<_ChatMessageList>
     final request = Object();
     _navigation = request;
     _alignedRow = null;
+    final reduced = context.reduceOrnamentalMotion;
+    final preparing = _ChatHistoryScope.maybeOf(context)?.preparing == true;
+    if (restoreInset == null &&
+        _scrollController.hasClients &&
+        _scrollController.position.isScrollingNotifier.value) {
+      _scrollController.position.hold(() {}).cancel();
+    }
     if (restoreInset != null) {
       _loadingHistory = true;
     } else if (_row(id) == null) {
+      setState(() => _loadingHistory = true);
       if (widget.items.first.id == id && !widget.showSearchResults) {
-        _latest();
-      } else {
-        setState(() => _loadingHistory = true);
+        _seekUncachedLatest();
       }
     }
     try {
@@ -740,6 +765,10 @@ class _ChatMessageListState extends State<_ChatMessageList>
         final position = _scrollController.position;
         final row = _row(id);
         if (row == null) {
+          if (!_loadingHistory) {
+            setState(() => _loadingHistory = true);
+            continue;
+          }
           int? edge;
           for (final key in _mountedRows.keys) {
             final i = widget.itemIndexById[key];
@@ -755,10 +784,33 @@ class _ChatMessageListState extends State<_ChatMessageList>
         }
         final before = position.pixels;
         if (restoreInset == null || restoreInset == 0) {
-          await position.ensureVisible(
-            anchor?.call() ?? row,
-            alignment: alignTop && !widget.showSearchResults ? 1 : 0,
-          );
+          final target = anchor?.call() ?? row;
+          final top = target
+              .localToGlobal(Offset.zero, ancestor: context.findRenderObject())
+              .dy;
+          final bottom = top + target.size.height;
+          final viewport = position.viewportDimension;
+          if (alignTop ||
+              top < 0 ||
+              bottom > viewport ||
+              restoreInset != null) {
+            final atTop =
+                alignTop || (!_loadingHistory && top < 0 && index != 0);
+            final movement = position.ensureVisible(
+              target,
+              alignment: atTop == widget.showSearchResults ? 0 : 1,
+              duration: reduced || preparing || _loadingHistory
+                  ? Duration.zero
+                  : (atTop ? top : bottom - viewport).abs() > viewport
+                  ? messageBubbleAnimationDuration
+                  : baseAnimationDuration,
+              curve: _bubbleFocusCurve,
+            );
+            if (position.isScrollingNotifier.value) {
+              _navigationPosition = position;
+            }
+            await movement;
+          }
         } else {
           final top = row
               .localToGlobal(Offset.zero, ancestor: context.findRenderObject())
@@ -787,13 +839,20 @@ class _ChatMessageListState extends State<_ChatMessageList>
 
   void cancelNavigation() {
     _navigation = null;
+    final position = _navigationPosition;
+    _navigationPosition = null;
+    if (position != null &&
+        _scrollController.positions.contains(position) &&
+        position.isScrollingNotifier.value) {
+      position.hold(() {}).cancel();
+    }
     if (_loadingHistory) {
       setState(() => _loadingHistory = false);
       _scheduleRenderedMessagesChanged();
     }
   }
 
-  void _latest() {
+  void _seekUncachedLatest() {
     if (!_scrollController.hasClients) return;
     _alignedRow = null;
     _scrollController.jumpTo(_scrollController.position.minScrollExtent);
@@ -865,10 +924,12 @@ class _ChatMessageListState extends State<_ChatMessageList>
   @override
   void didUpdateWidget(covariant _ChatMessageList oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedMessageId != widget.selectedMessageId) {
+      _alignedRow = null;
+    }
     if (oldWidget.showSearchResults != widget.showSearchResults) {
-      _navigation = null;
+      cancelNavigation();
       _scrollToBottomVisible = false;
-      _loadingHistory = false;
       _bounds.clear();
       _addedWhileReading.clear();
       _alignedRow = null;
@@ -900,6 +961,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
     final messageListOptions = widget.messageListOptions;
     final scrollToBottomOptions = widget.scrollToBottomOptions;
     final history = _ChatHistoryScope.maybeOf(context);
+    final covered = _loadingHistory || history?.preparing == true;
 
     final jumpInset =
         context.spacing.xs +
@@ -924,7 +986,12 @@ class _ChatMessageListState extends State<_ChatMessageList>
                     widget.onUserScrollIntent();
                     cancelNavigation();
                     _releaseRowFocus();
-                    _latest();
+                    if (items.isNotEmpty) {
+                      final seek = history?.duringSeek;
+                      Future<bool> latest() =>
+                          reveal(items.first.id, alignTop: false);
+                      unawaited(seek == null ? latest() : seek(latest));
+                    }
                   },
                 ),
               );
@@ -972,6 +1039,11 @@ class _ChatMessageListState extends State<_ChatMessageList>
       final visualOrder = widget.showSearchResults
           ? index + 1
           : items.length - index;
+      final selected = switch (items[index]) {
+        ChatTimelineMessageItem(:final messageModel) =>
+          messageModel.stanzaID == widget.selectedMessageId,
+        _ => false,
+      };
       final row = FadeTransition(
         opacity: pageOpacity(items[index].id),
         child: _ChatMessageListRow(
@@ -982,6 +1054,7 @@ class _ChatMessageListState extends State<_ChatMessageList>
           itemBuilder: itemBuilder,
           messageListOptions: messageListOptions,
           onRegister: _registerRow,
+          selected: selected,
           onResize: _resized,
           onUnregister: _unregisterRow,
         ),
@@ -1065,7 +1138,20 @@ class _ChatMessageListState extends State<_ChatMessageList>
                           onNotification: _handleEmailHtmlEmbeddedScrollIntent,
                           child: Listener(
                             onPointerSignal: _handlePointerSignal,
-                            child: KeyedSubtree(key: _listKey, child: timeline),
+                            child: AnimatedOpacity(
+                              opacity: covered
+                                  ? context.motion.hiddenOpacity
+                                  : 1,
+                              duration:
+                                  context.reduceOrnamentalMotion || covered
+                                  ? Duration.zero
+                                  : baseAnimationDuration,
+                              curve: _bubbleFocusCurve,
+                              child: KeyedSubtree(
+                                key: _listKey,
+                                child: timeline,
+                              ),
+                            ),
                           ),
                         ),
                   ),
@@ -1197,8 +1283,9 @@ class _ChatMessageListState extends State<_ChatMessageList>
       _alignedRow = null;
       _addedWhileReading.clear();
     }
-    if (notification is ScrollEndNotification && !widget.showSearchResults) {
-      _rememberRows(notification.metrics);
+    if (notification is ScrollEndNotification) {
+      _navigationPosition = null;
+      if (!widget.showSearchResults) _rememberRows(notification.metrics);
     }
     if (notification
         case ScrollStartNotification(dragDetails: != null) ||
@@ -1317,6 +1404,7 @@ Widget debugChatMessageListForTesting({
   Object? renderedMessagesHydrationKey,
   AxiCollectionFocusController? historyController,
   String? chatId,
+  String? selectedMessageId,
   Object? initialItemKey,
   ValueChanged<String>? onEnterItem,
   bool isLoadingEarlier = false,
@@ -1325,6 +1413,7 @@ Widget debugChatMessageListForTesting({
 }) {
   final list = _ChatMessageList(
     key: listKey,
+    selectedMessageId: selectedMessageId,
     typingIndicator: typingIndicator,
     items: items,
     itemIndexById: _indexTimelineItems(items),

@@ -408,7 +408,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
     required this.onToggleQuickReactionRequested,
     required this.onReactionSelectionRequested,
     required this.onBubbleSizeChanged,
-    required this.onBubbleLayoutAnimationEnd,
     this.replyResolving = false,
     this.replyEnabled = true,
   });
@@ -592,7 +591,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
   onToggleQuickReactionRequested;
   final Future<void> Function(Message message) onReactionSelectionRequested;
   final void Function(String messageId, Size size) onBubbleSizeChanged;
-  final ValueChanged<String> onBubbleLayoutAnimationEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -770,7 +768,6 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
       onToggleQuickReactionRequested: onToggleQuickReactionRequested,
       onReactionSelectionRequested: onReactionSelectionRequested,
       onBubbleSizeChanged: onBubbleSizeChanged,
-      onBubbleLayoutAnimationEnd: onBubbleLayoutAnimationEnd,
     );
   }
 }
@@ -826,7 +823,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
     required this.onToggleQuickReactionRequested,
     required this.onReactionSelectionRequested,
     required this.onBubbleSizeChanged,
-    required this.onBubbleLayoutAnimationEnd,
     this.replyResolving = false,
     this.replyEnabled = true,
   });
@@ -937,7 +933,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
   onToggleQuickReactionRequested;
   final Future<void> Function(Message message) onReactionSelectionRequested;
   final void Function(String messageId, Size size) onBubbleSizeChanged;
-  final ValueChanged<String> onBubbleLayoutAnimationEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -1070,7 +1065,6 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       onBubbleTap: onBubbleTap,
       onTapOutside: onTapOutside,
       onBubbleSizeChanged: onBubbleSizeChanged,
-      onBubbleLayoutAnimationEnd: onBubbleLayoutAnimationEnd,
     );
   }
 }

@@ -1466,8 +1466,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                   onToggleQuickReactionRequested: owner._toggleQuickReaction,
                   onReactionSelectionRequested: owner._handleReactionSelection,
                   onBubbleSizeChanged: owner._updateMessageBubbleWidth,
-                  onBubbleLayoutAnimationEnd:
-                      owner._handleBubbleLayoutAnimationEnd,
                   profileJid: profileJid,
                 );
               },

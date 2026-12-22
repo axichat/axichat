@@ -253,7 +253,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.onToggleQuickReactionRequested,
     required this.onReactionSelectionRequested,
     required this.onBubbleSizeChanged,
-    required this.onBubbleLayoutAnimationEnd,
     required this.profileJid,
     this.searchPanel,
     this.replyResolving = false,
@@ -464,7 +463,6 @@ class _ChatMainConversationSection extends StatelessWidget {
   onToggleQuickReactionRequested;
   final Future<void> Function(Message message) onReactionSelectionRequested;
   final void Function(String messageId, Size size) onBubbleSizeChanged;
-  final ValueChanged<String> onBubbleLayoutAnimationEnd;
   final String? profileJid;
 
   @override
@@ -582,7 +580,6 @@ class _ChatMainConversationSection extends StatelessWidget {
             onToggleQuickReactionRequested: onToggleQuickReactionRequested,
             onReactionSelectionRequested: onReactionSelectionRequested,
             onBubbleSizeChanged: onBubbleSizeChanged,
-            onBubbleLayoutAnimationEnd: onBubbleLayoutAnimationEnd,
           ),
           sourceBanner: sourceBanner == null
               ? null

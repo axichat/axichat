@@ -338,84 +338,6 @@ bool shouldShowAttachmentOnlyEmailSurfaceForTesting({
     hasAttachments;
 
 @visibleForTesting
-bool shouldArmWebViewTransitionAutoScrollForTesting({
-  required bool targetMessageHasWebView,
-  required bool previousMessageHasWebView,
-}) => targetMessageHasWebView || previousMessageHasWebView;
-
-@visibleForTesting
-bool shouldWaitForWebViewTransitionHeightForTesting({
-  required bool targetMessageHasWebView,
-  required bool targetMessageIsSelected,
-}) => targetMessageHasWebView && targetMessageIsSelected;
-
-bool _shouldRunWebViewCloseAutoScrollFallback({
-  required bool closeTransitionPending,
-  required bool targetMounted,
-}) => closeTransitionPending && !targetMounted;
-
-@visibleForTesting
-bool shouldRunWebViewCloseAutoScrollFallbackForTesting({
-  required bool closeTransitionPending,
-  required bool targetMounted,
-}) => _shouldRunWebViewCloseAutoScrollFallback(
-  closeTransitionPending: closeTransitionPending,
-  targetMounted: targetMounted,
-);
-
-bool _shouldSwitchWebViewCloseAutoScrollToFallback({
-  required bool closeTransitionPending,
-  required bool unmountedTarget,
-}) => closeTransitionPending && unmountedTarget;
-
-@visibleForTesting
-bool shouldSwitchWebViewCloseAutoScrollToFallbackForTesting({
-  required bool closeTransitionPending,
-  required bool unmountedTarget,
-}) => _shouldSwitchWebViewCloseAutoScrollToFallback(
-  closeTransitionPending: closeTransitionPending,
-  unmountedTarget: unmountedTarget,
-);
-
-String _messageActionWrapBottomAnchorId(String messageId) {
-  return 'message-action-wrap-bottom:$messageId';
-}
-
-@visibleForTesting
-bool shouldSuppressWebViewOpenAutoScrollForTesting({
-  required bool targetMessageHasWebView,
-  required bool targetMessageIsSelected,
-  required double? actionWrapBottom,
-  required double? actionWrapHeight,
-  required double viewportTop,
-  required double viewportBottom,
-}) {
-  if (!targetMessageHasWebView ||
-      !targetMessageIsSelected ||
-      actionWrapBottom == null ||
-      actionWrapHeight == null ||
-      actionWrapHeight <= 0 ||
-      viewportBottom <= viewportTop) {
-    return false;
-  }
-  final actionWrapTop = actionWrapBottom - actionWrapHeight;
-  return actionWrapTop >= viewportTop && actionWrapBottom <= viewportBottom;
-}
-
-@visibleForTesting
-bool shouldSuppressWebViewTopAnchorAutoScrollForTesting({
-  required double? anchorTop,
-  required double viewportTop,
-  required double viewportBottom,
-}) {
-  if (anchorTop == null || viewportBottom <= viewportTop) {
-    return false;
-  }
-  final viewportMidpoint = (viewportTop + viewportBottom) / 2;
-  return anchorTop >= viewportTop && anchorTop <= viewportMidpoint;
-}
-
-@visibleForTesting
 bool shouldShowEmailWebViewTipForTesting({
   required bool isEmailMessage,
   required bool readOnly,
@@ -934,13 +856,6 @@ final class _RenderedMessageHydrationSnapshot {
   );
 }
 
-enum _WebViewAutoScrollTransition {
-  interaction,
-  close;
-
-  bool get isClose => this == _WebViewAutoScrollTransition.close;
-}
-
 class _ChatState extends State<_ChatSession> {
   Future<void>? _messageDeletionAction;
 
@@ -1052,13 +967,6 @@ class _ChatState extends State<_ChatSession> {
   bool _pinnedPanelVisible = false;
   String? _selectedMessageId;
   String? _selectedInlineEmailWebViewExitMessageId;
-  String? _lastTappedMessageId;
-  String? _previousTappedMessageId;
-  String? _pendingWebViewAutoScrollMessageId;
-  _WebViewAutoScrollTransition? _pendingWebViewAutoScrollTransition;
-  int _pendingWebViewAutoScrollRequestId = 0;
-  String? _pendingWebViewCloseFallbackMessageId;
-  int? _pendingWebViewCloseFallbackRequestId;
   final _pendingReactionPreviewsByMessageId =
       <String, ({List<ReactionPreview> base, List<ReactionPreview> preview})>{};
   final _mountedTimelineItemIds = <String>{};
@@ -1252,10 +1160,6 @@ class _ChatState extends State<_ChatSession> {
         setState(() => _originalEmailContentKeys.remove(contentKey));
       }
       if (messageId != null) {
-        _recordAndArmWebViewAutoScrollTarget(
-          messageId,
-          previousMessageId: _selectedMessageId,
-        );
         await _selectMessage(messageId);
       }
       return;
@@ -1268,10 +1172,6 @@ class _ChatState extends State<_ChatSession> {
       _originalEmailContentKeys.add(contentKey);
     });
     if (messageId != null) {
-      _recordAndArmWebViewAutoScrollTarget(
-        messageId,
-        previousMessageId: _selectedMessageId,
-      );
       await _selectMessage(messageId);
     }
   }
@@ -2829,10 +2729,6 @@ class _ChatState extends State<_ChatSession> {
         : EmailHtmlContentMode.safe;
     final loadMessageId = sourceMessageId;
     void revealImages() {
-      _recordAndArmWebViewAutoScrollTarget(
-        timelineMessageId,
-        previousMessageId: _selectedMessageId,
-      );
       if (_selectedMessageId != timelineMessageId) {
         unawaited(_selectMessage(timelineMessageId));
       }
@@ -4550,10 +4446,6 @@ class _ChatState extends State<_ChatSession> {
       _inlineComposerController.unfocus();
     }
     FocusManager.instance.primaryFocus?.unfocus();
-    _recordAndArmWebViewAutoScrollTarget(
-      message.stanzaID,
-      previousMessageId: _selectedMessageId,
-    );
     _logTappedMessageHtml(message);
     unawaited(_toggleMessageSelection(message));
   }
@@ -6250,6 +6142,7 @@ class _ChatState extends State<_ChatSession> {
 
   Future<bool>? _preparePaneExit(String? nextChatId) {
     if (nextChatId != null) {
+      _messageListState?.cancelNavigation();
       if (_principalHandoff?.chatId == nextChatId) return null;
       if (_inlineCloseRequest != null ||
           _savingInlineDraft ||
@@ -6983,132 +6876,9 @@ class _ChatState extends State<_ChatSession> {
     }
   }
 
-  String? _recordMessageInteraction(
-    String messageId, {
-    String? previousMessageId,
-  }) {
-    if (messageId.trim().isEmpty) {
-      return null;
-    }
-    _messageListState?.cancelNavigation();
-    _previousTappedMessageId = previousMessageId?.trim().isNotEmpty == true
-        ? previousMessageId
-        : null;
-    _lastTappedMessageId = messageId;
-    return messageId;
-  }
-
-  bool _shouldArmWebViewAutoScrollTarget(
-    String targetMessageId, {
-    String? previousMessageId,
-  }) {
-    return shouldArmWebViewTransitionAutoScrollForTesting(
-      targetMessageHasWebView: _messageCanRenderSelectedInlineEmailWebView(
-        targetMessageId,
-      ),
-      previousMessageHasWebView: _messageCanRenderSelectedInlineEmailWebView(
-        previousMessageId,
-      ),
-    );
-  }
-
-  String? _effectivePreviousWebViewAutoScrollMessageId(
-    String? previousMessageId,
-  ) {
-    final trimmedPreviousMessageId = previousMessageId?.trim();
-    if (trimmedPreviousMessageId?.isNotEmpty == true) {
-      return trimmedPreviousMessageId;
-    }
-    final pendingMessageId = _pendingWebViewAutoScrollMessageId?.trim();
-    if (pendingMessageId == null || pendingMessageId.isEmpty) {
-      return null;
-    }
-    if (!_messageCanRenderSelectedInlineEmailWebView(pendingMessageId)) {
-      return null;
-    }
-    return pendingMessageId;
-  }
-
-  void _recordAndArmWebViewAutoScrollTarget(
-    String messageId, {
-    String? previousMessageId,
-    _WebViewAutoScrollTransition transition =
-        _WebViewAutoScrollTransition.interaction,
-  }) {
-    final effectivePreviousMessageId =
-        _effectivePreviousWebViewAutoScrollMessageId(previousMessageId);
-    final targetMessageId = _recordMessageInteraction(
-      messageId,
-      previousMessageId: effectivePreviousMessageId,
-    );
-    if (targetMessageId == null || targetMessageId.isEmpty) {
-      _cancelLastTappedAutoScroll();
-      return;
-    }
-    if (!_shouldArmWebViewAutoScrollTarget(
-      targetMessageId,
-      previousMessageId: effectivePreviousMessageId,
-    )) {
-      _cancelLastTappedAutoScroll();
-      return;
-    }
-    _pendingWebViewAutoScrollMessageId = targetMessageId;
-    _pendingWebViewAutoScrollTransition = transition;
-    _pendingWebViewAutoScrollRequestId += 1;
-    _pendingWebViewCloseFallbackMessageId = null;
-    _pendingWebViewCloseFallbackRequestId = null;
-  }
-
-  void _cancelLastTappedAutoScroll() {
-    if (_pendingWebViewAutoScrollMessageId != null ||
-        _pendingWebViewAutoScrollTransition != null ||
-        _pendingWebViewCloseFallbackMessageId != null ||
-        _pendingWebViewCloseFallbackRequestId != null) {
-      _pendingWebViewAutoScrollRequestId += 1;
-    }
-    _pendingWebViewAutoScrollMessageId = null;
-    _pendingWebViewAutoScrollTransition = null;
-    _pendingWebViewCloseFallbackMessageId = null;
-    _pendingWebViewCloseFallbackRequestId = null;
-  }
-
-  bool _matchesPendingWebViewAutoScroll(String messageId, int requestId) {
-    return _pendingWebViewAutoScrollMessageId == messageId &&
-        _pendingWebViewAutoScrollRequestId == requestId;
-  }
-
-  bool _matchesPendingWebViewCloseAutoScroll(String messageId, int requestId) {
-    return _matchesPendingWebViewAutoScroll(messageId, requestId) &&
-        _pendingWebViewAutoScrollTransition?.isClose == true;
-  }
-
-  void _completePendingWebViewAutoScroll(String messageId, int requestId) {
-    if (!_matchesPendingWebViewAutoScroll(messageId, requestId)) {
-      return;
-    }
-    _pendingWebViewAutoScrollRequestId += 1;
-    _pendingWebViewAutoScrollMessageId = null;
-    _pendingWebViewAutoScrollTransition = null;
-    _pendingWebViewCloseFallbackMessageId = null;
-    _pendingWebViewCloseFallbackRequestId = null;
-  }
-
   Future<void> _clearMessageSelection() async {
     final clearedMessageId = _selectedMessageId;
     if (clearedMessageId == null) return;
-    _recordAndArmWebViewAutoScrollTarget(
-      clearedMessageId,
-      previousMessageId: clearedMessageId,
-      transition: _WebViewAutoScrollTransition.close,
-    );
-    final webViewAutoScrollRequestId = _pendingWebViewAutoScrollRequestId;
-    final needsCloseFallback = _shouldRunWebViewCloseAutoScrollFallback(
-      closeTransitionPending: _matchesPendingWebViewCloseAutoScroll(
-        clearedMessageId,
-        webViewAutoScrollRequestId,
-      ),
-      targetMounted: _isTimelineMessageMounted(clearedMessageId),
-    );
     if (_messageCanRenderSelectedInlineEmailWebView(clearedMessageId)) {
       setState(() {
         _selectedInlineEmailWebViewExitMessageId = clearedMessageId;
@@ -7124,12 +6894,6 @@ class _ChatState extends State<_ChatSession> {
       _selectedMessageId = null;
       _selectedInlineEmailWebViewExitMessageId = null;
     });
-    if (needsCloseFallback) {
-      _schedulePendingWebViewCloseAutoScrollFallback(
-        clearedMessageId,
-        webViewAutoScrollRequestId,
-      );
-    }
   }
 
   void _syncSelectionCaches(
@@ -7300,10 +7064,6 @@ class _ChatState extends State<_ChatSession> {
       }
     }
     _mountedTimelineItemIds.removeWhere((id) => !availableIds.contains(id));
-    final pendingMessageId = _pendingWebViewAutoScrollMessageId;
-    if (pendingMessageId != null && !availableIds.contains(pendingMessageId)) {
-      _cancelLastTappedAutoScroll();
-    }
     if (orderChanged) {
       _timelineItemIndexById = _indexTimelineItems(items);
     }
@@ -7318,7 +7078,6 @@ class _ChatState extends State<_ChatSession> {
 
   void _handleTimelineItemUnmounted(String itemId) {
     _mountedTimelineItemIds.remove(itemId);
-    _maybeSchedulePendingWebViewCloseFallbackForUnmountedItem(itemId);
   }
 
   Future<void> _selectMessage(String messageId) async {
@@ -7354,83 +7113,6 @@ class _ChatState extends State<_ChatSession> {
       }
     }
     return null;
-  }
-
-  String? _timelineItemIdForMessageId(String messageId) {
-    return _timelineMessageItemForId(messageId)?.id;
-  }
-
-  bool _timelineItemMatchesMessageId(String itemId, String messageId) {
-    if (itemId == messageId) {
-      return true;
-    }
-    final timelineItem = _timelineMessageItemForId(messageId);
-    if (timelineItem == null) {
-      return false;
-    }
-    return timelineItem.id == itemId ||
-        timelineItem.messageModel.stanzaID == itemId;
-  }
-
-  bool _isTimelineMessageMounted(String messageId) {
-    final timelineItemId = _timelineItemIdForMessageId(messageId);
-    if (timelineItemId != null &&
-        _mountedTimelineItemIds.contains(timelineItemId)) {
-      return true;
-    }
-    return _mountedTimelineItemIds.contains(messageId);
-  }
-
-  void _maybeSchedulePendingWebViewCloseFallbackForUnmountedItem(
-    String itemId,
-  ) {
-    final messageId = _pendingWebViewAutoScrollMessageId;
-    if (messageId == null) {
-      return;
-    }
-    final requestId = _pendingWebViewAutoScrollRequestId;
-    if (!_matchesPendingWebViewCloseAutoScroll(messageId, requestId)) {
-      return;
-    }
-    final unmountedTarget = _timelineItemMatchesMessageId(itemId, messageId);
-    if (!_shouldSwitchWebViewCloseAutoScrollToFallback(
-      closeTransitionPending: true,
-      unmountedTarget: unmountedTarget,
-    )) {
-      return;
-    }
-    _schedulePendingWebViewCloseAutoScrollFallback(messageId, requestId);
-  }
-
-  void _schedulePendingWebViewCloseAutoScrollFallback(
-    String messageId,
-    int requestId,
-  ) {
-    if (!_matchesPendingWebViewCloseAutoScroll(messageId, requestId)) {
-      return;
-    }
-    if (_pendingWebViewCloseFallbackMessageId == messageId &&
-        _pendingWebViewCloseFallbackRequestId == requestId) {
-      return;
-    }
-    _pendingWebViewCloseFallbackMessageId = messageId;
-    _pendingWebViewCloseFallbackRequestId = requestId;
-    unawaited(_runPendingWebViewCloseAutoScrollFallback(messageId, requestId));
-  }
-
-  Future<void> _runPendingWebViewCloseAutoScrollFallback(
-    String messageId,
-    int requestId,
-  ) async {
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted ||
-        !_matchesPendingWebViewCloseAutoScroll(messageId, requestId)) {
-      return;
-    }
-    await _scrollPendingWebViewTransitionTarget(
-      messageId,
-      requestId: requestId,
-    );
   }
 
   bool _messageCanRenderSelectedInlineEmailWebView(String? messageId) {
@@ -7477,193 +7159,6 @@ class _ChatState extends State<_ChatSession> {
             null;
   }
 
-  List<String> _selectedInlineEmailWebViewHeightCacheKeys(String messageId) {
-    final timelineItem = _timelineMessageItemForId(messageId);
-    if (timelineItem == null || !timelineItem.isEmailMessage) {
-      return const [];
-    }
-    final locate = context.read;
-    final chatState = locate<ChatBloc>().state;
-    if (chatState.chat?.isAxichatWelcomeThread == true) {
-      return const [];
-    }
-    final settings = locate<SettingsCubit>().state;
-    final autoLoadEmailImages =
-        chatState.chat?.allowsEmailRemoteImages(
-          globalEnabled: settings.autoLoadEmailImages,
-        ) ==
-        true;
-    final webViewBaseFontSize =
-        settings.messageTextSize.fontSize +
-        context.sizing.progressIndicatorStrokeWidth;
-    final contentKeys = <String>[];
-
-    void addContentKey({
-      required Object bubbleContentKey,
-      required String normalizedHtmlBody,
-      required EmailHtmlDerivation emailDerivation,
-      required String originalContentKey,
-      required String? messageDatabaseId,
-      required String? rawHtmlBody,
-    }) {
-      final originalContentApproved = _originalEmailContentKeys.contains(
-        originalContentKey,
-      );
-      final emailHtmlContentMode =
-          emailDerivation.containsBlockedWebViewContent &&
-              originalContentApproved
-          ? EmailHtmlContentMode.originalPassive
-          : EmailHtmlContentMode.safe;
-      final shouldLoadImages =
-          autoLoadEmailImages ||
-          (messageDatabaseId != null &&
-              _loadedEmailImageMessageIds.contains(messageDatabaseId));
-      contentKeys.add(
-        _emailWebViewHeightCacheKey(
-          bubbleContentKey: bubbleContentKey,
-          html:
-              emailHtmlContentMode == EmailHtmlContentMode.originalPassive &&
-                  rawHtmlBody != null
-              ? rawHtmlBody
-              : normalizedHtmlBody,
-          contentMode: emailHtmlContentMode,
-          shouldLoadImages: shouldLoadImages,
-          baseFontSize: webViewBaseFontSize,
-        ),
-      );
-    }
-
-    for (final block in timelineItem.emailBodyBlocks) {
-      final normalizedHtmlBody = HtmlContentCodec.normalizeHtml(
-        block.resolvedHtmlBody,
-      );
-      final emailDerivation = _timelineHtmlDerivation(
-        normalizedHtmlBody,
-        block.originalHtmlDerivation,
-      );
-      if (normalizedHtmlBody == null || emailDerivation == null) {
-        continue;
-      }
-      addContentKey(
-        bubbleContentKey:
-            '${timelineItem.id}_email_block_${block.sourceMessageId}',
-        normalizedHtmlBody:
-            block.emailDisplayBody?.selectedDisplayHtml ?? normalizedHtmlBody,
-        emailDerivation: emailDerivation,
-        originalContentKey: _emailOriginalContentKeyForBlock(block),
-        messageDatabaseId: block.sourceMessageId,
-        rawHtmlBody: block.resolvedHtmlBody,
-      );
-    }
-    if (contentKeys.isNotEmpty) {
-      return contentKeys;
-    }
-    if (timelineItem.emailRfcGroupKey != null &&
-        !timelineItem.isEmailRfcGroupLeader) {
-      return const [];
-    }
-    final resolvedHtmlBody =
-        timelineItem.resolvedHtmlBody ??
-        resolvedEmailHtmlBodyForMessage(
-          message: timelineItem.messageModel,
-          emailFullHtmlByDeltaId:
-              _cachedEmailFullHtmlByDeltaId ?? const <int, String>{},
-          deriveHtmlIfMissing: false,
-        );
-    final normalizedHtmlBody = HtmlContentCodec.normalizeHtml(resolvedHtmlBody);
-    final emailDerivation = _timelineHtmlDerivation(
-      normalizedHtmlBody,
-      timelineItem.originalHtmlDerivation,
-    );
-    if (normalizedHtmlBody == null || emailDerivation == null) {
-      return const [];
-    }
-    addContentKey(
-      bubbleContentKey: timelineItem.id,
-      normalizedHtmlBody:
-          timelineItem.emailDisplayBody?.selectedDisplayHtml ??
-          normalizedHtmlBody,
-      emailDerivation: emailDerivation,
-      originalContentKey: _emailOriginalContentKeyForMessage(
-        timelineItem.messageModel,
-      ),
-      messageDatabaseId: timelineItem.messageModel.stanzaID,
-      rawHtmlBody: resolvedHtmlBody,
-    );
-    return contentKeys;
-  }
-
-  bool _selectedInlineEmailWebViewHasMeasuredHeight(String messageId) {
-    final contentKeys = _selectedInlineEmailWebViewHeightCacheKeys(messageId);
-    if (contentKeys.isEmpty) {
-      return false;
-    }
-    for (final contentKey in contentKeys) {
-      final cachedHeight = _emailWebViewHeightByContentKey[contentKey];
-      if (cachedHeight == null ||
-          cachedHeight.messageId != messageId ||
-          cachedHeight.height <= 0) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  void _handleBubbleLayoutAnimationEnd(String messageId) {
-    final targetMessageId = _pendingWebViewAutoScrollMessageId;
-    if (targetMessageId == null) {
-      return;
-    }
-    final requestId = _pendingWebViewAutoScrollRequestId;
-    final lastMessageId = _lastTappedMessageId;
-    if (lastMessageId == null || lastMessageId != targetMessageId) {
-      _cancelLastTappedAutoScroll();
-      return;
-    }
-    final previousMessageId = _previousTappedMessageId;
-    final lastMessageHasWebView = _messageCanRenderSelectedInlineEmailWebView(
-      lastMessageId,
-    );
-    final previousMessageHasWebView =
-        _messageCanRenderSelectedInlineEmailWebView(previousMessageId);
-    if (!lastMessageHasWebView && !previousMessageHasWebView) {
-      _cancelLastTappedAutoScroll();
-      return;
-    }
-    if (lastMessageHasWebView && messageId != lastMessageId) {
-      return;
-    }
-    if (shouldWaitForWebViewTransitionHeightForTesting(
-          targetMessageHasWebView: lastMessageHasWebView,
-          targetMessageIsSelected: _selectedMessageId == lastMessageId,
-        ) &&
-        !_selectedInlineEmailWebViewHasMeasuredHeight(lastMessageId)) {
-      return;
-    }
-    if (!lastMessageHasWebView &&
-        previousMessageHasWebView &&
-        messageId != previousMessageId) {
-      return;
-    }
-    unawaited(
-      _scrollPendingWebViewTransitionTarget(
-        targetMessageId,
-        requestId: requestId,
-      ),
-    );
-  }
-
-  void _handleTimelineMetricsChanged() {
-    _syncReadThresholdIds();
-    if (!widget.active || _pendingWebViewAutoScrollMessageId == null) return;
-    final pending = _pendingWebViewAutoScrollMessageId!;
-    if (_messageCanRenderSelectedInlineEmailWebView(pending)) {
-      _handleBubbleLayoutAnimationEnd(pending);
-    } else if (_previousTappedMessageId case final previous?) {
-      _handleBubbleLayoutAnimationEnd(previous);
-    }
-  }
-
   void _finishOpeningMessage() {
     if (_openingMessageRequestId == null) return;
     setState(() => _openingMessageRequestId = null);
@@ -7674,76 +7169,9 @@ class _ChatState extends State<_ChatSession> {
   void _handleTimelineUserScrollIntent() {
     _finishOpeningMessage();
     _messageListState?.cancelNavigation();
-    _cancelLastTappedAutoScroll();
     _historyFocusController.cancelPendingReveal();
     _historyScrollTargetRequest = null;
     context.read<ChatBloc>().add(const ChatHistoryJumpCancelled());
-  }
-
-  Future<void> _scrollPendingWebViewTransitionTarget(
-    String messageId, {
-    required int requestId,
-  }) async {
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted || !_matchesPendingWebViewAutoScroll(messageId, requestId)) {
-      return;
-    }
-    try {
-      if (_shouldSuppressPendingWebViewOpenAutoScroll(messageId)) {
-        return;
-      }
-      final itemId = _timelineItemIdForMessageId(messageId);
-      final layout = _messageListState;
-      if (itemId == null || layout == null) return;
-      final viewport = _messageListViewportRect();
-      final anchor = _bubbleTopAnchorRegistry.renderBoxFor(messageId);
-      if (viewport != null &&
-          shouldSuppressWebViewTopAnchorAutoScrollForTesting(
-            anchorTop: anchor?.localToGlobal(Offset.zero).dy,
-            viewportTop: viewport.top,
-            viewportBottom: viewport.bottom,
-          )) {
-        return;
-      }
-      await _duringHistorySeek(
-        () => layout.reveal(
-          itemId,
-          anchor: () => _bubbleTopAnchorRegistry.renderBoxFor(messageId),
-        ),
-      );
-    } finally {
-      _completePendingWebViewAutoScroll(messageId, requestId);
-    }
-  }
-
-  _RenderMessageActionWrapBottomAnchor? _messageActionWrapBottomAnchorFor(
-    String messageId,
-  ) {
-    final renderBox = _bubbleTopAnchorRegistry.renderBoxFor(
-      _messageActionWrapBottomAnchorId(messageId),
-    );
-    return renderBox is _RenderMessageActionWrapBottomAnchor ? renderBox : null;
-  }
-
-  bool _shouldSuppressPendingWebViewOpenAutoScroll(String messageId) {
-    final actionWrapBottomAnchor = _messageActionWrapBottomAnchorFor(messageId);
-    final viewport = _messageListViewportRect();
-    if (actionWrapBottomAnchor == null || viewport == null) {
-      return false;
-    }
-    final actionWrapBottom = actionWrapBottomAnchor
-        .localToGlobal(Offset.zero)
-        .dy;
-    return shouldSuppressWebViewOpenAutoScrollForTesting(
-      targetMessageHasWebView: _messageCanRenderSelectedInlineEmailWebView(
-        messageId,
-      ),
-      targetMessageIsSelected: _selectedMessageId == messageId,
-      actionWrapBottom: actionWrapBottom,
-      actionWrapHeight: actionWrapBottomAnchor.actionWrapHeight,
-      viewportTop: viewport.top,
-      viewportBottom: viewport.bottom,
-    );
   }
 
   Future<void> _handleUnreadBoundaryScrollRequest({required int requestId}) =>
@@ -7851,7 +7279,6 @@ class _ChatState extends State<_ChatSession> {
     final opening = _openingMessageRequestId;
     final request = Object();
     _messageListState?.cancelNavigation();
-    _cancelLastTappedAutoScroll();
     _historyFocusController.cancelPendingReveal();
     _historyScrollTargetRequest = request;
     _activeUnreadDividerScrollRequestId = 0;
@@ -7906,10 +7333,6 @@ class _ChatState extends State<_ChatSession> {
     }
     final messageId = item.messageModel.stanzaID;
     if (!_meetingEmailsBySourceId.containsKey(messageId)) {
-      _recordMessageInteraction(
-        messageId,
-        previousMessageId: _selectedMessageId,
-      );
       if (_selectedMessageId != messageId) {
         await _selectMessage(messageId);
       }
@@ -7965,8 +7388,9 @@ class _ChatState extends State<_ChatSession> {
       _requestBack,
       _preparePaneExit,
     );
-    _scrollController = ScrollController(keepScrollOffset: false)
-      ..addListener(_scheduleReadThresholdSync);
+    _scrollController = ScrollController(
+      keepScrollOffset: widget.backController != null,
+    )..addListener(_scheduleReadThresholdSync);
     _syncSelectionCaches(context.read<ChatBloc>().state);
     _scheduleReadThresholdSync();
     _syncChatTimelineLoadingOverlayTimeout(initialState);
@@ -7998,7 +7422,6 @@ class _ChatState extends State<_ChatSession> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.isOpen && !widget.isOpen) {
       _messageListState?.cancelNavigation();
-      _cancelLastTappedAutoScroll();
       _clearOutsideTapTracking();
       _selectedMessageId = null;
       _selectedInlineEmailWebViewExitMessageId = null;
@@ -8012,7 +7435,6 @@ class _ChatState extends State<_ChatSession> {
     if (widget.active != oldWidget.active) _refreshReadVisibility();
     if (oldWidget.active && !widget.active) {
       _messageListState?.cancelNavigation();
-      _cancelLastTappedAutoScroll();
       _pendingMessageArrivals.clear();
       if (_openingMessageRequestId != null) {
         _openingMessageRequestId = null;
@@ -8718,8 +8140,10 @@ class _ChatState extends State<_ChatSession> {
                     controller: _historyFocusController,
                     revealItem: _revealHistoryItem,
                     timelineKey: _timelineKey,
-                    preparing: _initialTimelineReadinessPending(state),
-                    onTimelineMetricsChanged: _handleTimelineMetricsChanged,
+                    preparing:
+                        !_chatTimelineLoadingCapReached &&
+                        _initialTimelineReadinessPending(state),
+                    onTimelineMetricsChanged: _syncReadThresholdIds,
                     onEnterItem: _enterHistoryItem,
                     isSeeking: () => _historySeeks.isNotEmpty,
                     duringSeek: _duringHistorySeek,
@@ -8727,7 +8151,12 @@ class _ChatState extends State<_ChatSession> {
                         ? null
                         : _inlineComposerController.requestTextFocus,
                     child: PageStorage(
-                      bucket: _chatPageStorage,
+                      bucket:
+                          !isCompactChat &&
+                              !searchFiltering &&
+                              widget.backController != null
+                          ? PageStorage.of(context)
+                          : _chatPageStorage,
                       child: scaffold,
                     ),
                   ),
@@ -9337,7 +8766,6 @@ class _ChatState extends State<_ChatSession> {
     _activeUnreadDividerScrollRequestId = 0;
     _resetUnreadDividerScrollRetry();
     _messageListState?.cancelNavigation();
-    _cancelLastTappedAutoScroll();
     _resetChatTimelineLoadingTimeout(notify: false);
     setState(() => _openingMessageRequestId = requestId);
     _syncChatTimelineLoadingOverlayTimeout(context.read<ChatBloc>().state);

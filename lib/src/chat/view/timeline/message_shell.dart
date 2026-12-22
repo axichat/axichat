@@ -196,7 +196,6 @@ _resolveTimelineMessageRowDecorations({
   required BuildContext context,
   required ChatTimelineItem currentItem,
   required ChatTimelineItem? previous,
-  required String messageId,
   required ChatUser messageUser,
   required bool self,
   required bool alignRight,
@@ -219,7 +218,6 @@ _resolveTimelineMessageRowDecorations({
   required double avatarContentInset,
   required Widget actionBar,
   required Widget? reactionManager,
-  required _BubbleRegionRegistry bubbleTopAnchorRegistry,
   required VoidCallback? onBubbleTap,
 }) {
   final spacing = context.spacing;
@@ -235,12 +233,10 @@ _resolveTimelineMessageRowDecorations({
     right: spacing.m,
   );
   final attachmentsAligned = _ChatTimelineMessageSelectionExtras(
-    messageId: messageId,
     alignRight: alignRight,
     isSingleSelection: isSingleSelection,
     actionBar: actionBar,
     reactionManager: reactionManager,
-    bubbleTopAnchorRegistry: bubbleTopAnchorRegistry,
     availableWidth: availableWidth,
     selectionExtrasPreferredMaxWidth: selectionExtrasPreferredMaxWidth,
     bubbleMaxWidthForLayout: bubbleMaxWidthForLayout,
@@ -321,7 +317,6 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
     required this.onBubbleTap,
     required this.onTapOutside,
     required this.onBubbleSizeChanged,
-    required this.onBubbleLayoutAnimationEnd,
   });
 
   final ChatTimelineItem currentItem;
@@ -387,7 +382,6 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
   final VoidCallback? onBubbleTap;
   final TapRegionCallback? onTapOutside;
   final void Function(String messageId, Size size) onBubbleSizeChanged;
-  final ValueChanged<String> onBubbleLayoutAnimationEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -440,7 +434,6 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
       onBubbleTap: onBubbleTap,
       onTapOutside: onTapOutside,
       onBubbleSizeChanged: onBubbleSizeChanged,
-      onBubbleLayoutAnimationEnd: onBubbleLayoutAnimationEnd,
     );
   }
 }
@@ -477,7 +470,6 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
     required this.onBubbleTap,
     required this.onTapOutside,
     required this.onBubbleSizeChanged,
-    required this.onBubbleLayoutAnimationEnd,
   });
 
   final ChatTimelineItem currentItem;
@@ -526,7 +518,6 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
   final VoidCallback? onBubbleTap;
   final TapRegionCallback? onTapOutside;
   final void Function(String messageId, Size size) onBubbleSizeChanged;
-  final ValueChanged<String> onBubbleLayoutAnimationEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -538,7 +529,6 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
       context: context,
       currentItem: currentItem,
       previous: previous,
-      messageId: messageModel.stanzaID,
       messageUser: messageUser,
       self: self,
       alignRight: alignRight,
@@ -561,11 +551,9 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
       avatarContentInset: shellData.avatarContentInset,
       actionBar: actionBar,
       reactionManager: reactionManager,
-      bubbleTopAnchorRegistry: bubbleTopAnchorRegistry,
       onBubbleTap: onBubbleTap,
     );
     return _ChatTimelineMessageRowView(
-      hasEmailBody: messageModel.isEmailBacked,
       hasBubbleText: bubbleContentData.bubbleTextChildren.isNotEmpty,
       messageId: messageModel.stanzaID,
       readOnly: readOnly,
@@ -591,8 +579,6 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
       onTapOutside: onTapOutside,
       onBubbleSizeChanged: (size) =>
           onBubbleSizeChanged(messageModel.stanzaID, size),
-      onBubbleLayoutAnimationEnd: () =>
-          onBubbleLayoutAnimationEnd(messageModel.stanzaID),
     );
   }
 }
