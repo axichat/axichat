@@ -86,7 +86,7 @@ done < <(find "$install_root" -type f -print0)
 depends=$(
   cd "$workspace"
   dpkg-shlibdeps -O "-S$package_root" "-x$binary_package_name" \
-    "-l$install_root/usr/lib/axichat/lib" "-l$install_root/usr/lib" "-l$install_root/lib" \
+    "-l/opt/axichat/usr/lib/axichat/lib" "-l/opt/axichat/usr/lib" "-l/opt/axichat/lib" \
     "${elf_targets[@]}" | sed -n 's/^shlibs:Depends=//p'
 )
 [[ -n $depends ]] || { echo 'No Debian dependencies generated' >&2; exit 1; }
