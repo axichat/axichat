@@ -131,6 +131,11 @@ set_target_properties(${BINARY_NAME}
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+if(TARGET flutter_inappwebview_linux_plugin AND AXICHAT_WPE_WEBKIT_VERSION VERSION_GREATER_EQUAL "2.54")
+  target_compile_definitions(flutter_inappwebview_linux_plugin PRIVATE
+    WPE_SETTING_DISABLE_ANIMATIONS=WPE_SETTING_REDUCED_MOTION)
+endif()
+
 # Some generated Linux plugins inherit the absolute path to Flutter's ephemeral
 # engine directory as their RUNPATH. Override that here so packaged artifacts
 # only use the bundled lib/ directory at runtime.
