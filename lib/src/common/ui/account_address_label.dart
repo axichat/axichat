@@ -7,6 +7,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/ui/buttons/axi_icon_button.dart';
+import 'package:axichat/src/common/ui/synced_edit_control.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/email/models/email_account.dart';
 import 'package:axichat/src/email/view/external_email_accounts.dart';
@@ -136,7 +137,7 @@ class EmailSenderSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _EmailSender(
     address: address,
-    builder: (name, _) => Text(
+    builder: (name, _, _) => Text(
       context.l10n.chatSendingFromLabel(
         name == null ? address : '$name <$address>',
       ),
@@ -149,7 +150,11 @@ class _EmailSender extends StatelessWidget {
   const _EmailSender({required this.address, required this.builder});
 
   final String address;
-  final Widget Function(String? name, Future<void> Function(BuildContext)? edit)
+  final Widget Function(
+    String? name,
+    Future<void> Function(BuildContext)? edit,
+    String? disabledReason,
+  )
   builder;
 
   @override
@@ -157,7 +162,7 @@ class _EmailSender extends StatelessWidget {
     final principal = context.select<ProfileCubit?, String?>(
       (c) => c?.state.jid,
     );
-    if (principal == null) return builder(null, null);
+    if (principal == null) return builder(null, null, null);
     if (sameNormalizedAddressValue(principal, address)) {
       final session = context
           .select<ConnectivityCubit?, ({String? defaultName, bool active})?>((
@@ -172,7 +177,7 @@ class _EmailSender extends StatelessWidget {
               active: c.state.hasActiveEmailSession,
             );
           });
-      if (session == null) return builder(null, null);
+      if (session == null) return builder(null, null, null);
       final name = context.select<SettingsCubit, String?>((c) {
         const setting = GlobalSettingId.emailSenderDisplayName;
         if (!c.state.emailSenderDisplayNameApplicationStatus.isSuccess ||
@@ -187,6 +192,7 @@ class _EmailSender extends StatelessWidget {
         session.active
             ? (context) => showEmailSenderNameDialog(context, address: address)
             : null,
+        context.settingOfflineReason,
       );
     }
     final management = context
@@ -198,7 +204,7 @@ class _EmailSender extends StatelessWidget {
           },
         );
     if (management == null || management.accounts.accountFor(address) == null) {
-      return builder(null, null);
+      return builder(null, null, null);
     }
 
     return _LinkedSenderLabel(
@@ -209,6 +215,7 @@ class _EmailSender extends StatelessWidget {
         management.action == ExternalEmailAccountAction.idle
             ? (context) => showLinkedEmailSenderNameDialog(context, address)
             : null,
+        null,
       ),
     );
   }
@@ -262,7 +269,10 @@ class _LinkedSenderLabelState extends State<_LinkedSenderLabel> {
             current is AuthenticationComplete &&
             current.externalEmailAccounts.action ==
                 ExternalEmailAccountAction.idle,
-        listener: (_, _) => unawaited(_readName()),
+        listener: (_, _) {
+          setState(() => _name = null);
+          unawaited(_readName());
+        },
         child: widget.builder(_name),
       );
 }
@@ -284,7 +294,7 @@ class ConversationAccountChoiceAddress extends StatelessWidget {
     if (open != null && account.isAvailable) {
       return _EmailSender(
         address: account.address,
-        builder: (name, edit) => Column(
+        builder: (name, edit, disabledReason) => Column(
           crossAxisAlignment: .stretch,
           mainAxisSize: .min,
           children: [
@@ -302,10 +312,15 @@ class ConversationAccountChoiceAddress extends StatelessWidget {
                 if (edit != null)
                   AxiIconButton.ghost(
                     iconData: LucideIcons.pencil,
+                    iconSize: context.sizing.popupMenuItemIconSize,
+                    buttonSize: context.sizing.inputSuffixButtonSize,
+                    tapTargetSize: context.sizing.inputSuffixButtonSize,
+                    color: context.colorScheme.mutedForeground,
+                    disabledReason: disabledReason,
                     tooltip: context.l10n.editEmailSenderName,
                     semanticLabel:
                         '${context.l10n.editEmailSenderName}, ${account.address}',
-                    onPressed: () => open(edit),
+                    onPressed: disabledReason == null ? () => open(edit) : null,
                   ),
               ],
             ),
@@ -545,7 +560,7 @@ class _ConversationAccountButtonState extends State<ConversationAccountButton>
       child: widget.email
           ? _EmailSender(
               address: widget.address,
-              builder: (name, _) =>
+              builder: (name, _, _) =>
                   _AccountDropdown(button: widget, name: name, picker: this),
             )
           : _AccountDropdown(button: widget, picker: this),

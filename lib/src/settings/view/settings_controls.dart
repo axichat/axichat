@@ -1309,13 +1309,6 @@ class _EmailSenderDisplayNameDialogState
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final saveButton = AxiButton.primary(
-      widthBehavior: context.dialogSubmitWidth,
-      loading: _submission == _EmailSenderDisplayNameSubmission.save,
-      disabledReason: context.settingOfflineReason,
-      onPressed: _submission == null && context.canEditSynced ? _save : null,
-      child: Text(l10n.commonSave),
-    );
     return AxiDialog(
       canPop: _submission == null,
       title: Text(
@@ -1323,8 +1316,8 @@ class _EmailSenderDisplayNameDialogState
         style: context.modalHeaderTextStyle,
       ),
       description: widget.address == null ? null : Text(widget.address!),
+      mobileActionDirection: VerticalDirection.up,
       actions: [
-        if (context.isMobilePlatform) saveButton,
         AxiModalDismissRegion(
           enabled: _submission == null,
           child: AxiButton.secondary(
@@ -1349,7 +1342,15 @@ class _EmailSenderDisplayNameDialogState
               : null,
           child: Text(l10n.settingsEmailSenderDisplayNameReset),
         ),
-        if (!context.isMobilePlatform) saveButton,
+        AxiButton.primary(
+          widthBehavior: context.dialogSubmitWidth,
+          loading: _submission == _EmailSenderDisplayNameSubmission.save,
+          disabledReason: context.settingOfflineReason,
+          onPressed: _submission == null && context.canEditSynced
+              ? _save
+              : null,
+          child: Text(l10n.commonSave),
+        ),
       ],
       child: Column(
         mainAxisSize: .min,
