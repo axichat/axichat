@@ -2764,8 +2764,7 @@ class _FeedbackAboutActionState extends State<_FeedbackAboutAction> {
 
   void _handleSent() {
     if (_formFocus.hasFocus) {
-      if (FocusManager.instance.highlightMode ==
-          FocusHighlightMode.traditional) {
+      if (context.showKeyboardFocus) {
         _actionFocus.requestFocus();
       } else {
         _formFocus.unfocus();

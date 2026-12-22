@@ -9,6 +9,7 @@ import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:axichat/src/common/ui/axi_selection_area.dart';
 import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
+import 'package:axichat/src/common/ui/keyboard_pop_scope.dart';
 import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -121,6 +122,7 @@ class AxiListTile extends StatefulWidget {
     this.actions,
     this.selected = false,
     this.onTap,
+    this.onActivate,
     this.onLongPress,
     this.menuItems,
     this.surfaceColor,
@@ -159,6 +161,7 @@ class AxiListTile extends StatefulWidget {
   final List<Widget>? actions;
   final bool selected;
   final void Function()? onTap;
+  final VoidCallback? onActivate;
   final void Function()? onLongPress;
   final List<Widget>? menuItems;
   final Color? surfaceColor;
@@ -185,35 +188,13 @@ class AxiListTile extends StatefulWidget {
 
 class _AxiListTileState extends State<AxiListTile> {
   final GlobalKey _interactionKey = GlobalKey();
-  bool _focused = false;
   bool _hovered = false;
   bool _pressed = false;
-
-  @override
-  void initState() {
-    super.initState();
-    FocusManager.instance.addHighlightModeListener(_highlightModeChanged);
-  }
-
-  @override
-  void dispose() {
-    FocusManager.instance.removeHighlightModeListener(_highlightModeChanged);
-    super.dispose();
-  }
-
-  void _highlightModeChanged(FocusHighlightMode mode) {
-    if (_focused) setState(() {});
-  }
 
   void _setPressed(bool value) {
     if (_pressed == value) return;
     setState(() => _pressed = value);
     widget.onPressedChange?.call(value);
-  }
-
-  void _setFocused(bool value) {
-    setState(() => _focused = value);
-    widget.onFocusChange?.call(value);
   }
 
   bool get _interactive =>
@@ -367,7 +348,8 @@ class _AxiListTileState extends State<AxiListTile> {
       );
     }
 
-    if (widget.showFocusIndicator) {
+    if (widget.showFocusIndicator &&
+        (_interactive || widget.focusNode != null)) {
       final tile = child;
       child = Builder(
         builder: (context) => DecoratedBox(
@@ -376,10 +358,8 @@ class _AxiListTileState extends State<AxiListTile> {
             shape: RoundedSuperellipseBorder(
               borderRadius: context.radius,
               side:
-                  _focused &&
-                      Focus.maybeOf(context)?.hasPrimaryFocus == true &&
-                      FocusManager.instance.highlightMode ==
-                          FocusHighlightMode.traditional
+                  Focus.maybeOf(context)?.hasPrimaryFocus == true &&
+                      context.showKeyboardFocus
                   ? context.borderSide.copyWith(color: colors.ring)
                   : BorderSide.none,
             ),
@@ -429,14 +409,14 @@ class _AxiListTileState extends State<AxiListTile> {
         key: _interactionKey,
         enabled: _enabled,
         busy: widget.busy,
-        onPressed: widget.onTap,
+        onPressed: widget.onActivate ?? widget.onTap,
         onLongPress: widget.onLongPress,
         secondaryShortcuts: false,
         focusNode: widget.focusNode,
         autofocus: widget.autofocus,
         skipTraversal: widget.skipTraversal,
         selected: widget.selected,
-        onFocusChange: _setFocused,
+        onFocusChange: widget.onFocusChange,
         child: child,
       );
     } else if (widget.focusNode case final focusNode?) {
@@ -444,7 +424,7 @@ class _AxiListTileState extends State<AxiListTile> {
         focusNode: focusNode,
         autofocus: widget.autofocus,
         skipTraversal: widget.skipTraversal,
-        onFocusChange: _setFocused,
+        onFocusChange: widget.onFocusChange,
         child: child,
       );
     }

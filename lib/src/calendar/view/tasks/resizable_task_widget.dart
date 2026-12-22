@@ -170,7 +170,7 @@ class _ResizableTaskWidgetState extends State<ResizableTaskWidget> {
           enabled: widget.enableInteractions,
           child: CalendarTaskTileBody(
             task: task,
-            focused: _focused,
+            focused: _focused && context.showKeyboardFocus,
             active:
                 widget.enableInteractions &&
                 (widget.isPopoverOpen ||

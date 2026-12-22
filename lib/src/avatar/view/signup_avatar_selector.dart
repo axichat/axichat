@@ -38,6 +38,7 @@ class SignupAvatarSelector extends StatefulWidget {
 }
 
 class _SignupAvatarSelectorState extends State<SignupAvatarSelector> {
+  bool _focused = false;
   _HoverState _hoverState = _HoverState.idle;
   int _previewVersion = 0;
   Uint8List? _lastBytes;
@@ -70,7 +71,9 @@ class _SignupAvatarSelectorState extends State<SignupAvatarSelector> {
         ? 'avatar@axichat'
         : '${widget.username}@preview';
     final overlayVisible =
-        _hoverState == _HoverState.hovered || widget.processing;
+        _hoverState == _HoverState.hovered ||
+        widget.processing ||
+        (_focused && context.showKeyboardFocus);
     final resolvedBytes = widget.bytes?.isNotEmpty == true
         ? widget.bytes
         : (_lastBytes?.isNotEmpty == true ? _lastBytes : null);
@@ -86,14 +89,7 @@ class _SignupAvatarSelectorState extends State<SignupAvatarSelector> {
           busy: widget.processing,
           semanticLabel: context.l10n.signupAvatarEdit,
           onPressed: widget.processing ? null : widget.onTap,
-          onFocusChange: (focused) {
-            if (!mounted) return;
-            setState(
-              () => _hoverState = focused
-                  ? _HoverState.hovered
-                  : _HoverState.idle,
-            );
-          },
+          onFocusChange: (value) => setState(() => _focused = value),
           child: ShadGestureDetector(
             supportedDevices: !widget.processing ? null : const {},
             cursor: widget.processing

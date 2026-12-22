@@ -194,7 +194,8 @@ class _TaskTileSurfaceState extends State<TaskTileSurface> {
         ? widget.decoration.border as Border
         : null;
     final uniformSide = border == null || !border.isUniform ? null : border.top;
-    final decoratedShape = _focused
+    final focused = _focused && context.showKeyboardFocus;
+    final decoratedShape = focused
         ? RoundedSuperellipseBorder(
             borderRadius: context.radius,
             side: context.borderSide.copyWith(color: context.colorScheme.ring),
@@ -240,7 +241,7 @@ class _TaskTileSurfaceState extends State<TaskTileSurface> {
           controller: _bounceController,
           child: Builder(
             builder: (_) {
-              final overlayColor = _resolveOverlayColor(focused: _focused);
+              final overlayColor = _resolveOverlayColor(focused: focused);
               final Widget overlay = overlayColor == null
                   ? const SizedBox.shrink()
                   : DecoratedBox(

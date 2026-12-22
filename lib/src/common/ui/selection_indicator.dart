@@ -4,6 +4,7 @@
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
+import 'package:axichat/src/common/ui/keyboard_pop_scope.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
 import 'package:material_ui/material_ui.dart';
@@ -49,7 +50,9 @@ class _SelectionIndicatorState extends State<SelectionIndicator> {
         shape: RoundedSuperellipseBorder(
           borderRadius: BorderRadius.circular(context.radii.squircle),
           side: context.borderSide.copyWith(
-            color: _focused ? colors.ring : borderColor,
+            color: _focused && context.showKeyboardFocus
+                ? colors.ring
+                : borderColor,
           ),
         ),
       ),

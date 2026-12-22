@@ -4524,7 +4524,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
             child: DecoratedBox(
               position: DecorationPosition.foreground,
               decoration: BoxDecoration(
-                border: _contentFocused
+                border: _contentFocused && context.showKeyboardFocus
                     ? Border.fromBorderSide(
                         context.borderSide.copyWith(
                           color: AppTheme.focusIndicatorColor(

@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/keyboard_pop_scope.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -326,7 +327,9 @@ class _EmailHtmlLinkState extends State<_EmailHtmlLink> {
         onTap: widget.onTap,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            border: _focused ? Border.fromBorderSide(context.borderSide) : null,
+            border: _focused && context.showKeyboardFocus
+                ? Border.fromBorderSide(context.borderSide)
+                : null,
           ),
           child: widget.child,
         ),

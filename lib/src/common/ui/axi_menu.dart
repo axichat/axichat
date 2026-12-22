@@ -13,6 +13,7 @@ import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/common/ui/axi_progress_indicator.dart';
 import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
 import 'package:axichat/src/common/ui/context_action_button.dart';
+import 'package:axichat/src/common/ui/keyboard_pop_scope.dart';
 import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -499,7 +500,8 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
 
         final hovered = states.contains(WidgetState.hovered);
         final pressed = states.contains(WidgetState.pressed);
-        final focused = states.contains(WidgetState.focused);
+        final focused =
+            states.contains(WidgetState.focused) && context.showKeyboardFocus;
         final highlighted =
             widget.action.selected == true || hovered || pressed;
         final baseForeground = widget.action.destructive

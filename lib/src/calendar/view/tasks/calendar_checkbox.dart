@@ -89,7 +89,7 @@ class _CalendarCheckboxState extends State<CalendarCheckbox> {
             type: MaterialType.transparency,
             shape: RoundedSuperellipseBorder(
               borderRadius: context.radius,
-              side: _focused
+              side: _focused && context.showKeyboardFocus
                   ? context.borderSide.copyWith(color: colors.ring)
                   : BorderSide.none,
             ),

@@ -189,7 +189,7 @@ class _PdfPreviewState extends State<_PdfPreview> {
                 shape: RoundedSuperellipseBorder(
                   borderRadius: context.radius,
                   side: context.borderSide.copyWith(
-                    color: _pageHeading.hasFocus
+                    color: _pageHeading.hasFocus && context.showKeyboardFocus
                         ? context.colorScheme.ring
                         : Colors.transparent,
                   ),

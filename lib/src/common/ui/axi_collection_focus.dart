@@ -303,6 +303,14 @@ class AxiCollectionFocusController extends ChangeNotifier {
 }
 
 class AxiCollectionFocus extends StatefulWidget {
+  static void unfocus(BuildContext context) {
+    final controller = context
+        .getInheritedWidgetOfExactType<_AxiCollectionScope>()
+        ?.controller;
+    controller?.cancelPendingReveal();
+    controller?._owner?._entryNode.unfocus();
+  }
+
   const AxiCollectionFocus({
     super.key,
     required this.itemKeys,

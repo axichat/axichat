@@ -13,6 +13,7 @@ import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
 import 'package:axichat/src/common/ui/axi_tooltip.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_haptics.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
+import 'package:axichat/src/common/ui/keyboard_pop_scope.dart';
 import 'package:axichat/src/common/ui/squircle_border.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -247,22 +248,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
   final _gestures = AxiButtonGestureController();
 
   @override
-  void initState() {
-    super.initState();
-    FocusManager.instance.addHighlightModeListener(_handleHighlightModeChange);
-  }
-
-  void _handleHighlightModeChange(FocusHighlightMode mode) {
-    if (_gestures.value.contains(WidgetState.focused)) {
-      setState(() {});
-    }
-  }
-
-  @override
   void dispose() {
-    FocusManager.instance.removeHighlightModeListener(
-      _handleHighlightModeChange,
-    );
     _gestures.dispose();
     super.dispose();
   }
@@ -311,9 +297,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
             : null;
         final hovered = enabled && states.contains(WidgetState.hovered);
         final focused =
-            states.contains(WidgetState.focused) &&
-            FocusManager.instance.highlightMode ==
-                FocusHighlightMode.traditional;
+            states.contains(WidgetState.focused) && context.showKeyboardFocus;
         final pressed = enabled && states.contains(WidgetState.pressed);
         final emphasized = hovered || focused;
         final iconSize = widget.iconSize ?? context.sizing.iconButtonIconSize;

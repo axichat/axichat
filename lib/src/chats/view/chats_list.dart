@@ -1206,7 +1206,6 @@ class _ChatListTileState extends State<ChatListTile>
       parent: _actionReveal,
       curve: Curves.easeInOutCubic,
     );
-    FocusManager.instance.addHighlightModeListener(_handleHighlightModeChange);
     if (widget.focusNode == null) {
       _internalFocusNode = FocusNode(
         debugLabel: 'chat-tile-${widget.item.chatId}',
@@ -1218,17 +1217,10 @@ class _ChatListTileState extends State<ChatListTile>
   void dispose() {
     _actionRevealCurve.dispose();
     _actionReveal.dispose();
-    FocusManager.instance.removeHighlightModeListener(
-      _handleHighlightModeChange,
-    );
     _tileFocusNode.dispose();
     _actionsToggleFocusNode.dispose();
     _internalFocusNode?.dispose();
     super.dispose();
-  }
-
-  void _handleHighlightModeChange(FocusHighlightMode mode) {
-    if (_focused) setState(() {});
   }
 
   @override
@@ -1274,7 +1266,11 @@ class _ChatListTileState extends State<ChatListTile>
     } else {
       _actionReveal.reverse();
     }
-    _actionsToggleFocusNode.requestFocus();
+    if (_showActions || context.showKeyboardFocus) {
+      _actionsToggleFocusNode.requestFocus();
+    } else if (_tileFocusNode.hasFocus) {
+      _tileFocusNode.unfocus();
+    }
   }
 
   @override
@@ -1349,10 +1345,7 @@ class _ChatListTileState extends State<ChatListTile>
     final selectedBackground = highlighted
         ? Color.alphaBlend(selectionOverlay, colors.card)
         : colors.card;
-    final surfaceBorderColor =
-        _focused &&
-            FocusManager.instance.highlightMode ==
-                FocusHighlightMode.traditional
+    final surfaceBorderColor = _focused && context.showKeyboardFocus
         ? AppTheme.focusIndicatorColor(
             preferred: colors.mutedForeground,
             fill: selectedBackground,
@@ -1366,7 +1359,7 @@ class _ChatListTileState extends State<ChatListTile>
           context.read<ChatsCubit>().toggleChatSelection(item.chatId);
     } else {
       tileOnTap = () async {
-        await _handleTap(item);
+        await _handleTap(item, enterHistory: !desktop);
       };
     }
     final leadingAvatarSize = sizing.iconButtonSize;
@@ -1464,6 +1457,9 @@ class _ChatListTileState extends State<ChatListTile>
       },
       skipTraversal: widget.focusNode?.skipTraversal ?? false,
       onTap: tileOnTap,
+      onActivate: desktop && !selectionActive
+          ? () => _handleTap(item, enterHistory: true)
+          : null,
       onLongPress: () {
         if (selectionActive) {
           context.read<ChatsCubit>().toggleChatSelection(item.chatId);
@@ -1723,7 +1719,7 @@ class _ChatListTileState extends State<ChatListTile>
     return size;
   }
 
-  Future<void> _handleTap(Chat chat) async {
+  Future<void> _handleTap(Chat chat, {required bool enterHistory}) async {
     if (_pendingOperation != null) {
       return;
     }
@@ -1738,11 +1734,15 @@ class _ChatListTileState extends State<ChatListTile>
       });
       return;
     }
-    ChatReadingEntryScope.request(
-      context,
-      chatId: chat.chatId,
-      origin: _focusNode,
-    );
+    if (enterHistory) {
+      ChatReadingEntryScope.request(
+        context,
+        chatId: chat.chatId,
+        origin: _focusNode,
+      );
+    } else {
+      AxiCollectionFocus.unfocus(context);
+    }
     await context.read<ChatsCubit>().openChat(jid: chat.chatId);
     if (mounted && context.read<ChatsCubit>().state.openJid == chat.chatId) {
       HomeDetailScope.forTab(context, HomeTab.chats)?.selectChat(chat.chatId);
@@ -1965,7 +1965,11 @@ class _ChatListTileState extends State<ChatListTile>
                     ),
                   );
                 } else {
-                  await _handleTap(chat);
+                  await _handleTap(
+                    chat,
+                    enterHistory: !EnvScope.of(context).isDesktopPlatform ||
+                        context.showKeyboardFocus,
+                  );
                 }
               }
             : null,

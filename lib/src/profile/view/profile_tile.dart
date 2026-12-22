@@ -85,10 +85,11 @@ class _ProfileTileSurfaceState extends State<_ProfileTileSurface> {
 
   @override
   Widget build(BuildContext context) {
+    final focused = _focused && context.showKeyboardFocus;
     final colors = context.colorScheme;
     final hoverColor = colors.card;
     final backgroundColor = colors.background;
-    final surfaceColor = (_hovered || _focused) ? hoverColor : backgroundColor;
+    final surfaceColor = (_hovered || focused) ? hoverColor : backgroundColor;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -114,7 +115,7 @@ class _ProfileTileSurfaceState extends State<_ProfileTileSurface> {
                 color: Colors.transparent,
                 shape: RoundedSuperellipseBorder(
                   borderRadius: BorderRadius.circular(context.radii.squircle),
-                  side: _focused
+                  side: focused
                       ? context.borderSide.copyWith(color: colors.ring)
                       : BorderSide.none,
                 ),

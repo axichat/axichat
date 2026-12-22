@@ -1112,7 +1112,7 @@ class _MonthDayTile extends StatelessWidget {
                       bottom: BorderSide(color: gridColor),
                     ),
                   ),
-                  foregroundDecoration: !focused
+                  foregroundDecoration: !focused || !context.showKeyboardFocus
                       ? null
                       : desktop
                       ? ShapeDecoration(

@@ -9,6 +9,7 @@ import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:axichat/src/common/ui/axi_page_route.dart';
 import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
 import 'package:axichat/src/common/ui/axi_visibility_mixin.dart';
+import 'package:axichat/src/common/ui/keyboard_pop_scope.dart';
 import 'package:axichat/src/common/ui/ui_design.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/foundation.dart';
@@ -378,7 +379,7 @@ class _AxiAdaptivePaneResizerState extends State<AxiAdaptivePaneResizer> {
                   ),
                   if (_hovered ||
                       _dragWidth != null ||
-                      (focused && _showFocusGrip))
+                      (focused && _showFocusGrip && context.showKeyboardFocus))
                     AxiTapBounce(
                       child: SizedBox(
                         key: const ValueKey('axi-pane-resize-grip'),

@@ -33,6 +33,7 @@ import 'package:axichat/src/common/ui/buttons/axi_list_button.dart';
 import 'package:axichat/src/common/ui/chips_bar.dart';
 import 'package:axichat/src/common/ui/feedback_toast.dart';
 import 'package:axichat/src/common/ui/focus_extensions.dart';
+import 'package:axichat/src/common/ui/keyboard_pop_scope.dart';
 import 'package:axichat/src/common/ui/squircle_border.dart';
 import 'package:axichat/src/common/ui/string_to_color.dart';
 import 'package:axichat/src/common/ui/transport_choice_dialog.dart';
@@ -2944,11 +2945,12 @@ class _SquircleChipButtonState extends State<_SquircleChipButton> {
 
   @override
   Widget build(BuildContext context) {
+    final focused = _focused && context.showKeyboardFocus;
     final enabled = widget.onPressed != null;
     final VoidCallback? onTap = enabled
         ? withSelectionHaptic(widget.onPressed)
         : null;
-    final emphasized = _hovered || _focused;
+    final emphasized = _hovered || focused;
     final hoverBackground = Color.alphaBlend(
       context.colorScheme.primary.withValues(
         alpha: context.motion.tapHoverAlpha,
@@ -2966,7 +2968,7 @@ class _SquircleChipButtonState extends State<_SquircleChipButton> {
         : (emphasized ? hoverBackground : widget.backgroundColor);
     final shape = RoundedSuperellipseBorder(
       borderRadius: BorderRadius.circular(context.radii.button),
-      side: _focused
+      side: focused
           ? context.borderSide.copyWith(
               color: AppTheme.focusIndicatorColor(
                 preferred: widget.foregroundColor,

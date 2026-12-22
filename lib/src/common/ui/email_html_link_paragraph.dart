@@ -207,7 +207,8 @@ class _EmailLinkParagraphState extends State<_EmailLinkParagraph> {
             .toList(),
         style:
             span.semanticsIdentifier == focusedIdentifier &&
-                focusedIdentifier != null
+                focusedIdentifier != null &&
+                context.showKeyboardFocus
             ? effectiveStyle.copyWith(
                 color: colors.accentForeground,
                 backgroundColor: colors.accent,

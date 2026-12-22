@@ -11,6 +11,7 @@ import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:axichat/src/common/ui/axi_spell_check.dart';
 import 'package:axichat/src/common/ui/axi_system_context_menu.dart';
 import 'package:axichat/src/common/ui/axi_text_selection.dart';
+import 'package:axichat/src/common/ui/keyboard_pop_scope.dart';
 import 'package:axichat/src/common/ui/typing_text_input.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' hide SpellCheckConfiguration;
 import 'package:flutter/gestures.dart';
@@ -325,7 +326,6 @@ class AxiInputState extends State<AxiInput>
     effectiveFocusNode.canRequestFocus =
         widget.enabled && widget.canRequestFocus;
     effectiveFocusNode.addListener(onFocusChange);
-    FocusManager.instance.addHighlightModeListener(_onHighlightModeChanged);
 
     if (widget.controller == null) {
       _createLocalController(TextEditingValue(text: widget.initialValue ?? ''));
@@ -376,7 +376,6 @@ class AxiInputState extends State<AxiInput>
   @override
   void dispose() {
     effectiveFocusNode.removeListener(onFocusChange);
-    FocusManager.instance.removeHighlightModeListener(_onHighlightModeChanged);
 
     _focusNode?.dispose();
     hasFocus.dispose();
@@ -384,10 +383,6 @@ class AxiInputState extends State<AxiInput>
     _typingController?.dispose();
     _scrollController?.dispose();
     super.dispose();
-  }
-
-  void _onHighlightModeChanged(FocusHighlightMode mode) {
-    if (hasFocus.value) setState(() {});
   }
 
   void _registerController() {
@@ -708,10 +703,7 @@ class AxiInputState extends State<AxiInput>
                 radius: radius,
                 compact: compact,
                 decoration: effectiveDecoration,
-                focused:
-                    focused &&
-                    FocusManager.instance.highlightMode ==
-                        FocusHighlightMode.traditional,
+                focused: focused && context.showKeyboardFocus,
                 child: Container(
                   constraints:
                       compact ||

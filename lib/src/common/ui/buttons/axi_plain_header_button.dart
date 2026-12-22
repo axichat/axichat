@@ -6,6 +6,7 @@ import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_haptics.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/common/ui/axi_motion.dart';
+import 'package:axichat/src/common/ui/keyboard_pop_scope.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -125,7 +126,7 @@ class _AxiPlainHeaderButtonState extends State<AxiPlainHeaderButton> {
         decoration: desktop
             ? ShapeDecoration(color: resolvedBackground, shape: shape)
             : BoxDecoration(color: resolvedBackground),
-        foregroundDecoration: !_focused
+        foregroundDecoration: !_focused || !context.showKeyboardFocus
             ? null
             : desktop
             ? ShapeDecoration(shape: shape.copyWith(side: ring))

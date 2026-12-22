@@ -33,6 +33,18 @@ class _ChatReadingEntryScopeState extends State<ChatReadingEntryScope> {
   _pending;
   Object? _applying;
 
+  void _leaveHistory(PointerEvent event) {
+    if (defaultTargetPlatform.isMobile) return;
+    _clearPending();
+    for (final target in _targets.values) {
+      final history = target.controller;
+      history.cancelPendingReveal();
+      if (history.hasFocus && history.hasPrimaryFocus) {
+        FocusManager.instance.primaryFocus?.unfocus();
+      }
+    }
+  }
+
   void request(String chatId, FocusNode origin) {
     if (chatId.isEmpty || !origin.canRequestFocus) {
       return;
@@ -106,8 +118,12 @@ class _ChatReadingEntryScopeState extends State<ChatReadingEntryScope> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _ChatReadingEntryRegistry(state: this, child: widget.child);
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: _leaveHistory,
+    onPointerSignal: _leaveHistory,
+    onPointerPanZoomStart: _leaveHistory,
+    child: _ChatReadingEntryRegistry(state: this, child: widget.child),
+  );
 }
 
 class _ChatReadingEntryRegistry extends InheritedWidget {
@@ -290,10 +306,7 @@ class _ChatHistoryRowState extends State<_ChatHistoryRow> {
   void initState() {
     super.initState();
     _contentFocusNode.addListener(_contentFocusChanged);
-    FocusManager.instance.addHighlightModeListener(_highlightModeChanged);
   }
-
-  void _highlightModeChanged(FocusHighlightMode mode) => setState(() {});
 
   void _contentFocusChanged() => setState(() {
     if (!_contentFocusNode.hasFocus) _readingContent = false;
@@ -307,7 +320,6 @@ class _ChatHistoryRowState extends State<_ChatHistoryRow> {
 
   @override
   void dispose() {
-    FocusManager.instance.removeHighlightModeListener(_highlightModeChanged);
     _contentFocusNode.dispose();
     super.dispose();
   }
@@ -331,9 +343,13 @@ class _ChatHistoryRowState extends State<_ChatHistoryRow> {
               _enterContent();
               return KeyEventResult.handled;
             }
-            if (!node.hasPrimaryFocus &&
-                event.logicalKey == LogicalKeyboardKey.escape) {
-              node.requestFocus();
+            if (event.logicalKey == LogicalKeyboardKey.escape) {
+              if (node.hasPrimaryFocus) {
+                node.unfocus();
+              } else {
+                context.restoreKeyboardHighlight();
+                node.requestFocus();
+              }
               return KeyEventResult.handled;
             }
             return KeyEventResult.ignored;
@@ -341,10 +357,7 @@ class _ChatHistoryRowState extends State<_ChatHistoryRow> {
           child: AnimatedBuilder(
             animation: rowNode,
             builder: (_, child) => _ChatHistoryFocusScope(
-              highlighted:
-                  rowNode.hasPrimaryFocus &&
-                  FocusManager.instance.highlightMode ==
-                      FocusHighlightMode.traditional,
+              highlighted: rowNode.hasPrimaryFocus && context.showKeyboardFocus,
               child: child!,
             ),
             child: Semantics(

@@ -223,7 +223,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _inputClock = CalendarDateInputClock.of(context);
-    if (!_isOpen) {
+    if (!_isOpen && !_isBottomSheetOpen) {
       _visibleMonth = _monthStart(widget.value ?? _clockNow);
       _ensureVisibleMonthInRange();
     }
@@ -659,7 +659,9 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
           ? BorderRadius.circular(context.radii.button)
           : context.radius,
       side: context.borderSide.copyWith(
-        color: _focused ? context.colorScheme.ring : borderColor,
+        color: _focused && context.showKeyboardFocus
+            ? context.colorScheme.ring
+            : borderColor,
       ),
     );
     final iconSize = desktop

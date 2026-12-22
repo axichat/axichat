@@ -3,9 +3,12 @@
 
 import 'dart:async';
 
+import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/axi_surface_scope.dart';
 import 'package:axichat/src/common/ui/focus_extensions.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 
@@ -97,6 +100,24 @@ class _KeyboardCloseScope extends InheritedWidget {
       close != oldWidget.close;
 }
 
+class _KeyboardHighlights extends InheritedNotifier<ValueNotifier<bool>> {
+  const _KeyboardHighlights({required super.notifier, required super.child});
+}
+
+extension KeyboardHighlights on BuildContext {
+  void restoreKeyboardHighlight() {
+    if (defaultTargetPlatform.isMobile) return;
+    getInheritedWidgetOfExactType<_KeyboardHighlights>()?.notifier?.value =
+        true;
+  }
+
+  bool get showKeyboardFocus =>
+      dependOnInheritedWidgetOfExactType<_KeyboardHighlights>()
+          ?.notifier
+          ?.value ??
+      FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+}
+
 class KeyboardDismissScope extends StatefulWidget {
   const KeyboardDismissScope({super.key, required this.child});
 
@@ -108,124 +129,111 @@ class KeyboardDismissScope extends StatefulWidget {
 
 class _KeyboardDismissScopeState extends State<KeyboardDismissScope> {
   final GlobalKey _scopeKey = GlobalKey();
-  int? _tapCandidatePointer;
-  Offset? _tapCandidateStart;
+
+  FocusNode? _tapFocus;
+  final _keyboard = ValueNotifier(false);
 
   @override
-  Widget build(BuildContext context) {
-    return Listener(
-      key: _scopeKey,
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: _handlePointerDown,
-      onPointerMove: _handlePointerMove,
-      onPointerUp: _handlePointerUp,
-      onPointerCancel: _handlePointerCancel,
-      child: widget.child,
+  void initState() {
+    super.initState();
+    if (defaultTargetPlatform.isMobile) {
+      _keyboard.value =
+          FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+      FocusManager.instance.addHighlightModeListener(_highlightChanged);
+    } else {
+      FocusManager.instance.addEarlyKeyEventHandler(_handleKey);
+    }
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance
+      ..removeHighlightModeListener(_highlightChanged)
+      ..removeEarlyKeyEventHandler(_handleKey);
+    _keyboard.dispose();
+    super.dispose();
+  }
+
+  void _highlightChanged(FocusHighlightMode mode) =>
+      _keyboard.value = mode == FocusHighlightMode.traditional;
+
+  KeyEventResult _handleKey(KeyEvent event) {
+    if (_keyboard.value ||
+        event.synthesized ||
+        (event is! KeyDownEvent && event is! KeyRepeatEvent)) {
+      return KeyEventResult.ignored;
+    }
+    if (_isNavigation(event.logicalKey)) _keyboard.value = true;
+    return KeyEventResult.ignored;
+  }
+
+  bool _isNavigation(LogicalKeyboardKey key) {
+    if (key == LogicalKeyboardKey.tab ||
+        key == LogicalKeyboardKey.f6 ||
+        key == LogicalKeyboardKey.contextMenu ||
+        key == LogicalKeyboardKey.f10) {
+      return true;
+    }
+    if (FocusManager.instance.isTextInputFocused) return false;
+    if (key == LogicalKeyboardKey.home || key == LogicalKeyboardKey.end) {
+      return true;
+    }
+    return WidgetsApp.defaultShortcuts.entries.any(
+      (binding) =>
+          binding.value is! DismissIntent &&
+          binding.key.triggers?.contains(key) == true,
     );
   }
 
+  void _usePointer(PointerEvent event) {
+    if (!defaultTargetPlatform.isMobile) _keyboard.value = false;
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    excludeFromSemantics: true,
+    behavior: HitTestBehavior.translucent,
+    onTapCancel: () => _tapFocus = null,
+    onTap: () {
+      if (_tapFocus?.hasPrimaryFocus == true) _tapFocus?.unfocus();
+      _tapFocus = null;
+    },
+    child: Listener(
+      key: _scopeKey,
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: _handlePointerDown,
+      onPointerSignal: _usePointer,
+      onPointerPanZoomStart: _usePointer,
+      child: _KeyboardHighlights(notifier: _keyboard, child: widget.child),
+    ),
+  );
+
   void _handlePointerDown(PointerDownEvent event) {
-    _clearTapCandidate();
-    if (!FocusManager.instance.isTextInputFocused) {
+    _usePointer(event);
+    _tapFocus = null;
+    final focus = FocusManager.instance.primaryFocus;
+    if (event.buttons != kPrimaryButton ||
+        focus == null ||
+        focus is FocusScopeNode ||
+        (defaultTargetPlatform.isMobile && !focus.isTextInputFocused)) {
       return;
     }
-    if (!_isPrimaryPointerContact(event)) {
-      return;
-    }
-    if (_hitInteractiveTarget(event)) {
-      return;
-    }
-    _tapCandidatePointer = event.pointer;
-    _tapCandidateStart = event.position;
-  }
-
-  void _handlePointerMove(PointerMoveEvent event) {
-    if (_tapCandidatePointer != event.pointer) {
-      return;
-    }
-    if (_pointerMovedBeyondTapSlop(event.position)) {
-      _clearTapCandidate();
-    }
-  }
-
-  void _handlePointerUp(PointerUpEvent event) {
-    if (_tapCandidatePointer != event.pointer) {
-      return;
-    }
-    if (!_pointerMovedBeyondTapSlop(event.position) &&
-        FocusManager.instance.isTextInputFocused) {
-      FocusManager.instance.primaryFocus?.unfocus();
-    }
-    _clearTapCandidate();
-  }
-
-  void _handlePointerCancel(PointerCancelEvent event) {
-    if (_tapCandidatePointer == event.pointer) {
-      _clearTapCandidate();
-    }
-  }
-
-  bool _pointerMovedBeyondTapSlop(Offset position) {
-    final start = _tapCandidateStart;
-    if (start == null) {
-      return true;
-    }
-    return (position - start).distance >
-        (MediaQuery.maybeOf(context)?.gestureSettings.touchSlop ?? kTouchSlop);
-  }
-
-  void _clearTapCandidate() {
-    _tapCandidatePointer = null;
-    _tapCandidateStart = null;
-  }
-
-  bool _isPrimaryPointerContact(PointerDownEvent event) {
-    if (event.kind == PointerDeviceKind.touch) {
-      return true;
-    }
-    if (event.kind == PointerDeviceKind.mouse ||
-        event.kind == PointerDeviceKind.stylus ||
-        event.kind == PointerDeviceKind.invertedStylus) {
-      return event.buttons == kPrimaryButton;
-    }
-    return false;
-  }
-
-  bool _hitInteractiveTarget(PointerDownEvent event) {
     final scope = _scopeKey.currentContext?.findRenderObject();
-    if (scope == null) {
-      return true;
-    }
     final result = HitTestResult();
     WidgetsBinding.instance.hitTestInView(result, event.position, event.viewId);
     for (final entry in result.path) {
       final target = entry.target;
       if (identical(target, scope)) {
-        return false;
+        _tapFocus = focus;
+        return;
       }
-      if (_isInteractiveHitTarget(target)) {
-        return true;
+      if (target is RenderEditable ||
+          (target is RenderTapRegion && target.enabled) ||
+          (target is RenderSemanticsGestureHandler &&
+              (target.onTap != null || target.onLongPress != null))) {
+        return;
       }
     }
-    return true;
-  }
-
-  bool _isInteractiveHitTarget(HitTestTarget target) {
-    if (target is RenderEditable) {
-      return true;
-    }
-    if (target is RenderTapRegion && target.enabled) {
-      return true;
-    }
-    if (target is RenderSemanticsGestureHandler &&
-        _handlesSemanticGesture(target)) {
-      return true;
-    }
-    return false;
-  }
-
-  bool _handlesSemanticGesture(RenderSemanticsGestureHandler handler) {
-    return handler.onTap != null || handler.onLongPress != null;
   }
 }
 

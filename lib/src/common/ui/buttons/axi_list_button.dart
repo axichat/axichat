@@ -13,6 +13,7 @@ import 'package:axichat/src/common/ui/buttons/axi_button_haptics.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/common/ui/buttons/axi_icon_button.dart';
 import 'package:axichat/src/common/ui/buttons/button_icon_slot.dart';
+import 'package:axichat/src/common/ui/keyboard_pop_scope.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -216,7 +217,8 @@ class _AxiListButtonState extends State<AxiListButton> {
             : null;
         final hovered = enabled && states.contains(WidgetState.hovered);
         final pressed = enabled && states.contains(WidgetState.pressed);
-        final focused = states.contains(WidgetState.focused);
+        final focused =
+            states.contains(WidgetState.focused) && context.showKeyboardFocus;
         final hoverOrFocus =
             hovered ||
             focused ||

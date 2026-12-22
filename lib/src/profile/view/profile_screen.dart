@@ -899,11 +899,12 @@ class _EditableAvatarButtonState extends State<_EditableAvatarButton> {
 
   @override
   Widget build(BuildContext context) {
+    final focused = _focused && context.showKeyboardFocus;
     final colors = context.colorScheme;
     final motion = context.motion;
     final sizing = context.sizing;
     final spacing = context.spacing;
-    final overlayVisible = _hovered || _focused;
+    final overlayVisible = _hovered || focused;
     final avatarSize = sizing.iconButtonTapTarget + spacing.s;
     final overlayTint = colors.background.withValues(
       alpha: motion.tapFocusAlpha + motion.tapHoverAlpha,
@@ -954,7 +955,7 @@ class _EditableAvatarButtonState extends State<_EditableAvatarButton> {
             color: Colors.transparent,
             shape: RoundedSuperellipseBorder(
               borderRadius: context.radius,
-              side: _focused
+              side: focused
                   ? context.borderSide.copyWith(color: colors.ring)
                   : BorderSide.none,
             ),
