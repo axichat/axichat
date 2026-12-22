@@ -17,7 +17,9 @@ appdir=$workspace/AppDir
 root=$appdir/usr/lib/axichat
 mkdir -p "$root" "$appdir/usr/share/metainfo"
 cp -a "$bundle/." "$root/"
-for file in axichat data/icudtl.dat lib/{libapp,libflutter_linux_gtk,libdeltachat_wrap,libpdfium,libsqlcipher}.so \
+for file in axichat data/icudtl.dat share/applications/im.axi.axichat.desktop \
+            share/icons/hicolor/256x256/apps/im.axi.axichat.png \
+            lib/{libapp,libflutter_linux_gtk,libdeltachat_wrap,libpdfium,libsqlcipher}.so \
             lib/libWPEWebKit-2.0.so.1 lib/wpe-webkit-2.0/{WPEWebProcess,WPENetworkProcess}; do
   [[ -s "$root/$file" ]] || { echo "Missing Linux runtime file: $file" >&2; exit 1; }
 done

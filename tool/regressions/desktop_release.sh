@@ -145,6 +145,9 @@ cp pending/axichat-* "$stage/"
 bundle="$tmp/bundle"
 output="$tmp/work/output"
 mkdir -p "$bundle"/{lib/wpe-webkit-2.0,data} "$output"
+mkdir -p "$bundle/share/applications" "$bundle/share/icons/hicolor/256x256/apps"
+cp linux/im.axi.axichat.desktop "$bundle/share/applications/"
+cp assets/icons/generated/app_icon_linux_256.png "$bundle/share/icons/hicolor/256x256/apps/im.axi.axichat.png"
 for file in axichat data/icudtl.dat lib/{libapp,libflutter_linux_gtk,libdeltachat_wrap,libpdfium,libsqlcipher}.so \
             lib/libWPEWebKit-2.0.so.1 lib/wpe-webkit-2.0/{WPEWebProcess,WPENetworkProcess}; do
   echo original > "$bundle/$file"
@@ -203,4 +206,21 @@ for helper in bwrap xdg-dbus-proxy; do
   cp "$tmp/bin/zenity" "$tmp/host/$helper"
 done
 [[ $(cd / && APPDIR="$tmp/foreign" "$tmp/extracted/axichat" 'argument with spaces') == 'argument with spaces' ]]
+(
+  export XDG_DATA_HOME="$tmp/user data"
+  entry="$XDG_DATA_HOME/applications/im.axi.axichat.desktop"
+  icon="$XDG_DATA_HOME/im.axi.axichat/portable.png"
+  APPDIR="$tmp/foreign" "$tmp/extracted/axichat" --install-desktop
+  grep -Fxq "Exec=\"$(cd "$tmp/extracted" && pwd -P)/axichat\"" "$entry"
+  image="$tmp/Axichat 100%.AppImage"
+  cp "$tmp/extracted/AppRun" "$image"
+  APPDIR="$tmp/extracted" APPIMAGE="$image" "$tmp/extracted/AppRun" --install-desktop
+  grep -Fxq "Exec=\"$tmp/Axichat 100%%.AppImage\"" "$entry"
+  grep -Fxq "Icon=$icon" "$entry"
+  grep -Fxq 'StartupWMClass=im.axi.axichat' "$entry"
+  cmp "$icon" assets/icons/generated/app_icon_linux_256.png
+  echo unrelated > "$entry"
+  if "$tmp/extracted/axichat" --install-desktop 2>/dev/null; then fail 'Overwrote another launcher'; fi
+  [[ $(cat "$entry") == unrelated ]]
+)
 echo 'Desktop release fixture checks passed.'
