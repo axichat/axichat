@@ -300,7 +300,7 @@ class ConversationAccountChoiceAddress extends StatelessWidget {
           children: [
             Row(
               children: [
-                Expanded(
+                Flexible(
                   child: name == null
                       ? Text(account.address, softWrap: true)
                       : Text(
@@ -312,7 +312,9 @@ class ConversationAccountChoiceAddress extends StatelessWidget {
                 if (edit != null)
                   AxiIconButton.ghost(
                     iconData: LucideIcons.pencil,
-                    iconSize: context.sizing.popupMenuItemIconSize,
+                    iconSize:
+                        context.sizing.inputSuffixIconSize -
+                        context.spacing.xxs,
                     buttonSize: context.sizing.inputSuffixButtonSize,
                     tapTargetSize: context.sizing.inputSuffixButtonSize,
                     color: context.colorScheme.mutedForeground,
