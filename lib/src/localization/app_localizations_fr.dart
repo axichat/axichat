@@ -3213,8 +3213,11 @@ class AppLocalizationsFr extends AppLocalizations {
   String get settingsSupportAxichat => 'Soutenir Axichat';
 
   @override
+  String get settingsSupportProject => 'Soutenir le projet ?';
+
+  @override
   String get settingsDonationDescription =>
-      'Les dons aident à maintenir Axichat et à faire fonctionner ses serveurs.';
+      'Axichat est gratuit. Faites un don de US\$3 pour nous aider à assurer la maintenance de l’application et à garder nos serveurs en ligne.';
 
   @override
   String get settingsDonationDonated => 'J’ai fait un don';

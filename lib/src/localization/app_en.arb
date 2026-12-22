@@ -1242,7 +1242,11 @@
   "settingsWebsiteLabel": "Website",
   "settingsDonateLabel": "Donate",
   "settingsSupportAxichat": "Support Axichat",
-  "settingsDonationDescription": "Donations help maintain Axichat and keep its servers running.",
+  "settingsSupportProject": "Support the project?",
+  "@settingsSupportProject": {
+    "description": "Settings row that opens the donation dialog."
+  },
+  "settingsDonationDescription": "Axichat is free to use. Donate $3 to help us maintain the app and keep our servers running.",
   "settingsDonationDonated": "I donated",
   "settingsDonationThanks": "Thank you for supporting Axichat!",
   "settingsDonationHidden": "You can still donate on the Axichat website or in Settings → About → Donate.",

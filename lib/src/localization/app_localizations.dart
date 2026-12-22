@@ -5497,10 +5497,16 @@ abstract class AppLocalizations {
   /// **'Support Axichat'**
   String get settingsSupportAxichat;
 
+  /// Settings row that opens the donation dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Support the project?'**
+  String get settingsSupportProject;
+
   /// No description provided for @settingsDonationDescription.
   ///
   /// In en, this message translates to:
-  /// **'Donations help maintain Axichat and keep its servers running.'**
+  /// **'Axichat is free to use. Donate \$3 to help us maintain the app and keep our servers running.'**
   String get settingsDonationDescription;
 
   /// No description provided for @settingsDonationDonated.

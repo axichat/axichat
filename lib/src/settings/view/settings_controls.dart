@@ -278,7 +278,7 @@ class _SettingsControlsState extends State<SettingsControls> {
                       (cubit) => cubit.showsDonationPromptFor(profileJid),
                     ))
                   _SettingsActionButton(
-                    label: context.l10n.settingsSupportAxichat,
+                    label: context.l10n.settingsSupportProject,
                     leading: _DonationHeart(key: ValueKey(profileJid)),
                     trailing: Icon(
                       LucideIcons.chevronRight,
@@ -934,7 +934,10 @@ class _SettingsControlsState extends State<SettingsControls> {
                 _SettingsLinkButton(
                   label: context.l10n.settingsGithubLabel,
                   link: githubUrl,
-                  faIconData: FontAwesomeIcons.github,
+                  leading: FaIcon(
+                    FontAwesomeIcons.github,
+                    size: sizing.menuItemIconSize,
+                  ),
                   trailing: switch (widget.githubStarCount) {
                     final count? => _GithubStarCount(count: count),
                     null => null,
@@ -943,13 +946,21 @@ class _SettingsControlsState extends State<SettingsControls> {
                 _SettingsLinkButton(
                   label: context.l10n.settingsMastodonLabel,
                   link: mastodonUrl,
-                  faIconData: FontAwesomeIcons.mastodon,
+                  leading: FaIcon(
+                    FontAwesomeIcons.mastodon,
+                    size: sizing.menuItemIconSize,
+                  ),
                 ),
                 if (context.watch<Capability>().canShowDonationRequest)
                   _SettingsLinkButton(
                     label: context.l10n.settingsDonateLabel,
                     link: donateUrl,
-                    faIconData: FontAwesomeIcons.heart,
+                    leading: const _DonationHeartIcon(),
+                  ),
+                if (emailEnabled)
+                  _FeedbackAboutAction(
+                    recipientAddress: feedbackEmail,
+                    accountJid: profileJid,
                   ),
                 _SettingsLinkButton(
                   label: context.l10n.settingsWebsiteLabel,
@@ -971,11 +982,6 @@ class _SettingsControlsState extends State<SettingsControls> {
                   link: licenseUrl,
                   iconData: LucideIcons.link,
                 ),
-                if (emailEnabled)
-                  _FeedbackAboutAction(
-                    recipientAddress: feedbackEmail,
-                    accountJid: profileJid,
-                  ),
                 SizedBox(height: spacing.l),
               ],
             ),
@@ -2858,6 +2864,17 @@ class _DonationDialogState extends State<_DonationDialog> {
   );
 }
 
+class _DonationHeartIcon extends StatelessWidget {
+  const _DonationHeartIcon();
+
+  @override
+  Widget build(BuildContext context) => Icon(
+    LucideIcons.heart,
+    color: context.colorScheme.red,
+    size: context.sizing.menuItemIconSize,
+  );
+}
+
 class _DonationHeart extends StatefulWidget {
   const _DonationHeart({super.key});
 
@@ -2940,11 +2957,7 @@ class _DonationHeartState extends State<_DonationHeart>
             ),
           ]),
         ),
-        child: Icon(
-          LucideIcons.heart,
-          color: context.colorScheme.red,
-          size: context.sizing.menuItemIconSize,
-        ),
+        child: const _DonationHeartIcon(),
       ),
     );
   }
@@ -3426,26 +3439,23 @@ class _SettingsLinkButton extends StatelessWidget {
     required this.label,
     required this.link,
     this.iconData,
-    this.faIconData,
+    this.leading,
     this.trailing,
   });
 
   final String label;
   final String link;
   final IconData? iconData;
-  final FaIconData? faIconData;
+  final Widget? leading;
   final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    final sizing = context.sizing;
     return Link(
       uri: Uri.parse(link),
       builder: (_, followLink) => _SettingsActionButton(
         label: label,
-        leading: faIconData == null
-            ? null
-            : FaIcon(faIconData, size: sizing.menuItemIconSize),
+        leading: leading,
         iconData: iconData,
         onPressed: followLink,
         trailing: trailing,
