@@ -88,6 +88,43 @@ def replace_field(block: str, field: str, value: str) -> str:
     return updated
 
 
+def update_native_recipe(block: str) -> str:
+    if "pdfium-binaries@chromium/7520" not in block:
+        return block
+
+    # pdfrx 3 declares its WASM assets for web only. The Android build
+    # now uses pdfium_dart's hook instead of pdfium_flutter's CMake project.
+    start = block.index("      - $$flutter$$/bin/dart run pdfrx:remove_wasm_modules")
+    end = block.index("    scandelete:", start)
+    commands = [line for line in block[start:end].splitlines() if line.startswith("      - ")]
+    if (
+        len(commands) != 3
+        or "PDFIUM_RELEASE chromium%2F7520" not in commands[1]
+        or "file(DOWNLOAD" not in commands[2]
+    ):
+        raise SystemExit("Review upstream prebuild commands before migrating PDFium.")
+    block = (block[:start] + block[end:]).replace(
+        "      - $$flutter$$/bin/flutter pub get --enforce-lockfile\n",
+        "      - $$flutter$$/bin/flutter pub get --enforce-lockfile\n"
+        '      - python3 tool/patch_fdroid_native.py "$$pdfium-binaries$$"\n'
+        "      - $$flutter$$/bin/flutter pub get --offline --enforce-lockfile\n",
+    )
+    block = block.replace("chromium/7520", "chromium/8125").replace(
+        "144.0.7520.0", "158.0.8125.0"
+    )
+    block = re.sub(r"^      - cp pdfium-android-arm64\.tgz .*\n", "", block, flags=re.M)
+    block = block.replace(
+        "        --dart-define=ENABLE_SHOREBIRD=false\n"
+        "        $(if [ $$VERCODE$$ -gt 2017 ]; then printf '%s' --dart-define=ALLOW_EXTERNAL_ACCOUNT_LINKS=true; fi)",
+        "        --dart-define=ENABLE_SHOREBIRD=false",
+    )
+    return block.replace(
+        "      - pushd $$pdfium-binaries$$",
+        '      - bash tool/build_fdroid_sqlcipher.sh "$$NDK$$/toolchains/llvm/prebuilt/linux-x86_64/bin"\n'
+        '      - pushd $$pdfium-binaries$$',
+    )
+
+
 def main() -> None:
     args = parse_args()
     repo_root = Path(__file__).resolve().parent.parent
@@ -112,6 +149,13 @@ def main() -> None:
             f"Release commit contains {tagged_version[0]}+{tagged_version[1]}, "
             f"but the working pubspec contains {version_name}+{build_number}."
         )
+
+    if version_code >= 2018:
+        for helper in ("tool/patch_fdroid_native.py", "tool/build_fdroid_sqlcipher.sh"):
+            if subprocess.run(
+                ["git", "cat-file", "-e", f"{commit}:{helper}"], cwd=repo_root
+            ).returncode:
+                raise SystemExit(f"Missing {helper} in release commit {commit}.")
 
     metadata = args.metadata.read_text(encoding="utf-8")
     build_starts = list(re.finditer(r"^  - versionName:\s*.*$", metadata, re.MULTILINE))
@@ -192,6 +236,7 @@ def main() -> None:
     latest_block = replace_field(latest_block, "versionName", version_name)
     latest_block = replace_field(latest_block, "versionCode", str(version_code))
     latest_block = replace_field(latest_block, "commit", commit)
+    latest_block = update_native_recipe(latest_block)
     if "--dart-define=ALLOW_EXTERNAL_ACCOUNT_LINKS=true" not in latest_block:
         latest_block, flag_count = re.subn(
             r"(--dart-define=ENABLE_SHOREBIRD=false)",
@@ -216,6 +261,21 @@ def main() -> None:
             "--dart-define=ENABLE_SHOREBIRD=false",
             "--dart-define=ENABLE_SHOREBIRD=false --dart-define=AXICHAT_DISTRIBUTION=fdroid",
         )
+    latest_block = re.sub(
+        r"(?<=\S) (--dart-define=ALLOW_EXTERNAL_ACCOUNT_LINKS=true)",
+        r"\n        \1",
+        latest_block,
+    )
+    for required in (
+        "pdfium-binaries@chromium/8125",
+        "tool/patch_fdroid_native.py",
+        "tool/build_fdroid_sqlcipher.sh",
+        "--dart-define=AXICHAT_DISTRIBUTION=fdroid",
+        "--dart-define=ALLOW_EXTERNAL_ACCOUNT_LINKS=true",
+        "--dart-define=ENABLE_SHOREBIRD=false",
+    ):
+        if latest_block.count(required) != 1:
+            raise SystemExit(f"Review F-Droid recipe for {required}.")
 
     metadata = (
         metadata[: allowed_key.start()].rstrip()

@@ -63,6 +63,7 @@ app.*.map.json
 # Root docs: keep standard public docs tracked, treat the rest as local-only.
 /*.md
 !/README.md
+!/CHANGELOG.md
 !/CONTRIBUTING.md
 /lib/**/*.md
 /.cargo-home/

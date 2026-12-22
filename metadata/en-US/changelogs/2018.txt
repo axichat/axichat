@@ -1,0 +1,10 @@
+Axichat's biggest release ever:
+
+- Link email accounts (Gmail, Zoho, and more) and XMPP accounts in Settings > Account
+- Schedule meetings, send email invitations, and track RSVPs
+- Automatically file emails by sender or recipient with folder rules
+- OMEMO is on by default for direct XMPP chats
+- Email TLS now excludes emSign Root CA G1 and prefers hybrid ML-KEM
+- Better performance, UI polish, and numerous bug fixes
+
+And much more!

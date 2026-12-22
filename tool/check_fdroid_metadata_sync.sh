@@ -258,6 +258,14 @@ check_count 1 '--build-number=$(($$VERCODE$$ % 1000))' 'Flutter build-number ove
 check_count 1 '--dart-define=EMAIL_PUBLIC_TOKEN=axichatpublictoken' 'EMAIL_PUBLIC_TOKEN define'
 check_count 1 '--dart-define=ENABLE_SHOREBIRD=false' 'ENABLE_SHOREBIRD define'
 check_count 1 '--dart-define=ALLOW_EXTERNAL_ACCOUNT_LINKS=true' 'external account link opt-in'
+if ((expected_version_code >= 2018)); then
+  check_count 1 'pdfium-binaries@chromium/8125' 'PDFium source pin'
+  check_count 1 'python3 tool/patch_fdroid_native.py "$$pdfium-binaries$$"' 'native hook setup'
+  check_count 1 'bash tool/build_fdroid_sqlcipher.sh' 'SQLCipher source build'
+  check_count 1 '--dart-define=AXICHAT_DISTRIBUTION=fdroid' 'F-Droid distribution'
+  check_absent 'pdfrx:remove_wasm_modules' 'obsolete WASM removal'
+  check_absent 'pdfium_flutter-' 'obsolete PDFium CMake patch'
+fi
 check_count 1 '--dart-define=ALLOW_EXTERNAL_ACCOUNT_LINKS=true' 'reference build external account link opt-in' fixed "${build_fdroid_linux_path}"
 check_count 1 'rustup default 1.90.0' 'rustup toolchain select'
 check_count 1 'rustup target add aarch64-linux-android' 'arm64 rust target'
