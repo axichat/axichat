@@ -6490,8 +6490,14 @@ abstract class AppLocalizations {
   /// No description provided for @settingsEmailSenderDisplayNameDialogDescription.
   ///
   /// In en, this message translates to:
-  /// **'Choose the sender name to use for outgoing email.'**
+  /// **'This name appears on all outgoing email from this account.'**
   String get settingsEmailSenderDisplayNameDialogDescription;
+
+  /// No description provided for @editEmailSenderName.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit sender name'**
+  String get editEmailSenderName;
 
   /// No description provided for @settingsEmailSenderDisplayNamePlaceholder.
   ///

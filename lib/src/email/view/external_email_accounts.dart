@@ -844,18 +844,8 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
             ),
             onPressed: _busy
                 ? null
-                : () {
-                    final dialog = BlocProvider.value(
-                      value: context.read<AuthenticationCubit>(),
-                      child: _LinkedEmailSenderNameDialog(
-                        address: account.address,
-                      ),
-                    );
-                    showFadeScaleDialog<void>(
-                      context: context,
-                      builder: (_) => dialog,
-                    );
-                  },
+                : () =>
+                      showLinkedEmailSenderNameDialog(context, account.address),
             child: Text(context.l10n.settingsEmailSenderDisplayName),
           ),
           AxiListButton(
@@ -900,6 +890,17 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
     );
     return widget.pageBuilder?.call(title, form) ?? form;
   }
+}
+
+Future<void> showLinkedEmailSenderNameDialog(
+  BuildContext context,
+  String address,
+) {
+  final dialog = BlocProvider.value(
+    value: context.read<AuthenticationCubit>(),
+    child: _LinkedEmailSenderNameDialog(address: address),
+  );
+  return showFadeScaleDialog<void>(context: context, builder: (_) => dialog);
 }
 
 enum _SenderNameReadStatus {
@@ -1082,6 +1083,10 @@ class _LinkedEmailSenderNameDialogState
               crossAxisAlignment: .stretch,
               spacing: context.spacing.s,
               children: [
+                Text(
+                  l10n.settingsEmailSenderDisplayNameDialogDescription,
+                  style: context.textTheme.small,
+                ),
                 if (controller != null)
                   AxiTextFormField(
                     controller: controller,

@@ -3713,7 +3713,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsEmailSenderDisplayNameDialogDescription =>
-      'Choose the sender name to use for outgoing email.';
+      'This name appears on all outgoing email from this account.';
+
+  @override
+  String get editEmailSenderName => 'Edit sender name';
 
   @override
   String get settingsEmailSenderDisplayNamePlaceholder => 'Full name';

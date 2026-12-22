@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/account_address_label.dart';
 import 'package:axichat/src/common/ui/axi_badge.dart';
 import 'package:axichat/src/common/ui/axi_checkbox_form_field.dart';
 import 'package:axichat/src/common/ui/axi_dialog.dart';
@@ -232,7 +233,14 @@ Future<EmailSendConfirmationDecision?> confirmEmailSend(
   required List<String> attachmentNames,
   bool? requestFocus,
   String? notice,
+  String? senderAddress,
 }) {
+  final sender = senderAddress == null
+      ? null
+      : withConversationAccountProviders(
+          locate: context.read,
+          child: EmailSenderSummary(address: senderAddress),
+        );
   return showFadeScaleDialog<EmailSendConfirmationDecision>(
     context: context,
     requestFocus: requestFocus,
@@ -241,6 +249,7 @@ Future<EmailSendConfirmationDecision?> confirmEmailSend(
       body: body,
       attachmentNames: attachmentNames,
       notice: notice,
+      sender: sender,
     ),
   );
 }
@@ -251,12 +260,14 @@ class _EmailSendConfirmationDialog extends StatefulWidget {
     required this.body,
     required this.attachmentNames,
     this.notice,
+    required this.sender,
   });
 
   final List<String> recipients;
   final String body;
   final List<String> attachmentNames;
   final String? notice;
+  final Widget? sender;
 
   @override
   State<_EmailSendConfirmationDialog> createState() =>
@@ -307,6 +318,7 @@ class _EmailSendConfirmationDialogState
         crossAxisAlignment: .stretch,
         spacing: spacing.s,
         children: [
+          ?widget.sender,
           Text(l10n.emailSendConfirmMessage, style: context.textTheme.small),
           if (widget.notice case final notice?)
             Text(notice, style: context.textTheme.small),

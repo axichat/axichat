@@ -3506,7 +3506,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsEmailSenderDisplayNameDialogDescription =>
-      '选择用于外发邮件的发件人姓名。';
+      '从此帐户发送的所有邮件都会显示此姓名。';
+
+  @override
+  String get editEmailSenderName => '编辑发件人姓名';
 
   @override
   String get settingsEmailSenderDisplayNamePlaceholder => '全名';
@@ -14088,7 +14091,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get settingsEmailSenderDisplayNameDialogDescription =>
-      '選擇用於外寄電郵的寄件人名稱。';
+      '從此帳戶發出的所有電郵都會顯示此名稱。';
+
+  @override
+  String get editEmailSenderName => '編輯寄件人名稱';
 
   @override
   String get settingsEmailSenderDisplayNamePlaceholder => '全名';

@@ -3783,7 +3783,10 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get settingsEmailSenderDisplayNameDialogDescription =>
-      'Elige el nombre del remitente que se usará en los correos salientes.';
+      'Este nombre aparece en todos los correos enviados desde esta cuenta.';
+
+  @override
+  String get editEmailSenderName => 'Editar nombre del remitente';
 
   @override
   String get settingsEmailSenderDisplayNamePlaceholder => 'Nombre completo';

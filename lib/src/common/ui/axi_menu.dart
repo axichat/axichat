@@ -27,6 +27,7 @@ class AxiMenuAction {
     this.disabledReason,
     this.primary = false,
     this.descriptionChild,
+    this.hasInteractiveChild = false,
     this.child,
     this.icon,
     this.leading,
@@ -49,6 +50,7 @@ class AxiMenuAction {
   final String? disabledReason;
   final bool primary;
   final Widget? descriptionChild;
+  final bool hasInteractiveChild;
   final Widget? child;
   final IconData? icon;
   final Widget? leading;
@@ -234,6 +236,7 @@ class _AxiMenuState extends State<AxiMenu> {
         AxiCollectionItem(
           key: ValueKey(action.key),
           itemKey: action.key,
+          traverseChildren: action.hasInteractiveChild,
           builder: (_, focusNode) => action.watchEnabled == null
               ? _AxiMenuButton(
                   action: action,
@@ -614,6 +617,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
                       DefaultTextStyle(
                         style: textStyle,
                         child: ExcludeSemantics(
+                          excluding: !widget.action.hasInteractiveChild,
                           child:
                               widget.action.child ?? Text(widget.action.label),
                         ),
@@ -717,7 +721,12 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
           toggled: widget.action.toggled,
           disabledReason: widget.action.disabledReason,
           onPressed: onPressed,
-          child: Semantics(label: widget.action.label, child: content),
+          child: Semantics(
+            label: widget.action.hasInteractiveChild
+                ? null
+                : widget.action.label,
+            child: content,
+          ),
         );
       },
     );

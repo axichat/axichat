@@ -168,6 +168,7 @@ prepareMessageSend(
     preselectSingleAvailableAccount:
         !confirmSourceAccount || suggestedAccount == null,
     accounts: scoped,
+    emailSend: included.hasEmailRecipients,
     review: emailPreview == null || !included.hasEmailRecipients
         ? null
         : (
@@ -646,6 +647,7 @@ _showConversationAccountDialog(
   required List<ConversationAccountChoice> accounts,
   required bool confirmSend,
   required bool preselectSingleAvailableAccount,
+  bool emailSend = false,
   String? selectedAccount,
   MessageTransport? transport,
   String? title,
@@ -675,8 +677,8 @@ _showConversationAccountDialog(
   }
   final showReview = review != null && available.isNotEmpty;
   var dontShowAgain = false;
-  final dialog = BlocProvider.value(
-    value: context.read<ProfileCubit>(),
+  final dialog = withConversationAccountProviders(
+    locate: context.read,
     child: StatefulBuilder(
       builder: (context, setSelection) {
         final l10n = context.l10n;
@@ -696,6 +698,9 @@ _showConversationAccountDialog(
                       selectedAccount,
                     ),
                 confirmSend: confirmSend,
+                emailSend:
+                    emailSend ||
+                    (confirmSend && transport == MessageTransport.email),
                 onOpen: confirmSend
                     ? null
                     : () => Navigator.of(context).pop((
@@ -801,6 +806,7 @@ class _ConversationAccountDialogOption extends StatefulWidget {
     required this.transport,
     required this.current,
     required this.confirmSend,
+    required this.emailSend,
     required this.onOpen,
   });
 
@@ -808,6 +814,7 @@ class _ConversationAccountDialogOption extends StatefulWidget {
   final MessageTransport? transport;
   final bool current;
   final bool confirmSend;
+  final bool emailSend;
   final VoidCallback? onOpen;
 
   @override
@@ -912,7 +919,10 @@ class _ConversationAccountDialogOptionState
         mainAxisSize: .min,
         spacing: context.spacing.xxs,
         children: [
-          ConversationAccountChoiceAddress(account: account),
+          ConversationAccountChoiceAddress(
+            account: account,
+            onEdit: widget.emailSend ? (edit) => edit(context) : null,
+          ),
           if (widget.current || !enabled || widget.transport != null)
             ConversationAccountChoiceDetails(
               account: account,

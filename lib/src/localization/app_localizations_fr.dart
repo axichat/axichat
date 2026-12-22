@@ -3801,7 +3801,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get settingsEmailSenderDisplayNameDialogDescription =>
-      'Choisissez le nom d’expéditeur à utiliser pour les e-mails sortants.';
+      'Ce nom apparaît sur tous les e-mails envoyés depuis ce compte.';
+
+  @override
+  String get editEmailSenderName => 'Modifier le nom de l’expéditeur';
 
   @override
   String get settingsEmailSenderDisplayNamePlaceholder => 'Nom complet';

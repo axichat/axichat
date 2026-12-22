@@ -260,6 +260,7 @@ class _InlineExpandedDraftComposerSectionState
                           alignment: AlignmentDirectional.centerStart,
                           child: ConversationAccountButton(
                             address: widget.sendingFromAddress!,
+                            email: true,
                             onSelectAccount: widget.enabled
                                 ? widget.onSelectAccount
                                 : null,
@@ -871,6 +872,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
                                 ? widget.onSelectAccount != null
                                       ? ConversationAccountButton(
                                           address: sendingFromAddress,
+                                          email: widget.isEmailComposer,
                                           singleLine: true,
                                           onSelectAccount: widget.enabled
                                               ? widget.onSelectAccount

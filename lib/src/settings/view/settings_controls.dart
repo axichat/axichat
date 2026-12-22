@@ -1235,15 +1235,25 @@ class _EmailSenderDisplayNameRow extends StatelessWidget {
     );
   }
 
-  Future<void> _handlePressed(BuildContext context) async {
-    final dialog = BlocProvider.value(
-      value: context.read<SettingsCubit>(),
-      child: _EmailSenderDisplayNameDialog(
-        initialDisplayName: settingsState.emailSenderDisplayName ?? '',
-      ),
-    );
-    await showFadeScaleDialog<void>(context: context, builder: (_) => dialog);
-  }
+  Future<void> _handlePressed(BuildContext context) =>
+      showEmailSenderNameDialog(
+        context,
+        address: context.read<ConnectivityCubit>().activeEmailAddress,
+      );
+}
+
+Future<void> showEmailSenderNameDialog(
+  BuildContext context, {
+  required String? address,
+}) {
+  final initial = context.read<SettingsCubit>().state.emailSenderDisplayName;
+  return showFadeScaleDialog<void>(
+    context: context,
+    builder: (_) => _EmailSenderDisplayNameDialog(
+      address: address,
+      initialDisplayName: initial ?? '',
+    ),
+  );
 }
 
 enum _EmailSenderDisplayNameSubmission { save, reset }
@@ -1264,7 +1274,12 @@ enum _EmailSenderDisplayNameFailure {
 }
 
 class _EmailSenderDisplayNameDialog extends StatefulWidget {
-  const _EmailSenderDisplayNameDialog({required this.initialDisplayName});
+  const _EmailSenderDisplayNameDialog({
+    required this.initialDisplayName,
+    required this.address,
+  });
+
+  final String? address;
 
   final String initialDisplayName;
 
@@ -1307,6 +1322,7 @@ class _EmailSenderDisplayNameDialogState
         l10n.settingsEmailSenderDisplayNameDialogTitle,
         style: context.modalHeaderTextStyle,
       ),
+      description: widget.address == null ? null : Text(widget.address!),
       actions: [
         if (context.isMobilePlatform) saveButton,
         AxiModalDismissRegion(

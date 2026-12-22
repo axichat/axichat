@@ -2978,6 +2978,10 @@ class DraftFormState extends State<DraftForm> {
         context.read<SettingsCubit>().state.emailSendConfirmationEnabled) {
       confirmation = await confirmEmailSend(
         context,
+        senderAddress: switch (selectedSender.source) {
+          ChosenSendAccount(:final accountJid) => accountJid,
+          ExistingSendConversation() => null,
+        },
         recipients: _visibleRecipientAddresses(),
         body: emailPreview.body,
         attachmentNames: emailPreview.attachmentNames,

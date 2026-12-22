@@ -5594,6 +5594,7 @@ class _ChatState extends State<_ChatSession> {
     final draftRecipients = recipients.visibleRecipientAddresses;
     final decision = await confirmEmailSend(
       context,
+      senderAddress: context.read<ChatBloc>().state.chat?.accountJid,
       requestFocus:
           EnvScope.of(context).isDesktopPlatform ||
           FocusManager.instance.highlightMode ==

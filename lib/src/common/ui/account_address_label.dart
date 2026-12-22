@@ -4,6 +4,14 @@
 import 'dart:async';
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
+import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/ui/buttons/axi_icon_button.dart';
+import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
+import 'package:axichat/src/email/models/email_account.dart';
+import 'package:axichat/src/email/view/external_email_accounts.dart';
+import 'package:axichat/src/settings/bloc/settings_cubit.dart';
+import 'package:axichat/src/settings/view/settings_controls.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/transport.dart';
@@ -104,22 +112,220 @@ class ConversationAccountChoiceAvatar extends StatelessWidget {
   }
 }
 
+Widget withConversationAccountProviders({
+  required T Function<T>() locate,
+  required Widget child,
+}) => MultiBlocProvider(
+  providers: [
+    if (locate<ProfileCubit?>() case final profile?)
+      BlocProvider.value(value: profile),
+    if (locate<SettingsCubit?>() case final settings?)
+      BlocProvider.value(value: settings),
+    if (locate<ConnectivityCubit?>() case final connectivity?)
+      BlocProvider.value(value: connectivity),
+    if (locate<AuthenticationCubit?>() case final auth?)
+      BlocProvider.value(value: auth),
+  ],
+  child: child,
+);
+
+class EmailSenderSummary extends StatelessWidget {
+  const EmailSenderSummary({super.key, required this.address});
+  final String address;
+
+  @override
+  Widget build(BuildContext context) => _EmailSender(
+    address: address,
+    builder: (name, _) => Text(
+      context.l10n.chatSendingFromLabel(
+        name == null ? address : '$name <$address>',
+      ),
+      style: context.textTheme.small,
+    ),
+  );
+}
+
+class _EmailSender extends StatelessWidget {
+  const _EmailSender({required this.address, required this.builder});
+
+  final String address;
+  final Widget Function(String? name, Future<void> Function(BuildContext)? edit)
+  builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final principal = context.select<ProfileCubit?, String?>(
+      (c) => c?.state.jid,
+    );
+    if (principal == null) return builder(null, null);
+    if (sameNormalizedAddressValue(principal, address)) {
+      final session = context
+          .select<ConnectivityCubit?, ({String? defaultName, bool active})?>((
+            c,
+          ) {
+            if (c == null ||
+                !sameNormalizedAddressValue(c.activeEmailAddress, address)) {
+              return null;
+            }
+            return (
+              defaultName: c.defaultEmailSenderDisplayName,
+              active: c.state.hasActiveEmailSession,
+            );
+          });
+      if (session == null) return builder(null, null);
+      final name = context.select<SettingsCubit, String?>((c) {
+        const setting = GlobalSettingId.emailSenderDisplayName;
+        if (!c.state.emailSenderDisplayNameApplicationStatus.isSuccess ||
+            c.state.isGlobalSettingLoading(setting) ||
+            c.state.isGlobalSettingNotSynced(setting)) {
+          return null;
+        }
+        return c.state.emailSenderDisplayName ?? session.defaultName;
+      });
+      return builder(
+        name,
+        session.active
+            ? (context) => showEmailSenderNameDialog(context, address: address)
+            : null,
+      );
+    }
+    final management = context
+        .select<AuthenticationCubit?, ExternalEmailAccountManagementState?>(
+          (c) => switch (c?.state) {
+            AuthenticationComplete(:final externalEmailAccounts) =>
+              externalEmailAccounts,
+            _ => null,
+          },
+        );
+    if (management == null || management.accounts.accountFor(address) == null) {
+      return builder(null, null);
+    }
+
+    return _LinkedSenderLabel(
+      key: ValueKey(address),
+      address: address,
+      builder: (name) => builder(
+        name,
+        management.action == ExternalEmailAccountAction.idle
+            ? (context) => showLinkedEmailSenderNameDialog(context, address)
+            : null,
+      ),
+    );
+  }
+}
+
+class _LinkedSenderLabel extends StatefulWidget {
+  const _LinkedSenderLabel({
+    super.key,
+    required this.address,
+    required this.builder,
+  });
+  final String address;
+  final Widget Function(String?) builder;
+  @override
+  State<_LinkedSenderLabel> createState() => _LinkedSenderLabelState();
+}
+
+class _LinkedSenderLabelState extends State<_LinkedSenderLabel> {
+  String? _name;
+  int _read = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_readName());
+  }
+
+  Future<void> _readName() async {
+    final read = ++_read;
+    try {
+      final name = await context
+          .read<AuthenticationCubit>()
+          .readExternalEmailSenderName(widget.address);
+      if (mounted && read == _read) setState(() => _name = name);
+    } on ExternalEmailAccountFailure {
+      if (mounted && read == _read) setState(() => _name = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      BlocListener<AuthenticationCubit, AuthenticationState>(
+        listenWhen: (previous, current) =>
+            previous is AuthenticationComplete &&
+            previous.externalEmailAccounts.action ==
+                ExternalEmailAccountAction.updatingSenderName &&
+            sameNormalizedAddressValue(
+              previous.externalEmailAccounts.actionAddress,
+              widget.address,
+            ) &&
+            current is AuthenticationComplete &&
+            current.externalEmailAccounts.action ==
+                ExternalEmailAccountAction.idle,
+        listener: (_, _) => unawaited(_readName()),
+        child: widget.builder(_name),
+      );
+}
+
 class ConversationAccountChoiceAddress extends StatelessWidget {
-  const ConversationAccountChoiceAddress({super.key, required this.account});
+  const ConversationAccountChoiceAddress({
+    super.key,
+    required this.account,
+    this.onEdit,
+  });
+
+  final void Function(Future<void> Function(BuildContext))? onEdit;
 
   final ConversationAccountChoice account;
 
   @override
-  Widget build(BuildContext context) => Text(
-    account.address,
-    style: account.isAvailable
-        ? null
-        : context.textTheme.menuLabel.copyWith(
-            color: context.colorScheme.mutedForeground,
-          ),
-    softWrap: true,
-    overflow: TextOverflow.clip,
-  );
+  Widget build(BuildContext context) {
+    final open = onEdit;
+    if (open != null && account.isAvailable) {
+      return _EmailSender(
+        address: account.address,
+        builder: (name, edit) => Column(
+          crossAxisAlignment: .stretch,
+          mainAxisSize: .min,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: name == null
+                      ? Text(account.address, softWrap: true)
+                      : Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                ),
+                if (edit != null)
+                  AxiIconButton.ghost(
+                    iconData: LucideIcons.pencil,
+                    tooltip: context.l10n.editEmailSenderName,
+                    semanticLabel:
+                        '${context.l10n.editEmailSenderName}, ${account.address}',
+                    onPressed: () => open(edit),
+                  ),
+              ],
+            ),
+            if (name != null)
+              Text(account.address, style: context.textTheme.metadata),
+          ],
+        ),
+      );
+    }
+    return Text(
+      account.address,
+      style: account.isAvailable
+          ? null
+          : context.textTheme.menuLabel.copyWith(
+              color: context.colorScheme.mutedForeground,
+            ),
+      softWrap: true,
+      overflow: TextOverflow.clip,
+    );
+  }
 }
 
 class ConversationAccountChoiceDetails extends StatelessWidget {
@@ -171,12 +377,14 @@ class ConversationAccountButton extends StatefulWidget {
     this.onPressed,
     this.onSelectAccount,
     this.singleLine = false,
+    this.email = false,
   });
 
   final String address;
   final VoidCallback? onPressed;
   final ValueChanged<ConversationAccountPicker>? onSelectAccount;
   final bool singleLine;
+  final bool email;
 
   @override
   State<ConversationAccountButton> createState() =>
@@ -253,8 +461,8 @@ class _ConversationAccountButtonState extends State<ConversationAccountButton>
           offset: Offset(0, context.spacing.xs),
         ),
       ),
-      popover: (context) => BlocProvider<ProfileCubit>.value(
-        value: locate<ProfileCubit>(),
+      popover: (context) => withConversationAccountProviders(
+        locate: locate,
         child: AxiMenuDismissScope(
           autofocus: AxiMenuDismissScope.maybeOf(context)?.autofocus ?? true,
           requestFocus:
@@ -291,7 +499,18 @@ class _ConversationAccountButtonState extends State<ConversationAccountButton>
                   sectionLabel: identical(account, _accounts.first)
                       ? context.l10n.chatForwardedFromLabel
                       : null,
-                  child: ConversationAccountChoiceAddress(account: account),
+                  hasInteractiveChild:
+                      _transport == MessageTransport.email &&
+                      account.isAvailable,
+                  child: ConversationAccountChoiceAddress(
+                    account: account,
+                    onEdit: _transport == MessageTransport.email
+                        ? (edit) {
+                            _finish(null);
+                            unawaited(edit(this.context));
+                          }
+                        : null,
+                  ),
                   descriptionChild:
                       account.address == _selectedAccount ||
                           !account.isAvailable ||
@@ -323,34 +542,76 @@ class _ConversationAccountButtonState extends State<ConversationAccountButton>
           ),
         ),
       ),
-      child: AxiButton.ghost(
-        size: AxiButtonSize.toolbar,
-        padding: .symmetric(
-          horizontal: context.spacing.s,
-          vertical: context.spacing.xs,
-        ),
-        onPressed: widget.onSelectAccount == null
-            ? widget.onPressed
-            : () => widget.onSelectAccount!(this),
-        semanticLabel: context.l10n.chatComposerFromHint(widget.address),
-        tooltip: context.l10n.chatComposerFromHint(widget.address),
-        leading: AccountAxiAvatar(
-          accountJid: widget.address,
-          size: context.sizing.iconButtonIconSize,
-        ),
-        trailing: Icon(
-          LucideIcons.chevronDown,
-          size: context.sizing.menuItemIconSize,
-        ),
-        child: Text(
-          widget.address,
-          style: context.textTheme.accountLabel,
-          maxLines: widget.singleLine ? 1 : null,
-          overflow: widget.singleLine
-              ? TextOverflow.ellipsis
-              : TextOverflow.clip,
-        ),
+      child: widget.email
+          ? _EmailSender(
+              address: widget.address,
+              builder: (name, _) =>
+                  _AccountDropdown(button: widget, name: name, picker: this),
+            )
+          : _AccountDropdown(button: widget, picker: this),
+    );
+  }
+}
+
+class _AccountDropdown extends StatelessWidget {
+  const _AccountDropdown({
+    required this.button,
+    required this.picker,
+    this.name,
+  });
+  final ConversationAccountButton button;
+  final ConversationAccountPicker picker;
+  final String? name;
+
+  @override
+  Widget build(BuildContext context) {
+    final full = name == null ? button.address : '$name <${button.address}>';
+    return AxiButton.ghost(
+      size: AxiButtonSize.toolbar,
+      padding: .symmetric(
+        horizontal: context.spacing.s,
+        vertical: context.spacing.xs,
       ),
+      onPressed: button.onSelectAccount == null
+          ? button.onPressed
+          : () => button.onSelectAccount!(picker),
+      semanticLabel: context.l10n.chatComposerFromHint(full),
+      tooltip: context.l10n.chatComposerFromHint(full),
+      leading: AccountAxiAvatar(
+        accountJid: button.address,
+        size: context.sizing.iconButtonIconSize,
+      ),
+      trailing: Icon(
+        LucideIcons.chevronDown,
+        size: context.sizing.menuItemIconSize,
+      ),
+      child: name == null
+          ? Text(
+              button.address,
+              style: context.textTheme.accountLabel,
+              maxLines: button.singleLine ? 1 : null,
+              overflow: button.singleLine
+                  ? TextOverflow.ellipsis
+                  : TextOverflow.clip,
+            )
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                final width = TextPainter.computeWidth(
+                  text: TextSpan(
+                    text: full,
+                    style: context.textTheme.accountLabel,
+                  ),
+                  textDirection: Directionality.of(context),
+                  textScaler: MediaQuery.textScalerOf(context),
+                );
+                return Text(
+                  width <= constraints.maxWidth ? full : button.address,
+                  style: context.textTheme.accountLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                );
+              },
+            ),
     );
   }
 }

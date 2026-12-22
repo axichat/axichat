@@ -3795,7 +3795,10 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsEmailSenderDisplayNameDialogDescription =>
-      'Wähle den Absendernamen für ausgehende E-Mails.';
+      'Dieser Name erscheint in allen E-Mails, die du von diesem Konto sendest.';
+
+  @override
+  String get editEmailSenderName => 'Absendernamen bearbeiten';
 
   @override
   String get settingsEmailSenderDisplayNamePlaceholder => 'Vollständiger Name';
