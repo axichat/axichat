@@ -1698,22 +1698,15 @@ class DraftFormState extends State<DraftForm> {
 
   bool _validateDraft() {
     final focusNode = _pendingRecipientFocus;
-    final invalid = _formKey.currentState?.validateGranularly();
+    final valid = _formKey.currentState?.validate() == true;
     if (focusNode != null) {
       _recipientBarKey.currentState?.revealInvalidInput(focusNode);
     }
-    if (invalid?.firstOrNull case final field?) {
-      final scroll = Scrollable.maybeOf(field.context);
-      if (scroll != null && scroll.position.maxScrollExtent > 0) {
-        _showToast(field.errorText!);
-      }
-    }
-    return invalid?.isEmpty == true && focusNode == null;
+    return valid && focusNode == null;
   }
 
   void _showSendError(String message, [DraftSendFailureType? type]) {
     setState(() => _sendError = (message: message, type: type));
-    _showToast(message);
   }
 
   void _showLocalSaveFailure(String message, {bool automatic = false}) {
@@ -3103,7 +3096,12 @@ class DraftFormState extends State<DraftForm> {
       }
       if (partialSend) {
         _showToast('${context.l10n.draftPartialSendNotice}\n$failureMessage');
-      } else if (_sendError?.message != failureMessage) {
+      } else if (failureType
+          case DraftSendFailureType.sendFailed ||
+              DraftSendFailureType.externalSendingUnavailable ||
+              DraftSendFailureType.attachmentUploadFailed ||
+              DraftSendFailureType.draftConflict ||
+              DraftSendFailureType.sendInProgress) {
         _showToast(failureMessage);
       }
       setState(() {
