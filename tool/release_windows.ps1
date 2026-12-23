@@ -82,6 +82,7 @@ function Set-ToolPath {
   $env:Path = @(
     "$flutter\bin", "$shorebird\bin", "$env:CARGO_HOME\bin", "$HOME\.cargo\bin",
     "$env:ProgramFiles\Git\cmd", "$env:ProgramFiles\NASM", "$env:LOCALAPPDATA\bin\NASM",
+    "$env:LOCALAPPDATA\NuGet",
     'C:\Strawberry\perl\bin', "$env:LOCALAPPDATA\Microsoft\WinGet\Links", "$env:ProgramFiles\7-Zip",
     "${env:ProgramFiles(x86)}\Inno Setup 6", "$env:LOCALAPPDATA\Programs\Inno Setup 6",
     [Environment]::GetEnvironmentVariable('Path','Machine'),
@@ -90,24 +91,48 @@ function Set-ToolPath {
 }
 
 function Install-DesktopTools {
-  if (!(Get-Command winget.exe -ErrorAction SilentlyContinue)) {
-    throw 'Install Microsoft App Installer from the Microsoft Store, reopen Command Prompt and repeat setup.'
-  }
   $tools = [ordered]@{
     'git.exe' = 'Git.Git'; 'rustup.exe' = 'Rustlang.Rustup'; 'perl.exe' = 'StrawberryPerl.StrawberryPerl'
     'nasm.exe' = 'NASM.NASM'; 'nuget.exe' = 'Microsoft.NuGet'; '7z.exe' = '7zip.7zip'; 'ISCC.exe' = 'JRSoftware.InnoSetup'
   }
   $missing = @($tools.Keys | Where-Object { !(Get-Command $_ -ErrorAction SilentlyContinue) })
   $vs = Find-VisualStudio
-  Write-Host "Build tools to install: $($missing -join ', ')"
-  if (!$vs) { Write-Host 'Visual Studio 2022 with Desktop development with C++' }
-  Write-Host "Using $root for Flutter $($info.flutter), Shorebird $($info.shorebird), Rust and build caches."
+  $instructions = @{
+    'git.exe' = 'Git for Windows https://git-scm.com/download/win'
+    'rustup.exe' = 'Rustup x64 MSVC https://rustup.rs/'
+    'perl.exe' = 'Strawberry Perl x64 https://strawberryperl.com/'
+    'nasm.exe' = 'NASM win64 https://www.nasm.us/pub/nasm/releasebuilds/'
+    'nuget.exe' = "Save https://dist.nuget.org/win-x86-commandline/latest/nuget.exe in $env:LOCALAPPDATA\NuGet (create the folder first)."
+    '7z.exe' = '7-Zip x64 https://www.7-zip.org/'
+    'ISCC.exe' = 'Inno Setup 6 https://jrsoftware.org/isdl.php'
+  }
+  Write-Host "Checking Windows build tools for $root"
+  foreach ($name in $tools.Keys) {
+    if ($name -in $missing) { Write-Host "Missing $name - $($instructions[$name])" }
+    else { Write-Host "Found $name" }
+  }
   if (!$vs) {
-    Invoke-Tool winget.exe @('install','--exact','--id','Microsoft.VisualStudio.2022.Community',
+    Write-Host 'Install Visual Studio 2022 Community with Desktop development with C++, MSVC x64, CMake and Windows SDK.'
+    Write-Host 'https://aka.ms/vs/17/release/vs_community.exe'
+  } else { Write-Host "Found Visual Studio at $vs" }
+  $systemMissing = @('curl.exe','tar.exe' | Where-Object { !(Get-Command $_ -ErrorAction SilentlyContinue) })
+  if ($systemMissing.Count) { Write-Host "Update Windows or add these tools to PATH - $($systemMissing -join ', ')" }
+  $winget = Get-Command winget.exe -ErrorAction SilentlyContinue
+  if (!$winget) { Write-Host 'WinGet unavailable. Manual installs are supported.' }
+  $probe = "$work\symlink-$([guid]::NewGuid())"
+  try { Invoke-Tool cmd.exe @('/d','/c','mklink','/D',$probe,$env:TEMP) | Out-Null }
+  catch { throw 'Enable Developer Mode for symbolic links, then repeat setup.' }
+  [IO.Directory]::Delete($probe)
+  if ($systemMissing.Count -or ((!$vs -or $missing.Count) -and !$winget)) {
+    throw 'Install the missing tools above, add their folders to PATH if needed, reopen Command Prompt and run release.cmd setup again.'
+  }
+  if (!$vs -or $missing.Count) { Write-Host 'Installing missing tools with WinGet.' }
+  if (!$vs) {
+    Invoke-Tool winget.exe @('install','--source','winget','--exact','--id','Microsoft.VisualStudio.2022.Community',
       '--override','--wait --passive --norestart --add Microsoft.VisualStudio.Workload.NativeDesktop --includeRecommended')
   }
   foreach ($name in $missing) {
-    $options = @('install','--exact','--id',$tools[$name])
+    $options = @('install','--source','winget','--exact','--id',$tools[$name])
     if ($name -eq 'ISCC.exe') { $options += @('--version','6.7.3') }
     Invoke-Tool winget.exe $options
   }
@@ -129,7 +154,7 @@ function Install-DesktopTools {
   Invoke-Tool shorebird.bat @('flutter','precache',"--flutter-version=$($info.shorebird_flutter)")
   Invoke-Tool curl.exe @('-fL','--retry','3','-o',$runtime,'https://go.microsoft.com/fwlink/p/?LinkId=2124701')
   Assert-WebViewInstaller
-  Invoke-Tool shorebird.bat @('login')
+  Invoke-Tool shorebird.bat @('login','--device')
 }
 
 function Find-VisualStudio {
@@ -148,7 +173,7 @@ function Assert-WebViewInstaller {
 
 function Assert-Version([string]$Path) {
   $version = (Get-Item -LiteralPath $Path).VersionInfo.ProductVersion
-  if ($version -ne $info.version) { throw "$Path is $version, expected $($info.version)" }
+  if (([string]$version).TrimEnd() -cne $info.version) { throw "$Path is $version, expected $($info.version)" }
 }
 function Assert-Release {
   $meta = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
@@ -216,10 +241,6 @@ if ($Action -eq 'verify') {
 }
 if ($Action -eq 'setup') {
   New-Item -ItemType Directory -Force -Path $work,$env:TEMP | Out-Null
-  $probe = "$work\symlink-$([guid]::NewGuid())"
-  try { Invoke-Tool cmd.exe @('/d','/c','mklink','/D',$probe,$env:TEMP) | Out-Null }
-  catch { throw 'Enable Developer Mode for symbolic links, then repeat setup.' }
-  [IO.Directory]::Delete($probe)
   Install-DesktopTools
   if (!(Find-VisualStudio)) { throw 'Add Desktop development with C++ in Visual Studio Installer, then repeat setup.' }
   exit 0

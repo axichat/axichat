@@ -1,6 +1,8 @@
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
+#include <string>
+#include <vector>
 
 #include "flutter_window.h"
 #include "utils.h"
@@ -18,6 +20,25 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   const wchar_t *empty_search_path = L"";
   if (!::SetDefaultDllDirectories(dll_search_flags)) {
     ::SetDllDirectoryW(empty_search_path);
+  }
+
+  std::vector<wchar_t> executable_path(32768);
+  const DWORD length = ::GetModuleFileNameW(
+      nullptr, executable_path.data(), static_cast<DWORD>(executable_path.size()));
+  if (length == 0 || length >= executable_path.size()) {
+    ::MessageBoxW(nullptr, L"Could not locate the Axichat executable.",
+                  L"Axichat", MB_OK | MB_ICONERROR);
+    return EXIT_FAILURE;
+  }
+  const std::wstring executable(executable_path.data(), length);
+  const auto separator = executable.find_last_of(L"\\/");
+  if (separator == std::wstring::npos ||
+      !::LoadLibraryExW((executable.substr(0, separator + 1) + L"sqlcipher.dll").c_str(),
+                        nullptr, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS |
+                                     LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR)) {
+    ::MessageBoxW(nullptr, L"Could not load the bundled SQLCipher library.",
+                  L"Axichat", MB_OK | MB_ICONERROR);
+    return EXIT_FAILURE;
   }
 
   // Initialize COM, so that it is available for use in the library and/or

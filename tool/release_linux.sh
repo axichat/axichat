@@ -133,6 +133,7 @@ if [[ $action == build ]]; then
     flutter pub get --enforce-lockfile
     flutter gen-l10n
     dart run build_runner build
+    export LDFLAGS="-Wl,-rpath-link,$fdo/install/lib${LDFLAGS:+ $LDFLAGS}"
     shorebird release linux --no-upload --flutter-version="$shorebird_flutter" -- --dart-define-from-file=packaging/desktop.json
     if [[ ! -s "$bundle/lib/libWPEBackend-fdo-1.0.so.1" ]] ||
        ! readelf -d "$bundle/lib/libflutter_inappwebview_linux_plugin.so" | grep -F 'Shared library: [libWPEBackend-fdo-1.0.so.1]' >/dev/null; then
