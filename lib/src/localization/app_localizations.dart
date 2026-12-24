@@ -14483,10 +14483,8 @@ abstract class AppLocalizations {
 
   String authLocalCleanup(String jid);
 
-  /// No description provided for @authAccountDeletionFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Unable to delete account. Please try again later.'**
+  String get authDeletionRestart;
+
   String get authAccountDeletionFailed;
 
   /// No description provided for @authDemoModeFailed.

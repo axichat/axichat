@@ -8622,12 +8622,14 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String authLocalCleanup(String jid) {
-    return 'El servidor eliminó la cuenta $jid. Vuelve a intentarlo para terminar de borrar sus datos de este dispositivo.';
+    return 'El servidor eliminó la cuenta $jid, pero es posible que queden datos en este dispositivo.';
   }
 
   @override
-  String get authAccountDeletionFailed =>
-      'No se pudo eliminar la cuenta. Inténtalo de nuevo más tarde.';
+  String get authDeletionRestart => 'Reinicia Axichat antes de iniciar sesión.';
+
+  @override
+  String get authAccountDeletionFailed => 'No se pudo eliminar la cuenta.';
 
   @override
   String get authDemoModeFailed =>

@@ -8636,12 +8636,16 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String authLocalCleanup(String jid) {
-    return 'Der Server hat $jid gelöscht. Versuche es erneut, um die restlichen Daten von diesem Gerät zu entfernen.';
+    return 'Der Server hat das Konto $jid gelöscht. Auf diesem Gerät können noch Daten vorhanden sein.';
   }
 
   @override
+  String get authDeletionRestart =>
+      'Starte Axichat neu, bevor du dich anmeldest.';
+
+  @override
   String get authAccountDeletionFailed =>
-      'Konto konnte nicht gelöscht werden. Bitte später erneut versuchen.';
+      'Das Konto konnte nicht gelöscht werden.';
 
   @override
   String get authDemoModeFailed =>

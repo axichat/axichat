@@ -8652,12 +8652,15 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String authLocalCleanup(String jid) {
-    return 'Le serveur a supprimé le compte $jid. Réessayez pour finir de supprimer ses données de cet appareil.';
+    return 'Le serveur a supprimé le compte $jid, mais certaines données peuvent encore se trouver sur cet appareil.';
   }
 
   @override
-  String get authAccountDeletionFailed =>
-      'Impossible de supprimer le compte. Veuillez réessayer plus tard.';
+  String get authDeletionRestart =>
+      'Redémarrez Axichat avant de vous connecter.';
+
+  @override
+  String get authAccountDeletionFailed => 'Impossible de supprimer le compte.';
 
   @override
   String get authDemoModeFailed =>

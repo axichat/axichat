@@ -8485,12 +8485,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String authLocalCleanup(String jid) {
-    return 'The server deleted $jid. Retry to finish removing its data from this device.';
+    return 'The server deleted $jid, but some data may remain on this device.';
   }
 
   @override
-  String get authAccountDeletionFailed =>
-      'Unable to delete account. Please try again later.';
+  String get authDeletionRestart => 'Restart Axichat before signing in.';
+
+  @override
+  String get authAccountDeletionFailed => 'Unable to delete the account.';
 
   @override
   String get authDemoModeFailed =>

@@ -8039,11 +8039,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String authLocalCleanup(String jid) {
-    return '服务器已删除账户 $jid。请重试以完成此设备上的数据清理。';
+    return '服务器已删除账户 $jid，但此设备上可能仍有部分数据。';
   }
 
   @override
-  String get authAccountDeletionFailed => '无法删除账号。请稍后重试。';
+  String get authDeletionRestart => '请先重启 Axichat，再登录。';
+
+  @override
+  String get authAccountDeletionFailed => '无法删除账户。';
 
   @override
   String get authDemoModeFailed => '启动演示模式失败。请重试。';
@@ -18638,11 +18641,14 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String authLocalCleanup(String jid) {
-    return '伺服器已刪除帳戶 $jid。請重試以完成此裝置上的資料清理。';
+    return '伺服器已刪除帳戶 $jid，但此裝置上可能仍有部分資料。';
   }
 
   @override
-  String get authAccountDeletionFailed => '無法刪除帳號。請稍後再試。';
+  String get authDeletionRestart => '請先重新啟動 Axichat，再登入。';
+
+  @override
+  String get authAccountDeletionFailed => '無法刪除帳戶。';
 
   @override
   String get authDemoModeFailed => '啟動示範模式失敗。請再試一次。';

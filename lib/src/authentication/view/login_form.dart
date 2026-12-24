@@ -235,18 +235,6 @@ class _LoginFormState extends State<LoginForm> {
                       ),
                       SizedBox(height: spacing.m),
                     ],
-                    if (message is AuthLocalCleanup) ...[
-                      AxiButton.destructive(
-                        widthBehavior: AxiButtonWidth.expand,
-                        onPressed: formEnabled
-                            ? () => context
-                                  .read<AuthenticationCubit>()
-                                  .retryLocalCleanup()
-                            : null,
-                        child: Text(context.l10n.commonRetry),
-                      ),
-                      SizedBox(height: spacing.m),
-                    ],
                     if (savedAddress != null) ...[
                       AxiButton.primary(
                         widthBehavior: AxiButtonWidth.expand,
