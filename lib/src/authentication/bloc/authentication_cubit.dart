@@ -5055,13 +5055,19 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
       if (!identical(beforeRead, state)) continue;
       if (pending is CredentialReadAbsent) break;
-      if (reason ==
-          _AuthenticationSessionEndReason.emailAuthenticationFailure) {
-        return;
+      if (pending is CredentialReadValue ||
+          beforeRead is AuthenticationUnregisterFailure &&
+              beforeRead.requiresAdministrator) {
+        if (reason ==
+            _AuthenticationSessionEndReason.emailAuthenticationFailure) {
+          return;
+        }
+        failureMessage = _deletionFailureFor(expectedJid);
+      } else {
+        failureMessage = const AuthKeyMessage(
+          AuthMessageKey.credentialStorageUnavailable,
+        );
       }
-      failureMessage = pending is CredentialReadFailure
-          ? const AuthKeyMessage(AuthMessageKey.credentialStorageUnavailable)
-          : _deletionFailureFor(expectedJid);
       break;
     }
     if (expectedGeneration != null &&
