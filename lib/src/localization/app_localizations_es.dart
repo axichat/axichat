@@ -8614,11 +8614,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get authSelfHostedAccountDeletionNotice =>
-      'No se pudo eliminar la cuenta. Si el problema persiste, contacta con el administrador de tu servidor.';
+      'Se produjo un error al eliminar la cuenta. Contacta con el administrador de tu servidor.';
 
   @override
-  String get authSelfHostedMailboxDeleted =>
-      'Se eliminó tu buzón, pero la eliminación de tu cuenta XMPP no se ha completado. Inténtalo de nuevo o contacta con el administrador de tu servidor.';
+  String get authEnableEmailForDeletion =>
+      'Este dispositivo tiene datos de correo de tu cuenta. Inicia sesión con SMTP activado antes de eliminarla.';
 
   @override
   String get authAccountDeletionFailed =>

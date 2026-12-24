@@ -8477,11 +8477,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authSelfHostedAccountDeletionNotice =>
-      'Account deletion failed. If the problem persists, contact your server administrator.';
+      'Something went wrong during account deletion. Please contact your server administrator.';
 
   @override
-  String get authSelfHostedMailboxDeleted =>
-      'Your mailbox was deleted, but XMPP account deletion is incomplete. Try again or contact your server administrator.';
+  String get authEnableEmailForDeletion =>
+      'This device has email data for your account. Sign in with SMTP enabled before deleting the account.';
 
   @override
   String get authAccountDeletionFailed =>

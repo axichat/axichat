@@ -4863,6 +4863,32 @@ class EmailService {
     required bool clearCredentials,
   }) => _shutdownForLogout(jid: jid, clearCredentials: clearCredentials);
 
+  Future<bool> hasLocalMailbox({
+    required String jid,
+    required String databasePrefix,
+  }) async {
+    final scope = _scopeForJid(jid);
+    if (_accountForActiveScope(scope) != null ||
+        _credentialSession.isEphemerallyProvisioned(scope)) {
+      return true;
+    }
+    for (final key in [
+      _addressKeyForScope(scope),
+      _passwordKeyForScope(scope),
+      _provisionedKeyForScope(scope),
+    ]) {
+      switch (await _credentialStore.readResult(key: key)) {
+        case CredentialReadValue():
+          return true;
+        case CredentialReadFailure(:final error):
+          throw error;
+        case CredentialReadAbsent():
+          break;
+      }
+    }
+    return EmailDeltaTransport.hasStorageArtifacts(databasePrefix);
+  }
+
   Future<void> cleanupUnregisterLocalData({
     required String databasePrefix,
     String? databasePassphrase,
@@ -4898,7 +4924,7 @@ class EmailService {
           error,
           stackTrace,
         );
-        return;
+        rethrow;
       }
       await cleanupTransport.ensureInitialized(
         databasePrefix: normalizedPrefix,

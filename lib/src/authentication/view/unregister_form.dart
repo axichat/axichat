@@ -69,6 +69,9 @@ class _UnregisterFormState extends State<UnregisterForm> {
     return BlocBuilder<AuthenticationCubit, AuthenticationState>(
       builder: (context, state) {
         final loading = state is AuthenticationUnregisterInProgress;
+        final requiresAdministrator =
+            state is AuthenticationUnregisterFailure &&
+            state.requiresAdministrator;
         final passwordWasSkipped = context.select<AuthenticationCubit, bool>(
           (cubit) => cubit.passwordWasSkipped,
         );
@@ -109,7 +112,7 @@ class _UnregisterFormState extends State<UnregisterForm> {
                     ),
                   ),
                   SizedBox(height: spacing.m),
-                  if (passwordWasSkipped)
+                  if (passwordWasSkipped && !requiresAdministrator)
                     Padding(
                       padding: unregisterFieldPadding,
                       child: Text(
@@ -129,7 +132,7 @@ class _UnregisterFormState extends State<UnregisterForm> {
                         ),
                       ),
                     ),
-                  if (!passwordWasSkipped)
+                  if (!passwordWasSkipped && !requiresAdministrator)
                     Padding(
                       padding: unregisterFieldPadding,
                       child: PasswordInput(
@@ -142,18 +145,20 @@ class _UnregisterFormState extends State<UnregisterForm> {
                         autofillHints: const [AutofillHints.password],
                       ),
                     ),
-                  SizedBox(height: spacing.l),
-                  Padding(
-                    padding: .symmetric(horizontal: spacing.s),
-                    child: AxiFormActions(
-                      primaryAction: AxiButton.destructive(
-                        widthBehavior: context.dialogSubmitWidth,
-                        loading: loading,
-                        onPressed: loading ? null : () => _onPressed(context),
-                        child: Text(context.l10n.profileDeleteAccount),
+                  if (!requiresAdministrator) ...[
+                    SizedBox(height: spacing.l),
+                    Padding(
+                      padding: .symmetric(horizontal: spacing.s),
+                      child: AxiFormActions(
+                        primaryAction: AxiButton.destructive(
+                          widthBehavior: context.dialogSubmitWidth,
+                          loading: loading,
+                          onPressed: loading ? null : () => _onPressed(context),
+                          child: Text(context.l10n.profileDeleteAccount),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

@@ -544,6 +544,10 @@ final class AuthenticationUnregisterFailure extends AuthenticationComplete {
 
   final AuthMessage message;
 
+  bool get requiresAdministrator =>
+      message ==
+      const AuthKeyMessage(AuthMessageKey.selfHostedAccountDeletionFailed);
+
   @override
   AuthenticationUnregisterFailure copyWithConfig(EndpointConfig config) =>
       AuthenticationUnregisterFailure(

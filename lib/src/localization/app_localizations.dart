@@ -14479,7 +14479,7 @@ abstract class AppLocalizations {
 
   String get authSelfHostedAccountDeletionNotice;
 
-  String get authSelfHostedMailboxDeleted;
+  String get authEnableEmailForDeletion;
 
   /// No description provided for @authAccountDeletionFailed.
   ///

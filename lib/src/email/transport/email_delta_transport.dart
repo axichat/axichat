@@ -3024,18 +3024,37 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     if (builder != null) {
       return builder(prefix);
     }
-    final normalized = '${prefix}_email';
-    return dbFileFor(normalized);
+    return _defaultDatabaseFile(prefix);
+  }
+
+  static Future<File> _defaultDatabaseFile(String prefix) =>
+      dbFileFor('${normalizeAppOwnedPathSegment(prefix)}_email');
+
+  static List<File> _databaseFiles(File databaseFile) => [
+    databaseFile,
+    File('${databaseFile.path}-wal'),
+    File('${databaseFile.path}-shm'),
+    File('${databaseFile.path}-journal'),
+  ];
+
+  static Future<bool> hasStorageArtifacts(String databasePrefix) async =>
+      _hasStorageArtifacts(await _defaultDatabaseFile(databasePrefix));
+
+  static Future<bool> _hasStorageArtifacts(File databaseFile) async {
+    for (final entity in [
+      ..._databaseFiles(databaseFile),
+      ..._accountDirectories(databaseFile),
+    ]) {
+      if (await FileSystemEntity.type(entity.path, followLinks: false) !=
+          FileSystemEntityType.notFound) {
+        return true;
+      }
+    }
+    return false;
   }
 
   Future<void> _deleteDatabaseArtifacts(File databaseFile) async {
-    final candidates = <File>[
-      databaseFile,
-      File('${databaseFile.path}-wal'),
-      File('${databaseFile.path}-shm'),
-      File('${databaseFile.path}-journal'),
-    ];
-    for (final candidate in candidates) {
+    for (final candidate in _databaseFiles(databaseFile)) {
       try {
         final deleted = await deleteAppOwnedFile(
           file: candidate,
@@ -3125,15 +3144,17 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return Directory('${databaseFile.path}.accounts');
   }
 
+  static List<Directory> _accountDirectories(File databaseFile) => [
+    Directory('${databaseFile.path}.accounts'),
+    Directory('${databaseFile.path}.accounts-staging'),
+    Directory('${databaseFile.path}.accounts-empty'),
+    Directory('${databaseFile.path}.accounts-released'),
+    Directory('${databaseFile.path}-blobs'),
+  ];
+
   Future<void> _resetAccountsStorage(String prefix) async {
     final databaseFile = await _deltaDatabaseFile(prefix);
-    for (final directory in [
-      Directory('${databaseFile.path}.accounts'),
-      Directory('${databaseFile.path}.accounts-staging'),
-      Directory('${databaseFile.path}.accounts-empty'),
-      Directory('${databaseFile.path}.accounts-released'),
-      Directory('${databaseFile.path}-blobs'),
-    ]) {
+    for (final directory in _accountDirectories(databaseFile)) {
       try {
         final deleted = await deleteAppOwnedDirectoryTree(
           directory: directory,
@@ -3153,6 +3174,9 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       }
     }
     await _deleteDatabaseArtifacts(databaseFile);
+    if (await _hasStorageArtifacts(databaseFile)) {
+      throw const FileSystemException('Incomplete Delta storage cleanup');
+    }
   }
 
   @override

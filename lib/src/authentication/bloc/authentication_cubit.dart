@@ -118,7 +118,7 @@ enum AuthMessageKey {
   accountDeletionDisabled,
   accountDeletionFailed,
   selfHostedAccountDeletionFailed,
-  selfHostedMailboxDeleted,
+  enableEmailForDeletion,
   accountRepairRequired,
   idempotencyConflict,
   rateLimited,
@@ -186,8 +186,7 @@ extension AuthMessageKeyLocalization on AuthMessageKey {
     AuthMessageKey.accountDeletionFailed => l10n.authAccountDeletionFailed,
     AuthMessageKey.selfHostedAccountDeletionFailed =>
       l10n.authSelfHostedAccountDeletionNotice,
-    AuthMessageKey.selfHostedMailboxDeleted =>
-      l10n.authSelfHostedMailboxDeleted,
+    AuthMessageKey.enableEmailForDeletion => l10n.authEnableEmailForDeletion,
     AuthMessageKey.accountRepairRequired => l10n.authAccountRepairRequired,
     AuthMessageKey.idempotencyConflict => l10n.authIdempotencyConflict,
     AuthMessageKey.rateLimited => l10n.authRateLimited,
@@ -1586,8 +1585,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   Future<bool> _clearDatabaseSecrets(_UnregisterCleanupContext account) async {
     final prefix = account.databasePrefix;
     if (prefix == null) {
-      await _clearPartialUnregisterJidIfMatches(account.jid);
-      return true;
+      return _clearPartialUnregisterJidIfMatches(account.jid);
     }
     final key = _databaseCleanupKey(account.jid);
     final record = jsonEncode([account.jid, prefix]);
@@ -1627,7 +1625,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     for (final key in {...mappings, databasePassphraseCredentialKey(prefix)}) {
       if (!await _deleteAndConfirm(key)) return false;
     }
-    await _clearPartialUnregisterJidIfMatches(owner);
+    if (!await _clearPartialUnregisterJidIfMatches(owner)) return false;
     return _deleteAndConfirm(_databaseCleanupKey(owner));
   }
 
@@ -1688,13 +1686,13 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     );
   }
 
-  Future<void> _clearPartialUnregisterJidIfMatches(String jid) async {
-    if (!isAxiJid(jid)) {
-      await _credentialStore.delete(key: _deletedMailboxKey(jid));
+  Future<bool> _clearPartialUnregisterJidIfMatches(String jid) async {
+    if (!isAxiJid(jid) && !await _deleteAndConfirm(_deletionKey(jid))) {
+      return false;
     }
-    if (!await _hasPartialUnregisterJid(jid)) return;
-    await _credentialStore.delete(key: partialUnregisterJidKey);
-    await _credentialStore.delete(key: partialUnregisterDatabasePrefixKey);
+    if (!await _hasPartialUnregisterJid(jid)) return true;
+    return await _deleteAndConfirm(partialUnregisterDatabasePrefixKey) &&
+        await _deleteAndConfirm(partialUnregisterJidKey);
   }
 
   Future<_StoredLoginCredentials> _readStoredLoginCredentials() async {
@@ -2011,6 +2009,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       return;
     }
     if (jid == null) {
+      return;
+    }
+    if (await _deletionInterrupted(jid) ||
+        !_emailReconnectGenerationIsCurrent(emailReconnectGeneration)) {
       return;
     }
     if (_deferredEmailProvisioningCompleter != null) {
@@ -3190,24 +3192,22 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
     attempt.bindPrincipal(accountJid);
     attempt.throwIfCancelled();
-    if (isAxiImAccountAddress(accountJid)) {
-      final cleanup = await _credentialStore.readResult(
-        key: _databaseCleanupKey(accountJid),
+    final cleanup = await _credentialStore.readResult(
+      key: _databaseCleanupKey(accountJid),
+    );
+    if (cleanup is CredentialReadFailure) {
+      return AuthenticationFailure(
+        const AuthKeyMessage(AuthMessageKey.credentialStorageUnavailable),
+        config: currentConfig,
       );
-      if (cleanup is CredentialReadFailure) {
-        return AuthenticationFailure(
-          const AuthKeyMessage(AuthMessageKey.credentialStorageUnavailable),
-          config: currentConfig,
-        );
-      }
-      if (cleanup is CredentialReadValue &&
-          (usingStoredCredentials ||
-              !await _finishDatabaseSecretCleanup(accountJid, cleanup.value))) {
-        return AuthenticationFailure(
-          const AuthKeyMessage(AuthMessageKey.accountDeletionFailed),
-          config: currentConfig,
-        );
-      }
+    }
+    if (cleanup is CredentialReadValue &&
+        (usingStoredCredentials ||
+            !await _finishDatabaseSecretCleanup(accountJid, cleanup.value))) {
+      return AuthenticationFailure(
+        _deletionFailureFor(accountJid),
+        config: currentConfig,
+      );
     }
     final completionAccess = attempt.backgroundOnly
         ? PrincipalSessionAccess.backgroundOnly
@@ -3249,6 +3249,34 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
     }
 
+    if (!isAxiImAccountAddress(accountJid)) {
+      final key = _deletionKey(accountJid);
+      switch (await _credentialStore.readResult(key: key)) {
+        case CredentialReadAbsent():
+          break;
+        case CredentialReadFailure():
+          return AuthenticationFailure(
+            const AuthKeyMessage(AuthMessageKey.credentialStorageUnavailable),
+            config: config,
+          );
+        case CredentialReadValue(:final value):
+          final prefix = storedSecrets.prefix;
+          if (usingStoredCredentials ||
+              fromSignup ||
+              !xmppEnabled ||
+              prefix == null ||
+              value != _deletionRecord(config, prefix)) {
+            return AuthenticationFailure(
+              _deletionFailureFor(accountJid),
+              config: config,
+            );
+          }
+          attempt.verification = (
+            key: key,
+            failure: AuthMessageKey.selfHostedAccountDeletionFailed,
+          );
+      }
+    }
     if (!fromSignup && !isAxiImAccountAddress(accountJid)) {
       if (!await _ensureSignupMigration() && smtpEnabled) {
         return AuthenticationFailure(
@@ -3276,11 +3304,20 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
               config: config,
             );
           }
-          attempt.signupVerification = key;
+          if (attempt.verification != null) {
+            return AuthenticationFailure(
+              _deletionFailureFor(accountJid),
+              config: config,
+            );
+          }
+          attempt.verification = (
+            key: key,
+            failure: AuthMessageKey.signupContactAdmin,
+          );
       }
     }
 
-    final interruptedSignup = attempt.signupVerification;
+    final verification = attempt.verification;
     final fallbackEmailPassword = passwordPreHashed
         ? null
         : provisioningPasswordCandidate;
@@ -3309,7 +3346,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       attempt.startDeadline();
       final emailService = smtpEnabled ? _emailService : null;
       final requireMailAuthentication =
-          !restoreOffline && (!xmppEnabled || interruptedSignup != null);
+          !restoreOffline &&
+          (!xmppEnabled || smtpEnabled && verification != null);
       if (requireMailAuthentication && emailService == null) {
         return AuthenticationFailure(
           attempt.mailFailure(AuthMessageKey.emailSetupFailed),
@@ -3329,7 +3367,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
       final enforceEmailProvisioning =
           requireEmailProvisioned ||
-          interruptedSignup != null ||
+          verification != null ||
           fromSignup ||
           (pendingLogout && !xmppEnabled) ||
           (!xmppEnabled && (!usingStoredCredentials || !restoreOffline));
@@ -3431,9 +3469,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
             config: currentConfig,
           );
         } on XmppAlreadyConnectedException catch (_) {
-          if (interruptedSignup != null) {
+          if (verification != null) {
             return AuthenticationFailure(
-              const AuthKeyMessage(AuthMessageKey.signupContactAdmin),
+              AuthKeyMessage(verification.failure),
               config: config,
             );
           }
@@ -3628,7 +3666,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           emailCredentials: emailCredentials,
           persistCredentials: usingStoredCredentials && rememberMe,
           allowOfflineOnRecoverable: allowOfflineEmail,
-          allowRetries: interruptedSignup == null && !hasStoredDatabaseSecrets,
+          allowRetries: verification == null && !hasStoredDatabaseSecrets,
           mode: emailProvisioningMode,
           emailReconnectGeneration: emailReconnectGeneration,
         );
@@ -3683,7 +3721,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         }
         _log.warning('Email provisioning failed; aborting authentication.');
         await _xmppService.disconnect();
-        if (interruptedSignup != null) return mailSetupFailure();
+        if (verification != null) return mailSetupFailure();
         return AuthenticationFailure(
           _lastEmailProvisioningError != null
               ? AuthKeyMessage(
@@ -3700,12 +3738,16 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         );
       }
 
-      if (interruptedSignup != null) {
+      if (verification != null) {
         attempt.throwIfCancelled();
-        if (!sameNormalizedAddressValue(_xmppService.myJid, accountJid)) {
-          throw const BackgroundRestoreCancelled();
+        if (endpointConfig != config ||
+            !sameNormalizedAddressValue(_xmppService.myJid, accountJid)) {
+          return AuthenticationFailure(
+            AuthKeyMessage(verification.failure),
+            config: config,
+          );
         }
-        if (!await _deleteAndConfirm(interruptedSignup)) {
+        if (!await _deleteAndConfirm(verification.key)) {
           return AuthenticationFailure(
             const AuthKeyMessage(AuthMessageKey.credentialStorageUnavailable),
             config: config,
@@ -3971,6 +4013,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
     if (!endpointConfig.smtpEnabled) {
       return _ProvisioningStatus.ready;
+    }
+    if (!mode.isBlocking && await _deletionInterrupted(jid) ||
+        !_emailReconnectGenerationIsCurrent(emailReconnectGeneration)) {
+      return _ProvisioningStatus.blockedTransient;
     }
     final emailService = _emailService;
     if (emailService == null) {
@@ -4983,6 +5029,15 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
             state is! AuthenticationUnregisterInProgress,
       );
     }
+    if (reason.isFailure &&
+        expectedJid != null &&
+        await _deletionInterrupted(expectedJid)) {
+      if (reason ==
+          _AuthenticationSessionEndReason.emailAuthenticationFailure) {
+        return;
+      }
+      failureMessage = _deletionFailureFor(expectedJid);
+    }
     if (expectedGeneration != null &&
         expectedGeneration != _emailReconnectGeneration) {
       return;
@@ -5229,7 +5284,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   Future<bool> _disconnectPrincipalServicesForDelete(String jid) async {
     _hostedAccountService?.deactivate();
     _invalidateEmailReconnectGeneration();
-    await _runAccountLocalCleanupStep(
+    final tokensCleared = await _runAccountLocalCleanupStep(
       'XMPP session token cleanup',
       _xmppService.clearSessionTokens,
     );
@@ -5244,13 +5299,15 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       'XMPP disconnect for account delete',
       _xmppService.disconnect,
     );
-    await _runAccountLocalCleanupStep(
+    final foregroundStopped = await _runAccountLocalCleanupStep(
       'foreground runtime stop after account delete',
-      () async {
-        await _foregroundRuntimeController?.forceStopAfterExplicitSessionEnd();
-      },
+      () async =>
+          _foregroundRuntimeController?.forceStopAfterExplicitSessionEnd(),
     );
-    return emailShutdownSucceeded && xmppDisconnectSucceeded;
+    return emailShutdownSucceeded &&
+        xmppDisconnectSucceeded &&
+        tokensCleared &&
+        foregroundStopped;
   }
 
   Future<bool> _cleanupAccountLocalData(
@@ -5259,7 +5316,20 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     final notificationsCleared = await _clearAccountNotifications(
       cleanupContext.jid,
     );
-    await _hostedAccountService?.forget(cleanupContext.jid);
+    if (!notificationsCleared) return false;
+    if (isAxiJid(cleanupContext.jid)) {
+      await _hostedAccountService?.forget(cleanupContext.jid);
+    }
+    final cleanupDatabasePrefix = cleanupContext.databasePrefix;
+    final emailCleanupSucceeded =
+        cleanupDatabasePrefix == null ||
+        await _runAccountLocalCleanupStep('email local data cleanup', () async {
+          await _availableEmailService?.cleanupUnregisterLocalData(
+            databasePrefix: cleanupDatabasePrefix,
+            databasePassphrase: cleanupContext.databasePassphrase,
+          );
+        });
+    if (!emailCleanupSucceeded) return false;
     final xmppCleanupSucceeded = await _runAccountLocalCleanupStep(
       'XMPP local data cleanup',
       () => _xmppService.cleanupUnregisterLocalData(
@@ -5267,16 +5337,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         databasePrefix: cleanupContext.databasePrefix,
       ),
     );
-    final cleanupDatabasePrefix = cleanupContext.databasePrefix;
-    final emailCleanupSucceeded =
-        cleanupDatabasePrefix == null ||
-        await _runAccountLocalCleanupStep('email local data cleanup', () async {
-          await _emailService?.cleanupUnregisterLocalData(
-            databasePrefix: cleanupDatabasePrefix,
-            databasePassphrase: cleanupContext.databasePassphrase,
-          );
-        });
-    final accountCleanupSucceeded = await _runAccountLocalCleanupStep(
+    if (!xmppCleanupSucceeded) return false;
+    return _runAccountLocalCleanupStep(
       'account local data cleanup callback',
       () async {
         await _accountLocalDataCleanup?.call(
@@ -5286,19 +5348,15 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         );
       },
     );
-    return notificationsCleared &&
-        xmppCleanupSucceeded &&
-        emailCleanupSucceeded &&
-        accountCleanupSucceeded;
   }
 
-  Future<bool> _runAccountLocalCleanupStep(
+  Future<bool> _runAccountLocalCleanupStep<T>(
     String step,
-    Future<void> Function() run,
+    Future<T> Function() run,
   ) async {
     try {
-      await run();
-      return true;
+      final result = await run();
+      return result != false;
     } on Exception catch (error, stackTrace) {
       _log.warning(
         'Failed to complete account local data cleanup step: $step.',
@@ -5345,7 +5403,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required _UnregisterCleanupContext cleanupContext,
   }) async {
     void failCleanup() {
-      const failure = AuthKeyMessage(AuthMessageKey.accountDeletionFailed);
+      final failure = _deletionFailureFor(cleanupContext.jid);
       if (_xmppService.myJid == cleanupContext.jid) {
         _emit(
           AuthenticationUnregisterFailure(
@@ -5355,7 +5413,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           ),
         );
       } else {
-        _emit(const AuthenticationSessionFailure(failure));
+        _emit(AuthenticationSessionFailure(failure));
       }
     }
 
@@ -5369,6 +5427,13 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       () async => await _linkedXmppAccountService?.deactivate(),
     );
     if (!linkedCredentialCleanupSucceeded || !linkedAccountShutdownSucceeded) {
+      if (!isAxiJid(cleanupContext.jid)) {
+        _invalidateEmailReconnectGeneration();
+        await _cancelPendingEmailProvisioning(
+          cleanupContext.jid,
+          clearCredentials: false,
+        );
+      }
       failCleanup();
       return;
     }
@@ -5376,15 +5441,22 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       failCleanup();
       return;
     }
-    await _runAccountLocalCleanupStep(
+    final credentialsCleared = await _runAccountLocalCleanupStep(
       'stored SMTP credential cleanup',
-      () => _clearStoredSmtpCredentials(cleanupContext.jid),
+      () async => _availableEmailService?.clearStoredCredentials(
+        jid: cleanupContext.jid,
+      ),
     );
-    if (!await _cleanupAccountLocalData(cleanupContext)) {
+    if (!credentialsCleared ||
+        !await _cleanupAccountLocalData(cleanupContext)) {
       failCleanup();
       return;
     }
-    await _suppressStoredAutologin();
+    if (!await _clearStoredAutologinCredentials()) {
+      await _persistPendingLogoutBarrierBestEffort();
+      failCleanup();
+      return;
+    }
     if (!await _clearDatabaseSecrets(cleanupContext)) {
       failCleanup();
       return;
@@ -5913,8 +5985,25 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
   }
 
-  RegisteredCredentialKey _deletedMailboxKey(String jid) =>
+  RegisteredCredentialKey _deletionKey(String jid) =>
       CredentialStore.registerKey('deleted_mailbox_v1_${_normalizeJid(jid)}');
+
+  String _deletionRecord(EndpointConfig config, String prefix) => jsonEncode([
+    _accountServers(config),
+    prefix,
+    if (!config.smtpEnabled) 'xmpp',
+  ]);
+
+  AuthKeyMessage _deletionFailureFor(String jid) => AuthKeyMessage(
+    isAxiJid(jid)
+        ? AuthMessageKey.accountDeletionFailed
+        : AuthMessageKey.selfHostedAccountDeletionFailed,
+  );
+
+  Future<bool> _deletionInterrupted(String jid) async =>
+      !isAxiJid(jid) &&
+      await _credentialStore.readResult(key: _deletionKey(jid))
+          is CredentialReadValue;
 
   Future<_AccountDeletionResult> _deleteSelfHostedAccount({
     required EndpointConfig config,
@@ -5927,51 +6016,58 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       _AccountDeletionOutcome.transientFailure,
       AuthKeyMessage(AuthMessageKey.selfHostedAccountDeletionFailed),
     );
-    const partial = _AccountDeletionResult(
-      _AccountDeletionOutcome.transientFailure,
-      AuthKeyMessage(AuthMessageKey.selfHostedMailboxDeleted),
-    );
     const wrongPassword = _AccountDeletionResult(
       _AccountDeletionOutcome.wrongPassword,
       AuthKeyMessage(AuthMessageKey.passwordIncorrect),
     );
     final principal = parseJid(cleanup.jid);
-    if (principal == null) return failure;
-    if (password.isEmpty) return wrongPassword;
-    final key = _deletedMailboxKey(cleanup.jid);
-    var mailboxDeleted = false;
+    final prefix = cleanup.databasePrefix;
+    final mail = _availableEmailService;
+    if (principal == null || prefix == null || mail == null) return failure;
+    final key = _deletionKey(cleanup.jid);
     try {
       config.validateForSubmission();
-      final record = jsonEncode([
-        _accountServers(config),
-        cleanup.databasePrefix,
-      ]);
-      final saved = await _credentialStore.readResult(key: key);
-      if (saved is CredentialReadFailure ||
-          saved is CredentialReadValue && saved.value != record) {
+      if (await _credentialStore.readResult(key: key)
+          is! CredentialReadAbsent) {
         return failure;
       }
-      mailboxDeleted = saved is CredentialReadValue;
-      if (config.smtpEnabled && !mailboxDeleted) {
-        if (!stillDeletingAccount()) return failure;
-        final abort = Completer<void>();
-        await _emailProvisioningClient
-            .deleteSelfHostedMailbox(
-              email: email,
-              password: password,
-              abortTrigger: abort.future,
-            )
-            .timeout(
-              _authRequestTimeout,
-              onTimeout: () {
-                abort.complete();
-                throw TimeoutException('Mailbox deletion');
-              },
-            );
-        mailboxDeleted = true;
-        if (!await _storeAndConfirm(key, record)) return partial;
+      if (password.isEmpty) return wrongPassword;
+      if (!config.smtpEnabled &&
+          await mail.hasLocalMailbox(
+            jid: cleanup.jid,
+            databasePrefix: prefix,
+          )) {
+        return const _AccountDeletionResult(
+          _AccountDeletionOutcome.transientFailure,
+          AuthKeyMessage(AuthMessageKey.enableEmailForDeletion),
+        );
       }
       if (!stillDeletingAccount()) return failure;
+      final record = _deletionRecord(config, prefix);
+      if (!await _storeAndConfirm(key, record) || !stillDeletingAccount()) {
+        return failure;
+      }
+      if (config.smtpEnabled) {
+        final abort = Completer<void>();
+        try {
+          await _emailProvisioningClient
+              .deleteSelfHostedMailbox(
+                email: email,
+                password: password,
+                abortTrigger: abort.future,
+              )
+              .timeout(
+                _authRequestTimeout,
+                onTimeout: () {
+                  abort.complete();
+                  throw TimeoutException('Mailbox deletion');
+                },
+              );
+        } on provisioning.EmailProvisioningApiAuthenticationFailedException {
+          return await _deleteAndConfirm(key) ? wrongPassword : failure;
+        }
+        if (!stillDeletingAccount()) return failure;
+      }
       final abort = Completer<void>();
       final request =
           http.AbortableRequest(
@@ -6001,27 +6097,26 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
               'Your XMPP account was successfully unregistered.') {
         return const _AccountDeletionResult.deleted();
       }
-      if (response.statusCode == 401 ||
-          _registerErrorDetail(response)?.toLowerCase() ==
-              'incorrect password') {
-        return wrongPassword;
+      if (!config.smtpEnabled &&
+          (response.statusCode == 401 ||
+              _registerErrorDetail(response)?.toLowerCase() ==
+                  'incorrect password')) {
+        return await _deleteAndConfirm(key) ? wrongPassword : failure;
       }
-    } on provisioning.EmailProvisioningApiAuthenticationFailedException {
-      return wrongPassword;
     } on provisioning.EmailProvisioningApiException {
       return failure;
     } on TimeoutException {
-      return mailboxDeleted ? partial : failure;
+      return failure;
     } on http.ClientException {
-      return mailboxDeleted ? partial : failure;
+      return failure;
     } on IOException {
-      return mailboxDeleted ? partial : failure;
+      return failure;
     } on FormatException {
-      return mailboxDeleted ? partial : failure;
+      return failure;
     } on PlatformException {
-      return mailboxDeleted ? partial : failure;
+      return failure;
     }
-    return mailboxDeleted ? partial : failure;
+    return failure;
   }
 
   Future<void> unregister({
@@ -6077,11 +6172,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           sameNormalizedAddressValue(_xmppService.myJid, jid)) {
         return true;
       }
-      _emit(
-        const AuthenticationSessionFailure(
-          AuthKeyMessage(AuthMessageKey.accountDeletionFailed),
-        ),
-      );
+      _emit(AuthenticationSessionFailure(_deletionFailureFor(jid)));
       return false;
     }
 
@@ -6104,7 +6195,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (cleanup == null) {
       _emit(
         AuthenticationUnregisterFailure(
-          const AuthKeyMessage(AuthMessageKey.accountDeletionFailed),
+          _deletionFailureFor(jid),
           sessionAccess: _currentSessionAccess,
           savedLoginAvailability: _currentSavedLoginAvailability,
         ),
@@ -6122,10 +6213,17 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           );
     if (!stillDeletingAccount()) return;
     if (!result.outcome.shouldRunLocalCleanup) {
+      if (!config.isAxiImDomain &&
+          config.smtpEnabled &&
+          await _deletionInterrupted(jid)) {
+        if (!stillDeletingAccount()) return;
+        _invalidateEmailReconnectGeneration();
+        await _cancelPendingEmailProvisioning(jid, clearCredentials: false);
+        if (!stillDeletingAccount()) return;
+      }
       _emit(
         AuthenticationUnregisterFailure(
-          result.message ??
-              const AuthKeyMessage(AuthMessageKey.accountDeletionFailed),
+          result.message ?? _deletionFailureFor(jid),
           sessionAccess: _currentSessionAccess,
           savedLoginAvailability: _currentSavedLoginAvailability,
         ),
@@ -6566,14 +6664,13 @@ final class _AuthenticationAttempt {
   final cancelled = Completer<void>();
   final _budget = Stopwatch();
   String? principalJid;
-  RegisteredCredentialKey? signupVerification;
+  ({RegisteredCredentialKey key, AuthMessageKey failure})? verification;
   AuthMessage? rejection;
   bool ownsPrincipalSession = false;
   Future<void>? nativeCleanup;
 
-  AuthKeyMessage mailFailure(AuthMessageKey key) => AuthKeyMessage(
-    signupVerification == null ? key : AuthMessageKey.signupContactAdmin,
-  );
+  AuthKeyMessage mailFailure(AuthMessageKey key) =>
+      AuthKeyMessage(verification?.failure ?? key);
 
   void bindPrincipal(String value) {
     if (validatedAccountAddress(value) != value ||
