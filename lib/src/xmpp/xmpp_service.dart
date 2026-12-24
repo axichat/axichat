@@ -5543,131 +5543,94 @@ class XmppService extends XmppBase
       'axi.${generateRandomString(length: 7, seed: DateTime.now().millisecondsSinceEpoch)}';
 }
 
-final class _ListConversionSink<T> implements Sink<List<T>> {
-  _ListConversionSink(this._onData);
+final class _XmppXmlEventBuffer implements Sink<List<XmlEvent>> {
+  List<XmlEvent> _events = const [];
+  late final _input = XmlEventDecoder(
+    withLocation: true,
+  ).startChunkedConversion(this);
 
-  final void Function(List<T>) _onData;
+  List<XmlEvent> convert(String data) {
+    _input.add(data);
+    final events = _events;
+    _events = const [];
+    return events;
+  }
 
   @override
-  void add(List<T> data) => _onData(data);
+  void add(List<XmlEvent> events) {
+    _events = _events.isEmpty ? events : [..._events, ...events];
+  }
 
   @override
-  void close() {}
+  void close() => _events = const [];
 }
 
-final class _ChunkedConversionBuffer<S, T> {
-  _ChunkedConversionBuffer(Converter<S, List<T>> converter) {
-    _outputSink = _ListConversionSink<T>(_results.addAll);
-    _inputSink = converter.startChunkedConversion(_outputSink);
-  }
+@visibleForTesting
+enum XmppStanzaGuardResult { allowed, oversize, depthExceeded, malformed }
 
-  final List<T> _results = List<T>.empty(growable: true);
-  late Sink<List<T>> _outputSink;
-  late Sink<S> _inputSink;
-
-  void close() {
-    _inputSink.close();
-    _outputSink.close();
-  }
-
-  List<T> convert(S input) {
-    _results.clear();
-    _inputSink.add(input);
-    return _results;
-  }
-}
-
-enum _XmppStanzaGuardResult { allowed, oversize, depthExceeded, malformed }
-
-final class _XmppStanzaSizeGuard {
-  _XmppStanzaSizeGuard({
+@visibleForTesting
+final class XmppStanzaSizeGuard {
+  XmppStanzaSizeGuard({
     required this.maxStanzaBytes,
     required this.maxStanzaDepth,
   });
 
+  static const _streamTag = 'stream:stream';
   final int maxStanzaBytes;
   final int maxStanzaDepth;
-  var _inStream = false;
-  var _depth = 0;
+  final _openElements = <String>[];
+  var _eventBuffer = _XmppXmlEventBuffer();
+  var _inputOffset = 0;
   var _currentStanzaBytes = 0;
-  _ChunkedConversionBuffer<String, XmlEvent> _eventBuffer =
-      _ChunkedConversionBuffer<String, XmlEvent>(XmlEventDecoder());
 
-  _XmppStanzaGuardResult evaluateChunk(String data) {
-    final chunkBytes = utf8ByteLength(data);
-    var stanzaTouched = _inStream && _depth > 0;
-    var endedTopLevel = false;
+  XmppStanzaGuardResult evaluateChunk(String data) {
+    final List<XmlEvent> events;
     try {
-      final events = _eventBuffer.convert(data);
-      for (final event in events) {
-        if (event is XmlStartElementEvent) {
-          if (event.name == 'stream:stream') {
-            _inStream = true;
-            if (event.isSelfClosing) {
-              _resetCounters();
-            }
-            continue;
-          }
-          if (_inStream) {
-            _depth += 1;
-            stanzaTouched = true;
-            if (_depth > maxStanzaDepth) {
-              return _XmppStanzaGuardResult.depthExceeded;
-            }
-            if (event.isSelfClosing) {
-              _depth -= 1;
-              if (_depth == 0) {
-                endedTopLevel = true;
-              }
-            }
-          }
-          continue;
-        }
-        if (event is XmlEndElementEvent) {
-          if (event.name == 'stream:stream') {
-            _resetCounters();
-            continue;
-          }
-          if (_inStream && _depth > 0) {
-            _depth -= 1;
-            if (_depth == 0) {
-              endedTopLevel = true;
-            }
-          }
-        }
-      }
-    } on Exception {
-      return _XmppStanzaGuardResult.malformed;
+      events = _eventBuffer.convert(data);
+    } on FormatException {
+      return XmppStanzaGuardResult.malformed;
     }
 
-    if (stanzaTouched) {
-      _currentStanzaBytes += chunkBytes;
-      if (_currentStanzaBytes > maxStanzaBytes) {
-        return _XmppStanzaGuardResult.oversize;
+    var start = 0;
+    for (final event in events) {
+      switch (event) {
+        case XmlStartElementEvent(name: _streamTag) ||
+            XmlEndElementEvent(name: _streamTag):
+          if (_openElements.isNotEmpty) return XmppStanzaGuardResult.malformed;
+        case XmlStartElementEvent():
+          if (_openElements.length >= maxStanzaDepth) {
+            return XmppStanzaGuardResult.depthExceeded;
+          }
+          if (!event.isSelfClosing) _openElements.add(event.name);
+        case XmlEndElementEvent():
+          if (_openElements.isEmpty || _openElements.last != event.name) {
+            return XmppStanzaGuardResult.malformed;
+          }
+          _openElements.removeLast();
       }
-    }
+      if (_openElements.isNotEmpty) continue;
 
-    if (_inStream && _depth == 0 && endedTopLevel) {
+      final end = event.stop! - _inputOffset;
+      if (event is! XmlTextEvent &&
+          _currentStanzaBytes + utf8ByteLength(data.substring(start, end)) >
+              maxStanzaBytes) {
+        return XmppStanzaGuardResult.oversize;
+      }
       _currentStanzaBytes = 0;
+      start = end;
     }
-    return _XmppStanzaGuardResult.allowed;
+
+    _inputOffset += data.length;
+    _currentStanzaBytes += utf8ByteLength(data.substring(start));
+    return _currentStanzaBytes > maxStanzaBytes
+        ? XmppStanzaGuardResult.oversize
+        : XmppStanzaGuardResult.allowed;
   }
 
   void reset() {
-    _resetCounters();
-    try {
-      _eventBuffer.close();
-    } on Exception {
-      // ignore; stream parser may already be closed
-    }
-    _eventBuffer = _ChunkedConversionBuffer<String, XmlEvent>(
-      XmlEventDecoder(),
-    );
-  }
-
-  void _resetCounters() {
-    _inStream = false;
-    _depth = 0;
+    _eventBuffer = _XmppXmlEventBuffer();
+    _openElements.clear();
+    _inputOffset = 0;
     _currentStanzaBytes = 0;
   }
 }
@@ -5845,7 +5808,7 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
   final StreamController<String> _dataStream = StreamController.broadcast();
   final StreamController<mox.XmppSocketEvent> _eventStream =
       StreamController.broadcast();
-  final _XmppStanzaSizeGuard _stanzaSizeGuard = _XmppStanzaSizeGuard(
+  final XmppStanzaSizeGuard _stanzaSizeGuard = XmppStanzaSizeGuard(
     maxStanzaBytes: maxXmppStanzaBytes,
     maxStanzaDepth: maxXmppStanzaDepth,
   );
@@ -6302,9 +6265,9 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
           return;
         }
         final guardResult = _stanzaSizeGuard.evaluateChunk(data);
-        if (guardResult != _XmppStanzaGuardResult.allowed) {
+        if (guardResult != XmppStanzaGuardResult.allowed) {
           switch (guardResult) {
-            case _XmppStanzaGuardResult.oversize:
+            case XmppStanzaGuardResult.oversize:
               _log.warning(
                 'Blocked inbound stanza exceeding $maxXmppStanzaBytes bytes.',
               );
@@ -6314,7 +6277,7 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
                 ),
               );
               break;
-            case _XmppStanzaGuardResult.depthExceeded:
+            case XmppStanzaGuardResult.depthExceeded:
               _log.warning(
                 'Blocked inbound stanza exceeding $maxXmppStanzaDepth depth.',
               );
@@ -6324,7 +6287,7 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
                 ),
               );
               break;
-            case _XmppStanzaGuardResult.malformed:
+            case XmppStanzaGuardResult.malformed:
               _log.warning('Blocked inbound stanza due to parse error.');
               _addSocketEvent(
                 mox.XmppSocketErrorEvent(
@@ -6332,7 +6295,7 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
                 ),
               );
               break;
-            case _XmppStanzaGuardResult.allowed:
+            case XmppStanzaGuardResult.allowed:
               break;
           }
           _dropSocket(expectClosure: false);
