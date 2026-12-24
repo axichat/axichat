@@ -47,6 +47,18 @@ class NetworkAvailabilityService {
   Future<NetworkAvailability> refresh() async {
     List<ConnectivityResult> result;
     try {
+      if (defaultTargetPlatform == TargetPlatform.linux) {
+        final bus = DBusClient.system();
+        try {
+          if (!await bus
+              .nameHasOwner('org.freedesktop.NetworkManager')
+              .timeout(const Duration(seconds: 2), onTimeout: () => false)) {
+            return _monitorUnavailable();
+          }
+        } finally {
+          await bus.close();
+        }
+      }
       result = await _connectivity.checkConnectivity();
       _connectivityPluginAvailable = true;
     } on MissingPluginException {

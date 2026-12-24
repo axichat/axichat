@@ -104,7 +104,7 @@ verify() (
   [[ $(dpkg-deb -f "$deb" Version) == "$version" && $(dpkg-deb -f "$deb" Architecture) == amd64 ]]
   deps=$(dpkg-deb -f "$deb" Depends)
   for dep in bubblewrap xdg-dbus-proxy glib-networking libgtk-3-common gnome-keyring; do
-    [[ $deps == *"$dep"* ]] || { echo "Missing Debian dependency: $dep" >&2; exit 1; }
+    [[ ", $deps," == *", $dep,"* ]] || { echo "Missing Debian dependency: $dep" >&2; exit 1; }
   done
   [[ $(od -An -tx1 -j8 -N3 "$image" | tr -d ' ') == 414902 ]]
   unsquashfs -s -offset "$(stat -c %s "$AXICHAT_APPIMAGE_RUNTIME_FILE")" "$image" >/dev/null

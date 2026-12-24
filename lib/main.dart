@@ -95,6 +95,13 @@ Future<void> main(List<String> args) async {
     credentialStorageAvailable: await credentialStorageAvailabilityFuture,
     logoutBarrierStore: logoutBarrierStore,
   );
+  if (!isWeb &&
+      Platform.isLinux &&
+      Platform.environment['AXICHAT_CHECK_KEYRING'] == '1') {
+    stdout.writeln(
+      'Axichat credential storage available: ${authBootstrap.credentialStorageAvailable}',
+    );
+  }
   if (!authBootstrap.canAttemptStoredLogin) {
     await AndroidMessagingRuntime.instance.rejectRestore();
   }

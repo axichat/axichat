@@ -102,7 +102,7 @@ Homepage: https://axi.chat
 EOF
 
 cat >> "$binary_control_file" <<EOF
-Depends: $depends, bubblewrap, xdg-dbus-proxy, ca-certificates, glib-networking, libgtk-3-common, default-dbus-session-bus | dbus-session-bus, gnome-keyring | kwallet6 | keepassxc
+Depends: $depends, bubblewrap, xdg-dbus-proxy, ca-certificates, glib-networking, libgtk-3-common, default-dbus-session-bus | dbus-session-bus, gnome-keyring
 Suggests: gstreamer1.0-plugins-base, gstreamer1.0-plugins-good
 Installed-Size: $(du -sk "$package_root" | cut -f1)
 EOF

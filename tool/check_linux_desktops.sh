@@ -34,11 +34,11 @@ case $1 in
     apt-get install -y --no-install-recommends /packages/axichat-linux-amd64.deb
     ;;
   fedora)
-    dnf install -y tar gzip gtk3 glib-networking mesa-libgbm libglvnd-glx libglvnd-egl libX11-xcb bubblewrap xdg-dbus-proxy ;;
+    dnf install -y tar gzip gtk3 glib-networking gvfs mesa-libgbm libglvnd-glx libglvnd-egl libX11-xcb bubblewrap xdg-dbus-proxy ;;
   arch)
-    pacman -Syu --noconfirm --needed gtk3 glib-networking mesa libglvnd bubblewrap xdg-dbus-proxy ;;
+    pacman -Syu --noconfirm --needed gtk3 glib-networking gvfs mesa libglvnd bubblewrap xdg-dbus-proxy ;;
   opensuse)
-    zypper --non-interactive install tar gzip libgtk-3-0 glib-networking libgbm1 libGL1 libEGL1 libX11-xcb1 bubblewrap xdg-dbus-proxy ;;
+    zypper --non-interactive install tar gzip libgtk-3-0 glib-networking gvfs libgbm1 libGL1 libEGL1 libX11-xcb1 bubblewrap xdg-dbus-proxy ;;
 esac
 check_tree() (
   cd "$1/usr/lib/axichat"
@@ -51,40 +51,52 @@ check_tree() (
     output=$(ldd "$binary")
     if [[ $output == *'not found'* ]]; then echo "$binary: $output" >&2; exit 1; fi
   done
-  for module in /usr/lib{,64,/x86_64-linux-gnu}/gio/modules/lib{giognutls,gvfsdbus}.so; do
-    [[ -f $module ]] || continue
-    output=$(ldd -r "$module" 2>&1)
-    if [[ $output == *'undefined symbol'* || $output == *'not found'* ]]; then echo "$module: $output" >&2; exit 1; fi
+)
+check_gio() (
+  export LD_LIBRARY_PATH="$1/usr/lib/axichat/lib:$1/usr/lib"
+  for name in libgiognutls.so libgvfsdbus.so; do
+    for module in /usr/lib{,64,/x86_64-linux-gnu}/gio/modules/"$name"; do
+      [[ -f $module ]] || continue
+      output=$(ldd -r "$module" 2>&1)
+      if [[ $output == *'undefined symbol'* || $output == *'not found'* ]]; then echo "$module: $output" >&2; exit 1; fi
+      echo "Checked $module against $1"
+      continue 2
+    done
+    echo "Missing GIO module: $name" >&2
+    exit 1
   done
 )
 if [[ -d /opt/axichat ]]; then
   check_tree /opt/axichat
-  apt-get install -y --no-install-recommends xvfb xauth xdotool libsecret-tools libgl1-mesa-dri fonts-dejavu-core dbus-daemon
+  command -v gnome-keyring-daemon
+  apt-get install -y --no-install-recommends xvfb xauth xdotool gvfs libgl1-mesa-dri fonts-dejavu-core dbus-daemon
+  check_gio /opt/axichat
   useradd -m tester
   timeout 90 runuser -u tester -- dbus-run-session -- xvfb-run -a bash -seu <<'SESSION'
 cd "$HOME"
 export XDG_RUNTIME_DIR="$HOME/run"
 mkdir -m 700 "$XDG_RUNTIME_DIR"
-printf test | gnome-keyring-daemon --unlock --components=secrets
+printf test | gnome-keyring-daemon --login
 gnome-keyring-daemon --start --components=secrets
-export LD_LIBRARY_PATH=/opt/axichat/usr/lib/axichat/lib:/opt/axichat/usr/lib
-printf probe | secret-tool store --label=Axichat-test app axichat-test
-test "$(secret-tool lookup app axichat-test)" = probe
-secret-tool clear app axichat-test
-unset LD_LIBRARY_PATH
-axichat &
+AXICHAT_CHECK_KEYRING=1 /usr/bin/axichat > "$XDG_RUNTIME_DIR/startup.log" &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
-timeout 45 xdotool search --sync --onlyvisible --name '^Axichat$'
+timeout 75 xdotool search --sync --onlyvisible --name '^Axichat$'
 kill -0 "$pid"
+grep -Fx 'Axichat credential storage available: true' "$XDG_RUNTIME_DIR/startup.log" || {
+  echo "Axichat did not confirm usable credential storage" >&2
+  exit 1
+}
 SESSION
 fi
 mkdir /tmp/portable
 tar -C /tmp/portable -xzf /packages/axichat-linux.tar.gz
 check_tree /tmp/portable
+check_gio /tmp/portable
 cd /tmp
 /packages/axichat-x86_64.AppImage --appimage-extract >/dev/null
 check_tree /tmp/squashfs-root
+check_gio /tmp/squashfs-root
 CHECK
   echo "Passed $target"
 done
