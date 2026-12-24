@@ -42,7 +42,7 @@
 </div>
 
 <p align="center">
-  <a href="https://github.com/axichat/axichat/releases/latest/download/app-arm64-v8a-production-release.apk">Android ARM64 APK</a> ·
+  <a href="https://github.com/axichat/axichat/releases/latest">Android ARM64 APKs</a> ·
   <a href="https://github.com/axichat/axichat/releases/latest/download/axichat-windows.zip">Windows ZIP</a> ·
   <a href="https://github.com/axichat/axichat/releases/latest/download/axichat-linux-amd64.deb">Debian/Ubuntu .deb</a> ·
   <a href="https://github.com/axichat/axichat/releases/latest/download/axichat-linux.tar.gz">Linux .tar.gz</a>
@@ -335,8 +335,10 @@ Windows and Linux downloads are unsigned.
 <details>
 <summary><strong>Android</strong></summary>
 
-Install Axichat from Google Play or F-Droid, or sideload
-`app-arm64-v8a-production-release.apk` from the matching GitHub Release.
+Install Axichat from Google Play or F-Droid, or download the ARM64 APK from the
+[latest GitHub release](https://github.com/axichat/axichat/releases/latest).
+If there are multiple ARM64 APKs, choose the one with the highest build number
+before `.apk` rather than the unnumbered file.
 
 </details>
 
