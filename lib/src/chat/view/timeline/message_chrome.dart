@@ -1738,7 +1738,7 @@ _resolveTimelineMessageActionCallbacks({
       !replyResolving &&
       canReplyToTimelineMessage(
         message: messageModel,
-        isGroupChat: chatEntity?.type == ChatType.groupChat,
+        chat: chatEntity,
         requiresMucReference: requiresMucReference,
       )) {
     onReply = () => onReplyRequested(messageModel);
@@ -1841,20 +1841,23 @@ _resolveTimelineMessageActionCallbacks({
     reactionManagerDisabled: reactionManagerDisabled,
     pinDisabled: pinDisabled,
     pinLoading: pinLoading,
-    replyLoading: !readOnly && (loadingMucReference || replyResolving),
+    replyLoading:
+        !readOnly &&
+        chatEntity?.hasWelcomeAddress == false &&
+        (loadingMucReference || replyResolving),
   );
 }
 
 @visibleForTesting
 bool canReplyToTimelineMessage({
   required Message message,
-  required bool isGroupChat,
+  required chat_models.Chat? chat,
   required bool requiresMucReference,
 }) {
-  if (requiresMucReference) {
+  if (chat == null || chat.hasWelcomeAddress || requiresMucReference) {
     return false;
   }
-  if (message.replyId(isGroupChat: isGroupChat) != null) {
+  if (message.replyId(isGroupChat: chat.type == ChatType.groupChat) != null) {
     return true;
   }
   return message.isEmailBacked && message.deltaMsgId != null;

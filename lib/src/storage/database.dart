@@ -11833,7 +11833,8 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
         chats.type.isIn([ChatType.chat.index, ChatType.groupChat.index]) &
             chats.provisional.equals(false) &
             chats.accountJid.isNotNull() &
-            chats.peerJid.isNotNull(),
+            chats.peerJid.isNotNull() &
+            chatsAccessor._isSignupWelcomeChat.not(),
       )
       ..orderBy([OrderingTerm.asc(chats.chatId)]);
     return query

@@ -819,6 +819,19 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
     requestPlacements: requestPlacements,
   ).get();
 
+  Expression<bool> get _isSignupWelcomeChat =>
+      table.type.equals(ChatType.chat.index) &
+      table.chatId.equals(ChatSystemThreadExtension.welcomeJid) &
+      table.peerJid.equals(ChatSystemThreadExtension.welcomeJid) &
+      table.accountJid.equals(attachedDatabase.principalAccountJid) &
+      table.transport.equals(MessageTransport.xmpp.index) &
+      (table.archiveSourceChatId.isNull() |
+          table.archiveSourceChatId.trim().equals('')) &
+      table.deltaChatId.isNull() &
+      (table.emailAddress.isNull() | table.emailAddress.trim().equals('')) &
+      (table.emailFromAddress.isNull() |
+          table.emailFromAddress.trim().equals(''));
+
   Expression<bool> _requestExpression({
     required UnknownSenderPolicy unknownSenderPolicy,
     required Map<({String accountJid, String peerJid}), ChatRequestPlacement>
@@ -839,20 +852,12 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
           const Constant<String>('.') +
           FunctionCallExpression<String>('json_quote', [table.peerJid]),
     ]);
-    final localWelcome =
-        table.chatId.equals(ChatSystemThreadExtension.welcomeJid) &
-        table.peerJid.equals(ChatSystemThreadExtension.welcomeJid) &
-        table.accountJid.equals(attachedDatabase.principalAccountJid) &
-        table.transport.equals(MessageTransport.xmpp.index) &
-        table.deltaChatId.isNull() &
-        (table.emailAddress.isNull() | table.emailAddress.trim().equals('')) &
-        (table.emailFromAddress.isNull() |
-            table.emailFromAddress.trim().equals(''));
     return (table.type.equals(ChatType.chat.index) &
         _savedContact.not() &
         table.spam.equals(false) &
         coalesce<bool>([
-          table.peerJid.equals(EndpointConfig.axiImDomain) | localWelcome,
+          table.peerJid.equals(EndpointConfig.axiImDomain) |
+              _isSignupWelcomeChat,
           const Constant(false),
         ]).not() &
         coalesce<bool>([

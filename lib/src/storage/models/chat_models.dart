@@ -1352,7 +1352,7 @@ extension ChatSystemThreadExtension on Chat {
 
   bool get hasWelcomeAddress => isAxichatWelcomeThreadJid(peerJid);
 
-  bool _isPrincipalWelcomeXmppChat(String? principalJid) =>
+  bool isPrincipalWelcomeXmppChat(String? principalJid) =>
       chatId == welcomeJid &&
       peerJid == welcomeJid &&
       type == ChatType.chat &&
@@ -1362,11 +1362,11 @@ extension ChatSystemThreadExtension on Chat {
       accountJid == validatedBareAddress(principalJid);
 
   bool isSignupWelcomeChat(String? principalJid) =>
-      _isPrincipalWelcomeXmppChat(principalJid) && !isEmailBacked;
+      isPrincipalWelcomeXmppChat(principalJid) && !isEmailBacked;
 
   bool canReactToMessage(Message message, {required String? principalJid}) =>
       message.chatId == chatId &&
-      (!hasWelcomeAddress || _isPrincipalWelcomeXmppChat(principalJid)) &&
+      (!hasWelcomeAddress || isPrincipalWelcomeXmppChat(principalJid)) &&
       message.canSendXmppReaction(chatDefaultTransport: defaultTransport);
 
   bool get isAxiImServerAnnouncementThread =>

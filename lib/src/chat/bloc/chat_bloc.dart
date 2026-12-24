@@ -8080,8 +8080,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         (chat.type != ChatType.groupChat &&
             chat.encryptionProtocol == EncryptionProtocol.omemo) ||
         (chat.type != ChatType.groupChat &&
-            !chat.isSignupWelcomeChat(_chatsService.myJid) &&
-            state.xmppCapabilities?.supportsAxichatPins != true)) {
+            (chat.hasWelcomeAddress
+                ? !chat.isPrincipalWelcomeXmppChat(_chatsService.myJid) ||
+                      (event.pin && chat.isEmailBacked)
+                : state.xmppCapabilities?.supportsAxichatPins != true))) {
       emit(
         _attachToast(
           state,

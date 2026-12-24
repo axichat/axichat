@@ -745,7 +745,11 @@ class _ChatScaffoldBody extends StatelessWidget {
 
                 bool canTogglePinMessage(Message message) {
                   final chat = chatEntity;
-                  if (chat == null || !canTogglePins) {
+                  if (chat == null ||
+                      !canTogglePins ||
+                      (chat.hasWelcomeAddress &&
+                          !isWelcomeChat &&
+                          !isPinActionActiveMessage(message))) {
                     return false;
                   }
                   return canTogglePinForMessage(

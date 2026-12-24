@@ -10081,7 +10081,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         chat.archived ||
         chat.isDetachedArchive ||
         chat.defaultTransport.isEmail ||
-        !await _canPinInChat(chatId: normalizedChat, chatType: chat.type)) {
+        (!chat.isPrincipalWelcomeXmppChat(selfPinnerJid) &&
+            !await _canPinInChat(
+              chatId: normalizedChat,
+              chatType: chat.type,
+            ))) {
       throw XmppPinPermissionException();
     }
     if (!ownOnly) await _ensureLegacyPinnedMessagesMigrated(selfPinnerJid);

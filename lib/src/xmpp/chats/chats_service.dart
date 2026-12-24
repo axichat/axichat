@@ -2610,7 +2610,8 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         for (final item in items) {
           final peer = _conversationIndexPeerForItem(item);
           if (peer == null || peer.isEmpty) continue;
-          if ((item.isDirect || item.isGroup) && _isLocalOnlyChatJid(peer)) {
+          if ((item.isDirect || item.isGroup) &&
+              isInternalArchiveStorageJid(peer)) {
             continue;
           }
           final isSelfChat = item.isDirect && peer == myJid;
@@ -2659,6 +2660,12 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
             );
           } else {
             existing = await _findConversationIndexChatForItem(db, item);
+            if (isAxichatWelcomeThreadJid(peer) &&
+                (existing == null ||
+                    _conversationIndexIdentityForLocalChat(existing)?.kind !=
+                        item.kind)) {
+              continue;
+            }
             if (item.isDirect &&
                 existing != null &&
                 existing.type == ChatType.chat) {

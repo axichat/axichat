@@ -4219,6 +4219,7 @@ class _ChatState extends State<_ChatSession> {
   void _handleReplyRequested(Message message, {bool replyAll = false}) {
     final chat = context.read<ChatBloc>().state.chat;
     if (chat == null ||
+        chat.hasWelcomeAddress ||
         _timelineItemForMessage(message) == null &&
             chat.chatId != message.chatId) {
       return;
@@ -8013,9 +8014,14 @@ class _ChatState extends State<_ChatSession> {
                         ? state.roomState?.canPinMessages ?? false
                         : chatEntity.encryptionProtocol !=
                                   EncryptionProtocol.omemo &&
-                              (isWelcomeChat ||
-                                  state.xmppCapabilities?.supportsAxichatPins ==
-                                      true));
+                              (chatEntity.hasWelcomeAddress
+                                  ? chatEntity.isPrincipalWelcomeXmppChat(
+                                      selfXmppJid,
+                                    )
+                                  : state
+                                            .xmppCapabilities
+                                            ?.supportsAxichatPins ==
+                                        true));
                 final canTogglePins = !readOnly && canManagePins;
                 final pinnedCount = state.pinnedMessages.length;
                 final mediaQuery = MediaQuery.sizeOf(context);
