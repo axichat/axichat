@@ -2011,7 +2011,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (jid == null) {
       return;
     }
-    if (await _deletionInterrupted(jid) ||
+    if (await _emailRecoveryBlocked(jid) ||
         !_emailReconnectGenerationIsCurrent(emailReconnectGeneration)) {
       return;
     }
@@ -4014,7 +4014,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (!endpointConfig.smtpEnabled) {
       return _ProvisioningStatus.ready;
     }
-    if (!mode.isBlocking && await _deletionInterrupted(jid) ||
+    if ((!mode.isBlocking && await _emailRecoveryBlocked(jid)) ||
         !_emailReconnectGenerationIsCurrent(emailReconnectGeneration)) {
       return _ProvisioningStatus.blockedTransient;
     }
@@ -4723,6 +4723,22 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     final host = config.domain;
     final jid = '$username@$host';
     attempt.bindPrincipal(jid);
+    if (!isAxiJid(jid)) {
+      for (final key in [_deletionKey(jid), _databaseCleanupKey(jid)]) {
+        final pending = await _credentialStore.readResult(key: key);
+        if (pending is CredentialReadAbsent) continue;
+        _emitSubmissionFailure(
+          pending is CredentialReadFailure
+              ? const AuthKeyMessage(
+                  AuthMessageKey.credentialStorageUnavailable,
+                )
+              : _deletionFailureFor(jid),
+          config: config,
+          fromSignup: true,
+        );
+        return;
+      }
+    }
     if (!await _ensureSignupMigration() && config.smtpEnabled) {
       _emitSubmissionFailure(
         const AuthKeyMessage(AuthMessageKey.credentialStorageUnavailable),
@@ -5021,22 +5037,32 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     AuthMessage? failureMessage,
   }) async {
     assert(reason.isFailure == (failureMessage != null));
-    if (state is AuthenticationPasswordChangeInProgress ||
-        state is AuthenticationUnregisterInProgress) {
-      await stream.firstWhere(
-        (state) =>
-            state is! AuthenticationPasswordChangeInProgress &&
-            state is! AuthenticationUnregisterInProgress,
+    bool changingAccount(AuthenticationState current) =>
+        current is AuthenticationPasswordChangeInProgress ||
+        current is AuthenticationUnregisterInProgress;
+
+    while (true) {
+      if (changingAccount(state)) {
+        await stream.firstWhere((current) => !changingAccount(current));
+        continue;
+      }
+      if (!reason.isFailure || expectedJid == null || isAxiJid(expectedJid)) {
+        break;
+      }
+      final beforeRead = state;
+      final pending = await _credentialStore.readResult(
+        key: _deletionKey(expectedJid),
       );
-    }
-    if (reason.isFailure &&
-        expectedJid != null &&
-        await _deletionInterrupted(expectedJid)) {
+      if (!identical(beforeRead, state)) continue;
+      if (pending is CredentialReadAbsent) break;
       if (reason ==
           _AuthenticationSessionEndReason.emailAuthenticationFailure) {
         return;
       }
-      failureMessage = _deletionFailureFor(expectedJid);
+      failureMessage = pending is CredentialReadFailure
+          ? const AuthKeyMessage(AuthMessageKey.credentialStorageUnavailable)
+          : _deletionFailureFor(expectedJid);
+      break;
     }
     if (expectedGeneration != null &&
         expectedGeneration != _emailReconnectGeneration) {
@@ -6000,10 +6026,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         : AuthMessageKey.selfHostedAccountDeletionFailed,
   );
 
-  Future<bool> _deletionInterrupted(String jid) async =>
+  Future<bool> _emailRecoveryBlocked(String jid) async =>
       !isAxiJid(jid) &&
       await _credentialStore.readResult(key: _deletionKey(jid))
-          is CredentialReadValue;
+          is! CredentialReadAbsent;
 
   Future<_AccountDeletionResult> _deleteSelfHostedAccount({
     required EndpointConfig config,
@@ -6215,7 +6241,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (!result.outcome.shouldRunLocalCleanup) {
       if (!config.isAxiImDomain &&
           config.smtpEnabled &&
-          await _deletionInterrupted(jid)) {
+          await _emailRecoveryBlocked(jid)) {
         if (!stillDeletingAccount()) return;
         _invalidateEmailReconnectGeneration();
         await _cancelPendingEmailProvisioning(jid, clearCredentials: false);
