@@ -435,6 +435,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   _AxiV1PasswordChangeRequest? _hostedPasswordChangeRequest;
   String? _hostedPasswordChangeIdempotencyKey;
   _DeleteRequest? _hostedDelete;
+  final _unpersistedDeletionTokens = <String>{};
   var _passwordWasSkipped = false;
 
   bool get passwordWasSkipped => _passwordWasSkipped;
@@ -3288,7 +3289,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           _,
           final String token,
         ] when token != 'xmpp') {
-          if (_logoutBarrierStore.deletionConfirmed(token)) {
+          if (_unpersistedDeletionTokens.contains(token) ||
+              _logoutBarrierStore.deletionConfirmed(token)) {
             return AuthenticationFailure(
               AuthLocalCleanup(accountJid),
               config: config,
@@ -6173,7 +6175,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           'save deletion confirmation',
           () => _logoutBarrierStore.confirmDeletion(request.token),
         )) {
-      await _persistPendingLogoutBarrierBestEffort();
+      _unpersistedDeletionTokens.add(request.token);
     }
     if (!stillDeletingAccount()) return;
     final stopped = await _stopDeletedAccount(
