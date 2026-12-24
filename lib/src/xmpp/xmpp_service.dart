@@ -76,7 +76,6 @@ import 'package:axichat/src/email/util/email_message_ids.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/notifications/notification_service.dart';
 import 'package:axichat/src/notifications/notification_payload.dart';
-import 'package:axichat/src/storage/app_storage.dart';
 import 'package:axichat/src/xmpp/muc/muc_join_state.dart';
 import 'package:axichat/src/xmpp/muc/occupant.dart';
 import 'package:axichat/src/xmpp/muc/room_state.dart';
@@ -3955,69 +3954,42 @@ class XmppService extends XmppBase
     required String jid,
     String? databasePrefix,
   }) async {
-    XmppDatabase? liveDatabase;
-    var cleanupPrefix = _validatedUnregisterCleanupPrefix(databasePrefix);
-    if (databasesInitialized && sameNormalizedAddressValue(myJid, jid)) {
-      try {
-        liveDatabase = await database;
-      } on Exception catch (error, stackTrace) {
-        _xmppLogger.warning(
-          'Failed to capture XMPP database for unregister cleanup',
-          error,
-          stackTrace,
+    if (databasesInitialized) {
+      if (!sameNormalizedAddressValue(myJid, jid) ||
+          databasePrefix != null && activeDatabasePrefix != databasePrefix) {
+        throw const FormatException('Unregister database mismatch');
+      }
+      await (await database).deleteFile();
+    }
+    if (databasePrefix == null) return;
+    final prefix = normalizeAppOwnedPathSegment(databasePrefix);
+    final databaseFile = await dbFileFor(prefix);
+    for (final suffix in ['', '-wal', '-shm', '-journal']) {
+      final file = File('${databaseFile.path}$suffix');
+      if (!await deleteAppOwnedFile(file: file, expectedPath: file.path)) {
+        throw FileSystemException(
+          'Incomplete XMPP database cleanup',
+          file.path,
         );
       }
     }
-    if (liveDatabase != null) {
-      try {
-        await liveDatabase.deleteFile();
-      } on FileSystemException catch (error, stackTrace) {
-        _xmppLogger.warning(
-          'Failed to delete XMPP database during unregister cleanup',
-          error,
-          stackTrace,
+    final attachments = await appOwnedAttachmentRootDirectory();
+    for (final directory in [
+      Directory(
+        p.join(attachments.path, normalizeAttachmentStoragePrefix(prefix)),
+      ),
+      Directory(p.join(databaseFile.parent.path, prefix)),
+    ]) {
+      if (!await deleteAppOwnedDirectoryTree(
+        directory: directory,
+        expectedPath: directory.path,
+      )) {
+        throw FileSystemException(
+          'Incomplete XMPP directory cleanup',
+          directory.path,
         );
       }
     }
-
-    if (cleanupPrefix == null) {
-      return;
-    }
-    if (liveDatabase == null) {
-      try {
-        await _deleteUnregisterDatabaseArtifacts(cleanupPrefix);
-      } on Exception catch (error, stackTrace) {
-        _xmppLogger.warning(
-          'Failed to delete XMPP database during unregister cleanup',
-          error,
-          stackTrace,
-        );
-      }
-      try {
-        await _deleteUnregisterAttachmentDirectory(cleanupPrefix);
-      } on Exception catch (error, stackTrace) {
-        _xmppLogger.warning(
-          'Failed to delete XMPP attachment directory during unregister cleanup',
-          error,
-          stackTrace,
-        );
-      }
-    }
-    await _deleteUnregisterStateStoreDirectory(cleanupPrefix);
-  }
-
-  String? _validatedUnregisterCleanupPrefix(String? databasePrefix) {
-    final trimmed = databasePrefix?.trim();
-    if (trimmed == null || trimmed.isEmpty) {
-      return null;
-    }
-    final normalized = tryNormalizeAppOwnedPathSegment(trimmed);
-    if (normalized == null) {
-      _xmppLogger.warning(
-        'Ignoring invalid database prefix during unregister cleanup.',
-      );
-    }
-    return normalized;
   }
 
   Future<void> clearSessionTokens() async {
@@ -4037,85 +4009,6 @@ class XmppService extends XmppBase
       (ss) => ss.delete(key: _legacyFastTokenStorageKey),
       awaitDatabase: true,
     );
-  }
-
-  Future<void> _deleteUnregisterDatabaseArtifacts(String prefix) async {
-    const databaseWalSuffix = '-wal';
-    const databaseShmSuffix = '-shm';
-    const databaseJournalSuffix = '-journal';
-    final expectedDatabaseFile = await dbFileFor(prefix);
-    final basePath = expectedDatabaseFile.path;
-    final candidates = <File>[
-      File(basePath),
-      File('$basePath$databaseWalSuffix'),
-      File('$basePath$databaseShmSuffix'),
-      File('$basePath$databaseJournalSuffix'),
-    ];
-    for (final candidate in candidates) {
-      try {
-        final deleted = await deleteAppOwnedFile(
-          file: candidate,
-          expectedPath: candidate.path,
-        );
-        if (!deleted) {
-          _xmppLogger.warning(
-            'Skipped database artifact cleanup for unexpected path ${candidate.path}',
-          );
-        }
-      } on FileSystemException catch (error, stackTrace) {
-        _xmppLogger.warning(
-          'Failed to delete database artifact ${candidate.path}',
-          error,
-          stackTrace,
-        );
-      }
-    }
-  }
-
-  Future<void> _deleteUnregisterAttachmentDirectory(String prefix) async {
-    final attachmentRoot = await appOwnedAttachmentRootDirectory();
-    final directory = Directory(
-      p.join(attachmentRoot.path, normalizeAttachmentStoragePrefix(prefix)),
-    );
-    try {
-      final deleted = await deleteAppOwnedDirectoryTree(
-        directory: directory,
-        expectedPath: directory.path,
-      );
-      if (!deleted) {
-        _xmppLogger.warning(
-          'Skipped attachment cleanup for unexpected path ${directory.path}',
-        );
-      }
-    } on FileSystemException catch (error, stackTrace) {
-      _xmppLogger.warning(
-        'Failed to delete attachment directory ${directory.path}',
-        error,
-        stackTrace,
-      );
-    }
-  }
-
-  Future<void> _deleteUnregisterStateStoreDirectory(String prefix) async {
-    final rootDirectory = await prepareAppStorageDirectory();
-    final directory = Directory(p.join(rootDirectory.path, prefix));
-    try {
-      final deleted = await deleteAppOwnedDirectoryTree(
-        directory: directory,
-        expectedPath: directory.path,
-      );
-      if (!deleted) {
-        _xmppLogger.warning(
-          'Skipped XMPP state store cleanup for unexpected path ${directory.path}',
-        );
-      }
-    } on FileSystemException catch (error, stackTrace) {
-      _xmppLogger.warning(
-        'Failed to delete XMPP state store directory ${directory.path}',
-        error,
-        stackTrace,
-      );
-    }
   }
 
   void _configureSocketCallbacks() {

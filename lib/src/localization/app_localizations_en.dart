@@ -8484,6 +8484,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'This device has email data for your account. Sign in with SMTP enabled before deleting the account.';
 
   @override
+  String authLocalCleanup(String jid) {
+    return 'The server deleted $jid. Retry to finish removing its data from this device.';
+  }
+
+  @override
   String get authAccountDeletionFailed =>
       'Unable to delete account. Please try again later.';
 

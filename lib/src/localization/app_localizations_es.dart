@@ -8621,6 +8621,11 @@ class AppLocalizationsEs extends AppLocalizations {
       'Este dispositivo tiene datos de correo de tu cuenta. Inicia sesión con SMTP activado antes de eliminarla.';
 
   @override
+  String authLocalCleanup(String jid) {
+    return 'El servidor eliminó la cuenta $jid. Vuelve a intentarlo para terminar de borrar sus datos de este dispositivo.';
+  }
+
+  @override
   String get authAccountDeletionFailed =>
       'No se pudo eliminar la cuenta. Inténtalo de nuevo más tarde.';
 

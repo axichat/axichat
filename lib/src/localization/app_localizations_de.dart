@@ -8635,6 +8635,11 @@ class AppLocalizationsDe extends AppLocalizations {
       'Auf diesem Gerät sind E-Mail-Daten für dein Konto vorhanden. Melde dich mit aktiviertem SMTP an, bevor du das Konto löschst.';
 
   @override
+  String authLocalCleanup(String jid) {
+    return 'Der Server hat $jid gelöscht. Versuche es erneut, um die restlichen Daten von diesem Gerät zu entfernen.';
+  }
+
+  @override
   String get authAccountDeletionFailed =>
       'Konto konnte nicht gelöscht werden. Bitte später erneut versuchen.';
 

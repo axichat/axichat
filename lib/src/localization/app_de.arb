@@ -3590,6 +3590,7 @@
   "authAccountDeletionDisabled": "Kontolöschung ist für dieses Konto deaktiviert.",
   "authSelfHostedAccountDeletionNotice": "Beim Löschen deines Kontos ist ein Fehler aufgetreten. Bitte wende dich an deinen Serveradministrator.",
   "authEnableEmailForDeletion": "Auf diesem Gerät sind E-Mail-Daten für dein Konto vorhanden. Melde dich mit aktiviertem SMTP an, bevor du das Konto löschst.",
+  "authLocalCleanup": "Der Server hat {jid} gelöscht. Versuche es erneut, um die restlichen Daten von diesem Gerät zu entfernen.",
   "authAccountDeletionFailed": "Konto konnte nicht gelöscht werden. Bitte später erneut versuchen.",
   "authDemoModeFailed": "Demomodus konnte nicht gestartet werden. Bitte versuche es erneut.",
   "authLoginBackoff": "Zu viele Versuche. Warte {seconds} Sekunden, bevor du es erneut versuchst.",

@@ -8038,6 +8038,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get authEnableEmailForDeletion => '此设备上有该账户的邮件数据。请启用 SMTP 并登录后再删除账户。';
 
   @override
+  String authLocalCleanup(String jid) {
+    return '服务器已删除账户 $jid。请重试以完成此设备上的数据清理。';
+  }
+
+  @override
   String get authAccountDeletionFailed => '无法删除账号。请稍后重试。';
 
   @override
@@ -18630,6 +18635,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get authEnableEmailForDeletion => '此裝置上有該帳戶的郵件資料。請啟用 SMTP 並登入後再刪除帳戶。';
+
+  @override
+  String authLocalCleanup(String jid) {
+    return '伺服器已刪除帳戶 $jid。請重試以完成此裝置上的資料清理。';
+  }
 
   @override
   String get authAccountDeletionFailed => '無法刪除帳號。請稍後再試。';

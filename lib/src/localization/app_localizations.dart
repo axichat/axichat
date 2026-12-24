@@ -14481,6 +14481,8 @@ abstract class AppLocalizations {
 
   String get authEnableEmailForDeletion;
 
+  String authLocalCleanup(String jid);
+
   /// No description provided for @authAccountDeletionFailed.
   ///
   /// In en, this message translates to:

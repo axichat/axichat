@@ -3590,6 +3590,7 @@
   "authAccountDeletionDisabled": "La suppression du compte est désactivée pour ce compte.",
   "authSelfHostedAccountDeletionNotice": "Une erreur est survenue lors de la suppression du compte. Veuillez contacter l’administrateur de votre serveur.",
   "authEnableEmailForDeletion": "Cet appareil contient des données de messagerie pour votre compte. Connectez-vous avec SMTP activé avant de supprimer le compte.",
+  "authLocalCleanup": "Le serveur a supprimé le compte {jid}. Réessayez pour finir de supprimer ses données de cet appareil.",
   "authAccountDeletionFailed": "Impossible de supprimer le compte. Veuillez réessayer plus tard.",
   "authDemoModeFailed": "Impossible de démarrer le mode démo. Veuillez réessayer.",
   "authLoginBackoff": "Trop de tentatives. Attendez {seconds} secondes avant de réessayer.",

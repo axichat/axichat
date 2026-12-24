@@ -3041,14 +3041,15 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       _hasStorageArtifacts(await _defaultDatabaseFile(databasePrefix));
 
   static Future<bool> _hasStorageArtifacts(File databaseFile) async {
-    for (final entity in [
-      ..._databaseFiles(databaseFile),
-      ..._accountDirectories(databaseFile),
-    ]) {
-      if (await FileSystemEntity.type(entity.path, followLinks: false) !=
-          FileSystemEntityType.notFound) {
-        return true;
-      }
+    final paths = {
+      for (final entity in [
+        ..._databaseFiles(databaseFile),
+        ..._accountDirectories(databaseFile),
+      ])
+        entity.path,
+    };
+    await for (final entry in databaseFile.parent.list(followLinks: false)) {
+      if (paths.contains(entry.path)) return true;
     }
     return false;
   }

@@ -8651,6 +8651,11 @@ class AppLocalizationsFr extends AppLocalizations {
       'Cet appareil contient des données de messagerie pour votre compte. Connectez-vous avec SMTP activé avant de supprimer le compte.';
 
   @override
+  String authLocalCleanup(String jid) {
+    return 'Le serveur a supprimé le compte $jid. Réessayez pour finir de supprimer ses données de cet appareil.';
+  }
+
+  @override
   String get authAccountDeletionFailed =>
       'Impossible de supprimer le compte. Veuillez réessayer plus tard.';
 

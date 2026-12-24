@@ -3920,6 +3920,8 @@
   "authAccountDeletionDisabled": "Account deletion is disabled for this account.",
   "authSelfHostedAccountDeletionNotice": "Something went wrong during account deletion. Please contact your server administrator.",
   "authEnableEmailForDeletion": "This device has email data for your account. Sign in with SMTP enabled before deleting the account.",
+  "authLocalCleanup": "The server deleted {jid}. Retry to finish removing its data from this device.",
+  "@authLocalCleanup": {"placeholders": {"jid": {"type": "String"}}},
   "authAccountDeletionFailed": "Unable to delete account. Please try again later.",
   "authDemoModeFailed": "Failed to start demo mode. Please try again.",
   "authLoginBackoff": "Too many attempts. Wait {seconds} seconds before trying again.",

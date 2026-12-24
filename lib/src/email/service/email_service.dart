@@ -4872,12 +4872,24 @@ class EmailService {
         _credentialSession.isEphemerallyProvisioned(scope)) {
       return true;
     }
+    return hasStoredMailbox(_credentialStore, jid, databasePrefix);
+  }
+
+  static Future<bool> hasStoredMailbox(
+    CredentialStore store,
+    String jid,
+    String databasePrefix,
+  ) async {
+    final mailbox = _EmailCredentialScopeState(
+      scope: normalizedAddressKeyOrEmpty(jid),
+    );
     for (final key in [
-      _addressKeyForScope(scope),
-      _passwordKeyForScope(scope),
-      _provisionedKeyForScope(scope),
+      mailbox.addressKey,
+      mailbox.passwordKey,
+      mailbox.provisionedKey,
+      mailbox.connectionOverrideKey,
     ]) {
-      switch (await _credentialStore.readResult(key: key)) {
+      switch (await store.readResult(key: key)) {
         case CredentialReadValue():
           return true;
         case CredentialReadFailure(:final error):
