@@ -37,6 +37,23 @@ cp -a "$bundle/." "$root/"
 if [[ ! "$root/axi-wpe-webkit-2.0" -ef "$root/lib/wpe-webkit-2.0" ]]; then
   python3 "$repo_root/tool/patch_linux_wpe_runtime_paths.py" "$root/lib/libWPEWebKit-2.0.so.1"
 fi
+for lib in "$appdir"/usr/lib/*.so*; do
+  [[ -f $lib && ! -L $lib ]] || continue
+  name=${lib##*/}
+  case $name in
+    libglib-2.0.so.*|libgio-2.0.so.*|libgobject-2.0.so.*|libgmodule-2.0.so.*|libgthread-2.0.so.*)
+      rm "$lib"
+      ;;
+    *)
+      [[ -f "$root/lib/$name" ]] || continue
+      case $name in
+        libWPEWebKit-2.0.so.1|libWPEBackend-fdo-1.0.so.1|libwpe-1.0.so.1) ;;
+        *) cmp -s "$lib" "$root/lib/$name" || continue ;;
+      esac
+      ln -sf "axichat/lib/$name" "$lib"
+      ;;
+  esac
+done
 ln -s AppRun "$appdir/axichat"
 [[ -x "$appdir/AppRun" ]]
 while IFS= read -r -d '' file; do
@@ -61,7 +78,7 @@ fi
 chmod 755 "$workspace/$name"
 mv "$workspace/$name" "$output/$name"
 if [[ -n ${4:-} ]]; then
-  tar -czf "$output/axichat-linux.tar.gz" -C "$appdir" .
+  tar -cf - -C "$appdir" . | gzip -9n > "$output/axichat-linux.tar.gz"
   [[ ! -e $4 ]] || { echo "Existing portable directory: $4" >&2; exit 1; }
   mv "$appdir" "$4"
 fi

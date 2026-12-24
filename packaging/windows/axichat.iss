@@ -25,14 +25,16 @@ AppPublisher={#AppPublisher}
 AppPublisherURL=https://axi.chat
 AppSupportURL=https://axi.chat
 AppUpdatesURL=https://github.com/axichat/axichat/releases
-DefaultDirName={localappdata}\Programs\Axichat
+DefaultDirName={autopf}\Axichat
 DefaultGroupName=Axichat
 DisableDirPage=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+UsePreviousPrivileges=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-Compression=lzma
+Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 OutputDir={#AppOutputDir}
@@ -44,7 +46,7 @@ UninstallDisplayIcon={app}\{#AppExeName}
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
 #ifdef WebViewInstaller
@@ -70,16 +72,21 @@ begin
     'pv', Version) and (Version <> '') and (Version <> '0.0.0.0');
 end;
 
+function WebViewAvailable: Boolean;
+begin
+  Result := HasWebView(HKLM32) or (not IsAdminInstallMode and HasWebView(HKCU32));
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ExitCode: Integer;
 begin
   Result := '';
-  if HasWebView(HKLM32) or HasWebView(HKCU32) then Exit;
+  if WebViewAvailable then Exit;
   ExtractTemporaryFile('WebView2.exe');
   if not Exec(ExpandConstant('{tmp}\WebView2.exe'), '/silent /install', '',
     SW_HIDE, ewWaitUntilTerminated, ExitCode) or
-    not (HasWebView(HKLM32) or HasWebView(HKCU32)) then
-    Result := 'Microsoft WebView2 installation failed. Check your Windows installation and retry.';
+    not WebViewAvailable then
+    Result := 'Axichat needs Microsoft Edge WebView2. Connect to the internet and retry, or install the WebView2 Runtime separately.';
 end;
 #endif

@@ -101,7 +101,11 @@ Maintainer: Axichat <support@axi.chat>
 Homepage: https://axi.chat
 EOF
 
-printf 'Depends: %s, bubblewrap, xdg-dbus-proxy\n' "$depends" >> "$binary_control_file"
+cat >> "$binary_control_file" <<EOF
+Depends: $depends, bubblewrap, xdg-dbus-proxy, ca-certificates, glib-networking, libgtk-3-common, default-dbus-session-bus | dbus-session-bus, gnome-keyring | kwallet6 | keepassxc
+Suggests: gstreamer1.0-plugins-base, gstreamer1.0-plugins-good
+Installed-Size: $(du -sk "$package_root" | cut -f1)
+EOF
 
 cat >> "${binary_control_file}" <<EOF
 Description: ${package_summary}

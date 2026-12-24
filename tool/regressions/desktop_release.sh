@@ -6,7 +6,7 @@ trap 'rm -rf "$tmp"' EXIT
 fail() { echo "$*" >&2; exit 1; }
 repo="$tmp/checkout with spaces & unicode é"
 mkdir -p "$repo"/{tool,packaging/{linux,windows}}
-cp tool/{release_linux.sh,prepare_desktop_release.sh,release_windows.ps1,write_sha256_files.sh} "$repo/tool/"
+cp tool/{check_linux_desktops.sh,release_linux.sh,prepare_desktop_release.sh,release_windows.ps1,write_sha256_files.sh} "$repo/tool/"
 cp packaging/linux/Dockerfile "$repo/packaging/linux/"
 cp packaging/windows/release.cmd "$repo/packaging/windows/"
 cp packaging/desktop.json "$repo/packaging/"
@@ -32,7 +32,7 @@ cp .flutter-version shorebird.yaml pubspec.yaml pubspec.lock "$repo/"
   if grep -E '(^|/)(\.env|\.git)(/|$)' names; then fail 'Leaked local state'; fi
   grep -Fx './pubspec.lock' names
   grep -Fx './packaging/desktop.json' names
-  [[ -s release.cmd && -s release_windows.ps1 && -s release-linux.sh && -s Dockerfile ]]
+  [[ -s release.cmd && -s release_windows.ps1 && -s release-linux.sh && -s check_linux_desktops.sh && -s Dockerfile ]]
   shasum -a 256 -c source.tar.gz.sha256
 )
 mkdir "$tmp/bin"
@@ -46,6 +46,11 @@ cat > "$tmp/bin/podman" <<'SCRIPT'
 set -eu
 if [[ $1 == build ]]; then
   [[ -f ${!#}/Dockerfile && ! -e ${!#}/source.tar.gz ]]
+elif [[ ${!#} != --container ]]; then
+  [[ $1 == run && $5 == *:/packages:ro,Z && $* != *SHOREBIRD_TOKEN* && $* != */work:* ]]
+  printf '%s\n' "${!#}" >> "$XDG_CACHE_HOME/targets"
+  bash -n
+  exit
 else
   [[ $1 == run && ${!#} == --container ]]
 fi
@@ -56,6 +61,12 @@ chmod +x "$tmp/bin/"*
   cd "$repo"/dist/desktop-*
   bash release-linux.sh setup
   [[ $(cat "$XDG_CACHE_HOME/calls") == $'build\nrun' ]]
+  (
+    mkdir linux
+    touch linux/axichat-linux-amd64.deb linux/axichat-linux.tar.gz linux/axichat-x86_64.AppImage
+    bash check_linux_desktops.sh
+    [[ $(cat "$XDG_CACHE_HOME/targets") == $'debian\nubuntu\nfedora\narch\nopensuse' ]]
+  )
   (
     mkdir "$tmp/apt"
     for cmd in bash dirname sed sha256sum uname shasum; do
@@ -140,7 +151,7 @@ cp pending/axichat-* "$stage/"
   )
   printf 'damage' >> source.tar.gz
   if bash release-linux.sh build >/dev/null 2>&1; then fail 'Accepted damaged source'; fi
-  [[ $(wc -l < "$XDG_CACHE_HOME/calls") -eq 2 ]]
+  [[ $(cat "$XDG_CACHE_HOME/calls") == $'build\nrun\nrun' ]]
 )
 bundle="$tmp/bundle"
 output="$tmp/work/output"
@@ -169,6 +180,9 @@ cat > "$tmp/bin/linuxdeploy" <<'SCRIPT'
 set -eu
 if [[ $3 == --output ]]; then exit 0; fi
 cp "$8" "$2/AppRun"
+echo 'patched by linuxdeploy' > "$2/usr/lib/libWPEWebKit-2.0.so.1"
+cp "$2/usr/lib/axichat/lib/libflutter_linux_gtk.so" "$2/usr/lib/"
+echo 'builder GLib' > "$2/usr/lib/libglib-2.0.so.0"
 echo altered > "$2/usr/lib/axichat/lib/libapp.so"
 SCRIPT
 cat > "$tmp/bin/appimagetool" <<'SCRIPT'
@@ -186,6 +200,10 @@ AXICHAT_APPIMAGE_RUNTIME_FILE=fixture bash tool/package_appimage.sh "$bundle" 1.
 [[ $(cat "$output/axichat-x86_64.AppImage") == image ]]
 mkdir "$tmp/extracted"
 tar -xzf "$output/axichat-linux.tar.gz" -C "$tmp/extracted"
+for name in libWPEWebKit-2.0.so.1 libflutter_linux_gtk.so; do
+  [[ "$tmp/extracted/usr/lib/$name" -ef "$tmp/extracted/usr/lib/axichat/lib/$name" ]]
+done
+[[ ! -e "$tmp/extracted/usr/lib/libglib-2.0.so.0" ]]
 extracted="$tmp/extracted/usr/lib/axichat"
 printf './lib/wpe-webkit-2.0\0' | cmp - "$bundle/$wpe"
 printf './axi-wpe-webkit-2.0\0' | cmp - "$extracted/$wpe"

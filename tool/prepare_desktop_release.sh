@@ -19,7 +19,7 @@ grep -Fxq "version: $version" "$kit/pubspec.yaml"
 mv "$kit/pubspec.yaml" "$kit/tree/pubspec.yaml"
 COPYFILE_DISABLE=1 tar -czf "$kit/source.tar.gz" -C "$kit/tree" .
 rm -rf "$kit/tree"
-for path in tool/release_windows.ps1 tool/release_linux.sh packaging/windows/release.cmd packaging/linux/Dockerfile; do
+for path in tool/release_windows.ps1 tool/release_linux.sh tool/check_linux_desktops.sh packaging/windows/release.cmd packaging/linux/Dockerfile; do
   git show "$commit:$path" > "$kit/${path##*/}"
 done
 mv "$kit/release_linux.sh" "$kit/release-linux.sh"

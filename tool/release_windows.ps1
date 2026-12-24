@@ -152,7 +152,7 @@ function Install-DesktopTools {
   Invoke-Tool rustup.exe @('default','stable-x86_64-pc-windows-msvc')
   Invoke-Tool flutter.bat @('precache','--windows')
   Invoke-Tool shorebird.bat @('flutter','precache',"--flutter-version=$($info.shorebird_flutter)")
-  Invoke-Tool curl.exe @('-fL','--retry','3','-o',$runtime,'https://go.microsoft.com/fwlink/p/?LinkId=2124701')
+  Invoke-Tool curl.exe @('-fL','--retry','3','-o',$runtime,'https://go.microsoft.com/fwlink/p/?LinkId=2124703')
   Assert-WebViewInstaller
   Invoke-Tool shorebird.bat @('login','--device')
 }
@@ -165,6 +165,9 @@ function Find-VisualStudio {
   }
 }
 function Assert-WebViewInstaller {
+  if ((Get-Item -LiteralPath $runtime).Length -gt 10MB) {
+    throw 'Expected the small WebView2 bootstrapper. Check the Microsoft download link.'
+  }
   $signature = Get-AuthenticodeSignature -LiteralPath $runtime
   if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=Microsoft Corporation,') {
     throw 'Invalid Microsoft WebView2 installer signature.'
@@ -227,6 +230,9 @@ function Assert-Packages([string]$Dir) {
     }
     [IO.Compression.ZipFileExtensions]::ExtractToFile($archive.GetEntry('Axichat.exe'), $exe)
     Assert-Version $exe
+    $unpacked = ($archive.Entries | Measure-Object -Property Length -Sum).Sum
+    Write-Host "ZIP: $((Get-Item -LiteralPath $zip).Length) bytes, unpacked: $unpacked bytes"
+    Write-Host "Installer: $((Get-Item -LiteralPath (Join-Path $Dir $files[1])).Length) bytes"
   } finally {
     $archive.Dispose()
     [IO.File]::Delete($exe)
@@ -283,7 +289,7 @@ foreach ($dll in $crt) { Assert-File "$bundle\$dll" }
 $stage = "$work\pkg-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Path $stage | Out-Null
 Set-Location -LiteralPath $bundle
-Invoke-Tool 7z.exe @('a','-tzip','-bso0',"$stage\$($files[0])",'.\*')
+Invoke-Tool 7z.exe @('a','-tzip','-mx=9','-bso0',"$stage\$($files[0])",'.\*')
 Set-Location -LiteralPath $src
 Invoke-Tool ISCC.exe @("/DAppVersion=$($info.version)","/DAppSourceDir=$bundle","/DAppOutputDir=$stage",
   "/DWebViewInstaller=$runtime",'packaging\windows\axichat.iss')
