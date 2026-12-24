@@ -349,21 +349,12 @@ class _SettingsControlsState extends State<SettingsControls> {
                     label: context.l10n.recoverySettingsTitle,
                     onPressed: widget.onAccountRecovery,
                   ),
-                if (hostedPrincipal)
-                  _SettingsActionButton(
-                    iconData: LucideIcons.trash2,
-                    label: context.l10n.profileDeleteAccount,
-                    destructive: true,
-                    onPressed: widget.onDeleteAccount,
-                  )
-                else
-                  Padding(
-                    padding: sectionHeaderPadding,
-                    child: Text(
-                      context.l10n.authSelfHostedAccountDeletionNotice,
-                      style: context.textTheme.supporting,
-                    ),
-                  ),
+                _SettingsActionButton(
+                  iconData: LucideIcons.trash2,
+                  label: context.l10n.profileDeleteAccount,
+                  destructive: true,
+                  onPressed: widget.onDeleteAccount,
+                ),
               ],
             ),
             _SettingsSection(

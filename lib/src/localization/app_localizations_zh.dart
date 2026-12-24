@@ -8032,7 +8032,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get authAccountDeletionDisabled => '此账号已禁用账号删除。';
 
   @override
-  String get authSelfHostedAccountDeletionNotice => '如需删除此自托管账户，请联系你的服务器管理员。';
+  String get authSelfHostedAccountDeletionNotice =>
+      '账户删除失败。如果问题仍然存在，请联系你的服务器管理员。';
+
+  @override
+  String get authSelfHostedMailboxDeleted =>
+      '邮箱已删除，但 XMPP 账户的删除尚未完成。请重试或联系你的服务器管理员。';
 
   @override
   String get authAccountDeletionFailed => '无法删除账号。请稍后重试。';
@@ -18623,7 +18628,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get authAccountDeletionDisabled => '此帳號已停用刪除功能。';
 
   @override
-  String get authSelfHostedAccountDeletionNotice => '如需刪除此自行託管的帳戶，請聯絡你的伺服器管理員。';
+  String get authSelfHostedAccountDeletionNotice =>
+      '帳戶刪除失敗。如果問題仍然存在，請聯絡你的伺服器管理員。';
+
+  @override
+  String get authSelfHostedMailboxDeleted =>
+      '郵箱已刪除，但 XMPP 帳戶的刪除尚未完成。請重試或聯絡你的伺服器管理員。';
 
   @override
   String get authAccountDeletionFailed => '無法刪除帳號。請稍後再試。';

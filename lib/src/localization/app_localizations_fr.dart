@@ -8644,7 +8644,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get authSelfHostedAccountDeletionNotice =>
-      'Pour supprimer ce compte auto-hébergé, contactez l’administrateur de votre serveur.';
+      'Impossible de supprimer le compte. Si le problème persiste, contactez l’administrateur de votre serveur.';
+
+  @override
+  String get authSelfHostedMailboxDeleted =>
+      'Votre boîte mail a été supprimée, mais la suppression de votre compte XMPP reste incomplète. Réessayez ou contactez l’administrateur de votre serveur.';
 
   @override
   String get authAccountDeletionFailed =>

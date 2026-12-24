@@ -8614,7 +8614,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get authSelfHostedAccountDeletionNotice =>
-      'Para eliminar esta cuenta alojada en un servidor propio, contacta con el administrador del servidor.';
+      'No se pudo eliminar la cuenta. Si el problema persiste, contacta con el administrador de tu servidor.';
+
+  @override
+  String get authSelfHostedMailboxDeleted =>
+      'Se eliminó tu buzón, pero la eliminación de tu cuenta XMPP no se ha completado. Inténtalo de nuevo o contacta con el administrador de tu servidor.';
 
   @override
   String get authAccountDeletionFailed =>

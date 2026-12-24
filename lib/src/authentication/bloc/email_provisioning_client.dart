@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/authentication_validation.dart';
+import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/security_flags.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -523,6 +524,37 @@ class EmailProvisioningClient {
       return;
     }
     _throwV1Exception(response, fallbackMessage: 'Password change rejected.');
+  }
+
+  Future<void> deleteSelfHostedMailbox({
+    required String email,
+    required String password,
+    required Future<void> abortTrigger,
+  }) async {
+    _ensureConfigured();
+    if (_baseUrl.host == EndpointConfig.axiImDomain || isAxiJid(email)) {
+      throw const EmailProvisioningApiInvalidConfigurationException();
+    }
+    final request =
+        http.AbortableRequest(
+            'DELETE',
+            _buildEndpoint('account'),
+            abortTrigger: abortTrigger,
+          )
+          ..followRedirects = false
+          ..headers.addAll(_headers())
+          ..body = jsonEncode({'email': email, 'password': password});
+    final response = await http.Response.fromStream(
+      await _httpClient.send(request),
+    );
+    final data = _tryDecodeObject(response.body);
+    if (response.statusCode == 200 && data?['ok'] == true) return;
+    if (response.statusCode == 401 && data?['error'] == 'auth_failed') {
+      throw const EmailProvisioningApiAuthenticationFailedException();
+    }
+    throw EmailProvisioningApiInvalidResponseException(
+      statusCode: response.statusCode,
+    );
   }
 
   Future<void> deleteHostedAccount({

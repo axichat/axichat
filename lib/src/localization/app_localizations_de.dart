@@ -8628,7 +8628,11 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get authSelfHostedAccountDeletionNotice =>
-      'Wende dich an deinen Serveradministrator, um dieses selbst gehostete Konto zu löschen.';
+      'Das Konto konnte nicht gelöscht werden. Wenn das Problem weiterhin besteht, wende dich an deinen Serveradministrator.';
+
+  @override
+  String get authSelfHostedMailboxDeleted =>
+      'Dein Postfach wurde gelöscht, aber die Löschung deines XMPP-Kontos ist noch nicht abgeschlossen. Versuche es erneut oder wende dich an deinen Serveradministrator.';
 
   @override
   String get authAccountDeletionFailed =>

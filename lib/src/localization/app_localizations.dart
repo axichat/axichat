@@ -14477,11 +14477,9 @@ abstract class AppLocalizations {
   /// **'Account deletion is disabled for this account.'**
   String get authAccountDeletionDisabled;
 
-  /// No description provided for @authSelfHostedAccountDeletionNotice.
-  ///
-  /// In en, this message translates to:
-  /// **'To delete this self-hosted account, contact your server administrator.'**
   String get authSelfHostedAccountDeletionNotice;
+
+  String get authSelfHostedMailboxDeleted;
 
   /// No description provided for @authAccountDeletionFailed.
   ///
