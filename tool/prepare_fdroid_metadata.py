@@ -249,7 +249,7 @@ def main() -> None:
     if rebuild:
         latest_block, count = re.subn(
             r"^    output: .+$",
-            r"\g<0>" + "\n    binary: https://github.com/axichat/axichat/releases/download/v%v/"
+            r"\g<0>" + "\n    binary: \n      https://github.com/axichat/axichat/releases/download/v%v/"
             "app-arm64-v8a-production-release-%c.apk",
             latest_block,
             flags=re.MULTILINE,
