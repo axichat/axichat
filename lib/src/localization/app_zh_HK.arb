@@ -3565,6 +3565,7 @@
   "authGenericError": "發生錯誤。請稍後再試。",
   "authConnectionUnavailable": "無法連線。請檢查互聯網連線後再試。",
   "authStorageLocked": "儲存空間被另一個 Axichat 實例鎖定。請關閉其他視窗或程序後再試。",
+  "authLinuxKeyringUnavailable": "安全儲存空間無法使用。請確認 Secret Service 金鑰圈正在運作並已解鎖，然後重新啟動 Axichat。",
   "authCredentialStorageUnavailable": "安全憑證儲存空間無法使用。請重新啟動 Axichat 後再試。",
   "authLoginCredentialsStorageFailed": "此裝置無法儲存登入憑證。下次開啟應用程式時，你可能需要重新登入。",
   "authEmailServerUnreachable": "無法連線到電郵伺服器。請再試一次。",

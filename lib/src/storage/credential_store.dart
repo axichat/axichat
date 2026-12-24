@@ -10,6 +10,7 @@ import 'package:axichat/src/common/policy.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:axichat/src/storage/state_store.dart';
 import 'package:crypto/crypto.dart' as crypto;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:logging/logging.dart';
@@ -107,7 +108,9 @@ class CredentialStore
   );
 
   Future<bool> verifyAvailability() async {
-    const timeout = Duration(seconds: 4);
+    final timeout = defaultTargetPlatform == TargetPlatform.linux
+        ? const Duration(seconds: 60)
+        : const Duration(seconds: 4);
     try {
       return await _verifyAvailability().timeout(timeout);
     } on TimeoutException catch (error) {

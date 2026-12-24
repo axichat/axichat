@@ -14355,6 +14355,8 @@ abstract class AppLocalizations {
   /// **'Storage is locked by another Axichat instance. Close other windows or processes and try again.'**
   String get authStorageLocked;
 
+  String get authLinuxKeyringUnavailable;
+
   /// No description provided for @authCredentialStorageUnavailable.
   ///
   /// In en, this message translates to:

@@ -8533,6 +8533,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'El almacenamiento está bloqueado por otra instancia de Axichat. Cierra otras ventanas o procesos e inténtalo de nuevo.';
 
   @override
+  String get authLinuxKeyringUnavailable =>
+      'El almacenamiento seguro no está disponible. Comprueba que el llavero de Secret Service esté activo y desbloqueado y reinicia Axichat.';
+
+  @override
   String get authCredentialStorageUnavailable =>
       'El almacenamiento seguro de credenciales no está disponible. Reinicia Axichat para volver a intentarlo.';
 

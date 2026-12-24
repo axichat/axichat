@@ -3568,6 +3568,7 @@
   "authGenericError": "Error. Inténtalo de nuevo más tarde.",
   "authConnectionUnavailable": "No se pudo conectar. Comprueba tu conexión a Internet e inténtalo de nuevo.",
   "authStorageLocked": "El almacenamiento está bloqueado por otra instancia de Axichat. Cierra otras ventanas o procesos e inténtalo de nuevo.",
+  "authLinuxKeyringUnavailable": "El almacenamiento seguro no está disponible. Comprueba que el llavero de Secret Service esté activo y desbloqueado y reinicia Axichat.",
   "authCredentialStorageUnavailable": "El almacenamiento seguro de credenciales no está disponible. Reinicia Axichat para volver a intentarlo.",
   "authLoginCredentialsStorageFailed": "Este dispositivo no pudo guardar las credenciales de inicio de sesión. La próxima vez que abras la aplicación, es posible que tengas que iniciar sesión de nuevo.",
   "authEmailServerUnreachable": "No se pudo contactar con el servidor de correo. Inténtalo de nuevo.",

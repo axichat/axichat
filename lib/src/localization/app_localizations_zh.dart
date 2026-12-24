@@ -7967,6 +7967,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get authStorageLocked => '存储被另一个 Axichat 实例锁定。请关闭其他窗口或进程后重试。';
 
   @override
+  String get authLinuxKeyringUnavailable =>
+      '安全存储不可用。请确认 Secret Service 密钥环正在运行且已解锁，然后重启 Axichat。';
+
+  @override
   String get authCredentialStorageUnavailable => '安全凭据存储不可用。请重新启动 Axichat 后重试。';
 
   @override
@@ -18551,6 +18555,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get authStorageLocked => '儲存空間被另一個 Axichat 實例鎖定。請關閉其他視窗或程序後再試。';
+
+  @override
+  String get authLinuxKeyringUnavailable =>
+      '安全儲存空間無法使用。請確認 Secret Service 金鑰圈正在運作並已解鎖，然後重新啟動 Axichat。';
 
   @override
   String get authCredentialStorageUnavailable =>

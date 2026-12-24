@@ -35,6 +35,7 @@ import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
@@ -4552,13 +4553,22 @@ class EmailService {
     await _transport.start();
     if (!_canProcessDeltaWork) throw const EmailServiceStoppingException();
     _runtimePhase = _EmailRuntimePhase.running;
-    _mailboxAccountsSubscription ??= externalAccountsStream.listen((_) {
-      _startImapSyncLoop();
+    void updatePolling(Duration delay) {
       if (!_mailAppVisible && !_hasLinkedMailboxes) {
         _cancelSentPoll();
       } else if (_sentPollTimer == null) {
-        _scheduleSentPoll(_imapSentPollIntervalSingleConnection);
+        _scheduleSentPoll(delay);
       }
+    }
+
+    if (_desktopMailbox) {
+      _mailboxLifecycle ??= AppLifecycleListener(
+        onStateChange: (_) => updatePolling(Duration.zero),
+      );
+    }
+    _mailboxAccountsSubscription ??= externalAccountsStream.listen((_) {
+      _startImapSyncLoop();
+      updatePolling(_imapSentPollIntervalSingleConnection);
     });
     _scheduleSentPoll(Duration.zero);
     _startImapSyncLoop();
@@ -8078,15 +8088,21 @@ class EmailService {
   StreamSubscription<ExternalEmailAccountsSnapshot>?
   _mailboxAccountsSubscription;
   Timer? _sentPollTimer;
+  AppLifecycleListener? _mailboxLifecycle;
 
   void _cancelSentPoll() {
     _sentPollTimer?.cancel();
     _sentPollTimer = null;
   }
 
+  bool get _desktopMailbox =>
+      defaultTargetPlatform == TargetPlatform.windows ||
+      defaultTargetPlatform == TargetPlatform.linux;
+
   bool get _mailAppVisible {
     if (!AndroidMessagingRuntime.instance.activityAttached.value) return false;
     final lifecycle = SchedulerBinding.instance.lifecycleState;
+    if (lifecycle == null && _desktopMailbox) return true;
     return lifecycle == AppLifecycleState.resumed ||
         lifecycle == AppLifecycleState.inactive;
   }
@@ -8296,6 +8312,8 @@ class EmailService {
   }
 
   void _cancelExistingHistoryImports() {
+    _mailboxLifecycle?.dispose();
+    _mailboxLifecycle = null;
     unawaited(_mailboxAccountsSubscription?.cancel());
     _mailboxAccountsSubscription = null;
     _cancelSentPoll();

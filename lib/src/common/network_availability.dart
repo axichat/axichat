@@ -2,8 +2,10 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:io' show SocketException;
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:dbus/dbus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -48,9 +50,11 @@ class NetworkAvailabilityService {
       result = await _connectivity.checkConnectivity();
       _connectivityPluginAvailable = true;
     } on MissingPluginException {
-      _connectivityPluginAvailable = false;
-      _updateAvailability(NetworkAvailability.unknown);
-      return _current;
+      return _monitorUnavailable();
+    } on DBusErrorException {
+      return _monitorUnavailable();
+    } on SocketException {
+      return _monitorUnavailable();
     }
     final availability = _resolveAvailability(result);
     _updateAvailability(availability);
@@ -131,10 +135,17 @@ class NetworkAvailabilityService {
     );
   }
 
+  NetworkAvailability _monitorUnavailable() {
+    _connectivityPluginAvailable = false;
+    _updateAvailability(NetworkAvailability.unknown);
+    return _current;
+  }
+
   void _handleConnectivityError(Object error, StackTrace stackTrace) {
-    if (error is MissingPluginException) {
-      _connectivityPluginAvailable = false;
-      _updateAvailability(NetworkAvailability.unknown);
+    if (error is MissingPluginException ||
+        error is DBusErrorException ||
+        error is SocketException) {
+      _monitorUnavailable();
       return;
     }
     Zone.current.handleUncaughtError(error, stackTrace);

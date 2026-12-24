@@ -1345,10 +1345,12 @@ bool isInternalArchiveStorageJid(String? value) {
 }
 
 bool isAxichatWelcomeThreadJid(String? jid) {
-  return jid?.trim() == 'axichat@welcome.axichat.invalid';
+  return jid?.trim() == ChatSystemThreadExtension.welcomeJid;
 }
 
 extension ChatSystemThreadExtension on Chat {
+  static const welcomeJid = 'axichat@welcome.axichat.invalid';
+
   bool get isAxichatWelcomeThread => isAxichatWelcomeThreadJid(peerJid);
 
   bool get isAxiImServerAnnouncementThread =>

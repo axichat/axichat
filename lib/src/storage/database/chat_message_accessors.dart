@@ -843,7 +843,10 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
         _savedContact.not() &
         table.spam.equals(false) &
         coalesce<bool>([
-          table.peerJid.equals(EndpointConfig.axiImDomain),
+          table.peerJid.isIn(const [
+            EndpointConfig.axiImDomain,
+            ChatSystemThreadExtension.welcomeJid,
+          ]),
           const Constant(false),
         ]).not() &
         coalesce<bool>([

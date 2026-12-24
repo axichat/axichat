@@ -8562,6 +8562,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le stockage est verrouillé par une autre instance d’Axichat. Fermez les autres fenêtres ou processus et réessayez.';
 
   @override
+  String get authLinuxKeyringUnavailable =>
+      'Le stockage sécurisé est indisponible. Vérifiez que le trousseau Secret Service est actif et déverrouillé, puis relancez Axichat.';
+
+  @override
   String get authCredentialStorageUnavailable =>
       'Le stockage sécurisé des identifiants est indisponible. Relancez Axichat pour réessayer.';
 

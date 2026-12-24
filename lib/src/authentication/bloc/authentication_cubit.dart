@@ -189,7 +189,9 @@ extension AuthMessageKeyLocalization on AuthMessageKey {
       l10n.authDeviceOnlyPasswordUnavailable,
     AuthMessageKey.demoModeFailed => l10n.authDemoModeFailed,
     AuthMessageKey.credentialStorageUnavailable =>
-      l10n.authCredentialStorageUnavailable,
+      defaultTargetPlatform == TargetPlatform.linux
+          ? l10n.authLinuxKeyringUnavailable
+          : l10n.authCredentialStorageUnavailable,
     AuthMessageKey.loginCredentialsStorageFailed =>
       l10n.authLoginCredentialsStorageFailed,
     AuthMessageKey.linkedXmppCredentialsStorageFailed =>
@@ -5031,6 +5033,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         reason.severity == LogoutSeverity.normal
         ? _shutdownExplicitLogoutServices(jid: expectedJid)
         : null;
+    final cleanupTimeout =
+        reason == _AuthenticationSessionEndReason.explicitLogout &&
+            (defaultTargetPlatform == TargetPlatform.linux ||
+                defaultTargetPlatform == TargetPlatform.windows)
+        ? const Duration(seconds: 30)
+        : _logoutCleanupTimeout;
     final cleanupFuture =
         _finishAuthenticationSessionShutdown(
           reason: reason,
@@ -5038,11 +5046,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           explicitLogoutServiceShutdownFuture:
               explicitLogoutServiceShutdownFuture,
         ).timeout(
-          _logoutCleanupTimeout,
+          cleanupTimeout,
           onTimeout: () {
             _log.severe(
               'Authentication session cleanup exceeded '
-              '${_logoutCleanupTimeout.inSeconds} seconds.',
+              '${cleanupTimeout.inSeconds} seconds.',
             );
             return false;
           },

@@ -186,7 +186,9 @@ enum SavedLoginAvailability {
     available => null,
     rememberMeOff => l10n.settingsOfflineAccessRequiresRememberMe,
     incomplete => l10n.settingsOfflineAccessUnavailable,
-    storageUnavailable => l10n.authCredentialStorageUnavailable,
+    storageUnavailable => AuthMessageKey.credentialStorageUnavailable.resolve(
+      l10n,
+    ),
   };
 }
 

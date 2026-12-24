@@ -8547,6 +8547,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'Der Speicher ist durch eine andere Axichat-Instanz gesperrt. Schließe andere Fenster oder Prozesse und versuche es erneut.';
 
   @override
+  String get authLinuxKeyringUnavailable =>
+      'Der sichere Speicher ist nicht verfügbar. Prüfe, ob ein Secret-Service-Schlüsselbund läuft und entsperrt ist, und starte Axichat neu.';
+
+  @override
   String get authCredentialStorageUnavailable =>
       'Der sichere Anmeldedatenspeicher ist nicht verfügbar. Starte Axichat neu, um es erneut zu versuchen.';
 

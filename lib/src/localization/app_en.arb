@@ -3897,6 +3897,7 @@
   "authGenericError": "Error. Please try again later.",
   "authConnectionUnavailable": "Unable to connect. Check your internet connection and try again.",
   "authStorageLocked": "Storage is locked by another Axichat instance. Close other windows or processes and try again.",
+  "authLinuxKeyringUnavailable": "Secure storage is unavailable. Check that a Secret Service keyring is running and unlocked, then restart Axichat.",
   "authCredentialStorageUnavailable": "Secure credential storage is unavailable. Relaunch Axichat to try again.",
   "authLoginCredentialsStorageFailed": "This device failed to store login credentials. Next time you open the app, you may have to sign in again.",
   "authEmailServerUnreachable": "Unable to reach the email server. Please try again.",

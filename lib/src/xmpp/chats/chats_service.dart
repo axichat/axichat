@@ -228,6 +228,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           chat.type == ChatType.chat &&
           !chat.savedContact &&
           !chat.spam &&
+          !chat.isAxichatWelcomeThread &&
           !chat.isAxiImServerAnnouncementThread &&
           (chat.accountJid == null || chat.accountJid != chat.peerJid) &&
           switch (chat.requestPlacement) {
@@ -377,7 +378,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   static const int _openChatPreloadMessageLimit = 50;
   static const int _openChatPreloadMessageDisabledLimit = 0;
   static const _recipientAddressSuggestionLimit = 50000;
-  static const String _signupWelcomeChatJid = 'axichat@welcome.axichat.invalid';
+  static const _signupWelcomeChatJid = ChatSystemThreadExtension.welcomeJid;
   static const String _conversationIndexBootstrapOperationName =
       'ChatsService.bootstrapConversationIndexOnNegotiations';
   static const String _chatSettingsBootstrapOperationName =
