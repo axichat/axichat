@@ -5129,12 +5129,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         reason.severity == LogoutSeverity.normal
         ? _shutdownExplicitLogoutServices(jid: expectedJid)
         : null;
-    final cleanupTimeout =
-        reason == _AuthenticationSessionEndReason.explicitLogout &&
-            (defaultTargetPlatform == TargetPlatform.linux ||
-                defaultTargetPlatform == TargetPlatform.windows)
-        ? const Duration(seconds: 30)
-        : _logoutCleanupTimeout;
     final cleanupFuture =
         _finishAuthenticationSessionShutdown(
           reason: reason,
@@ -5142,11 +5136,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           explicitLogoutServiceShutdownFuture:
               explicitLogoutServiceShutdownFuture,
         ).timeout(
-          cleanupTimeout,
+          _logoutCleanupTimeout,
           onTimeout: () {
             _log.severe(
               'Authentication session cleanup exceeded '
-              '${cleanupTimeout.inSeconds} seconds.',
+              '${_logoutCleanupTimeout.inSeconds} seconds.',
             );
             return false;
           },

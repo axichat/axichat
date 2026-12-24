@@ -1351,7 +1351,11 @@ bool isAxichatWelcomeThreadJid(String? jid) {
 extension ChatSystemThreadExtension on Chat {
   static const welcomeJid = 'axichat@welcome.axichat.invalid';
 
-  bool get isAxichatWelcomeThread => isAxichatWelcomeThreadJid(peerJid);
+  bool get isAxichatWelcomeThread =>
+      chatId == welcomeJid &&
+      peerJid == welcomeJid &&
+      transport.isXmpp &&
+      !isEmailBacked;
 
   bool get isAxiImServerAnnouncementThread =>
       isAxiImServerAnnouncementJid(peerJid);

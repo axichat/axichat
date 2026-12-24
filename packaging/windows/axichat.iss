@@ -25,13 +25,11 @@ AppPublisher={#AppPublisher}
 AppPublisherURL=https://axi.chat
 AppSupportURL=https://axi.chat
 AppUpdatesURL=https://github.com/axichat/axichat/releases
-DefaultDirName={autopf}\Axichat
+DefaultDirName={localappdata}\Programs\Axichat
 DefaultGroupName=Axichat
 DisableDirPage=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
-UsePreviousPrivileges=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 Compression=lzma2/max
@@ -74,7 +72,7 @@ end;
 
 function WebViewAvailable: Boolean;
 begin
-  Result := HasWebView(HKLM32) or (not IsAdminInstallMode and HasWebView(HKCU32));
+  Result := HasWebView(HKLM32) or HasWebView(HKCU32);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

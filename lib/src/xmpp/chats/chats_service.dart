@@ -228,7 +228,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           chat.type == ChatType.chat &&
           !chat.savedContact &&
           !chat.spam &&
-          !chat.isAxichatWelcomeThread &&
+          !(chat.isAxichatWelcomeThread &&
+              chat.accountJid != null &&
+              chat.accountJid == myJid) &&
           !chat.isAxiImServerAnnouncementThread &&
           (chat.accountJid == null || chat.accountJid != chat.peerJid) &&
           switch (chat.requestPlacement) {
