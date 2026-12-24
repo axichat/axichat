@@ -40,39 +40,19 @@
   </a>
 </div>
 
-<br />
+<p align="center">
+  <a href="https://github.com/axichat/axichat/releases/latest/download/app-arm64-v8a-production-release.apk">Android ARM64 APK</a> ·
+  <a href="https://github.com/axichat/axichat/releases/latest/download/axichat-windows.zip">Windows ZIP</a> ·
+  <a href="https://github.com/axichat/axichat/releases/latest/download/axichat-linux-amd64.deb">Debian/Ubuntu .deb</a> ·
+  <a href="https://github.com/axichat/axichat/releases/latest/download/axichat-linux.tar.gz">Linux .tar.gz</a>
+</p>
 
-<div align="center">
-  <a href="https://github.com/axichat/axichat/releases/latest/download/app-arm64-v8a-production-release.apk">
-    <img alt="Download the Android ARM64 APK" src="https://img.shields.io/badge/Android%20ARM64-APK-3DDC84?style=for-the-badge&logo=android&logoColor=black" />
-  </a>
-  <a href="https://github.com/axichat/axichat/releases/latest/download/axichat-windows.zip">
-    <img alt="Download the portable Windows zip" src="https://img.shields.io/badge/Windows-.zip-0078D4?style=for-the-badge&logo=windows11&logoColor=white" />
-  </a>
-  <a href="https://github.com/axichat/axichat/releases/latest/download/axichat-linux-amd64.deb">
-    <img alt="Download the Debian/Ubuntu package" src="https://img.shields.io/badge/Debian%20%2F%20Ubuntu-.deb-A81D33?style=for-the-badge&logo=debian&logoColor=white" />
-  </a>
-  <a href="https://github.com/axichat/axichat/releases/latest/download/axichat-linux.tar.gz">
-    <img alt="Download the portable Linux tar.gz" src="https://img.shields.io/badge/Linux-.tar.gz-FCC624?style=for-the-badge&logo=linux&logoColor=black" />
-  </a>
-</div>
-
-<br />
-
-<div align="center">
-  <a href="https://axi.chat">
-    <img alt="Website" src="https://img.shields.io/badge/Website-axi.chat-111827?style=for-the-badge&logo=googlechrome&logoColor=white" />
-  </a>
-  <a href="https://github.com/axichat/axichat/blob/master/LICENSE.txt">
-    <img alt="License" src="https://img.shields.io/github/license/axichat/axichat?style=for-the-badge" />
-  </a>
-  <a href="https://github.com/axichat/axichat/releases">
-    <img alt="Release" src="https://img.shields.io/github/v/release/axichat/axichat?style=for-the-badge&logo=github" />
-  </a>
-</div>
-
-<br />
-<br />
+<p align="center">
+  <a href="#installation">Installation</a> ·
+  <a href="https://axi.chat">Website</a> ·
+  <a href="https://github.com/axichat/axichat/blob/master/LICENSE.txt">License</a> ·
+  <a href="https://github.com/axichat/axichat/releases">All releases</a>
+</p>
 
 <div align="center">
   <a href="https://axichat.github.io/axichat/readme-media/Axichat_demo_24fps.mp4">
@@ -82,7 +62,7 @@
       style="display: block; width: 100%; max-width: 960px; margin: 0 auto; border-radius: 16px;"
     />
   </a>
-  <p><em>Click the preview to play/download the MP4, or click <a href="https://axichat.github.io/axichat/readme-media/Axichat_demo_24fps.mp4">here</a>.</em></p>
+  <p><em><a href="https://axichat.github.io/axichat/readme-media/Axichat_demo_24fps.mp4">Watch or download the demo (MP4)</a></em></p>
 </div>
 
 ## Screenshots
@@ -144,34 +124,42 @@
   </tr>
 </table>
 
-### Feature highlights:
+## Features
 
-- First-party push notifications
-- Turn traditional email threads into easy chats
-- Link existing XMPP accounts and compatible IMAP/SMTP mailboxes in `Settings > Account`
-- Automatically sort email into folders with rules based on the sender or recipient
-- OMEMO end-to-end encryption is on by default for direct XMPP chats
-- Sync across all your devices (mobile and desktop)
-- Group chats with roles and moderation
-- File attachments, avatars, and emoji reactions
-- Forwarding, quoting, and pinning messages
-- Delivery and read receipts, typing indicators, and per-conversation settings
-- Stream management with automatic reconnect to keep messages from dropping
-- Import and export contacts and calendars
-- Easy drag-and-drop calendar
-- Schedule meetings, send email invitations, and track RSVPs
-- Add shared calendar attachments to your calendar
-- Tasks, reminders, and calendar in one view
-- Critical paths and agenda focus to surface what’s next
-- Fast search across chats, mail, and calendar
-- Accessibility-friendly modals and flows (keyboard/touch/reader aware)
-- Translated UI (English, Spanish, German, French, Chinese)
-- Dark and light modes with brand color schemes
-- Desktop + mobile parity with keyboard shortcuts and touch affordances
+Sync across mobile and desktop. Search chats, email, and calendar events in one place.
+Link XMPP accounts and compatible IMAP/SMTP mailboxes in `Settings > Account`.
+
+### Chat
+
+- Assign roles and moderate group chats.
+- Share files, set an avatar, and react with emoji.
+- Forward, quote, and pin messages.
+- See who’s typing and when messages are delivered or read.
+- Customize settings for each chat.
+- Reconnect automatically with XMPP stream management.
+
+### Email
+
+- Read and reply to email threads like chats.
+- Sort incoming mail into folders with rules based on the sender or recipient.
+- Import and export contacts.
+
+### Calendar
+
+- Drag and drop events, tasks, and reminders in one view.
+- Schedule meetings, send email invitations, and track RSVPs.
+- Import and export calendars or add events from shared attachments.
+- Use critical paths and agenda focus to see what’s next.
+
+### Privacy
+
+- OMEMO end-to-end encryption is on by default for direct XMPP chats.
+- No ads or trackers. First-party push notifications work without Google Services.
 
 ## Roadmap
 
-### Completed
+<details>
+<summary><strong>Completed milestones</strong></summary>
 
 - [x] 2024: XMPP chat and presence
 - [x] 2024: First-party notifications and offline messaging
@@ -182,6 +170,8 @@
 - [x] 2025: File and media sharing in chats and emails
 - [x] v0.9.0: OMEMO end-to-end encryption for direct XMPP chats
 
+</details>
+
 ### Upcoming
 
 - [ ] Voice and video calling
@@ -191,64 +181,127 @@
 
 ## FAQ
 
-- **Does Axichat provide real `@axi.im` email addresses?** Yes. You can use your `@axi.im` address
-  for email, XMPP chat, and signing up for other online services.
-- **Do I need an existing email address to sign up?** No. [Register](https://axi.chat/register/)
-  with a username and password, then add a recovery method if you have one.
-- **Can I still receive email from my previous address?** Yes. Forward email from your existing
-  provider to your new `@axi.im` address. See the [Gmail](https://support.google.com/mail/answer/10957)
-  or [Outlook](https://support.microsoft.com/en-US/Outlook/mail/turn-automatic-forwarding-on-or-off-in-outlook)
-  instructions.
-- **Can I connect an existing mailbox?** Yes, if your provider supports password-based IMAP/SMTP.
-  Go to `Settings > Account > Connect existing email accounts` and select `Connect email account`.
-  Use a provider preset or enter TLS settings manually. Some providers require an app password.
-  Direct Outlook and Microsoft 365 connections are unsupported. Forwarding delivers incoming
-  mail without syncing the original mailbox.
-- **Can I link an XMPP account from another server?** Yes. Go to
-  `Settings > Account > Connect existing chat accounts` and choose `Link XMPP account`.
-  If you chat with the same person from two accounts, each account has its own conversation.
-- **Is it FOSS?** Yes. Axichat is free and open-source software; its source is available on
-  [GitHub](https://github.com/axichat/axichat) and [GitLab](https://gitlab.com/axichat).
-- **Does Axichat have ads or trackers, or sell personal data?** No. First-party push
-  notifications also work without FCM, Firebase, or Google Services.
-- **Can I self-host?** Yes. Follow the [self-hosting guide](https://github.com/axichat/selfhost) to
-  use your own server with the Axichat client.
-- **Is Axichat federated?** Yes. You can chat with people on other XMPP servers using their
-  Jabber IDs (JIDs).
-- **How does Axichat compare to Spike?** Both display email as conversations. Axichat is open
-  source and supports federated XMPP chat alongside standard SMTP/IMAP email. You can also
-  run your own Axichat server.
-- **What if I don't like Axichat?** [Request the features you want](https://github.com/axichat/axichat/issues)
-  or export your messages and contacts. To delete your Axichat account, go to
-  `Settings > Account > Delete account`.
+<details>
+<summary><strong>Does Axichat provide real <code>@axi.im</code> email addresses?</strong></summary>
+
+Yes. You can use your `@axi.im` address
+for email, XMPP chat, and signing up for other online services.
+
+</details>
+
+<details>
+<summary><strong>Do I need an existing email address to sign up?</strong></summary>
+
+No. [Register](https://axi.chat/register/)
+with a username and password, then add a recovery method if you have one.
+
+</details>
+
+<details>
+<summary><strong>Can I still receive email from my previous address?</strong></summary>
+
+Yes. Forward email from your existing
+provider to your new `@axi.im` address. See the [Gmail](https://support.google.com/mail/answer/10957)
+or [Outlook](https://support.microsoft.com/en-US/Outlook/mail/turn-automatic-forwarding-on-or-off-in-outlook)
+instructions.
+
+</details>
+
+<details>
+<summary><strong>Can I connect an existing mailbox?</strong></summary>
+
+Yes, if your provider supports password-based IMAP/SMTP.
+Go to `Settings > Account > Connect existing email accounts` and select `Connect email account`.
+Use a provider preset or enter TLS settings manually. Some providers require an app password.
+Direct Outlook and Microsoft 365 connections are unsupported. Forwarding delivers incoming
+mail without syncing the original mailbox.
+
+</details>
+
+<details>
+<summary><strong>Can I link an XMPP account from another server?</strong></summary>
+
+Yes. Go to
+`Settings > Account > Connect existing chat accounts` and choose `Link XMPP account`.
+If you chat with the same person from two accounts, each account has its own conversation.
+
+</details>
+
+<details>
+<summary><strong>Is it FOSS?</strong></summary>
+
+Yes. Axichat is free and open source. Find the code on
+[GitHub](https://github.com/axichat/axichat) and [GitLab](https://gitlab.com/axichat).
+
+</details>
+
+<details>
+<summary><strong>Does Axichat have ads or trackers, or sell personal data?</strong></summary>
+
+No. First-party push
+notifications also work without FCM, Firebase, or Google Services.
+
+</details>
+
+<details>
+<summary><strong>Can I self-host?</strong></summary>
+
+Yes. Follow the [self-hosting guide](https://github.com/axichat/selfhost) to
+use your own server with the Axichat client.
+
+</details>
+
+<details>
+<summary><strong>Is Axichat federated?</strong></summary>
+
+Yes. You can chat with people on other XMPP servers using their
+Jabber IDs (JIDs).
+
+</details>
+
+<details>
+<summary><strong>How does Axichat compare to Spike?</strong></summary>
+
+Both display email as conversations. Axichat is open
+source and supports federated XMPP chat alongside standard SMTP/IMAP email. You can also
+run your own Axichat server.
+
+</details>
+
+<details>
+<summary><strong>What if I don't like Axichat?</strong></summary>
+
+[Request the features you want](https://github.com/axichat/axichat/issues)
+or export your messages and contacts. To delete your Axichat account, go to
+`Settings > Account > Delete account`.
+
+</details>
 
 ---
 
-## Why?
+## Why Axichat?
 
-**Email, chat, and planning belong together.** A conversation about meeting next week can
-leave you switching between your inbox, a group chat, and your calendar just to settle on a time.
-Axichat lets you follow the conversation, check your schedule, and send invitations in one app.
+**Email, chat, and planning belong together.** When someone suggests meeting next week,
+you can check your schedule and send invitations without switching apps.
 
 **Ownership matters.** Open protocols let you choose your provider, and self-hosting lets
 you run your own server. You can take your messages, contacts, and calendars with you.
 
-## What?
+## Everyday use
 
 ### Chat and email
 
 - Email anyone who uses Gmail, Outlook, Tuta, or another provider. They can reply from their
   usual inbox, and you'll see their replies in the conversation.
 - Share attachments and view inline previews without leaving the chat.
-- Create a rule to send newsletters from a particular sender to a Reading folder, or
-  group messages sent to a mailing list by its recipient address.
+- Filter newsletters into a Reading folder by sender, or group mailing list messages by recipient.
 
 ### Calendar and tasks
 
 - Capture tasks in the unscheduled list as they come to mind. Use the Eisenhower Matrix to
   decide which tasks are urgent and which are important.
-- Drag a task onto your calendar when you're ready to schedule it. Drag it to another time
-  to reschedule, or resize it to change the duration.
+- Drag a task onto your calendar to schedule it. Move it to reschedule or resize it
+  to change the duration.
 - Set recurring events, deadlines, and reminders. Axichat can notify you when a deadline
   approaches.
 - Turn a calendar item into a meeting and invite guests by email. Select
@@ -257,9 +310,12 @@ you run your own server. You can take your messages, contacts, and calendars wit
 - Copy and paste events or edit multiple items at once.
 - Plan offline in Guest Mode without creating an account.
 
-## How?
+## How it works
 
 - Built with Flutter for Android, iOS, macOS, Windows, and Linux
+- Keyboard shortcuts, touch controls, and screen reader support
+- Light and dark themes with a choice of color schemes
+- Available in English, Spanish, German, French, and Chinese
 - First-party push notifications with `flutter_foreground_task` for background execution
 - XMPP via `moxxmpp` and SMTP/IMAP via DeltaChat Core Rust
 - Local data encrypted with SQLCipher through Drift and credentials stored in Flutter Secure Storage
@@ -268,26 +324,31 @@ you run your own server. You can take your messages, contacts, and calendars wit
 
 ---
 
-## Downloading & Installing
+## Installation
 
-Use the store buttons above or download the installer or portable archive for your platform
-from [GitHub Releases](https://github.com/axichat/axichat/releases). Windows and Linux
-downloads are unsigned.
+Use the store buttons above or download a package from
+[GitHub Releases](https://github.com/axichat/axichat/releases).
+Windows and Linux downloads are unsigned.
 
-On Windows, choose the installer for a Start menu shortcut or the ZIP to run Axichat
-from a folder of your choice. On Linux, use the Debian package for Debian or Ubuntu
-and the AppImage for other distributions.
+<details>
+<summary><strong>Android</strong></summary>
 
-### Android
+Install Axichat from Google Play or F-Droid, or sideload
+`app-arm64-v8a-production-release.apk` from the matching GitHub Release.
 
-- Install Axichat from Google Play or F-Droid, or sideload
-  `app-arm64-v8a-production-release.apk` from the matching GitHub Release.
+</details>
 
-### macOS
+<details>
+<summary><strong>macOS</strong></summary>
 
-- Open `axichat-macos.dmg`, then drag Axichat into Applications.
+Open `axichat-macos.dmg`, then drag Axichat into Applications.
 
-### Linux
+</details>
+
+<details>
+<summary><strong>Linux</strong></summary>
+
+Choose the Debian package for Debian or Ubuntu and the AppImage for other distributions.
 
 - **Debian/Ubuntu** – In the directory where you saved the package, run
   `sudo apt install ./axichat-linux-amd64.deb`. This adds Axichat to your applications menu.
@@ -303,7 +364,10 @@ and the AppImage for other distributions.
 
 Neither the AppImage nor the portable archive adds an entry to your applications menu.
 
-### Windows
+</details>
+
+<details>
+<summary><strong>Windows</strong></summary>
 
 - **Installer** – Run `axichat-windows-setup.exe` with the default options to add Axichat
   to the Start menu. Windows may display `Unknown publisher` because the installer is unsigned.
@@ -317,6 +381,8 @@ Neither the AppImage nor the portable archive adds an entry to your applications
     2. Press `Win + R`, run `shell:Programs`, and move that shortcut into the folder that opens.
     3. Open Start, search for `Axichat`, then pin it to Start or the taskbar if you want one-click
        access.
+
+</details>
 
 ---
 
