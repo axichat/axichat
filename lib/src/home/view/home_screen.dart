@@ -1933,9 +1933,9 @@ class _HomeShellLayoutDelegate extends MultiChildLayoutDelegate {
       oldDelegate.keyboardInset != keyboardInset;
 }
 
-String? _resolveWelcomeChatId(List<m.Chat> items) {
+String? _resolveWelcomeChatId(List<m.Chat> items, String? principalJid) {
   for (final chat in items) {
-    if (chat.isAxichatWelcomeThread) {
+    if (chat.isSignupWelcomeChat(principalJid)) {
       return chat.chatId;
     }
   }
@@ -1972,6 +1972,7 @@ final class HomeSecondaryPane {
 
 @visibleForTesting
 HomeSecondaryPane resolveHomeSecondaryPane({
+  required String? principalJid,
   required String? openChatId,
   required NavPlacement navPlacement,
   required List<m.Chat> items,
@@ -1996,7 +1997,7 @@ HomeSecondaryPane resolveHomeSecondaryPane({
   if (navPlacement == NavPlacement.bottom) {
     return const HomeSecondaryPane.none();
   }
-  final welcomeChatId = _resolveWelcomeChatId(items)?.trim();
+  final welcomeChatId = _resolveWelcomeChatId(items, principalJid);
   if (welcomeChatId == null || welcomeChatId.isEmpty) {
     return const HomeSecondaryPane.none();
   }
@@ -2698,6 +2699,9 @@ class _HomeContentState extends State<_HomeContent> {
         final folder = destination == HomeTab.folders ? selection : null;
         final hasDetail = _detail != null || (split && folder != null);
         final pane = resolveHomeSecondaryPane(
+          principalJid: context.select<ProfileCubit, String>(
+            (bloc) => bloc.state.jid,
+          ),
           destination: destination,
           selectedChatId:
               detailChat?.tab == destination &&

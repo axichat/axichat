@@ -271,7 +271,7 @@ extension ChatStateAxichatInvitation on ChatState {
         chat.type != ChatType.chat ||
         chat.spam ||
         chat.isDetachedArchive ||
-        chat.isAxichatWelcomeThread ||
+        chat.hasWelcomeAddress ||
         chat.isAxiImServerAnnouncementThread) {
       return false;
     }
@@ -306,7 +306,7 @@ extension ChatStateEncryptionPolicy on ChatState {
     if (currentChat == null ||
         !currentChat.defaultTransport.isXmpp ||
         currentChat.type != ChatType.chat ||
-        currentChat.isAxichatWelcomeThread ||
+        currentChat.hasWelcomeAddress ||
         currentChat.accountJid == null ||
         currentChat.peerJid == null) {
       return const <EncryptionProtocol>{};
@@ -321,7 +321,7 @@ extension ChatStateEncryptionPolicy on ChatState {
     if (currentChat == null ||
         !currentChat.defaultTransport.isXmpp ||
         currentChat.type != ChatType.chat ||
-        currentChat.isAxichatWelcomeThread) {
+        currentChat.hasWelcomeAddress) {
       return ChatEncryptionControlAvailability.hidden;
     }
     return selectableEncryptionProtocols.any(
@@ -408,6 +408,7 @@ extension ChatStateResendLoading on ChatState {
     final currentChat = chat;
     if (currentChat == null ||
         message.chatId != currentChat.chatId ||
+        currentChat.hasWelcomeAddress ||
         message.manualSendAgainStanzaID != null ||
         !sessionMode.allowsRemoteActivity) {
       return false;

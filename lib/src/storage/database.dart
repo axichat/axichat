@@ -102,7 +102,7 @@ String _accountJidForUnreadMessage({
   if (accountJid != null) {
     return accountJid;
   }
-  if (chat.isAxichatWelcomeThread || chat.type == ChatType.note) {
+  if (chat.type == ChatType.note) {
     final accountJid = principalJid.trim();
     if (accountJid.isEmpty) {
       throw StateError('Internal chat ${chat.chatId} has no account.');
@@ -4260,7 +4260,7 @@ ORDER BY
 
   ({String accountJid, String peerJid})? _messageDeletionScope(Chat chat) {
     if (chat.isDetachedArchive ||
-        chat.isAxichatWelcomeThread ||
+        chat.isSignupWelcomeChat(principalAccountJid) ||
         chat.type == ChatType.note) {
       return null;
     }
@@ -12306,7 +12306,7 @@ ORDER BY pinned_at DESC, p.message_reference_id DESC
         encryptionProtocol:
             prepared.type == ChatType.chat &&
                 transport.isXmpp &&
-                !prepared.isAxichatWelcomeThread &&
+                !prepared.isSignupWelcomeChat(principalAccountJid) &&
                 prepared.encryptionProtocol.isNone
             ? EncryptionProtocol.defaultDirectXmpp
             : prepared.encryptionProtocol,

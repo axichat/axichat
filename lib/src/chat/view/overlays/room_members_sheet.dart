@@ -1292,7 +1292,7 @@ bool _isMucInviteEligibleChat(
   if (chat.type != chat_models.ChatType.chat) {
     return false;
   }
-  if (chat.defaultTransport.isEmail || chat.isAxichatWelcomeThread) {
+  if (chat.defaultTransport.isEmail || chat.hasWelcomeAddress) {
     return false;
   }
   return _isMucInviteEligibleAddress(
@@ -1303,7 +1303,7 @@ bool _isMucInviteEligibleChat(
 
 bool _isMucInviteEligibleTarget(Contact target, {required String? domain}) {
   if ((target.configuredTransport?.isEmail ?? false) ||
-      target.isAxichatWelcomeThread) {
+      target.hasWelcomeAddress) {
     return false;
   }
   return _isMucInviteEligibleAddress(target.bareRemoteAddress, domain: domain);

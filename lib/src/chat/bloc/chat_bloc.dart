@@ -1169,7 +1169,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         chat.archived ||
         chat.isDetachedArchive ||
         chat.defaultTransport.isEmail ||
-        chat.isAxichatWelcomeThread) {
+        chat.hasWelcomeAddress) {
       return false;
     }
     return normalizedBareAddressValue(chat.accountJid) != null &&
@@ -1207,7 +1207,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   bool _isLocalOnlyXmppTarget({required String? chatId, Contact? target}) {
     return isAxichatWelcomeThreadJid(chatId) ||
-        target?.chat?.isAxichatWelcomeThread == true;
+        target?.chat?.hasWelcomeAddress == true;
   }
 
   ChatHistoryPaginationSourceState _xmppPaginationStateFor(
@@ -1942,7 +1942,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   Future<void> _syncPinnedMessagesForChat(Chat chat) async {
-    if (_readsStoredPinnedMessages(chat) || chat.isAxichatWelcomeThread) {
+    if (_readsStoredPinnedMessages(chat) || chat.hasWelcomeAddress) {
       return;
     }
     final chatId = _pinnedMessagesChatId(chat);
@@ -2103,6 +2103,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     _assertOwnsChat(chat);
     if (_encryptionDevicesSubscription == null &&
+        !chat.hasWelcomeAddress &&
         _omemoService != null &&
         sessionMode.allowsRemoteActivity &&
         chat.defaultTransport.isXmpp &&
@@ -2119,8 +2120,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             },
           );
     }
-    if (state.contactBannerVisible == null &&
-        sessionMode.allowsRemoteActivity) {
+    if (sessionMode.allowsRemoteActivity &&
+        (state.contactBannerVisible == null ||
+            (chat.hasWelcomeAddress &&
+                state.chat?.isEmailBacked != chat.isEmailBacked))) {
       bool visible;
       try {
         visible = await _chatsService.chatContactBannerVisible(
@@ -6875,7 +6878,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       ),
     );
     emit(state.copyWith(typing: false));
-    if (chat.isAxiImServerAnnouncementThread) {
+    if (chat.hasWelcomeAddress || chat.isAxiImServerAnnouncementThread) {
       _completeBlockedSend(event, ChatMessageKey.chatComposerSendFailed);
       return;
     }
@@ -8077,7 +8080,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         (chat.type != ChatType.groupChat &&
             chat.encryptionProtocol == EncryptionProtocol.omemo) ||
         (chat.type != ChatType.groupChat &&
-            !chat.isAxichatWelcomeThread &&
+            !chat.isSignupWelcomeChat(_chatsService.myJid) &&
             state.xmppCapabilities?.supportsAxichatPins != true)) {
       emit(
         _attachToast(
@@ -8332,9 +8335,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     try {
       final chat = state.chat;
       if (chat == null ||
-          event.message.chatId != chat.chatId ||
-          !event.message.canSendXmppReaction(
-            chatDefaultTransport: chat.defaultTransport,
+          !chat.canReactToMessage(
+            event.message,
+            principalJid: _chatsService.myJid,
           )) {
         return;
       }
@@ -8345,7 +8348,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       )) {
         return;
       }
-      success = chat.isAxichatWelcomeThread
+      success = chat.hasWelcomeAddress
           ? await _messageService.reactToMessageLocally(
               messageId: event.message.stanzaID,
               emoji: event.emoji,
@@ -8656,7 +8659,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     final message = event.message;
     final chat = state.chat;
-    if (chat == null || chat.chatId != message.chatId) {
+    if (chat == null ||
+        chat.chatId != message.chatId ||
+        chat.hasWelcomeAddress) {
       return;
     }
     if (chat.defaultTransport.isXmpp &&

@@ -1036,9 +1036,8 @@ class Contact extends Equatable implements Insertable<Contact> {
     return resolvedAddress?.isNotEmpty == true;
   }
 
-  bool get isAxichatWelcomeThread =>
-      chat?.isAxichatWelcomeThread ??
-      isAxichatWelcomeThreadJid(resolvedAddress);
+  bool get hasWelcomeAddress =>
+      chat?.hasWelcomeAddress ?? isAxichatWelcomeThreadJid(resolvedAddress);
 
   bool get hasEmailThread => chat?.defaultTransport.isEmail ?? false;
 
@@ -1345,13 +1344,30 @@ bool isInternalArchiveStorageJid(String? value) {
 }
 
 bool isAxichatWelcomeThreadJid(String? jid) {
-  return jid?.trim() == ChatSystemThreadExtension.welcomeJid;
+  return jid?.trim().toLowerCase() == ChatSystemThreadExtension.welcomeJid;
 }
 
 extension ChatSystemThreadExtension on Chat {
   static const welcomeJid = 'axichat@welcome.axichat.invalid';
 
-  bool get isAxichatWelcomeThread => isAxichatWelcomeThreadJid(peerJid);
+  bool get hasWelcomeAddress => isAxichatWelcomeThreadJid(peerJid);
+
+  bool _isPrincipalWelcomeXmppChat(String? principalJid) =>
+      chatId == welcomeJid &&
+      peerJid == welcomeJid &&
+      type == ChatType.chat &&
+      !isDetachedArchive &&
+      transport.isXmpp &&
+      accountJid != null &&
+      accountJid == validatedBareAddress(principalJid);
+
+  bool isSignupWelcomeChat(String? principalJid) =>
+      _isPrincipalWelcomeXmppChat(principalJid) && !isEmailBacked;
+
+  bool canReactToMessage(Message message, {required String? principalJid}) =>
+      message.chatId == chatId &&
+      (!hasWelcomeAddress || _isPrincipalWelcomeXmppChat(principalJid)) &&
+      message.canSendXmppReaction(chatDefaultTransport: defaultTransport);
 
   bool get isAxiImServerAnnouncementThread =>
       isAxiImServerAnnouncementJid(peerJid);
@@ -1396,7 +1412,7 @@ extension ChatTransportExtension on Chat {
   bool get canChooseConversationAccount =>
       type == ChatType.chat &&
       !isDetachedArchive &&
-      !isAxichatWelcomeThread &&
+      !hasWelcomeAddress &&
       !isAxiImServerAnnouncementThread &&
       defaultTransport.validatedAddress(accountJid) != null &&
       defaultTransport.validatedAddress(peerJid) != null;
@@ -1416,7 +1432,7 @@ extension ChatTransportExtension on Chat {
   bool supportsEmailOutboundOverrideForDomain(String? domain) {
     if (type != ChatType.chat ||
         defaultTransport.isEmail ||
-        isAxichatWelcomeThread) {
+        hasWelcomeAddress) {
       return false;
     }
     final peer = peerJid;

@@ -379,8 +379,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       _syncRetries.values.map((retry) async {
         try {
           await retry.completion.future;
-        } on XmppException {
-        }
+        } on XmppException {}
       }),
     );
     await _messageService.settleDraftMutations(owner: _draftOperationOwner);
@@ -507,8 +506,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           attachment: stage.attachment,
           stagedAttachment: stage.staged,
         );
-      } on composer_attachment_staging.ComposerAttachmentStagingException {
-      }
+      } on composer_attachment_staging.ComposerAttachmentStagingException {}
     }
     return PendingAttachment(
       id: metadata.id,
@@ -1843,7 +1841,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     if (hasAttachments) {
       for (final entry in preparedTargets.entries) {
         final target = entry.value;
-        if (target.chat.isAxichatWelcomeThread ||
+        if (target.chat.hasWelcomeAddress ||
             !target.chat.requiresSeparateAttachmentText(
               text: target.body,
               html: target.html,
@@ -1878,7 +1876,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       final targetQuotedReferenceId = quotedMessage?.replyId(
         isGroupChat: targetChat.type == ChatType.groupChat,
       );
-      final sendText = targetChat.isAxichatWelcomeThread
+      final sendText = targetChat.hasWelcomeAddress
           ? _messageService.storeLocalMessage
           : _messageService.submitMessage;
       if (!hasAttachments) {
@@ -1906,7 +1904,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
             ? attachment.copyWith(caption: targetBody)
             : attachment;
         final resolvedUpload = await _messageService.submitAttachment(
-          localOnly: targetChat.isAxichatWelcomeThread,
+          localOnly: targetChat.hasWelcomeAddress,
           chatId: chatId,
           attachment: resolvedAttachment,
           quotedMessage: index == 0 ? quotedMessage : null,
@@ -1914,10 +1912,10 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           htmlCaption: shouldApplyCaption ? targetHtml : null,
           transportGroupId: attachmentGroupId,
           attachmentOrder: index,
-          upload: targetChat.isAxichatWelcomeThread ? null : uploads[index],
+          upload: targetChat.hasWelcomeAddress ? null : uploads[index],
         );
         progress.markPartSubmitted();
-        if (updateUploads && !targetChat.isAxichatWelcomeThread) {
+        if (updateUploads && !targetChat.hasWelcomeAddress) {
           uploads[index] = resolvedUpload;
         }
       }
@@ -1957,8 +1955,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     while (next < pendingTargets.length) {
       final target = pendingTargets[next++];
       final sent = await trySendToTarget(target, updateUploads: true);
-      if (sent &&
-          !preparedTargets[target.chatId]!.chat.isAxichatWelcomeThread) {
+      if (sent && !preparedTargets[target.chatId]!.chat.hasWelcomeAddress) {
         break;
       }
     }

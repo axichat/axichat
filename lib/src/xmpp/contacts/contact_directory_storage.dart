@@ -58,7 +58,7 @@ mixin ContactDirectoryStorage
     if (validatedBareAddress(myJid) == null ||
         chat.type != ChatType.chat ||
         chat.isDetachedArchive ||
-        chat.isAxichatWelcomeThread ||
+        chat.hasWelcomeAddress ||
         chat.isAxiImServerAnnouncementThread ||
         validatedBareAddress(chat.accountJid) == null ||
         validatedRosterAddress(chat.peerJid) == null ||
@@ -260,7 +260,7 @@ mixin ContactDirectoryStorage
     for (final chat in chats) {
       if (chat.type != ChatType.chat ||
           chat.isDetachedArchive ||
-          chat.isAxichatWelcomeThread ||
+          chat.hasWelcomeAddress ||
           chat.isAxiImServerAnnouncementThread ||
           (chat.defaultTransport.isXmpp &&
               !sameBareAddress(chat.accountJid, myJid)) ||

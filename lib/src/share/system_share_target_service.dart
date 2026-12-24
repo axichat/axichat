@@ -394,7 +394,7 @@ class SystemShareTargetService {
         chat.hidden ||
         chat.archived ||
         chat.spam ||
-        chat.isAxichatWelcomeThread ||
+        chat.hasWelcomeAddress ||
         chat.type == ChatType.note) {
       return false;
     }

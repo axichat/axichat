@@ -132,7 +132,8 @@ extension ChatAvatarPresentation on Chat {
     SelfAvatar? selfAvatar,
     Avatar? avatarOverride,
   }) {
-    if (isAxichatWelcomeThread || isAxiImServerAnnouncementThread) {
+    if (isSignupWelcomeChat(selfAvatar?.jid) ||
+        isAxiImServerAnnouncementThread) {
       return AvatarPresentation.appIcon(
         label: avatarLabel,
         colorSeed: avatarColorSeed,

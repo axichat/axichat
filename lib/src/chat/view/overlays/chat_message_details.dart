@@ -128,8 +128,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                 originalFrom is String && message.isEmailBacked
                 ? originalFrom
                 : resolvedSenderAddress.trim();
-            final hideSenderAddress =
-                state.chat?.isAxichatWelcomeThread == true;
+            final hideSenderAddress = chat.isSignupWelcomeChat(profileJid);
             final rawHeaders = deltaMessageId == null
                 ? null
                 : state.emailRawHeadersByDeltaId[deltaMessageId];

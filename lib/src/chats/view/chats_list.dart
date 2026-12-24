@@ -1508,7 +1508,7 @@ class _ChatListTileState extends State<ChatListTile>
     final address =
         desktop &&
             item.type == ChatType.chat &&
-            !item.isAxichatWelcomeThread &&
+            !item.isSignupWelcomeChat(widget.selfIdentity.jid) &&
             !item.isDetachedArchive &&
             !item.isAxiImServerAnnouncementThread
         ? item.defaultTransport.validatedAddress(
@@ -2008,7 +2008,7 @@ class _ChatListTileState extends State<ChatListTile>
     final displayName = chat.localizedDisplayName(context.l10n);
     if (chat.type == ChatType.note ||
         chat.isDetachedArchive ||
-        chat.isAxichatWelcomeThread) {
+        chat.isSignupWelcomeChat(widget.selfIdentity.jid)) {
       _showMessage(context.l10n.commonLabeledValue(message, displayName));
       return;
     }
@@ -2074,7 +2074,7 @@ class _ChatListTileState extends State<ChatListTile>
     final renameOfflineReason = context.chatRenameOfflineReason(chat);
     final settingOfflineReason =
         chat.isDetachedArchive ||
-            chat.isAxichatWelcomeThread ||
+            chat.isSignupWelcomeChat(widget.selfIdentity.jid) ||
             chat.type == ChatType.note
         ? null
         : context.chatSettingOfflineReason(chat);
@@ -2098,7 +2098,8 @@ class _ChatListTileState extends State<ChatListTile>
                 } else {
                   await _handleTap(
                     chat,
-                    enterHistory: !EnvScope.of(context).isDesktopPlatform ||
+                    enterHistory:
+                        !EnvScope.of(context).isDesktopPlatform ||
                         context.showKeyboardFocus,
                   );
                 }
@@ -2115,7 +2116,7 @@ class _ChatListTileState extends State<ChatListTile>
             : null,
       ),
       if (chat.type == ChatType.chat &&
-          !chat.isAxichatWelcomeThread &&
+          !chat.hasWelcomeAddress &&
           !chat.isAxiImServerAnnouncementThread)
         AxiMenuAction(
           key: (chat.chatId, 'rename'),
@@ -2329,7 +2330,7 @@ ContactDirectoryEntry? _editableContactForChat({
 }) {
   if (chat.type != ChatType.chat ||
       chat.isDetachedArchive ||
-      chat.isAxichatWelcomeThread ||
+      chat.hasWelcomeAddress ||
       chat.isAxiImServerAnnouncementThread) {
     return null;
   }

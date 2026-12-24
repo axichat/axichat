@@ -1372,7 +1372,7 @@ class RecipientChipsBarState extends State<RecipientChipsBar>
               (widget.suggestionScope == RecipientSuggestionScope.blocklist ||
                   !chat.isXmppRoom),
         )
-        .where((chat) => !chat.isAxichatWelcomeThread)
+        .where((chat) => !chat.hasWelcomeAddress)
         .where((chat) => !chat.isAxiImServerAnnouncementThread)
         .toList(growable: false);
     final recipients = widget.recipients;

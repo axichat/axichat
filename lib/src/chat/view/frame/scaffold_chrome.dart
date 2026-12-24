@@ -340,7 +340,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
             !readOnly &&
             chatEntity != null &&
             chatEntity!.type == ChatType.chat &&
-            !chatEntity!.isAxichatWelcomeThread &&
+            !chatEntity!.hasWelcomeAddress &&
             !chatEntity!.isAxiImServerAnnouncementThread;
         final statusLabel = item?.status?.trim() ?? '';
         final addressLabel = switch ((isWelcomeChat, chatEntity?.peerJid)) {

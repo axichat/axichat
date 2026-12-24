@@ -3803,13 +3803,11 @@ class _ChatState extends State<_ChatSession> {
     final reactions = timelineMessageItem.reactions;
     final recipientCutoutParticipants = timelineMessageItem.shareParticipants;
     final attachmentIds = timelineMessageItem.attachmentIds;
-    final chatDefaultTransport = isEmailChat
-        ? MessageTransport.email
-        : MessageTransport.xmpp;
     final messageUsesEmailBackedProtocol = messageModel.isEmailBacked;
-    final canReact = messageModel.canSendXmppReaction(
-      chatDefaultTransport: chatDefaultTransport,
-    );
+    final chat = state.chat;
+    final canReact =
+        chat != null &&
+        chat.canReactToMessage(messageModel, principalJid: selfXmppJid);
     final requiresMucReference = messageModel.awaitsMucReference(
       isGroupChat: isGroupChat,
       isEmailBacked: messageUsesEmailBackedProtocol,
@@ -6121,7 +6119,9 @@ class _ChatState extends State<_ChatSession> {
         !(forward &&
             navigation.openJid == null &&
             navigation.forwardChatId != null &&
-            widget.initialChat.isAxichatWelcomeThread)) {
+            widget.initialChat.isSignupWelcomeChat(
+              context.read<ProfileCubit>().state.jid,
+            ))) {
       return false;
     }
     _dismissTextInputFocus();
@@ -7122,7 +7122,10 @@ class _ChatState extends State<_ChatSession> {
     }
     final locate = context.read;
     final chatState = locate<ChatBloc>().state;
-    if (chatState.chat?.isAxichatWelcomeThread == true) {
+    if (chatState.chat?.isSignupWelcomeChat(
+          context.read<ProfileCubit>().state.jid,
+        ) ==
+        true) {
       return false;
     }
     for (final block in timelineItem.emailBodyBlocks) {
@@ -7860,7 +7863,9 @@ class _ChatState extends State<_ChatSession> {
                       chat: chatEntity,
                       items: chatItems,
                     );
-                final isWelcomeChat = chatEntity.isAxichatWelcomeThread;
+                final isWelcomeChat = chatEntity.isSignupWelcomeChat(
+                  profile.jid,
+                );
                 final blocklistEntries = _resolveBlocklistEntries(context);
                 final chatBlocklistEntry = _resolveChatBlocklistEntry(
                   chat: chatEntity,
@@ -8031,6 +8036,7 @@ class _ChatState extends State<_ChatSession> {
                     ),
                   if (!readOnly &&
                       !isGroupChat &&
+                      !chatEntity.hasWelcomeAddress &&
                       isLinkedChat &&
                       selfXmppJid.trim().isNotEmpty)
                     AppBarActionItem(
@@ -8147,7 +8153,7 @@ class _ChatState extends State<_ChatSession> {
                     onEnterItem: _enterHistoryItem,
                     isSeeking: () => _historySeeks.isNotEmpty,
                     duringSeek: _duringHistorySeek,
-                    onWriteRequested: readOnly
+                    onWriteRequested: readOnly || chatEntity.hasWelcomeAddress
                         ? null
                         : _inlineComposerController.requestTextFocus,
                     child: PageStorage(
@@ -8818,8 +8824,9 @@ class _ChatState extends State<_ChatSession> {
       return;
     }
     final currentMessage = _cachedMessageById[message.stanzaID] ?? message;
-    if (!currentMessage.canSendXmppReaction(
-      chatDefaultTransport: chat.defaultTransport,
+    if (!chat.canReactToMessage(
+      currentMessage,
+      principalJid: context.read<ProfileCubit>().state.jid,
     )) {
       return;
     }

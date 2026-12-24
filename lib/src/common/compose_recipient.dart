@@ -339,7 +339,7 @@ extension ComposeContactAddress on Contact {
   }
 
   Contact get asComposeAddress {
-    if (chatType != ChatType.chat || chat?.isAxichatWelcomeThread == true) {
+    if (chatType != ChatType.chat || chat?.hasWelcomeAddress == true) {
       return this;
     }
     final peer = composeAddress;
@@ -538,7 +538,7 @@ extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
     final boundChat =
         storedChat?.isXmppRoom == true ||
             (recipient.transport == MessageTransport.xmpp &&
-                storedChat?.isAxichatWelcomeThread == true)
+                storedChat?.hasWelcomeAddress == true)
         ? storedChat
         : null;
     return ComposerRecipient(

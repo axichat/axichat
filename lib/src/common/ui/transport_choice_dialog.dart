@@ -115,7 +115,7 @@ prepareMessageSend(
     final chat = recipient.target.chat;
     if (chat?.isXmppRoom == true) throw XmppMessageException();
     if (chat == null ||
-        (chat.type != ChatType.groupChat && !chat.isAxichatWelcomeThread)) {
+        (chat.type != ChatType.groupChat && !chat.hasWelcomeAddress)) {
       continue;
     }
     final owner = normalizedBareAddressValue(chat.accountJid);

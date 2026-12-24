@@ -1028,6 +1028,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                 Widget? composerOverlayBanner;
                 final Widget bottomContent;
                 if (owner._chatRoute.isSearch ||
+                    chatEntity?.hasWelcomeAddress == true ||
                     chatEntity?.isAxiImServerAnnouncementThread == true) {
                   bottomContent = const _ChatBottomSafeAreaSpacer();
                 } else if (readOnly) {

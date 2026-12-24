@@ -214,14 +214,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     });
   }
 
-  bool _isSignupWelcomeChat(Chat chat) =>
-      chat.chatId == _signupWelcomeChatJid &&
-      chat.peerJid == _signupWelcomeChatJid &&
-      chat.accountJid != null &&
-      chat.accountJid == myJid &&
-      chat.transport.isXmpp &&
-      !chat.isEmailBacked;
-
   Chat _resolveMessageRequest(
     Chat chat,
     UnknownSenderPolicy policy,
@@ -236,7 +228,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           chat.type == ChatType.chat &&
           !chat.savedContact &&
           !chat.spam &&
-          !_isSignupWelcomeChat(chat) &&
+          !chat.isSignupWelcomeChat(myJid) &&
           !chat.isAxiImServerAnnouncementThread &&
           (chat.accountJid == null || chat.accountJid != chat.peerJid) &&
           switch (chat.requestPlacement) {
@@ -315,7 +307,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         chat.isDetachedArchive ||
         validatedBareAddress(chat.accountJid) == null ||
         validatedBareAddress(chat.peerJid) == null ||
-        _isSignupWelcomeChat(chat) ||
+        chat.isSignupWelcomeChat(myJid) ||
         chat.isAxiImServerAnnouncementThread ||
         chat.accountJid == chat.peerJid ||
         (placement == ChatRequestPlacement.requests && chat.savedContact)) {
@@ -344,7 +336,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     if (chat == null ||
         chat.type != ChatType.chat ||
         chat.isDetachedArchive ||
-        chat.isAxichatWelcomeThread ||
+        chat.isSignupWelcomeChat(myJid) ||
         chat.isAxiImServerAnnouncementThread ||
         chat.accountJid == chat.peerJid) {
       return false;
@@ -516,7 +508,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       );
       _requireChatSettingsSession(operationEpoch);
       for (final chat in chats) {
-        if (chat.type != ChatType.chat) continue;
+        if (chat.type != ChatType.chat || chat.isSignupWelcomeChat(myJid)) {
+          continue;
+        }
         final identity = chat.chatSettingsSyncIdentity;
         if (identity == null || identity.accountJid == null) continue;
         final state = states[identity.itemId];
@@ -540,7 +534,11 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     if (accountJid == null) return;
     await _dbOpReturning<XmppDatabase, void>((db) async {
       final chat = await _findChatForSettingsState(db, state);
-      if (chat == null || chat.type != ChatType.chat) return;
+      if (chat == null ||
+          chat.type != ChatType.chat ||
+          chat.isSignupWelcomeChat(myJid)) {
+        return;
+      }
       await _applyConversationSettingsToChat(
         db,
         chat,
@@ -938,10 +936,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           );
           return;
         }
-        if (chat.accountJid != accountJid ||
-            !chat.isAxichatWelcomeThread ||
-            !chat.transport.isXmpp ||
-            chat.type != ChatType.chat ||
+        if (!chat.isSignupWelcomeChat(accountJid) ||
             message == null ||
             message.senderJid != _signupWelcomeChatJid ||
             message.isEmailBacked ||
@@ -2477,7 +2472,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     try {
       if (chat.type == ChatType.chat &&
           !chat.isDetachedArchive &&
-          !chat.isAxichatWelcomeThread) {
+          !chat.isSignupWelcomeChat(myJid)) {
         final identity = chat.chatSettingsSyncIdentity;
         if (identity == null ||
             !await _saveChatSettings(chat, identity, {
@@ -3314,7 +3309,10 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       if (peerJid == null) return null;
       final normalized = _normalizeBareChatJid(peerJid);
       if (normalized == null || normalized.isEmpty) return null;
-      if (_isLocalOnlyChatJid(normalized)) return null;
+      if (isInternalArchiveStorageJid(normalized) ||
+          chat.isSignupWelcomeChat(myJid)) {
+        return null;
+      }
       final accountJid = normalizedBareAddressValue(chat.accountJid);
       final principalJid = normalizedBareAddressValue(myJid);
       if (accountJid == null || principalJid == null) return null;
@@ -3423,7 +3421,7 @@ extension ChatSpamActions on XmppBase {
     final principalJid = validatedBareAddress(myJid);
     return chat.type == ChatType.chat &&
         !chat.isDetachedArchive &&
-        !chat.isAxichatWelcomeThread &&
+        !chat.isSignupWelcomeChat(principalJid) &&
         !chat.isAxiImServerAnnouncementThread &&
         accountJid != null &&
         peerJid != null &&

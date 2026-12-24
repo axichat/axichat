@@ -26,16 +26,20 @@ class _ChatSettingsButtons extends StatelessWidget {
     final settingsState = context.watch<SettingsCubit>().state;
     final showAttachmentToggle =
         chat.defaultTransport.isXmpp && chat.type != ChatType.note;
+    final isWelcomeChat = chat.isSignupWelcomeChat(
+      context.select<ProfileCubit, String>((bloc) => bloc.state.jid),
+    );
     final canRenameContact =
-        chat.type == ChatType.chat && !chat.isAxichatWelcomeThread;
+        chat.type == ChatType.chat && !chat.hasWelcomeAddress;
     final showSenderControls =
-        canRenameContact &&
+        chat.type == ChatType.chat &&
+        !isWelcomeChat &&
         !chat.isAxiImServerAnnouncementThread &&
         !chat.isDetachedArchive &&
         chat.accountJid != chat.peerJid;
     final renameOfflineReason = context.chatRenameOfflineReason(chat);
     final showXmppCapabilities =
-        chat.defaultTransport.isXmpp && !chat.isAxichatWelcomeThread;
+        chat.defaultTransport.isXmpp && !chat.hasWelcomeAddress;
     final blockTransport = chat.defaultTransport;
     final itemPadding = EdgeInsets.symmetric(
       horizontal: context.spacing.m,
@@ -43,7 +47,7 @@ class _ChatSettingsButtons extends StatelessWidget {
     );
     final encryptionControlAvailability = state.encryptionControlAvailability;
     final tiles = [
-      if (!chat.isAxichatWelcomeThread)
+      if (!isWelcomeChat)
         Padding(
           padding: .all(context.spacing.m),
           child: Column(
@@ -74,7 +78,7 @@ class _ChatSettingsButtons extends StatelessWidget {
             ),
           if (chat.type == ChatType.chat &&
               !chat.isDetachedArchive &&
-              !chat.isAxichatWelcomeThread &&
+              !isWelcomeChat &&
               validatedBareAddress(chat.peerJid) != null)
             AxiListButton(
               leading: Icon(

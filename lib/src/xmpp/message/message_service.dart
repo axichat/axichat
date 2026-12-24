@@ -6936,6 +6936,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           accountJid: accountJid,
           peerJid: peerJid,
         );
+        if (isAxichatWelcomeThreadJid(peerJid) &&
+            accountJid == myJid &&
+            (existing == null || existing.isSignupWelcomeChat(accountJid))) {
+          return null;
+        }
         if (existing != null) {
           return existing.type == chatType ? existing : null;
         }
@@ -7983,8 +7988,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (chatType == ChatType.groupChat) {
       return false;
     }
-    if (isAxichatWelcomeThreadJid(chatId)) {
-      return true;
+    if (chat != null && chat.hasWelcomeAddress) {
+      return chat.isSignupWelcomeChat(myJid);
     }
     if (chatType == ChatType.chat &&
         chat?.encryptionProtocol == EncryptionProtocol.omemo) {
@@ -9891,7 +9896,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final principalJid = normalizedBareAddressValue(myJid);
     if (chat.archived ||
         chat.isDetachedArchive ||
-        chat.isAxichatWelcomeThread ||
+        chat.hasWelcomeAddress ||
         chat.isAxiImServerAnnouncementThread ||
         principalJid == null ||
         !chat.ownsXmppAccount(principalJid)) {
@@ -12666,7 +12671,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String chatId,
   ) async {
     final chat = await _requireWritableXmppChat(chatId);
-    if (chat.isAxiImServerAnnouncementThread) throw XmppMessageException();
+    if (chat.hasWelcomeAddress || chat.isAxiImServerAnnouncementThread) {
+      throw XmppMessageException();
+    }
     final accountJid = _validatedNormalizedBareJid(chat.accountJid);
     final peerJid = _validatedNormalizedBareJid(chat.peerJid);
     if (accountJid == null ||
@@ -14482,12 +14489,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) async {
     final normalizedEmoji = _normalizedReactionEmoji(emoji);
     if (normalizedEmoji == null) return false;
-    final sender = myJid;
-    if (sender == null) return false;
+    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+      (db) => db.getChat(chatId),
+    );
+    if (chat == null || !chat.hasWelcomeAddress) return false;
     final message = await _dbOpReturning<XmppDatabase, Message?>(
       (db) => db.getMessageByStanzaID(messageId, chatId: chatId),
     );
-    if (message == null) return false;
+    if (message == null ||
+        !chat.canReactToMessage(message, principalJid: myJid)) {
+      return false;
+    }
+    final sender = chat.accountJid!;
     final existing = await _reactionsForSender(message, sender);
     final sanitizedEmojis = _toggledReactionEmojis(
       existing.map((reaction) => reaction.emoji),
@@ -15195,6 +15208,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   _localMdsPublishFrontierForChat(XmppDatabase db, Chat chat) async {
     final accountJid = myJid;
     if (accountJid == null ||
+        chat.hasWelcomeAddress ||
         chat.type != ChatType.chat ||
         !chat.ownsXmppAccount(accountJid)) {
       return null;
@@ -15432,7 +15446,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String accountJid,
     required ChatType chatType,
   }) async {
-    if (isInternalArchiveStorageJid(to) || isAxiImServerAnnouncementJid(to)) {
+    if (isInternalArchiveStorageJid(to) ||
+        isAxichatWelcomeThreadJid(to) ||
+        isAxiImServerAnnouncementJid(to)) {
       return false;
     }
     if (chatType == ChatType.groupChat) return false;
@@ -17316,6 +17332,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
     final peerBare = event.from.toBare().toString();
     if (isAxiImServerAnnouncementJid(peerBare) ||
+        isAxichatWelcomeThreadJid(peerBare) ||
         sameNormalizedAddressValue(peerBare, accountJid)) {
       return (acked: false, received: false);
     }

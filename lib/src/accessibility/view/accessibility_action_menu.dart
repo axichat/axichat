@@ -897,7 +897,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
       final address = action.contact.target.composeAddress;
       if (state.currentEntry.purpose == AccessibilityFlowPurpose.sendMessage &&
           action.contact.target.chatType == ChatType.chat &&
-          action.contact.target.chat?.isAxichatWelcomeThread != true &&
+          action.contact.target.chat?.hasWelcomeAddress != true &&
           address != null) {
         await _chooseAddress(address, contact: action.contact);
       } else {
