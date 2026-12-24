@@ -5958,7 +5958,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       await _emailProvisioningClient.deleteHostedAccount(
         email: request.email,
         password: request.password,
-        idempotencyKey: request.token,
+        idempotencyKey: request.idempotencyKey,
       );
       return null;
     } on provisioning.EmailProvisioningApiException catch (error, stackTrace) {
@@ -6028,7 +6028,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (saved is CredentialReadValue) {
       final previous = _cleanupRecord(saved.value);
       if (!config.isAxiImDomain ||
-          _hostedDelete != requestData ||
+          _hostedDelete?.token != requestData.token ||
           previous?.first != scope ||
           previous?.last != requestData.token) {
         return failure;
@@ -6064,6 +6064,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         _hostedDelete = null;
         if (!await _deleteAndConfirm(key)) return failure;
       } else {
+        requestData.passwordRejected = error == wrongPassword;
         _hostedDelete = requestData;
       }
       return error;
@@ -6222,13 +6223,17 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       record = jsonEncode([jid, prefix, linked]);
       if (!stillDeletingAccount()) return;
       final previous = _hostedDelete;
-      request =
-          config.isAxiImDomain &&
-              previous != null &&
-              previous.email == email &&
-              previous.password == effectivePassword
-          ? previous
-          : _DeleteRequest(email: email, password: effectivePassword);
+      if (config.isAxiImDomain && previous != null && previous.email == email) {
+        if (!previous.passwordRejected &&
+            previous.password != effectivePassword) {
+          return fail(localFailure);
+        }
+        request = previous.passwordRejected
+            ? _DeleteRequest.corrected(previous, effectivePassword)
+            : previous;
+      } else {
+        request = _DeleteRequest(email, effectivePassword);
+      }
       failure = await _deleteAccount(
         config: config,
         jid: jid,
@@ -6616,11 +6621,17 @@ class _AxiV1PasswordChangeRequest extends Equatable {
 }
 
 final class _DeleteRequest {
-  _DeleteRequest({required this.email, required this.password});
+  _DeleteRequest(this.email, this.password) : token = const Uuid().v4();
+
+  _DeleteRequest.corrected(_DeleteRequest previous, this.password)
+    : email = previous.email,
+      token = previous.token;
 
   final String email;
   final String password;
-  final String token = const Uuid().v4();
+  final String token;
+  final String idempotencyKey = const Uuid().v4();
+  bool passwordRejected = false;
 }
 
 class _AuthTransaction {
