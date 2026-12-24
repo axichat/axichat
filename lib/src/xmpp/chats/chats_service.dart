@@ -214,6 +214,14 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     });
   }
 
+  bool _isSignupWelcomeChat(Chat chat) =>
+      chat.chatId == _signupWelcomeChatJid &&
+      chat.peerJid == _signupWelcomeChatJid &&
+      chat.accountJid != null &&
+      chat.accountJid == myJid &&
+      chat.transport.isXmpp &&
+      !chat.isEmailBacked;
+
   Chat _resolveMessageRequest(
     Chat chat,
     UnknownSenderPolicy policy,
@@ -228,9 +236,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           chat.type == ChatType.chat &&
           !chat.savedContact &&
           !chat.spam &&
-          !(chat.isAxichatWelcomeThread &&
-              chat.accountJid != null &&
-              chat.accountJid == myJid) &&
+          !_isSignupWelcomeChat(chat) &&
           !chat.isAxiImServerAnnouncementThread &&
           (chat.accountJid == null || chat.accountJid != chat.peerJid) &&
           switch (chat.requestPlacement) {
@@ -309,7 +315,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         chat.isDetachedArchive ||
         validatedBareAddress(chat.accountJid) == null ||
         validatedBareAddress(chat.peerJid) == null ||
-        chat.isAxichatWelcomeThread ||
+        _isSignupWelcomeChat(chat) ||
         chat.isAxiImServerAnnouncementThread ||
         chat.accountJid == chat.peerJid ||
         (placement == ChatRequestPlacement.requests && chat.savedContact)) {
