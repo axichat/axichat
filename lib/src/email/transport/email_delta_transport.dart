@@ -3156,22 +3156,11 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   Future<void> _resetAccountsStorage(String prefix) async {
     final databaseFile = await _deltaDatabaseFile(prefix);
     for (final directory in _accountDirectories(databaseFile)) {
-      try {
-        final deleted = await deleteAppOwnedDirectoryTree(
-          directory: directory,
-          expectedPath: directory.path,
-        );
-        if (!deleted) {
-          _log.warning(
-            'Skipped Delta accounts cleanup for unexpected path ${directory.path}',
-          );
-        }
-      } on IOException catch (error, stackTrace) {
-        _log.warning(
-          'Failed to delete Delta accounts directory ${directory.path}',
-          error,
-          stackTrace,
-        );
+      if (!await deleteAppOwnedDirectoryTree(
+        directory: directory,
+        expectedPath: directory.path,
+      )) {
+        throw FileSystemException('Unsafe Delta storage path', directory.path);
       }
     }
     await _deleteDatabaseArtifacts(databaseFile);

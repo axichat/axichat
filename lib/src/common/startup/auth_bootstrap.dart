@@ -12,6 +12,17 @@ final class LogoutBarrierStore {
 
   final Storage _storage;
 
+  bool deletionConfirmed(String token) =>
+      _storage.read('authentication.deleted.$token') == true;
+
+  Future<bool> confirmDeletion(String token) async {
+    await _storage.write('authentication.deleted.$token', true);
+    return deletionConfirmed(token);
+  }
+
+  Future<void> forgetDeletion(String token) =>
+      _storage.delete('authentication.deleted.$token');
+
   bool isPending() => _storage.read(_storageKey) != null;
 
   Future<bool> writeAndConfirm() async {
