@@ -1408,8 +1408,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/moxxmpp"
-      ref: "v0.6.11"
-      resolved-ref: b79c73c3ea9b81af66ff7dde50e2808855b1a54b
+      ref: "fix/stanza-stream-prefix"
+      resolved-ref: "1d9de2f8de328d2a244802ad5a9fe369d2a81e6c"
       url: "https://gitlab.com/axichat/moxxmpp.git"
     source: git
     version: "0.6.11"
@@ -1417,8 +1417,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/moxxmpp_socket_tcp"
-      ref: "v0.6.11"
-      resolved-ref: b79c73c3ea9b81af66ff7dde50e2808855b1a54b
+      ref: "fix/stanza-stream-prefix"
+      resolved-ref: "1d9de2f8de328d2a244802ad5a9fe369d2a81e6c"
       url: "https://gitlab.com/axichat/moxxmpp.git"
     source: git
     version: "0.4.7"

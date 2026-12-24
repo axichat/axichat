@@ -5576,9 +5576,10 @@ final class XmppStanzaSizeGuard {
   });
 
   static const _streamTag = 'stream:stream';
+  static const _streamDeclaration = 'xmlns:stream';
   final int maxStanzaBytes;
   final int maxStanzaDepth;
-  final _openElements = <String>[];
+  final _openElements = <({String name, String? streamNamespace})>[];
   var _eventBuffer = _XmppXmlEventBuffer();
   var _inputOffset = 0;
   var _currentStanzaBytes = 0;
@@ -5594,16 +5595,37 @@ final class XmppStanzaSizeGuard {
     var start = 0;
     for (final event in events) {
       switch (event) {
-        case XmlStartElementEvent(name: _streamTag) ||
-            XmlEndElementEvent(name: _streamTag):
-          if (_openElements.isNotEmpty) return XmppStanzaGuardResult.malformed;
         case XmlStartElementEvent():
+          var streamNamespace = _openElements.lastOrNull?.streamNamespace;
+          for (final attribute in event.attributes) {
+            if (attribute.name == _streamDeclaration) {
+              streamNamespace = attribute.value;
+              break;
+            }
+          }
+          if (event.name == _streamTag) {
+            if (streamNamespace == null || streamNamespace.isEmpty) {
+              return XmppStanzaGuardResult.malformed;
+            }
+            if (streamNamespace == mox.streamXmlns) {
+              if (_openElements.isNotEmpty) {
+                return XmppStanzaGuardResult.malformed;
+              }
+              break;
+            }
+          }
           if (_openElements.length >= maxStanzaDepth) {
             return XmppStanzaGuardResult.depthExceeded;
           }
-          if (!event.isSelfClosing) _openElements.add(event.name);
+          if (!event.isSelfClosing) {
+            _openElements.add((
+              name: event.name,
+              streamNamespace: streamNamespace,
+            ));
+          }
         case XmlEndElementEvent():
-          if (_openElements.isEmpty || _openElements.last != event.name) {
+          if (_openElements.isEmpty && event.name == _streamTag) break;
+          if (_openElements.isEmpty || _openElements.last.name != event.name) {
             return XmppStanzaGuardResult.malformed;
           }
           _openElements.removeLast();
