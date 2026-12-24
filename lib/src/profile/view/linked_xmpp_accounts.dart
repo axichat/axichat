@@ -5,6 +5,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/history_import_sheet.dart';
+import 'package:axichat/src/common/ui/linked_account_pages.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -22,7 +23,8 @@ enum _LinkedXmppAccountsPageMode { list, form }
 class LinkedXmppAccountsPage extends StatefulWidget {
   const LinkedXmppAccountsPage({super.key, this.pageBuilder});
 
-  final Widget Function(String title, Widget body)? pageBuilder;
+  final Widget Function(String title, Widget body, VoidCallback? onBack)?
+  pageBuilder;
 
   @override
   State<LinkedXmppAccountsPage> createState() => _LinkedXmppAccountsPageState();
@@ -84,38 +86,41 @@ class _LinkedXmppAccountsPageState extends State<LinkedXmppAccountsPage> {
             : state.accounts
                   .where((account) => account.accountJid == selectedAccountJid)
                   .firstOrNull;
-        if (_mode == _LinkedXmppAccountsPageMode.list ||
-            (selectedAccountJid != null && selectedAccount == null)) {
-          final list = Padding(
-            padding: .symmetric(horizontal: context.spacing.m),
-            child: _LinkedXmppAccountList(
-              showTitle: widget.pageBuilder == null,
-              state: state,
-              onAdd: _showAdd,
-              onEdit: _showEdit,
-            ),
-          );
-          return widget.pageBuilder?.call(
-                context.l10n.linkedXmppAccountsTitle,
-                list,
-              ) ??
-              list;
-        }
+        final showForm =
+            _mode == _LinkedXmppAccountsPageMode.form &&
+            (selectedAccountJid == null || selectedAccount != null);
+        final pageBuilder = widget.pageBuilder;
+        final list = Padding(
+          padding: .symmetric(horizontal: context.spacing.m),
+          child: _LinkedXmppAccountList(
+            showTitle: pageBuilder == null,
+            state: state,
+            onAdd: _showAdd,
+            onEdit: _showEdit,
+          ),
+        );
         final title = selectedAccount == null
             ? context.l10n.linkedXmppAddAccount
             : context.l10n.linkedXmppEditAccount;
-        final form = _LinkedXmppAccountForm(
-          showTitle: widget.pageBuilder == null,
-          key: ValueKey<String?>(selectedAccountJid),
-          account: selectedAccount,
-          status: selectedAccountJid == null
-              ? null
-              : state.statuses[selectedAccountJid],
-          state: state,
-          onDone: _showList,
-          onCancel: _showList,
+        final form = showForm
+            ? _LinkedXmppAccountForm(
+                showTitle: pageBuilder == null,
+                key: ValueKey<String?>(selectedAccountJid),
+                account: selectedAccount,
+                status: selectedAccountJid == null
+                    ? null
+                    : state.statuses[selectedAccountJid],
+                state: state,
+                onDone: _showList,
+                onCancel: _showList,
+              )
+            : null;
+        if (pageBuilder == null) return form ?? list;
+        return LinkedAccountPages(
+          list: pageBuilder(context.l10n.linkedXmppAccountsTitle, list, null),
+          form: form == null ? null : pageBuilder(title, form, _showList),
+          onBack: _showList,
         );
-        return widget.pageBuilder?.call(title, form) ?? form;
       },
     );
   }

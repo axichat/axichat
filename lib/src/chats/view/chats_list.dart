@@ -535,11 +535,13 @@ class _ChatTitleText extends StatelessWidget {
   );
 }
 
-class _DesktopChatHeading extends StatelessWidget {
-  const _DesktopChatHeading({
+class _ChatHeadingWithAddress extends StatelessWidget {
+  const _ChatHeadingWithAddress({
     required this.heading,
     required this.name,
     required this.nameStyle,
+    required this.mailIcon,
+    required this.compactTitle,
     required this.favorited,
     required this.peer,
     required this.account,
@@ -549,6 +551,8 @@ class _DesktopChatHeading extends StatelessWidget {
   final Widget heading;
   final String name;
   final TextStyle nameStyle;
+  final bool mailIcon;
+  final Widget compactTitle;
   final bool favorited;
   final String peer;
   final String? account;
@@ -592,6 +596,7 @@ class _DesktopChatHeading extends StatelessWidget {
         final needed =
             width(name, titleStyle) +
             favoriteWidth +
+            (mailIcon ? context.sizing.menuItemIconSize + spacing.xs : 0) +
             spacing.xs +
             width(dash, addressStyle) +
             spacing.xs +
@@ -602,23 +607,21 @@ class _DesktopChatHeading extends StatelessWidget {
                 : spacing.l +
                       LinkedAccountLabel.leadingWidth(context) +
                       width(linked, addressStyle));
-        final showAddresses = needed <= constraints.maxWidth;
+        if (needed > constraints.maxWidth) return compactTitle;
         return Row(
           children: [
-            if (showAddresses) heading else Flexible(child: heading),
-            if (showAddresses) ...[
-              SizedBox(width: spacing.xs),
-              Text(dash, style: textTheme.metadata),
-              SizedBox(width: spacing.xs),
-              Text(
-                peer,
-                style: textTheme.metadata,
-                textDirection: TextDirection.ltr,
-                maxLines: 1,
-              ),
-            ],
+            heading,
+            SizedBox(width: spacing.xs),
+            Text(dash, style: textTheme.metadata),
+            SizedBox(width: spacing.xs),
+            Text(
+              peer,
+              style: textTheme.metadata,
+              textDirection: TextDirection.ltr,
+              maxLines: 1,
+            ),
             if (badge case final count?) ...[SizedBox(width: spacing.s), count],
-            if (showAddresses && linked != null) ...[
+            if (linked != null) ...[
               SizedBox(width: spacing.l),
               const Spacer(),
               AccountAddressLabel(address: linked, showLinkIcon: true),
@@ -1506,8 +1509,7 @@ class _ChatListTileState extends State<ChatListTile>
             ),
           );
     final address =
-        desktop &&
-            item.type == ChatType.chat &&
+        item.type == ChatType.chat &&
             !item.isSignupWelcomeChat(widget.selfIdentity.jid) &&
             !item.isDetachedArchive &&
             !item.isAxiImServerAnnouncementThread
@@ -1515,13 +1517,14 @@ class _ChatListTileState extends State<ChatListTile>
             isEmailChatRow ? item.emailAddress : item.peerJid,
           )
         : null;
-    final nameStyle = showUnreadBadge
+    final showMailIcon = isEmailChatRow && !desktop;
+    final nameStyle = showUnreadBadge && !showMailIcon
         ? context.textTheme.chatTitleUnread
         : context.textTheme.chatTitle;
     final heading = AxiTooltip(
       triggerMode: TooltipTriggerMode.manual,
       builder: (_) => Text(displayName),
-      child: isEmailChatRow && !desktop
+      child: showMailIcon
           ? _EmailChatTitle(chat: item, title: displayName)
           : item.type == ChatType.groupChat
           ? _GroupChatTitle(title: displayName, favorited: item.favorited)
@@ -1545,28 +1548,33 @@ class _ChatListTileState extends State<ChatListTile>
           );
     final linked = _linkedAccountJid;
     final inlineBadge = widget.inlineActions ? badge : null;
+    final headingWithBadge = inlineBadge == null
+        ? heading
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: spacing.s,
+            children: [
+              Flexible(child: heading),
+              inlineBadge,
+            ],
+          );
+    final compactTitle = desktop
+        ? headingWithBadge
+        : AccountTileHeading(accountJid: linked, title: headingWithBadge);
     final Widget title;
     if (address != null && !sameNormalizedAddressValue(address, displayName)) {
-      title = _DesktopChatHeading(
+      title = _ChatHeadingWithAddress(
         heading: heading,
         name: displayName,
         nameStyle: nameStyle,
+        mailIcon: showMailIcon,
+        compactTitle: compactTitle,
         favorited: item.favorited,
         peer: address,
         account: linked,
         badge: inlineBadge,
       );
     } else {
-      final headingWithBadge = inlineBadge == null
-          ? heading
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: spacing.s,
-              children: [
-                Flexible(child: heading),
-                inlineBadge,
-              ],
-            );
       title = desktop && linked != null
           ? AxiAdaptiveRow(
               wrapWhenBothLong: true,
@@ -1576,7 +1584,7 @@ class _ChatListTileState extends State<ChatListTile>
                 showLinkIcon: true,
               ),
             )
-          : AccountTileHeading(accountJid: linked, title: headingWithBadge);
+          : compactTitle;
     }
     final tile = AxiListTile(
       key: Key(item.chatId),

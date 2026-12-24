@@ -337,6 +337,25 @@ class _ProfileBodyState extends State<_ProfileBody>
                   ),
                 );
                 final formSidebar = splitForm ? sidebar : null;
+                Widget accountPage(
+                  String title,
+                  Widget body,
+                  VoidCallback? onBack,
+                ) => _ProfilePageScaffold(
+                  pageInset: pageInset,
+                  title: title,
+                  onBack: onBack ?? _popSubpage,
+                  demoOffline: demoOffline,
+                  backgroundColor: profileSidebarColor,
+                  body: SafeArea(
+                    top: false,
+                    child: _ProfileFormPage(
+                      sidebar: formSidebar,
+                      linkedAccounts: true,
+                      child: body,
+                    ),
+                  ),
+                );
                 final subpage = switch (_profileRoute) {
                   ProfilePage.main => null,
                   ProfilePage.avatar => AvatarEditorScreen(
@@ -365,39 +384,9 @@ class _ProfileBodyState extends State<_ProfileBody>
                     child: const UnregisterForm(),
                   ),
                   ProfilePage.externalEmailAccounts =>
-                    ExternalEmailAccountsPage(
-                      pageBuilder: (title, body) => _ProfilePageScaffold(
-                        pageInset: pageInset,
-                        title: title,
-                        onBack: _popSubpage,
-                        demoOffline: demoOffline,
-                        backgroundColor: profileSidebarColor,
-                        body: SafeArea(
-                          top: false,
-                          child: _ProfileFormPage(
-                            sidebar: formSidebar,
-                            linkedAccounts: true,
-                            child: body,
-                          ),
-                        ),
-                      ),
-                    ),
+                    ExternalEmailAccountsPage(pageBuilder: accountPage),
                   ProfilePage.linkedXmppAccounts => LinkedXmppAccountsPage(
-                    pageBuilder: (title, body) => _ProfilePageScaffold(
-                      pageInset: pageInset,
-                      title: title,
-                      onBack: _popSubpage,
-                      demoOffline: demoOffline,
-                      backgroundColor: profileSidebarColor,
-                      body: SafeArea(
-                        top: false,
-                        child: _ProfileFormPage(
-                          sidebar: formSidebar,
-                          linkedAccounts: true,
-                          child: body,
-                        ),
-                      ),
-                    ),
+                    pageBuilder: accountPage,
                   ),
                 };
                 final Widget mainPage = _ProfilePageScaffold(

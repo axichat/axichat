@@ -6,6 +6,7 @@ import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/history_import_sheet.dart';
+import 'package:axichat/src/common/ui/linked_account_pages.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/models/email_account.dart';
 import 'package:axichat/src/email/models/email_provider.dart';
@@ -16,8 +17,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-enum _ExternalEmailAccountsPageMode { list, form }
-
 class ExternalEmailAccountsPage extends StatefulWidget {
   const ExternalEmailAccountsPage({
     super.key,
@@ -25,7 +24,8 @@ class ExternalEmailAccountsPage extends StatefulWidget {
     this.pageBuilder,
   });
 
-  final Widget Function(String title, Widget body)? pageBuilder;
+  final Widget Function(String title, Widget body, VoidCallback? onBack)?
+  pageBuilder;
   final String? initialAddress;
 
   @override
@@ -34,27 +34,23 @@ class ExternalEmailAccountsPage extends StatefulWidget {
 }
 
 class _ExternalEmailAccountsPageState extends State<ExternalEmailAccountsPage> {
-  _ExternalEmailAccountsPageMode _mode = _ExternalEmailAccountsPageMode.list;
-  String? _selectedAddress;
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedAddress = widget.initialAddress;
-    if (_selectedAddress != null) _mode = _ExternalEmailAccountsPageMode.form;
-  }
+  late String? _selectedAddress = widget.initialAddress;
+  bool _addingAccount = false;
+  ExternalEmailProvider? _selectedProvider;
 
   void _showList() {
     setState(() {
-      _mode = _ExternalEmailAccountsPageMode.list;
+      _addingAccount = false;
       _selectedAddress = null;
+      _selectedProvider = null;
     });
   }
 
-  void _showForm([String? address]) {
+  void _showProviders() {
     setState(() {
-      _mode = _ExternalEmailAccountsPageMode.form;
-      _selectedAddress = address;
+      _addingAccount = true;
+      _selectedAddress = null;
+      _selectedProvider = null;
     });
   }
 
@@ -71,30 +67,60 @@ class _ExternalEmailAccountsPageState extends State<ExternalEmailAccountsPage> {
         final selectedAccount = selectedAddress == null
             ? null
             : management.accounts.accountFor(selectedAddress);
-        if (_mode == _ExternalEmailAccountsPageMode.list ||
-            (selectedAddress != null && selectedAccount == null)) {
-          final list = Padding(
-            padding: .symmetric(horizontal: context.spacing.m),
-            child: _ExternalEmailAccountList(
-              showTitle: widget.pageBuilder == null,
-              management: management,
-              onAdd: _showForm,
-              onEdit: (account) => _showForm(account.address),
-            ),
-          );
-          return widget.pageBuilder?.call(
-                context.l10n.externalEmailAccountsTitle,
-                list,
-              ) ??
-              list;
-        }
-        return _ExternalEmailAccountForm(
-          pageBuilder: widget.pageBuilder,
-          key: ValueKey<String?>(selectedAddress),
-          account: selectedAccount,
-          management: management,
-          onCancel: _showList,
-          onDone: _showList,
+        final pageBuilder = widget.pageBuilder;
+        final list = Padding(
+          padding: .symmetric(horizontal: context.spacing.m),
+          child: _ExternalEmailAccountList(
+            showTitle: pageBuilder == null,
+            management: management,
+            onAdd: _showProviders,
+            onEdit: (account) =>
+                setState(() => _selectedAddress = account.address),
+          ),
+        );
+        final providers = _addingAccount
+            ? _EmailProviderPicker(
+                showTitle: pageBuilder == null,
+                onSelected: (provider) =>
+                    setState(() => _selectedProvider = provider),
+                onCancel: _showList,
+              )
+            : null;
+        final provider = _addingAccount
+            ? _selectedProvider
+            : selectedAccount?.settings.provider;
+        final formTitle = selectedAccount == null
+            ? context.l10n.externalEmailAccountAdd
+            : context.l10n.externalEmailAccountUpdatePassword;
+        final form = provider == null
+            ? null
+            : _ExternalEmailAccountForm(
+                key: ValueKey<String?>(selectedAddress),
+                title: pageBuilder == null ? formTitle : null,
+                initialProvider: provider,
+                account: selectedAccount,
+                management: management,
+                onClose: _showList,
+              );
+        if (pageBuilder == null) return form ?? providers ?? list;
+        final onBack = _addingAccount && form != null
+            ? _showProviders
+            : _showList;
+        return LinkedAccountPages(
+          list: pageBuilder(
+            context.l10n.externalEmailAccountsTitle,
+            list,
+            null,
+          ),
+          providers: providers == null
+              ? null
+              : pageBuilder(
+                  context.l10n.emailChooseProvider,
+                  providers,
+                  _showList,
+                ),
+          form: form == null ? null : pageBuilder(formTitle, form, onBack),
+          onBack: onBack,
         );
       },
     );
@@ -227,21 +253,81 @@ class _ExternalEmailAccountStatusChip extends StatelessWidget {
   }
 }
 
+class _EmailProviderPicker extends StatelessWidget {
+  const _EmailProviderPicker({
+    required this.showTitle,
+    required this.onSelected,
+    required this.onCancel,
+  });
+
+  final bool showTitle;
+  final ValueChanged<ExternalEmailProvider> onSelected;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    return Padding(
+      padding: .symmetric(horizontal: spacing.m),
+      child: Column(
+        crossAxisAlignment: .stretch,
+        spacing: spacing.xs,
+        children: [
+          if (showTitle)
+            Padding(
+              padding: .only(bottom: spacing.m),
+              child: Text(
+                context.l10n.emailChooseProvider,
+                style: context.textTheme.pageTitle,
+              ),
+            ),
+          _EmailSetupColumns(
+            runSpacing: spacing.xs,
+            children: [
+              for (final option in ExternalEmailProvider.values)
+                AxiListButton(
+                  onPressed: () => onSelected(option),
+                  leading: _EmailProviderIcon(provider: option),
+                  trailing: Icon(
+                    LucideIcons.chevronRight,
+                    size: context.sizing.menuItemIconSize,
+                    color: context.colorScheme.mutedForeground,
+                  ),
+                  child: Text(
+                    option.setupLabel(context.l10n),
+                    style: context.textTheme.accountLabel,
+                  ),
+                ),
+            ],
+          ),
+          SizedBox(height: spacing.s),
+          AxiFormActions(
+            primaryAction: AxiButton.secondary(
+              onPressed: onCancel,
+              child: Text(context.l10n.commonCancel),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ExternalEmailAccountForm extends StatefulWidget {
   const _ExternalEmailAccountForm({
     required this.account,
     required this.management,
-    required this.onCancel,
-    required this.onDone,
-    this.pageBuilder,
+    required this.onClose,
+    required this.title,
+    required this.initialProvider,
     super.key,
   });
 
-  final Widget Function(String title, Widget body)? pageBuilder;
+  final String? title;
+  final ExternalEmailProvider initialProvider;
   final ExternalEmailAccountSummary? account;
   final ExternalEmailAccountManagementState management;
-  final VoidCallback onCancel;
-  final VoidCallback onDone;
+  final VoidCallback onClose;
 
   @override
   State<_ExternalEmailAccountForm> createState() =>
@@ -256,7 +342,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
   final FocusNode _passwordFocusNode = FocusNode();
   Future<bool?>? _operation;
   bool _failed = false;
-  ExternalEmailProvider? _provider;
+  late ExternalEmailProvider _provider;
   ExternalEmailSetupMode _setupMode = ExternalEmailSetupMode.manual;
   bool _advanced = false;
   final _imapHost = TextEditingController();
@@ -288,10 +374,18 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
     }
   }
 
+  void _useProviderDefaults(ExternalEmailProvider provider) {
+    _provider = provider;
+    _setupMode = provider == ExternalEmailProvider.other
+        ? ExternalEmailSetupMode.manual
+        : ExternalEmailSetupMode.preset;
+    _advanced = _setupMode == ExternalEmailSetupMode.manual;
+  }
+
   void _selectProvider(ExternalEmailProvider provider) {
     _addressFocusNode.unfocus();
     setState(() {
-      _provider = provider;
+      _useProviderDefaults(provider);
       _passwordController.clear();
       _smtpPassword.clear();
       _imapHost.clear();
@@ -303,10 +397,6 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
       _imapSecurity = EmailServerSecurity.tls;
       _smtpSecurity = EmailServerSecurity.tls;
       _sharedCredentials = true;
-      _advanced = provider == ExternalEmailProvider.other;
-      _setupMode = provider == ExternalEmailProvider.other
-          ? ExternalEmailSetupMode.manual
-          : ExternalEmailSetupMode.preset;
       _validationFailure = null;
     });
   }
@@ -326,7 +416,6 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
 
   ExternalEmailSettings _settings() {
     final provider = _provider;
-    if (provider == null) throw ExternalEmailAccountFailure.invalidSettings;
     switch (_setupMode) {
       case ExternalEmailSetupMode.preset:
         final saved = widget.account?.settings;
@@ -366,8 +455,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
   void _changeMode(ExternalEmailSetupMode mode) {
     try {
       if (mode == ExternalEmailSetupMode.manual &&
-          _setupMode == ExternalEmailSetupMode.preset &&
-          _provider != null) {
+          _setupMode == ExternalEmailSetupMode.preset) {
         _applySettings(_settings());
       }
       setState(() {
@@ -390,11 +478,12 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
     if (widget.account case final account?) {
       _provider = account.settings.provider;
       _applySettings(account.settings);
-      if (!account.settings.provider.acceptsAddressDomain(account.address)) {
-        _provider = ExternalEmailProvider.other;
-        _setupMode = ExternalEmailSetupMode.manual;
-      }
       _advanced = _setupMode == ExternalEmailSetupMode.manual;
+      if (!_provider.acceptsAddressDomain(account.address)) {
+        _useProviderDefaults(ExternalEmailProvider.other);
+      }
+    } else {
+      _useProviderDefaults(widget.initialProvider);
     }
   }
 
@@ -425,8 +514,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
       return context.l10n.linkedAxiImAccountError;
     }
     final provider = _provider;
-    if (provider == null ||
-        ExternalEmailProvider.isMicrosoftAddress(address) ||
+    if (ExternalEmailProvider.isMicrosoftAddress(address) ||
         provider.acceptsAddressDomain(address)) {
       return null;
     }
@@ -493,7 +581,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
       final success = await operation;
       if (!mounted) return;
       if (success) {
-        widget.onDone();
+        widget.onClose();
       } else {
         setState(() => _failed = true);
       }
@@ -514,7 +602,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
       final success = await operation;
       if (!mounted) return;
       if (success == true) {
-        widget.onDone();
+        widget.onClose();
       } else if (success == false) {
         setState(() => _failed = true);
       }
@@ -544,60 +632,10 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
     final action = widget.management.action;
     final actionAddress = widget.management.actionAddress;
     final provider = _provider;
-    if (provider == null) {
-      final list = Padding(
-        padding: .symmetric(horizontal: spacing.m),
-        child: Column(
-          crossAxisAlignment: .stretch,
-          spacing: spacing.xs,
-          children: [
-            if (widget.pageBuilder == null)
-              Padding(
-                padding: .only(bottom: spacing.m),
-                child: Text(
-                  context.l10n.emailChooseProvider,
-                  style: context.textTheme.pageTitle,
-                ),
-              ),
-            _EmailSetupColumns(
-              runSpacing: spacing.xs,
-              children: [
-                for (final option in ExternalEmailProvider.values)
-                  AxiListButton(
-                    onPressed: () => _selectProvider(option),
-                    leading: _EmailProviderIcon(provider: option),
-                    trailing: Icon(
-                      LucideIcons.chevronRight,
-                      size: context.sizing.menuItemIconSize,
-                      color: context.colorScheme.mutedForeground,
-                    ),
-                    child: Text(
-                      option.setupLabel(context.l10n),
-                      style: context.textTheme.accountLabel,
-                    ),
-                  ),
-              ],
-            ),
-            SizedBox(height: spacing.s),
-            AxiFormActions(
-              primaryAction: AxiButton.secondary(
-                onPressed: widget.onCancel,
-                child: Text(context.l10n.commonCancel),
-              ),
-            ),
-          ],
-        ),
-      );
-      return widget.pageBuilder?.call(context.l10n.emailChooseProvider, list) ??
-          list;
-    }
-    final title = widget.account == null
-        ? context.l10n.externalEmailAccountAdd
-        : context.l10n.externalEmailAccountUpdatePassword;
     final passwordLabel = provider == ExternalEmailProvider.gmail
         ? context.l10n.externalEmailAccountAppPasswordLabel
         : context.l10n.authPassword;
-    final form = Column(
+    return Column(
       crossAxisAlignment: .stretch,
       spacing: spacing.m,
       children: [
@@ -609,7 +647,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
               crossAxisAlignment: .stretch,
               spacing: spacing.m,
               children: [
-                if (widget.pageBuilder == null)
+                if (widget.title case final title?)
                   Text(title, style: context.textTheme.pageTitle),
                 AxiDropdown<ExternalEmailProvider>(
                   widthBehavior: AxiButtonWidth.expand,
@@ -823,7 +861,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                       widthBehavior: context.isMobilePlatform
                           ? AxiButtonWidth.expand
                           : AxiButtonWidth.fit,
-                      onPressed: _busy ? null : widget.onCancel,
+                      onPressed: _busy ? null : widget.onClose,
                       child: Text(context.l10n.commonCancel),
                     ),
                   ],
@@ -888,7 +926,6 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
         ],
       ],
     );
-    return widget.pageBuilder?.call(title, form) ?? form;
   }
 }
 
