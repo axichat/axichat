@@ -137,7 +137,10 @@ extension AuthMessageLocalization on AuthMessage {
         remainingSeconds,
       ),
       AuthRawMessage(:final text) => text,
-      AuthLocalCleanup(:final jid) => l10n.authLocalCleanup(jid),
+      AuthLocalCleanup(:final jid, :final waitingForShutdown) =>
+        waitingForShutdown
+            ? '${l10n.authLocalCleanup(jid)}\n${l10n.notificationsRestartTitle}'
+            : l10n.authLocalCleanup(jid),
     };
   }
 }
@@ -234,14 +237,13 @@ enum _AuthenticationSessionEndReason {
 }
 
 final class AuthLocalCleanup extends AuthMessage {
-  const AuthLocalCleanup(this.jid) : _unrecorded = null;
-  const AuthLocalCleanup._pending(this.jid, this._unrecorded);
+  const AuthLocalCleanup(this.jid, {this.waitingForShutdown = false});
 
   final String jid;
-  final String? _unrecorded;
+  final bool waitingForShutdown;
 
   @override
-  List<Object?> get props => [jid];
+  List<Object?> get props => [jid, waitingForShutdown];
 }
 
 Never _terminateCurrentProcess() => exit(0);
@@ -2930,8 +2932,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     String? signupWelcomeBody,
     EndpointConfig? endpointConfigOverride,
   }) async {
-    if (_deletionShutdown case final pending?) {
-      _emit(AuthenticationFailure(pending.cleanup));
+    if (_requiredCleanup case final pending?) {
+      _emit(AuthenticationFailure(pending));
       return;
     }
     try {
@@ -4662,8 +4664,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       _log.fine('Ignoring signup request while authentication is running.');
       return;
     }
-    if (_deletionShutdown case final pending?) {
-      _emit(AuthenticationFailure(pending.cleanup));
+    if (_requiredCleanup case final pending?) {
+      _emit(AuthenticationFailure(pending));
       return;
     }
     final config = endpointConfigOverride ?? endpointConfig;
@@ -5325,22 +5327,35 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     await _foregroundRuntimeController?.refreshAfterSessionEnd();
   }
 
-  ({AuthLocalCleanup cleanup, Future<bool>? operation})? _deletionShutdown;
+  ({String jid, String record})? _unrecordedCleanup;
+  ({String jid, Future<bool>? operation})? _deletionShutdown;
 
-  Future<bool> _releaseDeletedAccount(AuthLocalCleanup cleanup) async {
+  AuthLocalCleanup? get _requiredCleanup {
+    if (_unrecordedCleanup case final pending?) {
+      return AuthLocalCleanup(pending.jid);
+    }
+    if (_deletionShutdown case final pending?) {
+      return AuthLocalCleanup(
+        pending.jid,
+        waitingForShutdown: pending.operation != null,
+      );
+    }
+    return null;
+  }
+
+  Future<bool> _releaseDeletedAccount(String jid) async {
     final pending = _deletionShutdown;
-    if (pending != null && pending.cleanup.jid != cleanup.jid) return false;
-    final operation =
-        pending?.operation ??
-        _stopDeletedAccount(cleanup.jid, retireLinked: pending == null);
-    _deletionShutdown = (cleanup: cleanup, operation: operation);
-    try {
-      final stopped = await operation.timeout(_logoutCleanupTimeout);
-      _deletionShutdown = stopped ? null : (cleanup: cleanup, operation: null);
-      return stopped;
-    } on TimeoutException {
+    if (pending != null && (pending.jid != jid || pending.operation != null)) {
       return false;
     }
+    final operation = _stopDeletedAccount(jid, retireLinked: pending == null);
+    _deletionShutdown = (jid: jid, operation: operation);
+    return operation
+        .then((stopped) {
+          _deletionShutdown = stopped ? null : (jid: jid, operation: null);
+          return stopped;
+        })
+        .timeout(_logoutCleanupTimeout, onTimeout: () => false);
   }
 
   Future<bool> _stopDeletedAccount(
@@ -5378,7 +5393,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       },
     );
     final disconnected =
-        principal == null ||
+        principal == null && !_xmppService.needsReset ||
         await _runAccountLocalCleanupStep(
           'disconnect',
           _xmppService.disconnect,
@@ -5432,32 +5447,36 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           ),
         );
         final jid = cleanup.jid;
-        var remaining = cleanup;
+        final key = _databaseCleanupKey(jid);
         final complete = await _runAccountLocalCleanupStep(
           'retry local cleanup',
           () async {
-            if (_deletionShutdown != null &&
-                !await _releaseDeletedAccount(cleanup)) {
+            if (_unrecordedCleanup case final pending?) {
+              if (pending.jid != jid ||
+                  !await _storeAndConfirm(key, pending.record)) {
+                return false;
+              }
+              _unrecordedCleanup = null;
+            }
+            if (_deletionShutdown != null && !await _releaseDeletedAccount(jid)) {
               return false;
             }
-            final key = _databaseCleanupKey(jid);
-            final value = await _credentialStore.readResult(key: key);
-            if (value is CredentialReadFailure) return false;
-            if (value is CredentialReadValue) {
-              remaining = AuthLocalCleanup(jid);
-              return _finishLocalCleanup(jid, value.value);
-            }
-            final pending = cleanup._unrecorded;
-            if (pending == null) return true;
-            if (!await _storeAndConfirm(key, pending)) return false;
-            remaining = AuthLocalCleanup(jid);
-            return _finishLocalCleanup(jid, pending);
+            return switch (await _credentialStore.readResult(key: key)) {
+              CredentialReadValue(:final value) => await _finishLocalCleanup(
+                jid,
+                value,
+              ),
+              CredentialReadAbsent() => true,
+              CredentialReadFailure() => false,
+            };
           },
         );
         _emit(
           complete
               ? const AuthenticationNone()
-              : AuthenticationFailure(remaining),
+              : AuthenticationFailure(
+                  _requiredCleanup ?? AuthLocalCleanup(jid),
+                ),
         );
       }, backgroundOnly: false);
     }
@@ -6003,7 +6022,15 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     final key = _deletionKey(jid);
     final saved = await _credentialStore.readResult(key: key);
     if (saved is CredentialReadFailure) return localFailure;
-    if (saved is CredentialReadValue) return failure;
+    if (saved is CredentialReadValue) {
+      if (!config.isAxiImDomain ||
+          saved.value != _deletionRecord(config, prefix) ||
+          _hostedDeleteRequest !=
+              _AxiV1DeleteRequest(email: email, password: password) ||
+          _hostedDeleteIdempotencyKey == null) {
+        return failure;
+      }
+    }
     if (password.isEmpty) return wrongPassword;
     config.validateForSubmission();
     final mail = _availableEmailService;
@@ -6016,8 +6043,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       return const AuthKeyMessage(AuthMessageKey.enableEmailForDeletion);
     }
     if (!stillDeletingAccount()) return localFailure;
-    if (!await _storeAndConfirm(key, _deletionRecord(config, prefix)) ||
-        !stillDeletingAccount()) {
+    if (saved is CredentialReadAbsent &&
+        (!await _storeAndConfirm(key, _deletionRecord(config, prefix)) ||
+            !stillDeletingAccount())) {
       await _deleteAndConfirm(key);
       return localFailure;
     }
@@ -6216,12 +6244,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       return;
     }
     final recorded = await _storeAndConfirm(key, record);
-    if (!recorded) await _persistPendingLogoutBarrierBestEffort();
+    if (!recorded) {
+      _unrecordedCleanup = (jid: jid, record: record);
+      await _persistPendingLogoutBarrierBestEffort();
+    }
     if (!stillDeletingAccount()) return;
-    final cleanup = recorded
-        ? AuthLocalCleanup(jid)
-        : AuthLocalCleanup._pending(jid, record);
-    final stopped = await _releaseDeletedAccount(cleanup);
+    final stopped = await _releaseDeletedAccount(jid);
     final complete =
         recorded &&
         stopped &&
@@ -6232,7 +6260,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     _emit(
       complete
           ? const AuthenticationNone()
-          : AuthenticationSessionFailure(cleanup),
+          : AuthenticationSessionFailure(
+              _requiredCleanup ?? AuthLocalCleanup(jid),
+            ),
     );
   }
 
