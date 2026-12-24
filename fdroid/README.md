@@ -117,6 +117,24 @@ cp metadata/im.axi.axichat.yml \
 
 This preserves maintainer edits made after the previous MR.
 
+### Build-only updates to an existing version
+
+Keep the original tag and APK. For example, for `0.9.0+19` following
+`0.9.0+18`, tag the new source commit `v0.9.0+19` instead of `v0.9.0`.
+Use that full tag when pushing the source, and verify the GitHub mirror
+contains the new commit. Keep both builds in the metadata. The helper adds
+a per-build `binary:` URL when it sees the earlier version name.
+
+For step 5, use the existing editable GitHub release, not a new release.
+Pass an explicit output filename and upload without `--clobber`:
+
+```bash
+./tool/sign_fdroid_reference_apk.sh fdroid/im.axi.axichat_2019.apk \
+  fdroid/app-arm64-v8a-production-release-2019.apk
+gh release upload v0.9.0 fdroid/app-arm64-v8a-production-release-2019.apk \
+  --repo axichat/axichat
+```
+
 ## 3. Append the New Build Block
 
 Run the metadata preparation helper after creating the release tag:

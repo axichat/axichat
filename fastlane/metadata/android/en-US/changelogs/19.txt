@@ -1,0 +1,9 @@
+- Link existing email accounts (Gmail, Zoho, and more) via Settings > Account.
+- Link existing XMPP accounts via Settings > Account.
+- OMEMO encryption for XMPP direct chats on by default.
+- Schedule meetings.
+- Organize email using folders and rules.
+- Removed emSign Root CA G1 from the trust store and enabled a preference for hybrid ML-KEM in TLS.
+- Performance improvements.
+- UI polish.
+- Numerous bug fixes.

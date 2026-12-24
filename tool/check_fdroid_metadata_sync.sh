@@ -119,6 +119,20 @@ metadata_current_version="$(awk '/^CurrentVersion:/ {print $2; exit}' "${fdroid_
 metadata_current_version_code="$(awk '/^CurrentVersionCode:/ {print $2; exit}' "${fdroid_metadata_path}")"
 metadata_update_check_data="$(awk -F': ' '/^UpdateCheckData:/ {print $2; exit}' "${fdroid_metadata_path}")"
 expected_release_commit=""
+expected_binary=""
+if awk -v name="${pubspec_version_name}" -v code="${expected_version_code}" '
+  /^  - versionName:/ { same = ($3 == name) }
+  /^    versionCode:/ && same && $2 < code { found = 1 }
+  END { exit !found }
+' "${fdroid_metadata_path}"; then
+  expected_release_tag="v${pubspec_version_line}"
+  expected_binary="${expected_binaries_url%.apk}-%c.apk"
+fi
+metadata_binary="$(awk '/^    binary:/ { if (NF == 1) { getline; print $1 } else print $2 }' "${latest_build_path}")"
+if [[ "${metadata_binary}" != "${expected_binary}" ]]; then
+  echo "Mismatch: Builds.binary=${metadata_binary} expected=${expected_binary}" >&2
+  failed=1
+fi
 
 if git rev-parse -q --verify "refs/tags/${expected_release_tag}^{commit}" >/dev/null 2>&1; then
   expected_release_commit="$(git rev-list -n 1 "${expected_release_tag}")"

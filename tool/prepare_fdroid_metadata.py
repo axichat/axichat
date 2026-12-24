@@ -32,7 +32,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--commit",
-        help="Release commit SHA. Defaults to the v<versionName> tag commit.",
+        help="Release commit SHA. Defaults to the release tag (including +build for rebuilds).",
     )
     return parser.parse_args()
 
@@ -61,8 +61,7 @@ def pubspec_version(pubspec_path: Path) -> tuple[str, int]:
     )
 
 
-def tag_commit(repo_root: Path, version_name: str) -> str:
-    tag = f"v{version_name}"
+def tag_commit(repo_root: Path, tag: str) -> str:
     try:
         return subprocess.check_output(
             ["git", "rev-list", "-n", "1", tag],
@@ -130,7 +129,15 @@ def main() -> None:
     repo_root = Path(__file__).resolve().parent.parent
     version_name, build_number = pubspec_version(args.pubspec)
     version_code = 2000 + build_number
-    commit = args.commit or tag_commit(repo_root, version_name)
+    metadata = args.metadata.read_text(encoding="utf-8")
+    rebuild = any(
+        name == version_name and int(code) < version_code
+        for name, code in re.findall(
+            r"^  - versionName: (\S+)\n    versionCode: (\d+)$", metadata, re.MULTILINE
+        )
+    )
+    tag = f"v{version_name}+{build_number}" if rebuild else f"v{version_name}"
+    commit = args.commit or tag_commit(repo_root, tag)
 
     if re.fullmatch(r"[0-9a-f]{40}", commit) is None:
         raise SystemExit(f"Release commit must be a full SHA-1, got {commit!r}.")
@@ -157,7 +164,6 @@ def main() -> None:
             ).returncode:
                 raise SystemExit(f"Missing {helper} in release commit {commit}.")
 
-    metadata = args.metadata.read_text(encoding="utf-8")
     build_starts = list(re.finditer(r"^  - versionName:\s*.*$", metadata, re.MULTILINE))
     allowed_key = re.search(r"^AllowedAPKSigningKeys:", metadata, re.MULTILINE)
     if not build_starts or allowed_key is None:
@@ -236,6 +242,20 @@ def main() -> None:
     latest_block = replace_field(latest_block, "versionName", version_name)
     latest_block = replace_field(latest_block, "versionCode", str(version_code))
     latest_block = replace_field(latest_block, "commit", commit)
+    # Never reuse a previous build's reference APK for a different release.
+    latest_block = re.sub(
+        r"^    binary:.*(?:\n      \S.*)*\n", "", latest_block, flags=re.MULTILINE
+    )
+    if rebuild:
+        latest_block, count = re.subn(
+            r"^    output: .+$",
+            r"\g<0>" + "\n    binary: https://github.com/axichat/axichat/releases/download/v%v/"
+            "app-arm64-v8a-production-release-%c.apk",
+            latest_block,
+            flags=re.MULTILINE,
+        )
+        if count != 1:
+            raise SystemExit("Expected a single APK output in the latest recipe.")
     latest_block = update_native_recipe(latest_block)
     if "--dart-define=ALLOW_EXTERNAL_ACCOUNT_LINKS=true" not in latest_block:
         latest_block, flag_count = re.subn(

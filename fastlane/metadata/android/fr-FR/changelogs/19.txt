@@ -1,0 +1,9 @@
+- Liez vos comptes e-mail existants (Gmail, Zoho et autres) via Paramètres > Compte.
+- Liez vos comptes XMPP existants via Paramètres > Compte.
+- Chiffrement OMEMO activé par défaut pour les discussions XMPP directes.
+- Planifiez des réunions.
+- Organisez vos e-mails avec des dossiers et des règles.
+- Retrait d’emSign Root CA G1 des certificats de confiance. TLS privilégie désormais le ML-KEM hybride.
+- Performances améliorées.
+- Interface peaufinée.
+- Nombreux bugs corrigés.
