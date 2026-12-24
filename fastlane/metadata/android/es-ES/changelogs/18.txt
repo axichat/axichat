@@ -1,10 +1,9 @@
-La mayor actualización de Axichat hasta la fecha:
-
-- Vincula cuentas de correo (Gmail, Zoho y más) y XMPP en Configuración > Cuenta
-- Programa reuniones, invita por correo y consulta las respuestas
-- Usa reglas para archivar correos en carpetas según el remitente o destinatario
-- OMEMO por defecto en chats XMPP directos
-- El TLS del correo excluye emSign Root CA G1 y da prioridad a ML-KEM híbrido
-- Mejoras de rendimiento e interfaz y numerosos errores corregidos
-
-¡Y mucho más!
+- Vincula tus cuentas de correo (Gmail, Zoho y más) en Configuración > Cuenta.
+- Vincula tus cuentas XMPP en Configuración > Cuenta.
+- Cifrado OMEMO activado por defecto en chats directos XMPP.
+- Programa reuniones.
+- Organiza el correo con carpetas y reglas.
+- Se eliminó emSign Root CA G1 del almacén de confianza. TLS ahora da prioridad a ML-KEM híbrido.
+- Mejor rendimiento.
+- Retoques en la interfaz.
+- Numerosos errores corregidos.

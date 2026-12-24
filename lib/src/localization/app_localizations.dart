@@ -14355,6 +14355,10 @@ abstract class AppLocalizations {
   /// **'Storage is locked by another Axichat instance. Close other windows or processes and try again.'**
   String get authStorageLocked;
 
+  /// No description provided for @authLinuxKeyringUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Secure storage is unavailable. Check that a Secret Service keyring is running and unlocked, then restart Axichat.'**
   String get authLinuxKeyringUnavailable;
 
   /// No description provided for @authCredentialStorageUnavailable.
@@ -14477,14 +14481,34 @@ abstract class AppLocalizations {
   /// **'Account deletion is disabled for this account.'**
   String get authAccountDeletionDisabled;
 
+  /// No description provided for @authSelfHostedAccountDeletionNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong during account deletion. Please contact your server administrator.'**
   String get authSelfHostedAccountDeletionNotice;
 
+  /// No description provided for @authEnableEmailForDeletion.
+  ///
+  /// In en, this message translates to:
+  /// **'This device has email data for your account. Sign in with SMTP enabled before deleting the account.'**
   String get authEnableEmailForDeletion;
 
+  /// No description provided for @authLocalCleanup.
+  ///
+  /// In en, this message translates to:
+  /// **'The server deleted {jid}, but some data may remain on this device.'**
   String authLocalCleanup(String jid);
 
+  /// No description provided for @authDeletionRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart Axichat before signing in.'**
   String get authDeletionRestart;
 
+  /// No description provided for @authAccountDeletionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to delete the account.'**
   String get authAccountDeletionFailed;
 
   /// No description provided for @authDemoModeFailed.

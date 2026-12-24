@@ -42,6 +42,12 @@ fi
 
 if [ ! -x /usr/bin/bwrap ] || [ ! -x /usr/bin/xdg-dbus-proxy ]; then
   message='Axichat requires bubblewrap and xdg-dbus-proxy for the WebKit sandbox. Install both packages with your system package manager.'
+elif ! command -v xdg-user-dir >/dev/null 2>&1; then
+  message='Axichat requires xdg-user-dirs to locate your Documents folder. Install xdg-user-dirs with your system package manager.'
+else
+  message=''
+fi
+if [ -n "$message" ]; then
   echo "$message" >&2
   if command -v zenity >/dev/null 2>&1; then zenity --error --text="$message" || true; fi
   exit 1

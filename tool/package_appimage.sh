@@ -37,6 +37,7 @@ cp -a "$bundle/." "$root/"
 if [[ ! "$root/axi-wpe-webkit-2.0" -ef "$root/lib/wpe-webkit-2.0" ]]; then
   python3 "$repo_root/tool/patch_linux_wpe_runtime_paths.py" "$root/lib/libWPEWebKit-2.0.so.1"
 fi
+rm -f "$appdir"/usr/lib/lib{mount,blkid}.so* "$root"/lib/lib{mount,blkid}.so*
 for lib in "$appdir"/usr/lib/*.so*; do
   [[ -f $lib && ! -L $lib ]] || continue
   name=${lib##*/}
@@ -58,7 +59,10 @@ ln -s AppRun "$appdir/axichat"
 [[ -x "$appdir/AppRun" ]]
 while IFS= read -r -d '' file; do
   if [[ $(head -c4 "$file" | od -An -tx1 | tr -d ' ') != 7f454c46 ]]; then continue; fi
-  deps=$(LD_LIBRARY_PATH="$root/lib:$appdir/usr/lib" ldd "$file")
+  deps=$(LD_LIBRARY_PATH="$root/lib:$appdir/usr/lib" ldd "$file" 2>&1) || {
+    printf 'Failed to inspect %s\n%s\n' "$file" "$deps" >&2
+    exit 1
+  }
   deps=${deps//"$appdir"\//./}
   if [[ $deps == *'not found'* || $deps == *'/work/'* ]]; then
     printf 'Unresolved or build-local dependency in %s\n%s\n' "$file" "$deps" >&2

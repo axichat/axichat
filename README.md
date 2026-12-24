@@ -9,8 +9,9 @@
 
 <br />
 
-<p>Axichat is a free, open-source, <strong>cross-platform</strong> app that brings email, XMPP chat, and a calendar together. Read and reply to email threads like chats.</p>
-<p><a href="https://axi.chat/register/">Claim your name@axi.im</a> or <a href="https://github.com/axichat/selfhost">host your own server</a>.</p>
+<p>Axichat fixes email by turning it into chat with a closely integrated calendar. It's a free, open-source, <strong>cross-platform</strong> email (SMTP/IMAP) and chat (XMPP) client with first-party push notifications (no FCM, Firebase, or Google Services).</p>
+<p>Claim your name@axi.im. <a href="https://axi.chat/register/">Register here</a>.</p>
+<p>For extra privacy and security, self-host your own server <a href="https://github.com/axichat/selfhost">here</a>.</p>
 <p><strong>Note:</strong> Axichat is under active development, so things may break.</p>
 
 <hr />
@@ -124,37 +125,80 @@
   </tr>
 </table>
 
-## Features
+## Why?
 
-Sync across mobile and desktop. Search chats, email, and calendar events in one place.
-Link XMPP accounts and compatible IMAP/SMTP mailboxes in `Settings > Account`.
+**Communication should not be fragmented across separate apps**
 
-### Chat
+- **Tools matter** - Communication should feel organized instead of fragmented across separate
+  apps.
 
-- Assign roles and moderate group chats.
-- Share files, set an avatar, and react with emoji.
-- Forward, quote, and pin messages.
-- See who’s typing and when messages are delivered or read.
-- Customize settings for each chat.
-- Reconnect automatically with XMPP stream management.
+- **Time matters** - You can always make more money, but not more time. Axichat's calendar is
+  designed to help you seize the day, and our chat-like email formatting helps you avoid spending it
+  reading what you don't want to, retyping information, opening the wrong emails, and spamming
+  Alt+Tab.
 
-### Email
+- **Ownership matters** - Open protocols and self-hosting keep your communication portable and
+  under your control.
 
-- Read and reply to email threads like chats.
+## What?
+
+**Built on XMPP and SMTP**
+
+### Beautiful chat interface
+
+- Use Axichat's conversation-first UI even when your recipients do not use Axichat.
+- Read and send email, including attachments and inline previews, in the same chat-style interface,
+  whether your recipients use Gmail, Outlook, Tuta, or another provider.
+- When talking to someone else on Axichat, get extra features like group chats, reactions, delivery
+  receipts, typing indicators, per-conversation settings, and more.
 - Sort incoming mail into folders with rules based on the sender or recipient.
-- Import and export contacts.
-
-### Calendar
-
-- Drag and drop events, tasks, and reminders in one view.
-- Schedule meetings, send email invitations, and track RSVPs.
-- Import and export calendars or add events from shared attachments.
-- Use critical paths and agenda focus to see what’s next.
-
-### Privacy
-
 - OMEMO end-to-end encryption is on by default for direct XMPP chats.
-- No ads or trackers. First-party push notifications work without Google Services.
+
+### Intuitive calendar
+
+- Explicit scheduling controls for dates, times, durations, recurrence, deadlines, and reminders.
+- If you don't know when it needs to get done, that's fine. We just put it in the unscheduled list
+  so you can quickly and easily dump your stream-of-consciousness.
+- If it has a deadline, we will notify you when it is getting close.
+- Excellent for planning your entire personal routine, featuring a built-in Eisenhower Matrix so you
+  can put first things first.
+- Intuitive UI/UX that works seamlessly on every screen with drag+drop to reschedule, drag to
+  resize, copy+paste, batch edit, and much more.
+- Available in Guest Mode so you don't even need an account or internet to use it.
+- Schedule meetings, send email invitations, and track RSVPs.
+
+<details>
+<summary><strong>More features</strong></summary>
+
+- Sync across all your devices (mobile and desktop)
+- Group chats with roles and moderation
+- Forwarding and quoting
+- Pinned messages
+- Avatars
+- Stream management with automatic reconnect to keep messages from dropping
+- Import and export contacts and calendars
+- Add shared calendar attachments to your calendar
+- Critical paths and agenda focus to surface what’s next
+- Fast search across chats, mail, and calendar
+- Translated UI (English, Spanish, German, French, Chinese)
+- Dark and light modes with brand color schemes
+- Keyboard shortcuts, touch controls, and screen reader support
+
+</details>
+
+## When?
+
+Development started in 2024.
+
+## How?
+
+- Built with Flutter for Android, iOS, macOS, Windows, and Linux
+- `flutter_foreground_task` helps with background execution
+- XMPP via `moxxmpp` and SMTP/IMAP via DeltaChat Core Rust
+- Encrypted local data via Drift + SQLCipher
+- Credentials via Flutter Secure Storage
+- Synced settings and address-book edits require an active account connection.
+  Offline controls explain how to reconnect. Notification mute is saved on each device and works offline.
 
 ## Roadmap
 
@@ -184,16 +228,18 @@ Link XMPP accounts and compatible IMAP/SMTP mailboxes in `Settings > Account`.
 <details>
 <summary><strong>Does Axichat provide real <code>@axi.im</code> email addresses?</strong></summary>
 
-Yes. You can use your `@axi.im` address
-for email, XMPP chat, and signing up for other online services.
+Yes. An `@axi.im` address works like any
+other email address, including when registering for other online accounts. Your chat address (JID)
+and email address are exactly the same.
 
 </details>
 
 <details>
 <summary><strong>Do I need an existing email address to sign up?</strong></summary>
 
-No. [Register](https://axi.chat/register/)
-with a username and password, then add a recovery method if you have one.
+No. Create an account on the
+[Axichat registration page](https://axi.chat/register/) with a username and password, then add a
+recovery method if you have one available.
 
 </details>
 
@@ -210,11 +256,11 @@ instructions.
 <details>
 <summary><strong>Can I connect an existing mailbox?</strong></summary>
 
-Yes, if your provider supports password-based IMAP/SMTP.
+Compatible password-based IMAP/SMTP accounts can be linked
+using provider presets or manual TLS settings. Provider restrictions and app-password requirements apply.
+Direct Outlook and Microsoft 365 linking is not supported.
+
 Go to `Settings > Account > Connect existing email accounts` and select `Connect email account`.
-Use a provider preset or enter TLS settings manually. Some providers require an app password.
-Direct Outlook and Microsoft 365 connections are unsupported. Forwarding delivers incoming
-mail without syncing the original mailbox.
 
 </details>
 
@@ -230,7 +276,7 @@ If you chat with the same person from two accounts, each account has its own con
 <details>
 <summary><strong>Is it FOSS?</strong></summary>
 
-Yes. Axichat is free and open source. Find the code on
+Yes. Axichat is free and open-source software. Its source is available on
 [GitHub](https://github.com/axichat/axichat) and [GitLab](https://gitlab.com/axichat).
 
 </details>
@@ -238,8 +284,7 @@ Yes. Axichat is free and open source. Find the code on
 <details>
 <summary><strong>Does Axichat have ads or trackers, or sell personal data?</strong></summary>
 
-No. First-party push
-notifications also work without FCM, Firebase, or Google Services.
+No. Axichat has no ads or trackers and does not sell personal data.
 
 </details>
 
@@ -252,19 +297,21 @@ use your own server with the Axichat client.
 </details>
 
 <details>
-<summary><strong>Is Axichat federated?</strong></summary>
+<summary><strong>If Axichat uses XMPP, is it federated?</strong></summary>
 
-Yes. You can chat with people on other XMPP servers using their
-Jabber IDs (JIDs).
+Yes. Axichat uses XMPP to message other Axichat users
+and recipients with valid JIDs.
 
 </details>
 
 <details>
 <summary><strong>How does Axichat compare to Spike?</strong></summary>
 
-Both display email as conversations. Axichat is open
-source and supports federated XMPP chat alongside standard SMTP/IMAP email. You can also
-run your own Axichat server.
+Both improve on traditional email clients.
+
+- Both turn email into chat-like conversations, but Axichat also uses XMPP for Axichat-to-Axichat
+  messaging while retaining SMTP/IMAP for email. Spike's conversational email remains email-based.
+- Axichat is designed for individual, family, and business use. Its source code is public.
 
 </details>
 
@@ -276,51 +323,6 @@ or export your messages and contacts. To delete your Axichat account, go to
 `Settings > Account > Delete account`.
 
 </details>
-
----
-
-## Why Axichat?
-
-**Email, chat, and planning belong together.** When someone suggests meeting next week,
-you can check your schedule and send invitations without switching apps.
-
-**Ownership matters.** Open protocols let you choose your provider, and self-hosting lets
-you run your own server. You can take your messages, contacts, and calendars with you.
-
-## Everyday use
-
-### Chat and email
-
-- Email anyone who uses Gmail, Outlook, Tuta, or another provider. They can reply from their
-  usual inbox, and you'll see their replies in the conversation.
-- Share attachments and view inline previews without leaving the chat.
-- Filter newsletters into a Reading folder by sender, or group mailing list messages by recipient.
-
-### Calendar and tasks
-
-- Capture tasks in the unscheduled list as they come to mind. Use the Eisenhower Matrix to
-  decide which tasks are urgent and which are important.
-- Drag a task onto your calendar to schedule it. Move it to reschedule or resize it
-  to change the duration.
-- Set recurring events, deadlines, and reminders. Axichat can notify you when a deadline
-  approaches.
-- Turn a calendar item into a meeting and invite guests by email. Select
-  `Ask guests to respond` to request RSVPs. Guests still receive the invitation if you
-  leave that option off.
-- Copy and paste events or edit multiple items at once.
-- Plan offline in Guest Mode without creating an account.
-
-## How it works
-
-- Built with Flutter for Android, iOS, macOS, Windows, and Linux
-- Keyboard shortcuts, touch controls, and screen reader support
-- Light and dark themes with a choice of color schemes
-- Available in English, Spanish, German, French, and Chinese
-- First-party push notifications with `flutter_foreground_task` for background execution
-- XMPP via `moxxmpp` and SMTP/IMAP via DeltaChat Core Rust
-- Local data encrypted with SQLCipher through Drift and credentials stored in Flutter Secure Storage
-- Synced settings and address book edits require an active account connection. You can mute
-  notifications offline on each device.
 
 ---
 
@@ -348,8 +350,6 @@ Open `axichat-macos.dmg`, then drag Axichat into Applications.
 <details>
 <summary><strong>Linux</strong></summary>
 
-Choose the Debian package for Debian or Ubuntu and the AppImage for other distributions.
-
 - **Debian/Ubuntu** – In the directory where you saved the package, run
   `sudo apt install ./axichat-linux-amd64.deb`. This adds Axichat to your applications menu.
 - **AppImage** – Make the file executable and run it from your download directory.
@@ -362,7 +362,7 @@ Choose the Debian package for Debian or Ubuntu and the AppImage for other distri
 - **Portable archive** – Extract `axichat-linux.tar.gz` into a folder such as
   `~/.local/opt/axichat`, then launch `~/.local/opt/axichat/axichat`.
 
-Neither the AppImage nor the portable archive adds an entry to your applications menu.
+To add the AppImage or portable build to your applications menu, run it with `--install-desktop`.
 
 </details>
 

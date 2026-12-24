@@ -1,10 +1,9 @@
-Das bisher größte Axichat-Update:
-
-- E-Mail-Konten (Gmail, Zoho u. a.) und XMPP-Konten unter Einstellungen > Konto verknüpfen
-- Treffen planen, per E-Mail einladen und Zusagen verfolgen
-- E-Mails per Ordnerregel automatisch nach Absender oder Empfänger sortieren
-- OMEMO standardmäßig für direkte XMPP-Chats aktiviert
-- E-Mail-TLS: emSign Root CA G1 entfernt, hybrides ML-KEM bevorzugt
-- Bessere Leistung, überarbeitete Oberfläche und viele Fehlerbehebungen
-
-Und vieles mehr!
+- Bestehende E-Mail-Konten (Gmail, Zoho und weitere) unter Einstellungen > Konto verknüpfen.
+- Bestehende XMPP-Konten unter Einstellungen > Konto verknüpfen.
+- OMEMO-Verschlüsselung für direkte XMPP-Chats standardmäßig aktiv.
+- Treffen planen.
+- E-Mails mit Ordnern und Regeln organisieren.
+- emSign Root CA G1 aus dem Vertrauensspeicher entfernt. TLS bevorzugt nun hybrides ML-KEM.
+- Bessere Leistung.
+- Oberfläche verfeinert.
+- Zahlreiche Fehler behoben.

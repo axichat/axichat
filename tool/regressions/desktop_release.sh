@@ -50,6 +50,7 @@ elif [[ ${!#} != --container ]]; then
   [[ $1 == run && $5 == *:/packages:ro,Z && $* != *SHOREBIRD_TOKEN* && $* != */work:* ]]
   printf '%s\n' "${!#}" >> "$XDG_CACHE_HOME/targets"
   bash -n
+  if [[ ${FAIL_TARGET:-} == "${!#}" ]]; then exit 1; fi
   exit
 else
   [[ $1 == run && ${!#} == --container ]]
@@ -66,6 +67,10 @@ chmod +x "$tmp/bin/"*
     touch linux/axichat-linux-amd64.deb linux/axichat-linux.tar.gz linux/axichat-x86_64.AppImage
     bash check_linux_desktops.sh
     [[ $(cat "$XDG_CACHE_HOME/targets") == $'debian\nubuntu\nfedora\narch\nopensuse' ]]
+    if FAIL_TARGET=debian bash check_linux_desktops.sh debian > "$tmp/check-log" 2>&1; then
+      fail 'Ignored desktop check failure'
+    fi
+    grep -Fq 'FAILED: debian desktop check' "$tmp/check-log"
   )
   (
     mkdir "$tmp/apt"
@@ -151,7 +156,7 @@ cp pending/axichat-* "$stage/"
   )
   printf 'damage' >> source.tar.gz
   if bash release-linux.sh build >/dev/null 2>&1; then fail 'Accepted damaged source'; fi
-  [[ $(cat "$XDG_CACHE_HOME/calls") == $'build\nrun\nrun' ]]
+  [[ $(cat "$XDG_CACHE_HOME/calls") == $'build\nrun\nrun\nrun' ]]
 )
 bundle="$tmp/bundle"
 output="$tmp/work/output"
@@ -168,6 +173,7 @@ wpe=lib/libWPEWebKit-2.0.so.1
 printf './lib/wpe-webkit-2.0\0' > "$bundle/$wpe"
 cat > "$tmp/bin/ldd" <<'SCRIPT'
 #!/bin/sh
+if [ -n "${MOUNT_ERROR:-}" ]; then echo 'libmount.so.1: version MOUNT_2_40 not found' >&2; fi
 echo "libapp.so => ${LD_LIBRARY_PATH%%:*}/libapp.so"
 SCRIPT
 cat > "$bundle/axichat" <<'SCRIPT'
@@ -183,6 +189,9 @@ cp "$8" "$2/AppRun"
 echo 'patched by linuxdeploy' > "$2/usr/lib/libWPEWebKit-2.0.so.1"
 cp "$2/usr/lib/axichat/lib/libflutter_linux_gtk.so" "$2/usr/lib/"
 echo 'builder GLib' > "$2/usr/lib/libglib-2.0.so.0"
+echo 'builder mount' > "$2/usr/lib/libmount.so.1"
+ln -s libmount.so.1 "$2/usr/lib/libmount.so"
+echo 'builder blkid' > "$2/usr/lib/libblkid.so.1"
 echo altered > "$2/usr/lib/axichat/lib/libapp.so"
 SCRIPT
 cat > "$tmp/bin/appimagetool" <<'SCRIPT'
@@ -195,6 +204,10 @@ if AXICHAT_APPIMAGE_RUNTIME_FILE='' bash tool/package_appimage.sh "$bundle" 1.2.
   fail 'Accepted a stale AppImage'
 fi
 [[ $(cat "$output/other.AppImage") == unrelated ]]
+if MOUNT_ERROR=1 AXICHAT_APPIMAGE_RUNTIME_FILE=fixture bash tool/package_appimage.sh "$bundle" 1.2.3 "$output" > "$tmp/ldd-log" 2>&1; then
+  fail 'Ignored a missing library version on stderr'
+fi
+grep -q 'MOUNT_2_40 not found' "$tmp/ldd-log"
 AXICHAT_APPIMAGE_RUNTIME_FILE=fixture bash tool/package_appimage.sh "$bundle" 1.2.3 "$output" "$output/portable"
 [[ $(cat "$output/portable/usr/lib/axichat/lib/libapp.so") == original ]]
 [[ $(cat "$output/axichat-x86_64.AppImage") == image ]]
@@ -204,6 +217,8 @@ for name in libWPEWebKit-2.0.so.1 libflutter_linux_gtk.so; do
   [[ "$tmp/extracted/usr/lib/$name" -ef "$tmp/extracted/usr/lib/axichat/lib/$name" ]]
 done
 [[ ! -e "$tmp/extracted/usr/lib/libglib-2.0.so.0" ]]
+[[ ! -e "$tmp/extracted/usr/lib/libmount.so.1" && ! -L "$tmp/extracted/usr/lib/libmount.so" ]]
+[[ ! -e "$tmp/extracted/usr/lib/libblkid.so.1" ]]
 extracted="$tmp/extracted/usr/lib/axichat"
 printf './lib/wpe-webkit-2.0\0' | cmp - "$bundle/$wpe"
 printf './axi-wpe-webkit-2.0\0' | cmp - "$extracted/$wpe"
@@ -223,6 +238,10 @@ for helper in bwrap xdg-dbus-proxy; do
   grep -q 'bubblewrap and xdg-dbus-proxy' "$tmp/error"
   cp "$tmp/bin/zenity" "$tmp/host/$helper"
 done
+ln -s "$(command -v dirname)" "$tmp/host/dirname"
+if PATH="$tmp/host" "$tmp/extracted/axichat" 2>"$tmp/error"; then fail 'Started without xdg-user-dir'; fi
+grep -q 'xdg-user-dirs' "$tmp/error"
+cp "$tmp/bin/zenity" "$tmp/bin/xdg-user-dir"
 [[ $(cd / && APPDIR="$tmp/foreign" "$tmp/extracted/axichat" 'argument with spaces') == 'argument with spaces' ]]
 (
   export XDG_DATA_HOME="$tmp/user data"
