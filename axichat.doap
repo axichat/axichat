@@ -17,6 +17,7 @@
     <programming-language>Dart</programming-language>
     <programming-language>Rust</programming-language>
     <os>Android</os>
+    <os>iOS</os>
     <os>Linux</os>
     <os>macOS</os>
     <os>Windows</os>
